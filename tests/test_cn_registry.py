@@ -120,3 +120,22 @@ def test_family_coverage_universe_branch_uses_the_market_universe_key(cn_fakes, 
         # the US key does not count as the cn universe
         assert families.coverage("universe", ["nasdaq100"], {"nasdaq100": session}, session=session,
                                  universe_members=members)["targets"] == 0
+
+
+def test_macro_coverage_counts_observations_like_fred(cn_fakes):
+    session = date(2026, 11, 12)
+    with market.use("cn"):
+        # the fake's lagging() is "no observation": an observed series is covered either way
+        assert families.coverage("macro", ["CN10Y2Y"], {"CN10Y2Y": date(2026, 11, 1)}, session=session) == {
+            "targets": 1, "covered": 1, "lagging": []}
+        assert families.coverage("macro", ["CN10Y2Y"], {}, session=session) == {
+            "targets": 1, "covered": 0, "lagging": ["CN10Y2Y"]}
+    # even a lagging observation is covered for macro (as for fred): observed coverage is independent of staleness
+    stale = SimpleNamespace(id="macro", lagging=lambda latest, s: True)
+    original = families.get
+    families.get = lambda family_id: stale
+    try:
+        assert families.coverage("macro", ["CN10Y2Y"], {"CN10Y2Y": date(2026, 1, 1)}, session=session) == {
+            "targets": 1, "covered": 1, "lagging": ["CN10Y2Y"]}
+    finally:
+        families.get = original

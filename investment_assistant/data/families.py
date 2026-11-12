@@ -33,7 +33,7 @@ def coverage(family_id, targets, latest, *, session, universe_members=None):
         if latest.get(key) is not None and key in targets:
             members = len(universe_members if universe_members is not None else _universe_tickers())
         return {'targets': members, 'covered': members, 'lagging': lagged}
-    covered = (sum(latest.get(target) is not None for target in targets) if family_id == 'fred'
+    covered = (sum(latest.get(target) is not None for target in targets) if family_id in ('fred', 'macro')
                else len(targets) - len(lagged))
     return {'targets': len(targets), 'covered': covered, 'lagging': lagged}
 

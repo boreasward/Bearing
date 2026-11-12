@@ -28,6 +28,7 @@ class FakeBs:
         self.lock = threading.Lock()
         self.reply = Result(fields=["calendar_date", "is_trading_day"], rows=[["2026-01-02", "1"], ["2026-01-03", "0"]])
         self.raises = None
+        self.delays, self.calls = [], 0
 
     def login(self):
         self.logins += 1
@@ -43,10 +44,12 @@ class FakeBs:
             self.peak = max(self.peak, self.active)
         try:
             self.markets.append(market.current().code)
-            time.sleep(0.05)
+            self.calls += 1
+            time.sleep(self.delays.pop(0) if self.delays else 0.05)
             if self.raises is not None:
                 raise self.raises
             self.kwargs = kwargs
+            self.reply._i = -1              # a fresh cursor for every call
             return self.reply
         finally:
             with self.lock:
@@ -97,8 +100,19 @@ def test_login_failure_is_a_fetch_error(bs, monkeypatch):
     monkeypatch.setattr(bs, "login", lambda: Result(error_code="10002007", error_msg="网络接收错误"))
     with pytest.raises(FetchError) as exc:
         client.query("query_trade_dates")
-    assert exc.value.kind == "other" and "10002007" in str(exc.value)
+    assert exc.value.kind == "network" and "10002007" in str(exc.value)     # 10002xxx: baostock's network failures
     assert client._logged_in is False
+
+
+def test_a_10002_error_code_from_a_query_is_a_network_error_and_others_stay_other(bs):
+    bs.reply = Result(error_code="10002001", error_msg="网络接收错误")
+    with pytest.raises(FetchError) as exc:
+        client.query("query_trade_dates")
+    assert exc.value.kind == "network"
+    bs.reply = Result(error_code="10004011", error_msg="参数错误")
+    with pytest.raises(FetchError) as other:
+        client.query("query_trade_dates")
+    assert other.value.kind == "other"
 
 
 def test_connection_exceptions_are_network_errors_and_force_a_new_login(bs):
@@ -131,3 +145,24 @@ def test_logout_at_exit_is_quiet(bs):
     assert bs.logouts == 1 and client._logged_in is False
     client._logout()
     assert bs.logouts == 1
+
+
+def test_a_timed_out_call_keeps_the_lock_until_its_thread_ends(bs, monkeypatch):
+    bs.delays = [0.3]                               # the first call hangs inside baostock for 0.3 s
+    monkeypatch.setattr(client, "DEADLINE_S", 0.1)
+    with pytest.raises(FetchError) as exc:
+        client.query("query_trade_dates")
+    assert exc.value.kind == "timeout" and bs.active == 1       # the abandoned thread is still in the connection
+    monkeypatch.setattr(client, "DEADLINE_S", 2.0)
+    assert client.query("query_trade_dates")                    # queues behind it, then runs alone
+    assert bs.peak == 1 and bs.calls == 2 and bs.logins == 2    # the timeout dropped the login
+
+
+def test_a_queued_call_whose_caller_gave_up_does_not_run_later(bs, monkeypatch):
+    bs.delays = [0.3]
+    monkeypatch.setattr(client, "DEADLINE_S", 0.1)
+    for _ in range(2):                              # both time out: the second never got the lock
+        with pytest.raises(FetchError):
+            client.query("query_trade_dates")
+    time.sleep(0.4)
+    assert bs.calls == 1 and bs.peak == 1
