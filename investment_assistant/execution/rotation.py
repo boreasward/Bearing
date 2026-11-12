@@ -8,6 +8,7 @@ the repositories return; money is Decimal, rounded to cents via plan_levels._cen
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from statistics import median
@@ -112,13 +113,14 @@ def ineligible_reason(*, plan: dict, unchecked: bool, review: dict | None, requi
     return None
 
 
-def sell_quantity(verdict: str, quantity: Decimal) -> Decimal:
-    """半仓 = 持仓 ÷ 2 向下取整到整数（小于 1 拒绝）；全仓 = 全部；继续持有没有卖出。"""
+def sell_quantity(verdict: str, quantity: Decimal, lot: int = 1) -> Decimal:
+    """半仓 = 持仓 ÷ 2 向下取整到 ``lot`` 的整数倍（小于 ``lot`` 拒绝；lot 为 1 即整数股）；
+    全仓 = 全部（零股也一次卖完）；继续持有没有卖出。"""
     quantity = _dec(quantity)
     if verdict == "half":
-        half = Decimal(int(quantity / 2))
-        if half < 1:
-            raise ValueError("half_needs_two_shares")
+        half = Decimal(int(quantity / 2 / lot) * lot)
+        if half < lot:
+            raise ValueError("half_needs_two_shares" if lot == 1 else "half_needs_two_lots")
         return half
     if verdict == "full":
         return quantity
@@ -147,10 +149,61 @@ def fee_estimate(trades: list[dict], *, lookback: int) -> dict:
     return {"per_trade": per_trade, "total": per_trade * 2, "sample": len(live), "note": None}
 
 
-def sale(*, quantity: Decimal, avg_cost: Decimal, last_close: Decimal, verdict: str) -> dict | None:
-    """按最新收盘假设卖出的数字；半仓不够 2 股返回 ``None``。"""
+@dataclass(frozen=True)
+class FeeRates:
+    """A-share default fee schedule (Market profile): commission with a minimum, stamp duty on sells, transfer fee."""
+
+    commission_rate: Decimal
+    commission_min: Decimal
+    stamp_rate: Decimal
+    transfer_rate: Decimal
+
+
+def default_fee(side: str, notional: Decimal, rates: FeeRates) -> Decimal:
+    """One side's fee from the default rates: max(notional × commission, minimum) + transfer fee,
+    plus stamp duty on sells; cents, half-up."""
+    notional = _dec(notional)
+    fee = max(notional * rates.commission_rate, rates.commission_min) + notional * rates.transfer_rate
+    if side == "sell":
+        fee += notional * rates.stamp_rate
+    return _cent(fee)
+
+
+def fee_estimate_by_side(trades: list[dict], *, lookback: int, notional: Decimal, rates: FeeRates) -> dict:
+    """手续费估计（A 股）：买、卖各取最近 ``lookback`` 笔未作废成交费用的中位数；某一边没有记录时那一边按默认费率。
+    键与美股 ``fee_estimate`` 同名（per_trade 为一来一回平均、total 为买加卖）。"""
+    fees: dict[str, Decimal] = {}
+    missing: list[str] = []
+    sample = 0
+    for side, label in (("buy", "买入"), ("sell", "卖出")):
+        live = sorted(
+            (t for t in trades if t.get("voided_at") is None and t.get("side") == side), key=lambda t: t["executed_at"]
+        )[-lookback:]
+        if live:
+            fees[side] = _cent(Decimal(median(_dec(t["fee"]) for t in live)))
+            sample += len(live)
+        else:
+            fees[side] = default_fee(side, notional, rates)
+            missing.append(label)
+    total = fees["buy"] + fees["sell"]
+    note = None
+    if missing:
+        which = "买卖两边都" if len(missing) == 2 else f"{missing[0]}一边"
+        note = f"没有{'成交' if len(missing) == 2 else missing[0] + '成交'}费用记录，{which}按默认费率估"
+    return {
+        "per_trade": _cent(total / 2),
+        "total": total,
+        "buy": fees["buy"],
+        "sell": fees["sell"],
+        "sample": sample,
+        "note": note,
+    }
+
+
+def sale(*, quantity: Decimal, avg_cost: Decimal, last_close: Decimal, verdict: str, lot: int = 1) -> dict | None:
+    """按最新收盘假设卖出的数字；半仓不够 2 股（2 手）返回 ``None``。"""
     try:
-        sold = sell_quantity(verdict, quantity)
+        sold = sell_quantity(verdict, quantity, lot)
     except ValueError:
         return None
     return {

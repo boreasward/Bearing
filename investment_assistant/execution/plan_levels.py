@@ -38,6 +38,11 @@ def _floor(value: Decimal) -> int:
     return int(value.to_integral_value(rounding=ROUND_FLOOR))
 
 
+def _to_lots(count: int, lot: int) -> int:
+    """Floor a positive share count to whole lots; zero and negative counts (no room) stay as they are."""
+    return count // lot * lot if count > 0 else count
+
+
 def rule_levels(ref_price: Decimal, atr: Decimal) -> dict[str, Decimal]:
     """Entry band ±0.5 ATR around the reference close, stop 2 ATR below, target1 4 ATR above."""
     return {
@@ -83,11 +88,14 @@ def size(
     ticker_value: Decimal,
     total_value: Decimal,
     params: WorkbenchConfig,
+    lot: int = 1,
 ) -> tuple[dict[str, Any], list[str]]:
     """Share count as the smallest of the risk budget and the two exposure caps.
 
     No snapshot means no equity is known: per-share risk only, status no_equity.
     A non-positive result means no room under the caps (reason no_room, shares 0).
+    ``lot`` > 1 (A-share board lots) floors each cap to whole lots before taking the smallest and
+    adds ``lot_size`` / ``lot_note`` to the result; ``lot == 1`` leaves the result untouched.
     """
     per_share_risk = ref_price - stop
     base = {
@@ -113,29 +121,34 @@ def size(
         )
     equity = _dec(snapshot["equity"])
     risk_amount = equity * _dec(params.risk_pct)
-    caps = (
+    raw_caps = (
         ("risk", _floor(risk_amount / per_share_risk)),
         ("single", _floor((equity * _dec(params.single_cap) - ticker_value) / entry_high)),
         ("total", _floor((equity * _dec(params.total_cap) - total_value) / entry_high)),
     )
+    caps = raw_caps if lot == 1 else tuple((name, _to_lots(count, lot)) for name, count in raw_caps)
     applied_cap, shares = min(caps, key=lambda cap: cap[1])
     uncapped_shares = min(caps[0][1], caps[1][1])  # v3.3：不受总仓位限制的股数，供「钱不够」判定
     invalid = ["no_room"] if shares <= 0 else []
     status = "no_room" if shares <= 0 else ("sized" if applied_cap == "risk" else "capped")
-    return (
-        {
-            "equity": equity,
-            "snapshot_id": snapshot["id"],
-            "snapshot_as_of": snapshot["as_of"],
-            **base,
-            "risk_amount": risk_amount,
-            "shares": shares,
-            "uncapped_shares": uncapped_shares,
-            "applied_cap": applied_cap,
-            "status": status,
-        },
-        invalid,
-    )
+    result = {
+        "equity": equity,
+        "snapshot_id": snapshot["id"],
+        "snapshot_as_of": snapshot["as_of"],
+        **base,
+        "risk_amount": risk_amount,
+        "shares": shares,
+        "uncapped_shares": uncapped_shares,
+        "applied_cap": applied_cap,
+        "status": status,
+    }
+    if lot != 1:
+        before = min(count for _, count in raw_caps)
+        result["lot_size"] = lot
+        result["lot_note"] = (
+            f"一手都买不起（按当前上限最多 {before} 股，不足 {lot} 股一手）" if shares <= 0 < before else None
+        )
+    return result, invalid
 
 
 def validate_levels(raw: dict[str, Any]) -> dict[str, Decimal]:
