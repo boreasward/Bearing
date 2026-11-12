@@ -24,6 +24,7 @@ from typing import Any, Generic, TypeVar
 import requests
 from requests.adapters import HTTPAdapter
 
+import investment_assistant.core.market as market
 from investment_assistant.core.versions import FETCH_POLICY_VERSION as FETCH_POLICY_VERSION
 from investment_assistant.core.redact import sanitize_reason
 
@@ -302,10 +303,11 @@ def hard_deadline(fn: Callable[[], T], *, seconds: float) -> T:
     can hang outside the transport (yfinance, spec §6.3). Exceptions from ``fn`` are re-raised in the caller."""
     box: dict[str, Any] = {}
     done = threading.Event()
+    bound = market.bind(fn)       # the thread sees the caller's market
 
     def run() -> None:
         try:
-            box['value'] = fn()
+            box['value'] = bound()
         except BaseException as exc:         # noqa: BLE001 - handed to the caller below
             box['error'] = exc
         finally:

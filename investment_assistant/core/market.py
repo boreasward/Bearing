@@ -12,6 +12,7 @@ import contextvars
 import re
 from contextlib import contextmanager
 from dataclasses import dataclass
+from decimal import Decimal
 from datetime import time
 from typing import Any, Callable, Iterator, TypeVar
 from zoneinfo import ZoneInfo
@@ -37,6 +38,16 @@ class Market:
     macro_series: tuple[str, ...]
     universe: str
     up_color: str                   # 'green' | 'red'
+    # Trading-rule items (phase 2); the defaults are the US values.
+    lot_size: int = 1               # US 1 | CN 100
+    limit_pct: Decimal | None = None    # US None | CN Decimal('0.10')
+    t_plus_1: bool = False          # US False | CN True
+    stop_term: str = "止损单"        # US 止损单 | CN 条件单
+    order_validity: str = "gtc"     # US gtc | CN day (buy / sell orders are valid for the day only)
+    open_time: time = time(9, 30)
+    close_time: time = time(16, 0)  # US 16:00 | CN 15:00
+    suspensions: bool = False       # suspension and limit-up/down data and rules are enabled for A-shares only
+    fee_by_side: bool = False       # US False | CN True (stamp duty on sells; fees estimated per side)
 
 
 class MarketUnset(RuntimeError):
@@ -52,8 +63,10 @@ US = Market(
 CN = Market(
     code="cn", label="A 股", currency="CNY", symbol="¥", currency_name="人民币",
     timezone="Asia/Shanghai", tz_label="北京", calendar="sse", settled=time(16, 0), db_schema="cn",
-    benchmark="000300.SH", rs_benchmark="000300.SH", benchmark_label="沪深 300", macro_series=(),
+    benchmark="000300.SH", rs_benchmark="000300.SH", benchmark_label="沪深 300", macro_series=("CN10Y2Y",),
     universe="csi300_main", up_color="red",
+    lot_size=100, limit_pct=Decimal("0.10"), t_plus_1=True, stop_term="条件单", order_validity="day",
+    close_time=time(15, 0), suspensions=True, fee_by_side=True,
 )
 _MARKETS = {US.code: US, CN.code: CN}
 

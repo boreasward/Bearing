@@ -31,6 +31,7 @@ class NotifyConfig:
     """Discord webhook overrides read by ``DiscordClient.from_config``; unset channels fall back to the environment."""
 
     webhooks: dict[str, str] = field(default_factory=dict)
+    page_base_url: str = ""
 
 
 @dataclass(frozen=True)
@@ -89,6 +90,15 @@ class V3Config:
         "XLC",
     )
     briefs_dir: str = ""
+    # Market-specific keys (v3.4 phase 2); the defaults are the US values.
+    tech_growth: tuple[str, ...] = ()
+    min_turnover: float = 50_000_000.0
+    fee_commission_rate: float = 0.00025
+    fee_commission_min: float = 5.0
+    fee_stamp_rate: float = 0.0005
+    fee_transfer_rate: float = 0.00001
+    universe_stale_days: int = 10
+    calendar_warn_days: int = 30
 
 
 @dataclass(frozen=True)
@@ -111,6 +121,10 @@ MARKET_DEFAULTS: dict[str, dict[str, dict[str, Any]]] = {
                 "510300.SH", "159995.SZ", "515880.SH", "159852.SZ",
                 "159819.SZ", "515030.SH", "515790.SH", "159992.SZ",
             ],
+            "tech_growth": ["电子", "计算机", "通信", "电力设备", "医药生物", "国防军工"],
+            "min_turnover": 300000000,
+            "collect_workers": 4,
+            "sec_workers": 2,
         },
     },
 }
@@ -152,8 +166,8 @@ def _config_from_dict(data: dict[str, Any]) -> AssistantConfig:
 
 
 def _apply_market(cfg: AssistantConfig, data: dict[str, Any], code: str) -> AssistantConfig:
-    """Overlay the market's defaults and then the file's ``markets.<code>`` ``workbench`` / ``v3`` sections; the
-    overlaid sections are validated again. The US is the base config and ignores the ``markets`` key."""
+    """Overlay the market's defaults and then the file's ``markets.<code>`` ``workbench`` / ``v3`` / ``notify``
+    sections (``notify.webhooks`` merge, ``page_base_url`` overrides); the overlaid sections are validated again. The US is the base config and ignores the ``markets`` key."""
     if code == "us":
         return cfg
     file_section = ((data.get("markets") or {}).get(code) or {}) if isinstance(data.get("markets"), dict) else {}
@@ -162,7 +176,18 @@ def _apply_market(cfg: AssistantConfig, data: dict[str, Any], code: str) -> Assi
             cfg = replace(cfg, workbench=_validate_workbench(_dataclass_from_dict(layer["workbench"], cfg.workbench)))
         if isinstance(layer.get("v3"), dict):
             cfg = replace(cfg, v3=_validate_v3(_dataclass_from_dict(layer["v3"], cfg.v3)))
+        if isinstance(layer.get("notify"), dict):
+            cfg = replace(cfg, notify=_overlay_notify(layer["notify"], cfg.notify))
     return cfg
+
+
+def _overlay_notify(layer: dict[str, Any], base: NotifyConfig) -> NotifyConfig:
+    values: dict[str, Any] = {}
+    if isinstance(layer.get("webhooks"), dict):
+        values["webhooks"] = {**base.webhooks, **layer["webhooks"]}
+    if "page_base_url" in layer:
+        values["page_base_url"] = str(layer["page_base_url"])
+    return replace(base, **values)
 
 
 def _dataclass_from_dict(data: dict[str, Any], base: Any) -> Any:
@@ -267,8 +292,21 @@ def _validate_v3(cfg: V3Config) -> V3Config:
         or any(later <= earlier for earlier, later in zip(horizons, horizons[1:]))
     ):
         raise ValueError("v3.rotation_horizons must be 1-5 ascending integers in [1, 60]")
+    for name in ("min_turnover", "fee_commission_rate", "fee_commission_min", "fee_stamp_rate", "fee_transfer_rate"):
+        if getattr(cfg, name) < 0:
+            raise ValueError(f"v3.{name} must be >= 0")
+    if (
+        not isinstance(cfg.tech_growth, (list, tuple))
+        or any(not isinstance(item, str) or not item.strip() for item in cfg.tech_growth)
+    ):
+        raise ValueError("v3.tech_growth must be a list of non-empty strings")
+    if cfg.universe_stale_days < 1:
+        raise ValueError("v3.universe_stale_days must be a positive integer")
+    if cfg.calendar_warn_days < 1:
+        raise ValueError("v3.calendar_warn_days must be a positive integer")
     return replace(
         cfg,
+        tech_growth=tuple(item.strip() for item in cfg.tech_growth),
         sector_etfs=tuple(str(etf).strip().upper() for etf in cfg.sector_etfs),
         daily_weekdays=tuple(cfg.daily_weekdays),
         rotation_horizons=tuple(cfg.rotation_horizons),

@@ -17,8 +17,16 @@ from investment_assistant.data.calendar import add_trading_days, is_trading_day
 
 RULE_VERSION = '1'
 MIN_BARS = 200
-# Open / close times are US sessions only in phase 1; phase 2 (spec §12.1) moves them into the market profile.
+# The US session times, kept for importers; the flow reads the current market's times via market_open / market_close.
 MARKET_OPEN, MARKET_CLOSE = time(9, 30), time(16, 0)
+
+
+def market_open() -> time:
+    return market.current().open_time
+
+
+def market_close() -> time:
+    return market.current().close_time
 
 DAYS_BELOW_MA20 = 3
 BREAKOUT_LOOKBACK = 20
@@ -59,9 +67,9 @@ def earnings_session(accepted_at: datetime) -> date | None:
     """Session whose open first reflects an earnings release; None when released intraday."""
     local = accepted_at.astimezone(market.tz())
     day = local.date()
-    if not is_trading_day(day) or local.time() >= MARKET_CLOSE:
+    if not is_trading_day(day) or local.time() >= market_close():
         return add_trading_days(day, 1)
-    if local.time() < MARKET_OPEN:
+    if local.time() < market_open():
         return day
     return None
 
@@ -72,7 +80,7 @@ def filing_session(filing: dict[str, Any]) -> date:
     if accepted is not None:
         local = accepted.astimezone(market.tz())
         day = local.date()
-        late = local.time() >= MARKET_CLOSE
+        late = local.time() >= market_close()
     else:
         day, late = filing['filing_date'], False
     return add_trading_days(day, 1) if late or not is_trading_day(day) else day

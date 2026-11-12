@@ -10,3 +10,5 @@ httpx>=0.27.0
 pytest>=8.0.0
 markdown-it-py>=3.0.0
 PyYAML>=6.0
+baostock>=0.8.9
+xlrd>=2.0.1

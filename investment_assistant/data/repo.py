@@ -8,6 +8,7 @@ from decimal import Decimal
 from typing import Any
 from psycopg.rows import dict_row
 import investment_assistant.core.market as market
+from investment_assistant.core.locks import research_lock_key
 from investment_assistant.core.dbutil import _one, _all, _plan_json
 from investment_assistant.data.identity import stock_id
 from investment_assistant.data.sec.extraction import analyze_files
@@ -41,7 +42,7 @@ def store_rows(conn, sid, dataset, rows, *, now=None):
     """
     now = now or datetime.now(UTC)
     with conn.cursor() as cur:
-        cur.execute('SELECT pg_advisory_xact_lock(hashtext(%s))', ('us-research:' + sid + ':' + dataset,))
+        cur.execute('SELECT pg_advisory_xact_lock(hashtext(%s))', (research_lock_key(sid, dataset),))
         ids = []
         for row in rows:
             payload = dict(row['payload'])
@@ -533,7 +534,7 @@ def ratio_from_primary(conn, ticker, price_date) -> Decimal:
 
 def store_observation_rows(conn, sid, dataset, rows, *, now):
     """Keep store_rows' economic revision semantics, count only IDs created by this call."""
-    conn.execute('SELECT pg_advisory_xact_lock(hashtext(%s))', ('us-research:' + sid + ':' + dataset,))
+    conn.execute('SELECT pg_advisory_xact_lock(hashtext(%s))', (research_lock_key(sid, dataset),))
     high_water_row = _one(conn, 'SELECT COALESCE(max(id), 0) AS id FROM us_research_observations '
                           'WHERE security_id = %s AND dataset = %s', (sid, dataset))
     assert high_water_row is not None  # aggregate without GROUP BY always returns a row

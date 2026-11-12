@@ -61,6 +61,7 @@ EXAMPLE = Path(__file__).resolve().parents[1] / "config" / "investment-assistant
 
 def test_example_config_has_cn_section():
     example = json.loads(EXAMPLE.read_text(encoding="utf-8"))
-    assert example["markets"]["cn"]["v3"] == {"daily_hour": 19, "daily_minute": 0}
+    assert example["markets"]["cn"]["v3"] == {"daily_hour": 19, "daily_minute": 0, "tech_growth": ["电子", "计算机", "通信", "电力设备", "医药生物", "国防军工"]}
+    assert example["markets"]["cn"]["notify"] == {"page_base_url": ""}
     with market.use("cn"):
         assert load_config(EXAMPLE).v3.daily_hour == 19

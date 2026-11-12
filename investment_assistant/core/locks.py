@@ -11,3 +11,12 @@ def family_lock_key(family_id: str) -> str:
     if current.code == 'us':
         return f'data_family:{family_id}'
     return f'{current.code}:data_family:{family_id}'
+
+
+def research_lock_key(sid: str, dataset: str) -> str:
+    """The transaction-lock key serialising writes of one security's research dataset: unchanged for the US,
+    prefixed with the market code otherwise."""
+    current = market.current()
+    if current.code == 'us':
+        return 'us-research:' + sid + ':' + dataset
+    return f'{current.code}:research:{sid}:{dataset}'

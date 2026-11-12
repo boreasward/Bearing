@@ -38,7 +38,7 @@ def test_cn_profile():
     m = market.get("cn")
     assert (m.label, m.symbol, m.currency_name, m.timezone, m.tz_label, m.db_schema, m.up_color) == ("A 股", "¥", "人民币", "Asia/Shanghai", "北京", "cn", "red")
     assert (m.benchmark, m.rs_benchmark, m.benchmark_label, m.settled) == ("000300.SH", "000300.SH", "沪深 300", time(16, 0))
-    assert (m.currency, m.calendar, m.macro_series, m.universe) == ("CNY", "sse", (), "csi300_main")
+    assert (m.currency, m.calendar, m.macro_series, m.universe) == ("CNY", "sse", ("CN10Y2Y",), "csi300_main")
 
 
 def test_codes_and_get_normalizes_and_rejects_unknown():
