@@ -184,9 +184,15 @@ def _apply_market(cfg: AssistantConfig, data: dict[str, Any], code: str) -> Assi
 def _overlay_notify(layer: dict[str, Any], base: NotifyConfig) -> NotifyConfig:
     values: dict[str, Any] = {}
     if isinstance(layer.get("webhooks"), dict):
+        for name, url in layer["webhooks"].items():
+            if not isinstance(url, str):
+                raise ValueError(f"markets notify.webhooks.{name} must be a string")
         values["webhooks"] = {**base.webhooks, **layer["webhooks"]}
     if "page_base_url" in layer:
-        values["page_base_url"] = str(layer["page_base_url"])
+        page_base_url = layer["page_base_url"]
+        if page_base_url is not None and not isinstance(page_base_url, str):
+            raise ValueError("markets notify.page_base_url must be a string")
+        values["page_base_url"] = page_base_url or ""
     return replace(base, **values)
 
 

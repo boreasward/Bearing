@@ -49,3 +49,16 @@ def test_cn_notify_webhooks_merge_and_us_ignores_market_notify(tmp_path):
 def test_cn_bad_new_keys_are_rejected(tmp_path, v3):
     with market.use("cn"), pytest.raises(ValueError):
         load_config(_write(tmp_path, {"markets": {"cn": {"v3": v3}}}))
+
+
+def test_cn_null_page_base_url_is_empty_not_the_string_none(tmp_path):
+    data = {"notify": {"page_base_url": "http://base"}, "markets": {"cn": {"notify": {"page_base_url": None}}}}
+    with market.use("cn"):
+        assert load_config(_write(tmp_path, data)).notify.page_base_url == ""
+
+
+@pytest.mark.parametrize("notify", [{"page_base_url": 8765}, {"page_base_url": ["http://x"]},
+                                    {"webhooks": {"brief": None}}, {"webhooks": {"brief": 3}}])
+def test_cn_non_string_notify_values_are_rejected(tmp_path, notify):
+    with market.use("cn"), pytest.raises(ValueError, match="notify"):
+        load_config(_write(tmp_path, {"markets": {"cn": {"notify": notify}}}))
