@@ -13,9 +13,12 @@ import unicodedata
 from datetime import UTC, datetime
 from typing import Any
 
+import investment_assistant.core.market as market
 from investment_assistant.derivation.indicators import registry
 
-BENCHMARKS = {'rs20': 'SPY', 'rs60': 'SPY', 'sector_strength': 'SPY', 'screen_rs': 'QQQ'}
+# Which market benchmark each indicator is measured against: the market benchmark (SPY in the US) or the screening
+# relative-strength benchmark (QQQ in the US).
+BENCHMARK_KIND = {'rs20': 'benchmark', 'rs60': 'benchmark', 'sector_strength': 'benchmark', 'screen_rs': 'rs_benchmark'}
 
 
 def _width(text: str) -> int:
@@ -51,7 +54,8 @@ def compute_one(indicator_id: str, ticker: str, *, now: datetime) -> dict[str, A
     session = latest_closed_session(now)
     with core_tx.read_only_tx() as conn:
         bars = data_repo.read_bars(conn, ticker, session, cutoff_at=now)
-        benchmark_id = BENCHMARKS.get(indicator_id)
+        kind = BENCHMARK_KIND.get(indicator_id)
+        benchmark_id = getattr(market.current(), kind) if kind else None
         benchmark = data_repo.read_bars(conn, benchmark_id, session, cutoff_at=now) if benchmark_id else None
     value = registry.compute(indicator_id, bars, session=session, benchmark_bars=benchmark)
     return {'id': indicator.id, 'ticker': ticker, 'value': value, 'window': indicator.window,

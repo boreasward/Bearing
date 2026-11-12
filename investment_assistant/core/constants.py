@@ -2,10 +2,8 @@
 from __future__ import annotations
 
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
-NY = ZoneInfo('America/New_York')
-BENCHMARK = 'SPY'
+BENCHMARK = 'SPY'  # the US value; the flow reads market.current().benchmark
 HISTORY_DAYS = 420          # calendar days fetched; covers MA200 plus look-backs
 SEC_EVIDENCE_DIR = Path(__file__).resolve().parents[2] / '.local/us-workbench/sec-evidence'
 

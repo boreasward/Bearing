@@ -6,10 +6,10 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from investment_assistant.core.constants import BENCHMARK, SEC_EVIDENCE_DIR
+import investment_assistant.core.market as market
+from investment_assistant.core.constants import SEC_EVIDENCE_DIR
 from investment_assistant.data.adapter_types import DEFAULT_FALLBACK_KINDS, Adapter, AdapterDeps, ToolSpec
 from investment_assistant.data.fetch_policy import Fetched, FetchError, FetchPolicy, classify_exception
-from investment_assistant.data.market_constants import MACRO_SERIES
 from investment_assistant.data.sources.edgar import EdgarSource
 
 ONCE = FetchPolicy(backoff_s=())
@@ -23,9 +23,9 @@ def targets(conn, scope, *, family, explicit=None, facts=None, universe_loader=N
         return list(dict.fromkeys(str(t).upper() if family not in {'fred', 'universe'} else str(t)
                                   for t in explicit))
     if family == 'fred':
-        return list(MACRO_SERIES)
+        return list(market.current().macro_series)
     if family == 'universe':
-        return ['nasdaq100']
+        return [market.current().universe]
     if scope != 'daily':
         raise ValueError('explicit targets required outside daily scope')
     if facts is None:
@@ -37,7 +37,7 @@ def targets(conn, scope, *, family, explicit=None, facts=None, universe_loader=N
     if universe_loader is None:
         raise ValueError('daily wide-family targets require universe_loader')
     selected.update(universe_loader().tickers)
-    head = [BENCHMARK, *facts.sector_etfs]
+    head = [market.current().benchmark, *facts.sector_etfs]
     return head + sorted(selected - set(head)) if family == 'bars' else sorted(selected - set(head))
 
 

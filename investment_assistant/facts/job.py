@@ -11,15 +11,14 @@ from zoneinfo import ZoneInfo
 import investment_assistant.analysis.pool as pool_module
 import investment_assistant.analysis.rules as rules_module
 import investment_assistant.analysis.screen_rules as screen_module
+import investment_assistant.core.market as market_profile
 import investment_assistant.core.tx as core_tx
 from investment_assistant.config import AssistantConfig, briefs_dir, load_config
-from investment_assistant.core.constants import BENCHMARK
 from investment_assistant.data import collect as data_collect
 from investment_assistant.data import repo as data_repo
 from investment_assistant.data.adapter_types import AdapterDeps
 from investment_assistant.data.adapters.bars import latest_closed_session
 from investment_assistant.data.adapters.universe import load as load_universe
-from investment_assistant.data.market_constants import MACRO_SERIES
 from investment_assistant.db import list_watchlist_items
 from investment_assistant.execution.positions import PositionError, build
 from investment_assistant.facts import collect as facts_collect
@@ -47,7 +46,8 @@ def load_inputs(conn, *, session: date, now: datetime, cfg: AssistantConfig) -> 
         watch = pool_module.from_watchlist(list_watchlist_items(conn)).tickers
     except ValueError:
         watch = ()
-    stocks = sorted((set(members) | set(watch)) - {BENCHMARK, *cfg.v3.sector_etfs})
+    profile = market_profile.current()
+    stocks = sorted((set(members) | set(watch)) - {profile.benchmark, profile.rs_benchmark, *cfg.v3.sector_etfs})
 
     def bars_of(ticker: str) -> list[dict]:
         return data_repo.read_bars(conn, ticker, session, cutoff_at=now, limit=300)
@@ -58,16 +58,17 @@ def load_inputs(conn, *, session: date, now: datetime, cfg: AssistantConfig) -> 
         "stocks": stocks,
         "bars_by_ticker": {ticker: bars_of(ticker) for ticker in stocks},
         "etf_bars": etf_bars,
-        "benchmark_bars": etf_bars.get(screen_module.BENCHMARK, []),
-        "spy_bars": bars_of(BENCHMARK),
+        # The relative-strength benchmark is a sector ETF in the US (QQQ); other markets read it separately.
+        "benchmark_bars": etf_bars[profile.rs_benchmark] if profile.rs_benchmark in etf_bars else bars_of(profile.rs_benchmark),
+        "spy_bars": bars_of(profile.benchmark),
         "earnings_by_ticker": {ticker: data_repo.latest_earnings(conn, ticker, cutoff_at=now) for ticker in stocks},
         "groups": {ticker: (sectors.get(ticker) or {}).get("group") for ticker in stocks},
         "macro_rows": {
             series: data_repo.read_macro(conn, series, end_date=session, cutoff_at=now, limit=60)
-            for series in MACRO_SERIES
+            for series in profile.macro_series
         },
         "macro_status": {
-            series: "ok" if os.environ.get("FRED_API_KEY") else "not_configured" for series in MACRO_SERIES
+            series: "ok" if os.environ.get("FRED_API_KEY") else "not_configured" for series in profile.macro_series
         },
     }
 
@@ -77,7 +78,7 @@ def compute(inputs: dict, *, session: date, cfg: AssistantConfig) -> dict:
     market view, both factor tables and the ranked list."""
     reason = rules_module.precondition(inputs["spy_bars"], session)
     if reason:
-        raise screen_module.BenchmarkMissing(f"{BENCHMARK}: {reason}")
+        raise screen_module.BenchmarkMissing(f"{market_profile.current().benchmark}: {reason}")
     screen = screen_module.evaluate(
         session=session,
         bars_by_ticker=inputs["bars_by_ticker"],

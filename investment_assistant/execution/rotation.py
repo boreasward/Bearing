@@ -11,12 +11,10 @@ from __future__ import annotations
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from statistics import median
-from zoneinfo import ZoneInfo
 
+import investment_assistant.core.market as market
 from investment_assistant.data.calendar import trading_days_between
 from investment_assistant.execution.plan_levels import _cent
-
-NY = ZoneInfo("America/New_York")
 
 VERDICTS = ("hold", "half", "full")
 VERDICT_TEXT = {"hold": "继续持有", "half": "半仓换", "full": "全仓换"}
@@ -84,7 +82,7 @@ def exposure_text(row: dict) -> str:
     if row["pct"] is None:
         text = "仓位占比 —（未提供账户资金）"
     else:
-        text = f"仓位占比 {_percent(row['pct'])}%（上限 {_cap_percent(row['cap'])}%），剩余额度 ${row['room']:f}"
+        text = f"仓位占比 {_percent(row['pct'])}%（上限 {_cap_percent(row['cap'])}%），剩余额度 {market.current().symbol}{row['room']:f}"
     return text + _INCOMPLETE_NOTE if row.get("incomplete") else text
 
 
@@ -210,7 +208,7 @@ def execution_state(*, rotation: dict, events_a: list[dict], sells_a: list[dict]
     """换仓指令的执行情况（spec §9）：撤回 / 被取代的事件优先，否则累计卖出达到指令股数为 ``done``。"""
     sold = sum((_dec(sell["quantity"]) for sell in sells_a), Decimal(0))
     ordered = sorted(sells_a, key=lambda sell: sell["executed_at"])
-    sold_session = ordered[-1]["executed_at"].astimezone(NY).date() if ordered else None
+    sold_session = ordered[-1]["executed_at"].astimezone(market.tz()).date() if ordered else None
     state = "pending"
     for event in events_a:
         if _event_rotation_id(event) != rotation["id"]:

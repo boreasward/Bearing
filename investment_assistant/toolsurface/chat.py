@@ -5,7 +5,6 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from decimal import Decimal
-from zoneinfo import ZoneInfo
 
 import investment_assistant.core.market as market
 from investment_assistant.core.texts import quantity_value
@@ -33,7 +32,6 @@ from investment_assistant.toolsurface.validation import (
 
 ENSURE_FAMILIES = ("bars", "news", "sec_filings", "earnings", "fundamentals")
 SIDE_TEXT = {"buy": "买入", "sell": "卖出"}
-NY = ZoneInfo("America/New_York")
 ADOPTED_THESIS = "补录持仓，没有入场论点"
 EXIT_TEXT = {
     "initial_stop": "初始止损",
@@ -133,7 +131,7 @@ def _respond(conn, env: ToolEnv, trade: dict, *, transition: bool) -> dict:
             plan = _adopt(conn, env, ticker, opening_request_id=trade["request_id"])
         elif plan["status"] == "pending":
             sentences = deviations(plan=plan, price=trade["price"], quantity=trade["quantity"])
-            started = trade["executed_at"].astimezone(NY).date()
+            started = trade["executed_at"].astimezone(market.tz()).date()
             plan = plan_repo.update_plan(conn, plan["id"], status="open", start_session=started, reviewed_through=None)
             plan_repo.insert_event(
                 conn,

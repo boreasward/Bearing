@@ -6,8 +6,8 @@ import json
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
-from zoneinfo import ZoneInfo
 from psycopg.rows import dict_row
+import investment_assistant.core.market as market
 from investment_assistant.core.dbutil import _one, _all, _plan_json
 from investment_assistant.data.identity import stock_id
 from investment_assistant.data.sec.extraction import analyze_files
@@ -267,7 +267,7 @@ def split_events(conn, ticker: str, *, cutoff_at: datetime | None = None) -> lis
     clause = ' AND fetched_at <= %s AND price_date <= %s' if cutoff_at is not None else ''
     params = [ticker.upper()]
     if cutoff_at is not None:
-        params += [cutoff_at, cutoff_at.astimezone(ZoneInfo('America/New_York')).date()]
+        params += [cutoff_at, cutoff_at.astimezone(market.tz()).date()]
     rows = conn.execute(
         'SELECT price_date, split_factor FROM (SELECT DISTINCT ON (price_date) price_date, split_factor '
         f'  FROM price_bars WHERE ticker = %s{clause} ORDER BY price_date, revision DESC) latest '
@@ -453,12 +453,12 @@ def latest_filing_dates(conn, tickers, *, cutoff_at: datetime) -> dict[str, date
                       '  WHERE ticker = ANY(%s) AND created_at <= %s GROUP BY ticker '
                       '  UNION ALL '
                       '  SELECT t.ticker, (max(n.published_at) '
-                      "                    AT TIME ZONE 'America/New_York')::date AS day "
+                      "                    AT TIME ZONE %s)::date AS day "
                       '  FROM news_items n JOIN news_item_tickers t ON t.news_item_id = n.id '
                       "  WHERE t.ticker = ANY(%s) AND n.source = 'sec_8k' AND n.fetched_at <= %s "
                       '  AND n.published_at IS NOT NULL AND n.published_at <= %s '
                       '  GROUP BY t.ticker) days GROUP BY ticker',
-                (list(tickers), cutoff_at, list(tickers), cutoff_at, cutoff_at))
+                (list(tickers), cutoff_at, market.current().timezone, list(tickers), cutoff_at, cutoff_at))
     return {row['ticker']: row['latest'] for row in rows}
 
 

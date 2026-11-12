@@ -11,6 +11,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
+import investment_assistant.core.market as market
 from investment_assistant.core.versions import SCREEN_VERSION as SCREEN_VERSION
 from investment_assistant.data.calendar import add_trading_days
 from investment_assistant.derivation.indicators.screen_metrics import (
@@ -24,7 +25,7 @@ ATR_PCT_MAX = Decimal('0.06')
 EARNINGS_EXCLUDE_SESSIONS = 5  # 财报排除窗口（交易日，含当天）
 MAX_NEW = 20                   # 每天新入选上限
 TRIGGER_RULES = ('trend_reclaim', 'volume_breakout')
-BENCHMARK = 'QQQ'
+BENCHMARK = 'QQQ'  # the US value; the flow reads market.current().rs_benchmark
 
 
 class BenchmarkMissing(RuntimeError):
@@ -41,7 +42,7 @@ def evaluate(*, session: date, bars_by_ticker: dict[str, list[dict[str, Any]]],
     """Screen one session over pure inputs. Data skips land in `skips`, never in `results`."""
     reason = rules.precondition(benchmark_bars, session)
     if reason:
-        raise BenchmarkMissing(f'{BENCHMARK}: {reason}')
+        raise BenchmarkMissing(f'{market.current().rs_benchmark}: {reason}')
     bench_r20, bench_r60 = _ret(benchmark_bars, 20), _ret(benchmark_bars, 60)
     results: list[dict[str, Any]] = []
     skips: dict[str, str] = {}

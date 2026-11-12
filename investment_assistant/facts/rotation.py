@@ -11,7 +11,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 
-from investment_assistant.analysis.screen_rules import BENCHMARK
+import investment_assistant.core.market as market_profile
 from investment_assistant.config import AssistantConfig
 from investment_assistant.core.texts import money_value, quantity_value
 from investment_assistant.data import repo as data_repo
@@ -196,9 +196,9 @@ def gate(
 
 
 def _stock_metrics(conn, ticker: str, *, session: date, cutoff_at: datetime, groups: dict, industry: dict) -> dict:
-    """相对强度（与名单同一公式，基准同 screen_rules.BENCHMARK）、行业与行业档位；没有日线 / 没有基准 / 日线不够 60 天时 rs 为空。"""
+    """相对强度（与名单同一公式，基准同名单的相对强度基准（market.rs_benchmark））、行业与行业档位；没有日线 / 没有基准 / 日线不够 60 天时 rs 为空。"""
     bars = data_repo.read_bars(conn, ticker, session, cutoff_at=cutoff_at, limit=300)
-    bench = data_repo.read_bars(conn, BENCHMARK, session, cutoff_at=cutoff_at, limit=300)
+    bench = data_repo.read_bars(conn, market_profile.current().rs_benchmark, session, cutoff_at=cutoff_at, limit=300)
     rs = None
     if len(bars) > 60 and len(bench) > 60:
         rs = screen_rs(bars, _ret(bench, 20), _ret(bench, 60))
@@ -431,7 +431,7 @@ def _rotation_record(conn, row: dict, *, session: date, cutoff_at: datetime, hor
             for trade in facts_repo.list_trades(conn, row["holding_ticker"])
             if trade["side"] == "sell"
             and trade["voided_at"] is None
-            and trade["executed_at"].astimezone(rotation_math.NY).date() > row["session"]
+            and trade["executed_at"].astimezone(market_profile.tz()).date() > row["session"]
         ]
         events = plan_repo.events(conn, row["holding_plan_id"])
         execution = rotation_math.execution_state(

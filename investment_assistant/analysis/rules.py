@@ -11,13 +11,13 @@ import statistics
 from dataclasses import dataclass, field
 from datetime import date, datetime, time
 from typing import Any
-from zoneinfo import ZoneInfo
 
+import investment_assistant.core.market as market
 from investment_assistant.data.calendar import add_trading_days, is_trading_day
 
 RULE_VERSION = '1'
 MIN_BARS = 200
-NY = ZoneInfo('America/New_York')
+# Open / close times are US sessions only in phase 1; phase 2 (spec §12.1) moves them into the market profile.
 MARKET_OPEN, MARKET_CLOSE = time(9, 30), time(16, 0)
 
 DAYS_BELOW_MA20 = 3
@@ -57,7 +57,7 @@ def _r(x: float) -> float:
 
 def earnings_session(accepted_at: datetime) -> date | None:
     """Session whose open first reflects an earnings release; None when released intraday."""
-    local = accepted_at.astimezone(NY)
+    local = accepted_at.astimezone(market.tz())
     day = local.date()
     if not is_trading_day(day) or local.time() >= MARKET_CLOSE:
         return add_trading_days(day, 1)
@@ -70,7 +70,7 @@ def filing_session(filing: dict[str, Any]) -> date:
     """Session on which a filing is new to the user."""
     accepted = filing.get('accepted_at')
     if accepted is not None:
-        local = accepted.astimezone(NY)
+        local = accepted.astimezone(market.tz())
         day = local.date()
         late = local.time() >= MARKET_CLOSE
     else:
@@ -153,7 +153,7 @@ def _trend_break(s: _Series, d: date) -> Candidate | None:
 def _position_drawdown(s: _Series, d: date, position: dict[str, Any]) -> Candidate | None:
     close = s.bars[s.t]['close']
     cost = float(position['avg_cost'])
-    opened = position['opened_at'].astimezone(NY).date()
+    opened = position['opened_at'].astimezone(market.tz()).date()
     high = max(b['close'] for b in s.bars if b['price_date'] >= opened)
     from_cost, from_high = _r(close / cost - 1), _r(close / high - 1)
     triggered = [name for name, hit in (('cost', from_cost <= -COST_STOP), ('trailing', from_high <= -TRAILING_STOP))

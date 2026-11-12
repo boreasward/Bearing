@@ -35,6 +35,7 @@ from __future__ import annotations
 import re
 from datetime import date, datetime
 
+import investment_assistant.core.market as market_profile
 from investment_assistant.core.texts import NO_EQUITY_TEXT, REGIME_LABEL_TEXT, money_value, price_text, quantity_value
 from investment_assistant.execution.rotation import VERDICT_TEXT, exposure_text
 from investment_assistant.facts.coverage import coverage_lines
@@ -99,7 +100,8 @@ def _market_lines(market: dict) -> list[str]:
     )
     lines.append(f"- 52 周新高 {breadth.get('new_highs', 0)} 只、新低 {breadth.get('new_lows', 0)} 只")
     spy_ret20 = market.get("spy_ret20")
-    lines.append(f"- SPY 20 日 {spy_ret20:+.1%}" if spy_ret20 is not None else "- SPY 20 日样本不足")
+    bench = market_profile.current().benchmark_label
+    lines.append(f"- {bench} 20 日 {spy_ret20:+.1%}" if spy_ret20 is not None else f"- {bench} 20 日样本不足")
     lines.extend(_etf_table_rows(market.get("etf_table") or []))
     return lines
 
@@ -259,10 +261,10 @@ def _footer_text(view: dict, *, final: bool) -> str:
     session, as_of = view["session"], view["as_of"]
     text = f"数据截至 {session:%Y-%m-%d} 收盘（采集于北京时间 {as_of:%Y-%m-%d %H:%M}）。规则未经验证，不构成投资建议。"
     if not final:
-        return text + "金额单位美元。"
+        return text + f"金额单位{market_profile.current().currency_name}。"
     footer = view.get("footer") or {}
     if not footer.get("model"):
-        return text + " 未选定模型，二次确认未做。金额单位美元。"
+        return text + f" 未选定模型，二次确认未做。金额单位{market_profile.current().currency_name}。"
     info = [
         f"运行时 {footer.get('runtime') or '—'}",
         f"提供方 {footer.get('provider') or '—'}",
@@ -276,7 +278,7 @@ def _footer_text(view: dict, *, final: bool) -> str:
     text += " " + "；".join(info) + "。"
     if footer.get("note"):
         text += footer["note"]
-    return text + "金额单位美元。"
+    return text + f"金额单位{market_profile.current().currency_name}。"
 
 
 SECTION_TITLES: tuple[tuple[str, str], ...] = (
@@ -499,7 +501,7 @@ def render_weekly(weekly: dict, *, as_of: datetime) -> str:
     sections.append(["## 名单", ("- " + "；".join(parts) + "。") if parts else "本周名单没有变化。"])
     footer = (
         f"数据截至 {weekly['week_end']:%Y-%m-%d} 收盘（采集于北京时间 {as_of:%Y-%m-%d %H:%M}）。"
-        "规则未经验证，不构成投资建议。金额单位美元。"
+        f"规则未经验证，不构成投资建议。金额单位{market_profile.current().currency_name}。"
     )
     sections.append([footer])
     return "\n\n".join("\n".join(section) for section in sections) + "\n"

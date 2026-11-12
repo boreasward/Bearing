@@ -9,9 +9,8 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 from typing import Any
-from zoneinfo import ZoneInfo
 
-NY = ZoneInfo('America/New_York')
+import investment_assistant.core.market as market
 
 
 class PositionError(ValueError):
@@ -19,7 +18,7 @@ class PositionError(ValueError):
 
 
 def _session(trade: dict[str, Any]) -> date:
-    return trade['executed_at'].astimezone(NY).date()
+    return trade['executed_at'].astimezone(market.tz()).date()
 
 
 def build(trades: list[dict[str, Any]], *, splits: list[tuple[date, Decimal]] | None = None) -> dict[str, Any]:

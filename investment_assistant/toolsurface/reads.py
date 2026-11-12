@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
-from investment_assistant.core.constants import BENCHMARK
+import investment_assistant.core.market as market_profile
 from investment_assistant.core.knowledge import agent_text, catalog
 from investment_assistant.data import repo as data_repo
 from investment_assistant.derivation.indicators import price as price_indicators
@@ -184,7 +184,7 @@ def get_indicators(env: ToolEnv, *, ticker: str) -> dict:
         bars = session_bars(conn, env, ticker)
         if not bars:
             raise ValueError("no_bars")
-        spy = session_bars(conn, env, BENCHMARK)
+        spy = session_bars(conn, env, market_profile.current().benchmark)
         return price_indicators.indicators(bars, spy or [])
 
     return env.read(_read)
