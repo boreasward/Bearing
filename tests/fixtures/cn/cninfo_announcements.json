@@ -1,0 +1,34 @@
+{
+ "totalAnnouncement": 3,
+ "totalRecordNum": 3,
+ "hasMore": false,
+ "announcements": [
+  {
+   "announcementId": "1224000003",
+   "secCode": "600089",
+   "secName": "特变电工",
+   "announcementTitle": "特变电工股份有限公司2026年第三季度报告",
+   "announcementTime": 1793203200000,
+   "adjunctUrl": "finalpage/2026-10-29/1224000003.PDF",
+   "announcementTypeName": "第三季度报告"
+  },
+  {
+   "announcementId": "1224000002",
+   "secCode": "600089",
+   "secName": "特变电工",
+   "announcementTitle": "关于召开2026年第三季度业绩说明会的公告",
+   "announcementTime": 1792425600000,
+   "adjunctUrl": "finalpage/2026-10-20/1224000002.PDF",
+   "announcementTypeName": null
+  },
+  {
+   "announcementId": "1224000001",
+   "secCode": "600089",
+   "secName": "特变电工",
+   "announcementTitle": "没有附件的公告",
+   "announcementTime": 1791561600000,
+   "adjunctUrl": null,
+   "announcementTypeName": "其他"
+  }
+ ]
+}

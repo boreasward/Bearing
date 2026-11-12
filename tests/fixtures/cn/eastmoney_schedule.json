@@ -1,0 +1,60 @@
+{
+ "version": null,
+ "result": {
+  "pages": 1,
+  "count": 6,
+  "data": [
+   {
+    "SECURITY_CODE": "600089",
+    "SECUCODE": "600089.SH",
+    "SECURITY_NAME_ABBR": "特变电工",
+    "REPORT_DATE": "2026-09-30 00:00:00",
+    "FIRST_APPOINT_DATE": "2026-10-25 00:00:00",
+    "SECOND_APPOINT_DATE": "2026-10-28 00:00:00"
+   },
+   {
+    "SECURITY_CODE": "000001",
+    "SECUCODE": "000001.SZ",
+    "SECURITY_NAME_ABBR": "平安银行",
+    "REPORT_DATE": "2026-09-30 00:00:00",
+    "FIRST_APPOINT_DATE": "2026-10-24 00:00:00",
+    "SECOND_APPOINT_DATE": null
+   },
+   {
+    "SECURITY_CODE": "688001",
+    "SECUCODE": "688001.SH",
+    "SECURITY_NAME_ABBR": "科创股",
+    "REPORT_DATE": "2026-09-30 00:00:00",
+    "FIRST_APPOINT_DATE": "2026-10-26 00:00:00",
+    "SECOND_APPOINT_DATE": null
+   },
+   {
+    "SECURITY_CODE": "300750",
+    "SECUCODE": "300750.SZ",
+    "SECURITY_NAME_ABBR": "创业股",
+    "REPORT_DATE": "2026-09-30 00:00:00",
+    "FIRST_APPOINT_DATE": "2026-10-27 00:00:00",
+    "SECOND_APPOINT_DATE": null
+   },
+   {
+    "SECURITY_CODE": "430001",
+    "SECUCODE": "430001.BJ",
+    "SECURITY_NAME_ABBR": "北交股",
+    "REPORT_DATE": "2026-09-30 00:00:00",
+    "FIRST_APPOINT_DATE": "2026-10-28 00:00:00",
+    "SECOND_APPOINT_DATE": null
+   },
+   {
+    "SECURITY_CODE": "002594",
+    "SECUCODE": "002594.SZ",
+    "SECURITY_NAME_ABBR": "比亚迪",
+    "REPORT_DATE": "2026-09-30 00:00:00",
+    "FIRST_APPOINT_DATE": null,
+    "SECOND_APPOINT_DATE": null
+   }
+  ]
+ },
+ "success": true,
+ "message": "ok",
+ "code": 0
+}
