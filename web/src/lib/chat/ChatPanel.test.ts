@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/sv
 import ChatPanel from './ChatPanel.svelte'
 import * as stores from '$lib/stores'
 import { fixture } from '$lib/views/test-fixtures'
+import { setMarket } from '$lib/markets.svelte'
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 const frame = (kind: string, payload: Record<string, unknown> = {}) => `event: ${kind}\ndata: ${JSON.stringify({ kind, ...payload })}\n\n`
@@ -34,7 +35,7 @@ async function send(text = '问题') {
   await fireEvent.input(screen.getByLabelText('提问'), { target: { value: text } })
   await fireEvent.click(screen.getByRole('button', { name: '发送' }))
 }
-afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); setMarket('us'); location.hash = '' })
 
 describe('ChatPanel', () => {
   it('start_frame_sets_agent_session_and_tool_end_fetches_the_call', async () => {
@@ -329,4 +330,27 @@ it.each([false, true])('renders a saved JSON null normally in history=%s', async
  expect(await screen.findByText('这次查询没有返回记录')).toBeInTheDocument()
  expect(screen.queryByText('这次调用早于 v3.2.1，没有保留结果')).not.toBeInTheDocument()
  if (history) expect(screen.getByText('没有近期财报')).toBeInTheDocument()
+})
+
+describe('ChatPanel market', () => {
+  it('发消息的 SSE 请求带当前市场', async () => {
+    setMarket('cn')
+    const s = setup(); await send()
+    const sent = s.fetcher.mock.calls.find(([url]) => String(url).endsWith('/messages'))!
+    expect((sent[1]!.headers as Record<string, string>)['X-Market']).toBe('cn')
+    expect((sent[1]!.headers as Record<string, string>).Accept).toBe('text/event-stream')
+    s.emit('done'); s.close()
+  })
+  it('新建对话后的链接带当前市场前缀', async () => {
+    setMarket('cn')
+    const s = setup()
+    s.fetcher.mockImplementation(async (url, init) => {
+      const path = String(url)
+      if (path === '/api/chats' && init?.method === 'POST') return json({ chat_id: 'c2' })
+      return json({ ...detail, chat: { ...detail.chat, chat_id: 'c2' } })
+    })
+    await waitFor(() => expect(screen.getByLabelText('提问')).toBeEnabled())
+    await (s.view.component as unknown as { createChat(): Promise<string | null> }).createChat()
+    expect(location.hash).toBe('#cn/chat/c2')
+  })
 })

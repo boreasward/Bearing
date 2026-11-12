@@ -1,3 +1,5 @@
+import type { MarketCode } from './markets.svelte'
+
 export type ViewName = 'today' | 'account' | 'market' | 'plans' | 'research' | 'retrospect' | 'jobs'
 export type Route =
   | { kind: 'chat'; chatId: string | null }
@@ -6,8 +8,16 @@ export type Route =
 
 const views = new Set<string>(['today', 'account', 'market', 'plans', 'research', 'retrospect', 'jobs'])
 
+const MARKET_PREFIX = /^(cn|us)(?:\/|$)/
+
+/** The market named by the link's `cn/` or `us/` prefix; links without one (old links, `#`) name none. */
+export function marketOfHash(hash: string): MarketCode | null {
+  const match = MARKET_PREFIX.exec(hash.replace(/^#/, '').split('?')[0])
+  return match ? (match[1] as MarketCode) : null
+}
+
 export function parseHash(hash: string): Route {
-  const path = hash.replace(/^#/, '').split('?')[0]
+  const path = hash.replace(/^#/, '').split('?')[0].replace(MARKET_PREFIX, '')
   const home: Route = { kind: 'chat', chatId: null }
   if (path === '_ui') return { kind: 'gallery' }
   const [name, value, extra] = path.split('/')
@@ -23,8 +33,10 @@ export function parseHash(hash: string): Route {
   return home
 }
 
-export function hrefOf(route: Route): string {
+/** In-app link for a route; `us` links carry no prefix (old links stay byte-identical), `cn` ones start `#cn`. */
+export function hrefOf(route: Route, market: MarketCode = 'us'): string {
   if (route.kind === 'gallery') return '#_ui'
-  if (route.kind === 'chat') return route.chatId ? `#chat/${encodeURIComponent(route.chatId)}` : '#'
-  return `#${route.view}${route.id === null ? '' : `/${route.id}`}`
+  const prefix = market === 'us' ? '' : `${market}/`
+  if (route.kind === 'chat') return route.chatId ? `#${prefix}chat/${encodeURIComponent(route.chatId)}` : `#${prefix.replace(/\/$/, '')}`
+  return `#${prefix}${route.view}${route.id === null ? '' : `/${route.id}`}`
 }

@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { get, post, del, patch, put } from './api'
+import { setMarket } from './markets.svelte'
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => { vi.restoreAllMocks(); setMarket('us') })
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
 
@@ -41,5 +42,18 @@ describe('api client', () => {
     // detail 是对象（例如 active_plan_exists 带回已有计划）时只给错误码
     vi.stubGlobal('fetch', vi.fn(async () => json({ error: 'active_plan_exists', detail: { id: 3 } }, 400)))
     await expect(put('/api/x', {})).rejects.toThrow(/^active_plan_exists$/)
+  })
+
+  it('每个方法都带 X-Market，跟随当前市场', async () => {
+    const f = vi.fn(async () => json({})); vi.stubGlobal('fetch', f)
+    await get('/api/x'); setMarket('cn'); await post('/api/x', {}); await del('/api/x'); await patch('/api/x', {}); await put('/api/x', {}); setMarket('us')
+    const seen = (f.mock.calls as unknown as [string, RequestInit][]).map(([, init]) => (init.headers as Record<string, string>)['X-Market'])
+    expect(seen).toEqual(['us', 'cn', 'cn', 'cn', 'cn'])
+  })
+  it('市场头不挤掉原有请求头', async () => {
+    const f = vi.fn(async () => json({})); vi.stubGlobal('fetch', f)
+    await post('/api/x', {})
+    const init = (f.mock.calls as unknown as [string, RequestInit][])[0][1]
+    expect(init.headers).toEqual({ Accept: 'application/json', 'Content-Type': 'application/json', 'X-Market': 'us' })
   })
 })
