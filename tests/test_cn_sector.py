@@ -43,7 +43,7 @@ def test_parse_sw_table_maps_stock_to_level1_by_code_prefix():
                      "002594.SZ": ("280101", "汽车"), "600519.SH": ("340501", "食品饮料"),
                      "000063.SZ": ("730101", "通信"), "601899.SH": ("240201", "有色金属"),
                      "600584.SH": ("270301", "电子")}
-    # not kept: gem / star codes, an unknown prefix (600000), an empty code (600036), the footnote row; first row wins
+    # not kept: gem / star codes, an unknown prefix (600000), an empty code (600036), the footnote row; the row with the latest 计入日期 wins
 
 
 def test_parse_sw_table_honours_a_configurable_prefix_length():

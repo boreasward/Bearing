@@ -1,7 +1,7 @@
 """Index daily bars from the index company's quote endpoint (csindex ``index-perf``).
 
 The response layout (``data`` rows with ``tradeDate`` as ``YYYYMMDD``, ``open``, ``high``, ``low``, ``close`` and
-``tradingVol`` in units of 10 thousand lots) is the assumed one; compare a real response before relying on it. An index
+``tradingVol`` already in shares, checked against a real response 2026-11-12). An index
 volume feeds no rule, so it only has to be a non-negative integer.
 """
 from __future__ import annotations
@@ -15,7 +15,7 @@ from investment_assistant.data.fetch_policy import FetchError
 
 URL = "https://www.csindex.com.cn/csindex-home/perf/index-perf"
 MIN_INTERVAL_S = 0.5
-SHARES_PER_UNIT = 1_000_000         # 10 thousand lots x 100 shares
+SHARES_PER_UNIT = 1                 # real response: tradingVol is already in shares (matches Tencent lots x 100)
 
 
 def _number(value) -> Decimal | None:

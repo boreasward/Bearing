@@ -14,11 +14,11 @@ from investment_assistant.data.cn import net
 from investment_assistant.data.fetch_policy import FetchError
 
 # Download link of the constituent workbook (assumption: verify the URL and the column names in go-live step R3).
-URL = ('https://csi-web-dev.oss-cn-shanghai-finance-1-pub.aliyuncs.com/static/html/csindex/public/uploads/file/'
+URL = ('https://oss-ch.csindex.com.cn/static/html/csindex/public/uploads/file/'
        'autofile/cons/000300cons.xls')
 FILE_NAME = '000300cons.xls'
-CODE_KEY, NAME_KEY = '成分券代码', '成分券名称'
-_CHINESE_HEAD = re.compile(r'^[一-鿿]+')        # the real header is bilingual: '成分券代码Constituent Code'
+CODE_KEY, NAME_KEY = '成份券代码', '成份券名称'
+_CHINESE_HEAD = re.compile(r'^[一-鿿]+')        # the real header is bilingual: '成份券代码Constituent Code'
 
 
 def _board_of_rejected(digits: str) -> str:

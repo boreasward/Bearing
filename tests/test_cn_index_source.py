@@ -13,7 +13,7 @@ from investment_assistant.data.sources import cn_index
 
 PAYLOAD = {"code": "200", "msg": "success", "data": [
     {"tradeDate": "20261111", "indexCode": "000300", "open": "4000.10", "high": "4050.20", "low": "3990.00",
-     "close": "4030.50", "tradingVol": "21234.56"},
+     "close": "4030.50", "tradingVol": "21234560000"},
     {"tradeDate": "20261110", "indexCode": "000300", "open": "3980.00", "high": "4010.00", "low": "3970.00",
      "close": "4000.00", "tradingVol": "20000"},
     {"tradeDate": "20261109", "indexCode": "000300", "open": "", "high": "4010.00", "low": "3970.00",
@@ -31,7 +31,7 @@ def test_fetch_index_bars_parses_rows_oldest_first():
     rows = cn_index.fetch_index_bars("000300.SH", start=date(2026, 11, 1), end=date(2026, 11, 11), fetch=fetch)
     assert [r["price_date"] for r in rows] == [date(2026, 11, 10), date(2026, 11, 11)]
     assert rows[1] == {"price_date": date(2026, 11, 11), "open": D("4000.10"), "high": D("4050.20"), "low": D("3990.00"),
-                       "close": D("4030.50"), "volume": 21_234_560_000}           # 21234.56 (10 thousand lots) in shares
+                       "close": D("4030.50"), "volume": 21_234_560_000}           # tradingVol is already in shares
     assert seen[0][0] == "https://www.csindex.com.cn/csindex-home/perf/index-perf"
     assert seen[0][1]["params"] == {"indexCode": "000300", "startDate": "20261101", "endDate": "20261111"}
     assert all(isinstance(r["volume"], int) and r["volume"] >= 0 for r in rows)

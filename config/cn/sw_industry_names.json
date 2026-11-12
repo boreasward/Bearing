@@ -1,6 +1,6 @@
 {
-  "checked_on": "unverified: written 2026-11-12 from memory of the 2021 edition, not compared with the real file (go-live step R3)",
-  "source": "Shenwan Hongyuan (swsresearch.com) 2021 edition, 31 level-1 industries; the code prefixes below are from memory (level-1 code = two digits + 0000) and the real stock-classification file's industry-code format is UNVERIFIED: in go-live step R3 compare prefix_length, the prefixes and every name with the downloaded file and then replace this text with the real source and checked date",
+  "checked_on": "verified 2026-11-12 against SwClass2021/SwClassCode_2021.xls (31 level-1 codes xx0000, all prefixes and names equal) and StockClassifyUse_stock.xls (columns 股票代码、计入日期、行业代码、更新日期; one row per classification a stock ever had)",
+  "source": "Shenwan Hongyuan (swsresearch.com) 2021 edition, 31 level-1 industries; prefix = first two digits of the six-digit industry code",
   "prefix_length": 2,
   "level1_by_prefix": {
     "11": "农林牧渔",

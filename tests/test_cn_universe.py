@@ -54,8 +54,8 @@ class _FakeHs300:
         self.queries.append(name)
         assert name == "query_hs300_stocks"
         return [{"updateDate": "2026-11-09",
-                 "code": ("sh." if row["成分券代码"][0] == "6" else "sz.") + row["成分券代码"],
-                 "code_name": row["成分券名称"]} for row in self.rows]
+                 "code": ("sh." if row["成份券代码"][0] == "6" else "sz.") + row["成份券代码"],
+                 "code_name": row["成份券名称"]} for row in self.rows]
 
 
 class _Boom:
@@ -96,12 +96,12 @@ def test_non_main_board_rows_are_dropped_and_counted():              # M8；Revi
 
 
 def test_parse_keeps_the_first_of_a_duplicate_and_counts_bse_and_other():
-    rows = [{"成分券代码": "600089", "成分券名称": "特变电工"}, {"成分券代码": "600089", "成分券名称": "重复名"},
-            {"成分券代码": 1, "成分券名称": "平安银行"},                 # a spreadsheet may hand the code over as an int
-            {"成分券代码": "430047", "成分券名称": "北交所甲"}, {"成分券代码": "831010", "成分券名称": "北交所乙"},
-            {"成分券代码": "920001", "成分券名称": "北交所丙"}, {"成分券代码": "", "成分券名称": "空"},
-            {"成分券代码": "abc", "成分券名称": "乱码"}, {"成分券代码": "301001", "成分券名称": "创业板"},
-            {"成分券代码": "689009", "成分券名称": "科创板"}]
+    rows = [{"成份券代码": "600089", "成份券名称": "特变电工"}, {"成份券代码": "600089", "成份券名称": "重复名"},
+            {"成份券代码": 1, "成份券名称": "平安银行"},                 # a spreadsheet may hand the code over as an int
+            {"成份券代码": "430047", "成份券名称": "北交所甲"}, {"成份券代码": "831010", "成份券名称": "北交所乙"},
+            {"成份券代码": "920001", "成份券名称": "北交所丙"}, {"成份券代码": "", "成份券名称": "空"},
+            {"成份券代码": "abc", "成份券名称": "乱码"}, {"成份券代码": "301001", "成份券名称": "创业板"},
+            {"成份券代码": "689009", "成份券名称": "科创板"}]
     with market.use("cn"):
         members, info = cn_csindex.parse_constituents(rows)
     assert members == [("600089.SH", "特变电工"), ("000001.SZ", "平安银行")]
@@ -116,9 +116,9 @@ def test_parse_constituents_is_independent_of_the_current_market():
 def test_baostock_hs300_rows_map_to_the_same_constituents():
     rows = [{"code": "sh.600089", "code_name": "特变电工"}, {"code": "sz.000001", "code_name": "平安银行"},
             {"code": "sz.300750", "code_name": "宁德时代"}]
-    assert cn_csindex.baostock_rows(rows) == [{"成分券代码": "600089", "成分券名称": "特变电工"},
-                                              {"成分券代码": "000001", "成分券名称": "平安银行"},
-                                              {"成分券代码": "300750", "成分券名称": "宁德时代"}]
+    assert cn_csindex.baostock_rows(rows) == [{"成份券代码": "600089", "成份券名称": "特变电工"},
+                                              {"成份券代码": "000001", "成份券名称": "平安银行"},
+                                              {"成份券代码": "300750", "成份券名称": "宁德时代"}]
 
 
 def test_fetch_constituents_reads_the_file_and_trims_bilingual_headers(monkeypatch):
@@ -128,8 +128,8 @@ def test_fetch_constituents_reads_the_file_and_trims_bilingual_headers(monkeypat
 
     def fake_read_excel(buffer, **kwargs):
         seen.update(kwargs, content=buffer.read())
-        return pandas.DataFrame({"日期Date": ["20261112"], "成分券代码Constituent Code": ["600089"],
-                                 "成分券名称Constituent Name": ["特变电工"]})
+        return pandas.DataFrame({"日期Date": ["20261112"], "成份券代码Constituent Code": ["600089"],
+                                 "成份券名称Constituent Name": ["特变电工"]})
 
     calls = []
 
@@ -139,7 +139,7 @@ def test_fetch_constituents_reads_the_file_and_trims_bilingual_headers(monkeypat
 
     monkeypatch.setattr(pandas, "read_excel", fake_read_excel)
     rows = cn_csindex.fetch_constituents(fetch=fetch)
-    assert rows == [{"日期": "20261112", "成分券代码": "600089", "成分券名称": "特变电工"}]
+    assert rows == [{"日期": "20261112", "成份券代码": "600089", "成份券名称": "特变电工"}]
     assert seen["engine"] == "xlrd" and seen["dtype"] is str and seen["content"] == b"xls-bytes"
     assert calls[0][0].endswith("/000300cons.xls") and calls[0][1]["target"] == "000300cons.xls"
 
@@ -202,10 +202,10 @@ def test_garbage_file_without_backup_stores_nothing(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("count, accepted", [(199, False), (200, True), (300, True), (301, False)])
 def test_main_board_member_count_must_be_between_200_and_300(tmp_path, monkeypatch, count, accepted):
-    unique = {r["成分券代码"]: r for r in _rows() if r["成分券代码"][:3] in MAIN_PREFIXES}
+    unique = {r["成份券代码"]: r for r in _rows() if r["成份券代码"][:3] in MAIN_PREFIXES}
     main = list(unique.values())[:count]
     if len(main) < count:                       # 250 main-board rows in the fixture: pad with unique extra codes
-        main += [{"成分券代码": f"603{900 + i}", "成分券名称": f"补{i}"} for i in range(count - len(main))]
+        main += [{"成份券代码": f"603{900 + i}", "成份券名称": f"补{i}"} for i in range(count - len(main))]
     tally = _run_universe(monkeypatch, sources={"csindex": _FakeCsindex(main)}, directory=tmp_path)
     assert (_status(tally) == "success") is accepted
 

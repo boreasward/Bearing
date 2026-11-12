@@ -14,6 +14,7 @@ import hashlib
 import html
 import json
 import re
+import time
 from collections.abc import Callable, Iterable
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -54,7 +55,7 @@ STATEMENT_REPORTS = (
 SCHEDULE_REPORT = "RPT_PUBLIC_BS_APPOIN"
 YIELD_REPORT = "RPTA_WEB_TREASURYYIELD"
 YIELD_2Y, YIELD_10Y = "EMM00588704", "EMM00166466"          # the 2-year and 10-year columns of the yield table
-SUSPEND_REPORT = "RPT_CUSTOM_SUSPEND_DATA"
+SUSPEND_REPORT = "RPT_CUSTOM_SUSPEND_DATA_INTERFACE"        # checked 2026-11-12: the report answers per DATETIME only
 EMPTY_RESULT_CODE = 9201                                      # "返回数据为空": a table with no row, not an error
 
 _MAIN_BOARD = {"600": "SH", "601": "SH", "603": "SH", "605": "SH", "000": "SZ", "001": "SZ", "002": "SZ", "003": "SZ"}
@@ -318,19 +319,35 @@ def _is_trading_day(day: date) -> bool:
         return False
 
 
-def fetch_suspended_days(*, start: date, end: date, fetch: Callable | None = None) -> dict[str, set[date]]:
-    """``{ticker: suspended trading days inside [start, end]}`` for main-board codes; a suspension with no end date yet
-    runs to ``end``."""
+_SUSPEND_CACHE: dict[date, tuple[float, set[str]]] = {}      # day -> (fetched at, tickers suspended that day)
+_SUSPEND_TTL_S = 3600
+_monotonic = time.monotonic                                      # tests replace it
+
+
+def _suspended_on(fetch, day: date) -> set[str]:
+    """Main-board tickers the table lists as suspended on ``day`` (the report only answers one ``DATETIME`` at a time;
+    cached in-process for an hour so a per-ticker loop asks once per day)."""
+    cached = _SUSPEND_CACHE.get(day)
+    if cached is not None and _monotonic() - cached[0] < _SUSPEND_TTL_S:
+        return cached[1]
     rows, _ = _table(fetch, SUSPEND_REPORT, target="suspensions", sort="SUSPEND_START_DATE",
-                     flt=f"(SUSPEND_START_DATE<='{end.isoformat()}')(SUSPEND_END_DATE>='{start.isoformat()}')")
-    out: dict[str, set[date]] = {}
+                     flt=f"(MARKET=\"全部\")(DATETIME='{day.isoformat()}')")
+    tickers = set()
     for row in rows:
         ticker, first = main_board_ticker(row.get("SECURITY_CODE")), to_date(row.get("SUSPEND_START_DATE"))
-        if ticker is None or first is None:
-            continue
-        last = to_date(row.get("SUSPEND_END_DATE")) or end
-        for day in _days(max(first, start), min(last, end)):
-            if _is_trading_day(day):
+        if ticker is not None and first is not None and first <= day:
+            tickers.add(ticker)
+    _SUSPEND_CACHE[day] = (_monotonic(), tickers)
+    return tickers
+
+
+def fetch_suspended_days(*, start: date, end: date, fetch: Callable | None = None) -> dict[str, set[date]]:
+    """``{ticker: suspended trading days inside [start, end]}`` for main-board codes: one table query per trading day
+    (days the calendar does not cover are skipped, never invented)."""
+    out: dict[str, set[date]] = {}
+    for day in _days(start, end):
+        if _is_trading_day(day):
+            for ticker in _suspended_on(fetch, day):
                 out.setdefault(ticker, set()).add(day)
     return out
 

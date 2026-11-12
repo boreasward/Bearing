@@ -209,20 +209,53 @@ def test_announcements_garbage_payload_is_a_parse_failure():
 
 # ---------------------------------------------------------------- suspensions (Task 5's backup source)
 
-def test_suspended_days_expand_over_trading_days_inside_the_window():
-    data = [{"SECURITY_CODE": "600089", "SUSPEND_START_DATE": "2026-11-05 00:00:00", "SUSPEND_END_DATE": "2026-11-09 00:00:00"},
-            {"SECURITY_CODE": "688001", "SUSPEND_START_DATE": "2026-11-05 00:00:00", "SUSPEND_END_DATE": "2026-11-05 00:00:00"},
-            {"SECURITY_CODE": "000001", "SUSPEND_START_DATE": "2026-11-11 00:00:00", "SUSPEND_END_DATE": None}]
-    transport = Transport(lambda url, params: Fetched(_bytes({"result": {"pages": 1, "data": data}, "success": True})))
+@pytest.fixture(autouse=True)
+def _fresh_suspension_cache():
+    em._SUSPEND_CACHE.clear()
+    yield
+    em._SUSPEND_CACHE.clear()
+
+
+def _day_of(params) -> str:
+    return params["filter"].split("DATETIME='")[1].split("'")[0]
+
+
+def test_suspended_days_are_one_query_per_trading_day_inside_the_window():
+    by_day = {"2026-11-05": ["600089", "688001"], "2026-11-06": ["600089"], "2026-11-09": ["600089"],
+              "2026-11-11": ["000001"], "2026-11-12": ["000001"]}
+
+    def answer(url, params):
+        rows = [{"SECURITY_CODE": code, "SUSPEND_START_DATE": "2026-11-05 00:00:00"} for code in by_day.get(_day_of(params), [])]
+        return Fetched(_bytes({"result": {"pages": 1, "data": rows}, "success": True}) if rows
+                       else _bytes({"result": None, "success": False, "code": 9201}))
+
+    transport = Transport(answer)
     got = em.fetch_suspended_days(start=date(2026, 11, 1), end=date(2026, 11, 12), fetch=transport)
-    # 2026-11-07/08 is a weekend; the open-ended suspension runs to the end of the window
+    # 2026-11-07/08 is a weekend (no query); 688001 is a STAR code and is dropped
     assert got == {"600089.SH": {date(2026, 11, 5), date(2026, 11, 6), date(2026, 11, 9)},
                    "000001.SZ": {date(2026, 11, 11), date(2026, 11, 12)}}
+    flts = [c["params"]["filter"] for c in transport.calls]
+    assert len(flts) == 9 and all(f.startswith('(MARKET="全部")(DATETIME=') for f in flts)
+    assert transport.calls[0]["params"]["reportName"] == "RPT_CUSTOM_SUSPEND_DATA_INTERFACE"
 
 
 def test_suspended_days_with_an_empty_table_is_an_empty_mapping():
     empty = _bytes({"result": None, "success": False, "code": 9201})
     assert em.fetch_suspended_days(start=date(2026, 11, 1), end=date(2026, 11, 12), fetch=Transport(lambda u, p: empty)) == {}
+
+
+def test_a_suspension_listed_before_its_start_date_is_not_counted():
+    rows = [{"SECURITY_CODE": "600089", "SUSPEND_START_DATE": "2026-11-12 00:00:00"}]
+    transport = Transport(lambda url, params: Fetched(_bytes({"result": {"pages": 1, "data": rows}, "success": True})))
+    got = em.fetch_suspended_days(start=date(2026, 11, 11), end=date(2026, 11, 12), fetch=transport)
+    assert got == {"600089.SH": {date(2026, 11, 12)}}
+
+
+def test_suspension_table_is_asked_once_per_day_for_all_tickers():
+    transport = Transport(lambda url, params: Fetched(_bytes({"result": None, "success": False, "code": 9201})))
+    em.fetch_suspended_days(start=date(2026, 11, 10), end=date(2026, 11, 12), fetch=transport)
+    em.fetch_suspended_days(start=date(2026, 11, 10), end=date(2026, 11, 12), fetch=transport)
+    assert len(transport.calls) == 3
 
 
 def test_a_transport_failure_passes_through_unchanged():
@@ -247,12 +280,11 @@ def test_default_transport_is_the_shared_net_layer_with_a_gap_between_requests(m
 
 
 def test_suspended_days_outside_the_calendar_coverage_are_not_invented():
-    data = [{"SECURITY_CODE": "600089", "SUSPEND_START_DATE": "2026-12-30 00:00:00", "SUSPEND_END_DATE": "2027-01-05 00:00:00"}]
-    transport = Transport(lambda url, params: Fetched(_bytes({"result": {"pages": 1, "data": data}, "success": True})))
+    rows = [{"SECURITY_CODE": "600089", "SUSPEND_START_DATE": "2026-12-30 00:00:00"}]
+    transport = Transport(lambda url, params: Fetched(_bytes({"result": {"pages": 1, "data": rows}, "success": True})))
     got = em.fetch_suspended_days(start=date(2026, 12, 28), end=date(2027, 1, 6), fetch=transport)
-    assert got == {"600089.SH": {date(2026, 12, 30), date(2026, 12, 31)}}          # 2027 is not covered: no row at all
-    flt = transport.calls[0]["params"]["filter"]
-    assert "SUSPEND_START_DATE<='2027-01-06'" in flt and "SUSPEND_END_DATE>='2026-12-28'" in flt
+    assert got == {"600089.SH": {date(2026, 12, 30), date(2026, 12, 31)}}          # 2027 is not covered: no row, no query
+    assert {_day_of(c["params"]) for c in transport.calls} == {"2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31"}
 
 
 def test_a_table_longer_than_the_page_cap_is_a_failure_not_a_truncation():

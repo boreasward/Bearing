@@ -30,8 +30,7 @@ PDF_BASE = "http://static.cninfo.com.cn/"
 SCHEDULE_URL = "http://www.cninfo.com.cn/new/information/getPrbookInfo"
 ANNOUNCEMENT_PAGE_SIZE = 30
 ANNOUNCEMENT_MAX_PAGES = 10
-SCHEDULE_PAGE_SIZE = 200
-SCHEDULE_MAX_PAGES = 40
+SCHEDULE_PAGE_SIZE = 10          # the endpoint ignores pageSize: every page has 10 rows (checked 2026-11-12)
 
 _LAST: dict[str, float] = {}
 _LOCK = threading.Lock()
@@ -124,32 +123,59 @@ def fetch_announcements(ticker: str, *, since: date, until: date, fetch: Callabl
     return rows
 
 
+_SCHEDULE_MARKET = {"SH": "shmb", "SZ": "szmb"}      # main boards; the endpoint answers a system error without a ``market``
+_SCHEDULE_DATE_KEYS = ("f006d_0102", "f005d_0102", "f004d_0102", "f003d_0102", "f002d_0102")   # actual, 3rd..1st change, first appointment
+
+
 def parse_schedule(payload) -> tuple[dict[str, date], bool]:
-    """``({ticker: first scheduled disclosure date}, has_more)`` of one page of the appointment table (main board only)."""
-    if not isinstance(payload, dict) or not isinstance(payload.get("prbookinfos"), list):
+    """``({ticker: latest scheduled disclosure date}, has_next_page)`` of one page of the appointment table (main board only)."""
+    if not isinstance(payload, dict) or not (isinstance(payload.get("prbookinfos"), list)
+                                              or (payload.get("prbookinfos") is None and "hasNextPage" in payload)):
         raise FetchError("巨潮预约披露表的响应格式不对", kind="parse")
     out = {}
-    for row in payload["prbookinfos"]:
+    for row in payload["prbookinfos"] or []:      # a period nobody has scheduled yet answers ``null``
         if not isinstance(row, dict):
             continue
-        ticker, day = main_board_ticker(row.get("SECCODE")), to_date(row.get("F001D"))
+        ticker = main_board_ticker(row.get("seccode"))
+        day = next((d for d in (to_date(row.get(key)) for key in _SCHEDULE_DATE_KEYS) if d), None)
         if ticker and day:
             out[ticker] = day
-    return out, bool(payload.get("hasMore"))
+    return out, bool(payload.get("hasNextPage"))
+
+
+def fetch_ticker_schedule(ticker: str, report_period: date, *, fetch: Callable | None = None) -> date | None:
+    """The scheduled disclosure date of one ticker for one report period, or None when the table has no row for it.
+
+    One request per ticker: the endpoint pages 10 rows at a time and ignored every page-number parameter tried on
+    2026-11-12 (``pageNum`` and four other names, in the body and in the query string), so the whole table cannot be read;
+    ``stockCode`` narrows it to one row."""
+    code, _, board = ticker.partition(".")
+    market = _SCHEDULE_MARKET.get(board)
+    if market is None or main_board_ticker(code) != ticker:
+        return None
+    data = {"sectionTime": report_period.isoformat(), "firstTime": "", "lastTime": "", "market": market,
+            "stockCode": code, "orderClos": "", "isDesc": "false", "pageSize": SCHEDULE_PAGE_SIZE, "pageNum": 1}
+    page, _ = parse_schedule(_post(fetch, SCHEDULE_URL, data, target=f"earnings_schedule:{ticker}"))
+    return page.get(ticker)
+
+
+class PerTickerSchedule(dict):
+    """A ``{ticker: date}`` view of one report period that asks the vendor per ticker on first use (and remembers the
+    answer), so the earnings adapter can treat this backup like a downloaded table."""
+
+    def __init__(self, report_period: date, fetch: Callable | None = None):
+        super().__init__()
+        self._period, self._fetch, self._asked = report_period, fetch, set()
+
+    def get(self, ticker, default=None):
+        if ticker not in self._asked:
+            day = fetch_ticker_schedule(ticker, self._period, fetch=self._fetch)
+            self._asked.add(ticker)
+            if day is not None:
+                self[ticker] = day
+        return super().get(ticker, default)
 
 
 def fetch_earnings_schedule(report_period: date, *, fetch: Callable | None = None) -> dict[str, date]:
-    """The disclosure appointment table of one report period (backup source; same shape as eastmoney's)."""
-    out: dict[str, date] = {}
-    for number in range(1, SCHEDULE_MAX_PAGES + 1):
-        data = {"sectionTime": report_period.isoformat(), "firstTime": "", "lastTime": "", "market": "",
-                "stockCode": "", "orderClos": "", "isDesc": "false", "pageSize": SCHEDULE_PAGE_SIZE, "pageNum": number}
-        page, more = parse_schedule(_post(fetch, SCHEDULE_URL, data, target=f"earnings_schedule:{report_period.isoformat()}"))
-        out.update(page)
-        if not more:
-            break
-    else:
-        raise FetchError(f"巨潮预约披露表超过 {SCHEDULE_MAX_PAGES} 页仍有更多，结果不完整", kind="parse",
-                         target=f"earnings_schedule:{report_period.isoformat()}")
-    return out
-
+    """The disclosure appointment table of one report period (backup source), read lazily per ticker."""
+    return PerTickerSchedule(report_period, fetch)

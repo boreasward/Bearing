@@ -93,29 +93,34 @@ def test_a_failure_of_the_transport_passes_through():
     assert exc.value.kind == "http_429"
 
 
-def test_earnings_schedule_backup_has_the_same_shape_and_main_board_only():
-    rows = [{"SECCODE": "600089", "F001D": "2026-10-25"}, {"SECCODE": "688001", "F001D": "2026-10-26"},
-            {"SECCODE": "000001", "F001D": "2026-10-24"}, {"SECCODE": "002594", "F001D": None}]
-    post = Post(lambda data: _bytes({"prbookinfos": rows, "hasMore": False}))
-    got = cninfo.fetch_earnings_schedule(date(2026, 9, 30), fetch=post)
-    assert got == {"600089.SH": date(2026, 10, 25), "000001.SZ": date(2026, 10, 24)}
-    assert post.calls[0]["data"]["sectionTime"] == "2026-09-30"
+def test_earnings_schedule_backup_asks_per_ticker_with_the_board_and_the_code():
+    def answer(data):
+        rows = {"600089": {"seccode": "600089", "f002d_0102": "2026-10-25", "f006d_0102": ""},
+                "000001": {"seccode": "000001", "f002d_0102": "2026-10-20", "f003d_0102": "2026-10-24", "f006d_0102": ""}}
+        row = rows.get(data["stockCode"])
+        return _bytes({"prbookinfos": [row] if row else [], "hasNextPage": False})
+
+    post = Post(answer)
+    table = cninfo.fetch_earnings_schedule(date(2026, 9, 30), fetch=post)
+    assert post.calls == []                                           # nothing is downloaded up front
+    assert table.get("600089.SH") == date(2026, 10, 25)               # first appointment
+    assert table.get("000001.SZ") == date(2026, 10, 24)               # the latest change wins
+    assert table.get("002594.SZ") is None and table.get("688001.SH") is None   # no row / not a main-board code
+    assert table.get("600089.SH") == date(2026, 10, 25) and len(post.calls) == 3   # asked once per ticker (688001 not at all)
+    first = post.calls[0]["data"]
+    assert (first["sectionTime"], first["market"], first["stockCode"]) == ("2026-09-30", "shmb", "600089")
+    assert post.calls[1]["data"]["market"] == "szmb"
 
 
-def test_earnings_schedule_backup_pages_until_it_is_done():
-    def page(data):
-        number = int(data["pageNum"])
-        return _bytes({"prbookinfos": [{"SECCODE": f"60008{number}", "F001D": "2026-10-2%d" % number}],
-                       "hasMore": number < 2})
-
-    post = Post(page)
-    got = cninfo.fetch_earnings_schedule(date(2026, 9, 30), fetch=post)
-    assert got == {"600081.SH": date(2026, 10, 21), "600082.SH": date(2026, 10, 22)}
+def test_earnings_schedule_backup_period_without_rows_is_unknown_not_a_failure():
+    post = Post(lambda data: _bytes({"hasNextPage": False, "prbookinfos": None, "totalPages": 0, "totalRows": 0}))
+    assert cninfo.fetch_earnings_schedule(date(2026, 12, 31), fetch=post).get("600089.SH") is None
 
 
 def test_earnings_schedule_backup_garbage_is_a_parse_failure():
+    table = cninfo.fetch_earnings_schedule(date(2026, 9, 30), fetch=Post(lambda data: b"nope"))
     with pytest.raises(FetchError) as exc:
-        cninfo.fetch_earnings_schedule(date(2026, 9, 30), fetch=Post(lambda data: b"nope"))
+        table.get("600089.SH")
     assert exc.value.kind == "parse"
 
 
@@ -158,10 +163,3 @@ def test_announcements_that_never_stop_having_more_are_a_failure_not_a_truncatio
     with pytest.raises(FetchError) as exc:
         cninfo.fetch_announcements("600089.SH", since=date(2026, 7, 1), until=date(2026, 11, 12), fetch=post)
     assert exc.value.kind == "parse" and len(post.calls) == cninfo.ANNOUNCEMENT_MAX_PAGES
-
-
-def test_earnings_schedule_backup_past_its_page_cap_is_a_failure():
-    post = Post(lambda data: _bytes({"prbookinfos": [{"SECCODE": "600089", "F001D": "2026-10-25"}], "hasMore": True}))
-    with pytest.raises(FetchError) as exc:
-        cninfo.fetch_earnings_schedule(date(2026, 9, 30), fetch=post)
-    assert exc.value.kind == "parse" and len(post.calls) == cninfo.SCHEDULE_MAX_PAGES
