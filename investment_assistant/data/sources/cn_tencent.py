@@ -6,13 +6,21 @@ date, open, close, high, low, volume in lots) is the assumed one; compare a real
 from __future__ import annotations
 
 import json
+import time
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from investment_assistant.data.cn import net
-from investment_assistant.data.fetch_policy import FetchError
+from investment_assistant.data.fetch_policy import FetchError, FetchPolicy
 
-URL = "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get"
+# The unadjusted daily endpoint (``fqkline/get`` with a ``qfq`` suffix is the forward-adjusted one: not used).
+URL = "https://web.ifzq.gtimg.cn/appstock/app/kline/kline"
+CHUNK = 500                 # bars per request
+POLICY = FetchPolicy(total_s=15)
+HEADERS = {"User-Agent": ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) "
+                          "Chrome/124.0.0.0 Safari/537.36"),
+           "Referer": "https://web.ifzq.gtimg.cn/"}
+RETRY_EMPTY_AFTER_S = 0.6   # an empty page in the middle of the walk is asked for once more after this long
 LOT = 100                   # the response's volume is in lots of 100 shares
 MIN_INTERVAL_S = 0.25       # between two requests to the host
 _EXCHANGE = {"SH": "sh", "SZ": "sz"}
@@ -71,19 +79,29 @@ def _load(content, ticker: str) -> dict:
     return payload
 
 
-def fetch_bars(ticker: str, *, start: date, end: date, fetch=net.get_bytes, chunk: int = 600) -> list[dict]:
+def fetch_bars(ticker: str, *, start: date, end: date, fetch=net.get_bytes, chunk: int = CHUNK,
+               sleep=time.sleep) -> list[dict]:
     """Unadjusted daily bars for ``[start, end]``, oldest first, one row per date.
 
     One request returns at most ``chunk`` bars ending at the requested end date, so the range is walked back from
     ``end`` until a segment is empty, short (it then holds everything up to ``start``), reaches ``start`` or makes no
-    progress. Any failing segment fails the whole fetch."""
+    progress. An empty segment after a full one is requested once more (after ``RETRY_EMPTY_AFTER_S``) before it ends
+    the walk. Any failing segment fails the whole fetch: a series is never returned short because of an error."""
     code = market_code(ticker)
     merged: dict[date, dict] = {}
     seg_end = end
     previous_earliest: date | None = None
     while True:
-        url = f"{URL}?param={code},day,{start.isoformat()},{seg_end.isoformat()},{chunk},"
-        rows = parse_kline(_load(fetch(url, target=f"bars:{ticker}", min_interval=MIN_INTERVAL_S), ticker), ticker)
+        url = f"{URL}?param={code},day,{start.isoformat()},{seg_end.isoformat()},{chunk}"
+
+        def request() -> list[dict]:
+            content = fetch(url, headers=HEADERS, policy=POLICY, target=f"bars:{ticker}", min_interval=MIN_INTERVAL_S)
+            return parse_kline(_load(content, ticker), ticker)
+
+        rows = request()
+        if not rows and previous_earliest is not None:
+            sleep(RETRY_EMPTY_AFTER_S)
+            rows = request()
         if not rows:
             break
         for row in rows:

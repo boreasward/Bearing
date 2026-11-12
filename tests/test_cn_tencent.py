@@ -29,12 +29,14 @@ def _page(end, count, *, code="sh600089"):
     return json.dumps(_payload(code, days)).encode()
 
 
-def _fake_fetch(pages, urls=None):
+def _fake_fetch(pages, urls=None, kwargs_seen=None):
     queue = list(pages)
 
     def fetch(url, **kwargs):
         if urls is not None:
             urls.append(url)
+        if kwargs_seen is not None:
+            kwargs_seen.append(kwargs)
         if not queue:
             raise AssertionError("fetched more segments than the test provided")
         item = queue.pop(0)
@@ -83,19 +85,50 @@ def test_parse_kline_without_the_day_list_is_empty():
 
 
 def test_fetch_bars_walks_back_in_chunks_and_dedupes():
-    pages = [_page(date(2026, 11, 12), 600), _page(date(2025, 4, 1), 600), _page(None, 0)]   # the middle segment overlaps
+    pages = [_page(date(2026, 11, 12), 600), _page(date(2025, 4, 1), 600), _page(None, 0), _page(None, 0)]   # the middle segment overlaps; the empty one is asked twice
     urls = []
     rows = tencent.fetch_bars("600089.SH", start=date(2020, 1, 1), end=date(2026, 11, 12),
-                              fetch=_fake_fetch(pages, urls), chunk=600)
+                              fetch=_fake_fetch(pages, urls), chunk=600, sleep=lambda s: None)
     days = [r["price_date"] for r in rows]
     first = {date(2026, 11, 12) - timedelta(days=i) for i in range(600)}
     second = {date(2025, 4, 1) - timedelta(days=i) for i in range(600)}
     assert days == sorted(set(days)) and set(days) == first | second and len(rows) == 1200 - len(first & second)
-    assert len(urls) == 3
-    assert urls[0] == "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=sh600089,day,2020-01-01,2026-11-12,600,"
+    assert len(urls) == 4 and urls[3] == urls[2]
+    assert urls[0] == "https://web.ifzq.gtimg.cn/appstock/app/kline/kline?param=sh600089,day,2020-01-01,2026-11-12,600"
     # the next segment ends the day before the earliest bar of the previous one
-    assert urls[1].endswith(f"param=sh600089,day,2020-01-01,{min(first) - timedelta(days=1)},600,")
-    assert all("qfq" not in url and "hfq" not in url for url in urls)             # unadjusted
+    assert urls[1].endswith(f"param=sh600089,day,2020-01-01,{min(first) - timedelta(days=1)},600")
+    assert all("qfq" not in url and "hfq" not in url and "fqkline" not in url for url in urls)             # unadjusted
+
+
+def test_fetch_bars_defaults_to_pages_of_500_and_sends_headers_and_a_15_second_timeout():
+    urls, seen = [], []
+    tencent.fetch_bars("000300.SH", start=date(2026, 11, 1), end=date(2026, 11, 12),
+                       fetch=_fake_fetch([_page(date(2026, 11, 12), 3, code="sh000300")], urls, seen))
+    assert urls == ["https://web.ifzq.gtimg.cn/appstock/app/kline/kline?param=sh000300,day,2026-11-01,2026-11-12,500"]
+    kwargs = seen[0]
+    assert kwargs["headers"]["Referer"] == "https://web.ifzq.gtimg.cn/" and "Chrome/" in kwargs["headers"]["User-Agent"]
+    assert kwargs["policy"].total_s == 15 and kwargs["target"] == "bars:000300.SH"
+
+
+def test_an_empty_page_mid_walk_is_asked_for_once_more_after_a_pause():
+    pages = [_page(date(2026, 11, 12), 5), _page(None, 0), _page(date(2026, 11, 7), 5)]
+    sleeps = []
+    rows = tencent.fetch_bars("600089.SH", start=date(2020, 1, 1), end=date(2026, 11, 12),
+                              fetch=_fake_fetch(pages + [_page(None, 0), _page(None, 0)]), chunk=5, sleep=sleeps.append)
+    assert len(rows) == 10 and sleeps == [0.6, 0.6]        # the second walk end is empty twice and ends the walk
+
+
+def test_an_empty_first_page_is_not_asked_twice():
+    sleeps = []
+    assert tencent.fetch_bars("600089.SH", start=date(2026, 1, 1), end=date(2026, 11, 12),
+                              fetch=_fake_fetch([_page(None, 0)]), sleep=sleeps.append) == [] and sleeps == []
+
+
+def test_a_failure_on_the_re_request_fails_the_whole_fetch():
+    pages = [_page(date(2026, 11, 12), 5), _page(None, 0), FetchError("连接失败", kind="network")]
+    with pytest.raises(FetchError):
+        tencent.fetch_bars("600089.SH", start=date(2020, 1, 1), end=date(2026, 11, 12), fetch=_fake_fetch(pages), chunk=5,
+                           sleep=lambda s: None)
 
 
 def test_fetch_bars_stops_when_a_short_segment_covers_the_range():
