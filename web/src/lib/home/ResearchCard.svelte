@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { activeMarket } from '$lib/markets.svelte'
+  import { hrefOf } from '$lib/router'
   import * as Card from '$lib/ui/card/index'
   import * as Collapsible from '$lib/ui/collapsible/index'
   import { Button } from '$lib/ui/button/index'
@@ -122,7 +124,7 @@
     {/if}
     {#if card.plan_id != null}
       <!-- 跨视图导航由 hash 路由打开计划并展开变化记录。 -->
-      <a class="text-xs text-muted-foreground underline-offset-2 hover:underline" href={`#plans/${card.plan_id}`}>已转计划 #{card.plan_id}</a>
+      <a class="text-xs text-muted-foreground underline-offset-2 hover:underline" href={hrefOf({ kind: 'view', view: 'plans', id: card.plan_id }, activeMarket.code)}>已转计划 #{card.plan_id}</a>
     {/if}
     {#if !watching && card.end_reason}
       <p class="text-xs text-muted-foreground">结束：{card.end_reason}</p>

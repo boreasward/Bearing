@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { activeMarket } from '$lib/markets.svelte'
+  import { hrefOf } from '$lib/router'
   import * as Card from '$lib/ui/card/index'
   import CardFrame from './CardFrame.svelte'
   import DataTable from '$lib/ui/data-table/DataTable.svelte'
@@ -32,8 +34,8 @@
 {#snippet change(row: WatchRow)}<MetricValue value={num(row.change_pct) === null ? null : num(row.change_pct)! / 100} percent tone="updown" />{/snippet}
 {#snippet etf(row: ETF)}{row.etf}{#if pane}<Button size="sm" variant="ghost" onclick={() => onBring({ kind: 'ticker', ticker: row.etf, id: null })}>带进对话</Button>{/if}{/snippet}
 {#snippet links(row: WatchRow)}
-  {#if row.plan_id != null}<a class="underline" href={`#plans/${row.plan_id}`}>计划 #{row.plan_id}</a>{/if}
-  {#if row.research_id != null}<a class="underline" href={`#research/${row.research_id}`}>研究 #{row.research_id}</a>{/if}
+  {#if row.plan_id != null}<a class="underline" href={hrefOf({ kind: 'view', view: 'plans', id: row.plan_id }, activeMarket.code)}>计划 #{row.plan_id}</a>{/if}
+  {#if row.research_id != null}<a class="underline" href={hrefOf({ kind: 'view', view: 'research', id: row.research_id }, activeMarket.code)}>研究 #{row.research_id}</a>{/if}
   <Button size="sm" variant="ghost" onclick={() => onBring({ kind: row.plan_id != null ? 'plan' : row.research_id != null ? 'research' : 'ticker', ticker: row.ticker, id: row.plan_id ?? row.research_id } satisfies ContextChip)}>带进对话</Button>
 {/snippet}
 {#snippet content()}
@@ -84,7 +86,7 @@
       {#if !data.watch?.length}<p class="text-sm text-muted-foreground">没有关注的标的</p>{/if}
     </Section>
   {/if}
-  {#if brief}<a href="#market" class="text-sm underline">打开完整行情 ›</a>{/if}
+  {#if brief}<a href={hrefOf({ kind: 'view', view: 'market', id: null }, activeMarket.code)} class="text-sm underline">打开完整行情 ›</a>{/if}
 {/snippet}
 {#if brief}
   <Card.Root size="sm" role="region" aria-label="行情">

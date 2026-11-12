@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { activeMarket } from '$lib/markets.svelte'
+  import { hrefOf } from '$lib/router'
   import { runs, research } from '$lib/stores'
   import Section from '$lib/ui/domain/Section.svelte'
   import DataBlock from '$lib/ui/domain/DataBlock.svelte'
@@ -30,14 +32,14 @@
 </script>
 <div class="grid gap-5 text-sm">
   <Section title="每日简报">
-    {#snippet actions()}<a href="#jobs" aria-label="打开定时任务">›</a>{/snippet}
+    {#snippet actions()}<a href={hrefOf({ kind: 'view', view: 'jobs', id: null }, activeMarket.code)} aria-label="打开定时任务">›</a>{/snippet}
     <ResourceBlock resource={runs} emptyMessage="还没有运行记录">
       <p>下次 {fmtBeijing(runs.data?.schedule.next_at)}</p>
       <DataBlock state={recent.length ? 'ready' : 'empty'} message="还没有运行记录"><ul class="grid gap-2">{#each recent as row}<li class="flex flex-wrap items-center gap-1">{row.session} <RunStatus brief={row.brief} /></li>{/each}</ul></DataBlock>
     </ResourceBlock>
   </Section>
   <Section title="研究复查">
-    {#snippet actions()}<a href="#jobs" aria-label="打开研究复查任务">›</a>{/snippet}
+    {#snippet actions()}<a href={hrefOf({ kind: 'view', view: 'jobs', id: null }, activeMarket.code)} aria-label="打开研究复查任务">›</a>{/snippet}
     <ResourceBlock resource={watching} emptyMessage="没有观察中的研究">
       <DataBlock state={watching.data?.research.length ? 'ready' : 'empty'} message="没有观察中的研究">
         <ul class="grid gap-2">{#each watching.data?.research ?? [] as row (row.research_id)}<li><p>{row.ticker} · 第 {row.day} 天 · {condition(row)}</p><Button size="sm" variant="ghost" onclick={() => onBring({ kind:'research', ticker:row.ticker, id:row.research_id })}>带进对话</Button></li>{/each}</ul>
@@ -45,7 +47,7 @@
     </ResourceBlock>
   </Section>
   <Section title="周报">
-    {#snippet actions()}<a href="#jobs" aria-label="打开周报任务">›</a>{/snippet}
+    {#snippet actions()}<a href={hrefOf({ kind: 'view', view: 'jobs', id: null }, activeMarket.code)} aria-label="打开周报任务">›</a>{/snippet}
     <ResourceBlock resource={runs} emptyMessage="还没有运行记录">
       <p>本周窗口：{week.start} 至 {week.end}</p><p>{weekly ? `已生成 · ${weekly.brief?.weekly.pushed_at ? '已推送' : '未推送'}` : '本周还没有周报'}</p>
     </ResourceBlock>

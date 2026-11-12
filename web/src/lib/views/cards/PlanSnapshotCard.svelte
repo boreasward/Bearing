@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { activeMarket } from '$lib/markets.svelte'
+  import { hrefOf } from '$lib/router'
   import PlanLevels from '$lib/ui/domain/PlanLevels.svelte'
   import MetricValue from '$lib/ui/domain/MetricValue.svelte'
   import StatusPill from '$lib/ui/domain/StatusPill.svelte'
@@ -26,7 +28,7 @@
         <p class="text-sm">{text(row.thesis)}</p>
         {#if num(row.id ?? row.plan_id) !== null}
           <div class="flex flex-wrap gap-2">
-            <a class="text-sm underline" href={`#plans/${row.id ?? row.plan_id}`}>打开计划</a>
+            <a class="text-sm underline" href={hrefOf({ kind: 'view', view: 'plans', id: num(row.id ?? row.plan_id) }, activeMarket.code)}>打开计划</a>
             <Button size="sm" variant="outline" onclick={() => { target = row; tradeOpen = true }}>记成交</Button>
             {#if rows.length > 1}<Button size="sm" variant="ghost" onclick={() => bringToChat({ kind: 'plan', ticker: String(row.ticker), id: num(row.id ?? row.plan_id) })}>就这个继续问</Button>{/if}
           </div>
