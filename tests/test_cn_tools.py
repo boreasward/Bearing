@@ -36,13 +36,14 @@ def test_tool_descriptions_follow_the_market():
         assert not [name for name in TOOL_NAMES if US_TOKENS.search(describe(name))]       # M17
 
 
-def test_cn_descriptions_are_verbatim_and_only_the_three_differ():
+def test_cn_descriptions_are_verbatim_and_only_the_four_differ():
     assert CN_DESCRIPTIONS == {
         "get_market": "读取当日市场环境：区制标签与档位、广度、沪深 300 20 日收益、行业 ETF 强弱表与宏观指标"
                       "（宏观只有国债期限利差，没有信用利差）；每天看盘先调它。",
         "get_filings": "读取某只股票最近 days 天的公告列表（日期、标题、类别、PDF 链接；只有标题，没有正文），最多 20 条。",
         "get_fundamentals": "读取某只股票最近几个财季的三大报表科目（每条指标一行，最新在前；利润表与现金流量表是单季值，"
                             "数据源没有的科目给空值并写明），最多 40 行。",
+        "ensure_data": "给名单外的股票补日线、资讯、公告、财报日与基本面五族数据（仅对话模式），返回各族覆盖率。",
     }
     with market.use("cn"):
         assert [describe(n) for n in TOOL_NAMES if n not in CN_DESCRIPTIONS] == \
@@ -245,3 +246,21 @@ def test_all_38_tools_are_callable_in_cn_without_ticker_errors_or_us_wording(two
     assert results["get_fundamentals"]["data"]["note"] == NOTE
     assert results["confirm_stop_order"]["data"]["event"]["reason"].startswith("已确认条件单")
     assert "error" not in results["get_positions"] and results["get_positions"]["data"][0]["ticker"] == "600089.SH"
+
+
+def test_ensure_data_in_cn_collects_the_cn_families_through_the_registry(two_markets_db, monkeypatch):
+    """Only the adapter run is stubbed: the family locks, the registry lookups and target resolution are real, so a
+    US-only family id (``sec_filings``) in the list would raise here."""
+    from investment_assistant.data import registry as data_registry
+
+    seen = []
+    monkeypatch.setattr(data_registry, "run_adapter",
+                        lambda adapter, targets, **kwargs: seen.append((adapter.id, list(targets), kwargs["scope"])))
+    with market.use("cn"):
+        out = call(support.cn_env(), "ensure_data", {"ticker": "601899"})
+    assert "error" not in out, out
+    assert [family for family, _targets, _scope in seen] == ["bars", "news", "announcements", "earnings",
+                                                             "fundamentals"]
+    assert all(targets == ["601899.SH"] and scope == "screen_new_members" for _f, targets, scope in seen)
+    assert set(out["data"]["families"]) == {"bars", "news", "announcements", "earnings", "fundamentals"}
+    assert "sec_filings" not in out["data"]["families"]

@@ -31,6 +31,14 @@ from investment_assistant.toolsurface.validation import (
 )
 
 ENSURE_FAMILIES = ("bars", "news", "sec_filings", "earnings", "fundamentals")
+CN_ENSURE_FAMILIES = ("bars", "news", "announcements", "earnings", "fundamentals")
+
+
+def ensure_families() -> tuple[str, ...]:
+    """The current market's five families for `ensure_data` (the US value is ``ENSURE_FAMILIES``)."""
+    return ENSURE_FAMILIES if market.current().code == "us" else CN_ENSURE_FAMILIES
+
+
 SIDE_TEXT = {"buy": "买入", "sell": "卖出"}
 ADOPTED_THESIS = "补录持仓，没有入场论点"
 EXIT_TEXT = {
@@ -385,7 +393,7 @@ def ensure_data(env: ToolEnv, *, ticker: str) -> dict:
         run_id=facts_collect.new_run_id(now),
         trigger="manual_family",
         cfg=env.cfg,
-        families=ENSURE_FAMILIES,
+        families=ensure_families(),
     )
     cov = coverage(rows)
     return {"families": cov["families"], "lines": coverage_lines(cov)}

@@ -54,14 +54,15 @@ export const TOOL_CATALOG: Record<ToolName, { group: ToolGroupKey; write: ToolWr
   ensure_data: { group: 'watch', write: 'direct', summary: '给名单外的股票补齐日线、新闻、申报、财报日与基本面数据。' },
 }
 
-/** The A-share wording of three tools (the same sentences as the backend's `CN_DESCRIPTIONS`). */
+/** The A-share wording of four tools (the same sentences as the backend's `CN_DESCRIPTIONS`). */
 const CN_SUMMARIES: Partial<Record<ToolName, string>> = {
   get_market: '读取当日市场环境：区制标签与档位、广度、沪深 300 20 日收益、行业 ETF 强弱表与宏观指标（宏观只有国债期限利差，没有信用利差）；每天看盘先调它。',
   get_filings: '读取某只股票最近 days 天的公告列表（日期、标题、类别、PDF 链接；只有标题，没有正文），最多 20 条。',
   get_fundamentals: '读取某只股票最近几个财季的三大报表科目（每条指标一行，最新在前；利润表与现金流量表是单季值，数据源没有的科目给空值并写明），最多 40 行。',
+  ensure_data: '给名单外的股票补日线、资讯、公告、财报日与基本面五族数据（仅对话模式），返回各族覆盖率。',
 }
 
-/** The tool's one-line description; the benchmark named in it (`SPY`) follows the market, three tools have their own
+/** The tool's one-line description; the benchmark named in it (`SPY`) follows the market, four tools have their own
  * A-share sentence, and the protective sell order is a 条件单 there. */
 export function toolSummary(name: ToolName, benchmark: string): string {
   const own = activeMarket.code === 'cn' ? CN_SUMMARIES[name] : undefined

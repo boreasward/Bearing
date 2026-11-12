@@ -76,7 +76,7 @@ def cn_source(deps: AdapterDeps, name: str) -> Any:
     """The A-share source ``name`` (``tencent``, ``baostock``, ...): the injected one, else ``data.sources.cn_<name>``."""
     if deps.sources and name in deps.sources:
         return deps.sources[name]
-    return importlib.import_module(f'investment_assistant.data.sources.cn_{name}')
+    return importlib.import_module(f'.cn_{name}', 'investment_assistant.data.sources')
 
 
 def adapter_deps_from_service(deps, *, transaction, config=None, sleep=None) -> AdapterDeps:
