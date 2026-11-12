@@ -377,7 +377,7 @@ def store_suspensions(conn, ticker: str, days: list[date], *, now: datetime, sou
 def suspended_days(conn, ticker: str, *, since: date, until: date, cutoff_at: datetime) -> set[date]:
     """Suspended days in ``[since, until]`` stored by ``cutoff_at``."""
     rows = conn.execute('SELECT price_date FROM suspensions '
-                        'WHERE ticker = %s AND price_date BETWEEN %s AND %s AND created_at <= %s',
+                        'WHERE ticker = %s AND price_date BETWEEN %s AND %s AND fetched_at <= %s',
                         (ticker.upper(), since, until, cutoff_at)).fetchall()
     return {day for (day,) in rows}
 
