@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+import investment_assistant.core.market as market_profile
 from investment_assistant.core.texts import price_text, quantity_value
 from investment_assistant.data import repo as data_repo
 from investment_assistant.derivation.indicators import price as price_indicators
@@ -133,6 +134,7 @@ def continue_plan(env: ToolEnv, *, plan_id, refs: list | None = None) -> dict:
             ticker_value=ticker_value,
             total_value=total_value - (funded["sold_value"] if funded is not None else Decimal(0)),
             params=env.cfg.workbench,
+            lot=market_profile.current().lot_size,
         )
         sizing = _sized(sizing)
         if funded is not None:

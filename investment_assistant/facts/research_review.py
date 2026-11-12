@@ -14,7 +14,7 @@ from datetime import date, datetime, timedelta
 
 from investment_assistant.config import AssistantConfig
 from investment_assistant.data import repo as data_repo
-from investment_assistant.data.calendar import add_trading_days, trading_days_between
+from investment_assistant.data.calendar import CalendarNotCovered, add_trading_days, trading_days_between
 from investment_assistant.execution.basis import bars_as_of
 from investment_assistant.execution.research import research_check
 from investment_assistant.facts import research_repo
@@ -75,6 +75,8 @@ def review_research(conn, *, session: date, cutoff_at: datetime, cfg: AssistantC
             else:
                 # 尚无条件：宿主不逐日检查，但到有效期自然过期（spec §6.3「一直没有结论」）
                 _expire_without_condition(conn, row, session=session, changes=changes)
+        except CalendarNotCovered:  # 日历到期不是单份研究的毒数据：整次运行写错误日（事务随之回滚）
+            raise
         except Exception as exc:  # noqa: BLE001 - 记录原因后续着复查其余研究；连接级故障在 ROLLBACK 时自然上抛
             conn.execute("ROLLBACK TO SAVEPOINT v3_review_one_research")
             changes[:] = [event for event in changes if event["research_id"] != row["id"]]

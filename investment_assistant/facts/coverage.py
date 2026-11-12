@@ -7,7 +7,8 @@ targets dedupe by target. Whole-call failures are the `'*'` sentinel, never a ta
 from __future__ import annotations
 
 FAMILY_TEXT = {'bars': '日线', 'news': '资讯', 'sec_filings': 'SEC 申报', 'earnings': '财报日',
-               'fred': '宏观', 'universe': '筛选范围', 'fundamentals': '基本面', 'sector': '行业归类'}
+               'fred': '宏观', 'universe': '筛选范围', 'fundamentals': '基本面', 'sector': '行业归类',
+               'macro': '宏观', 'announcements': '公告'}
 MISSING_SHOWN = 12       # missing targets listed per family line; the excess becomes 等 N 个
 
 

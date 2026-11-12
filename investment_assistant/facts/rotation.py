@@ -100,6 +100,7 @@ def rule_sizing(
         ticker_value=held if held is not None else Decimal(0),
         total_value=account["market_value"] - _dec(sold_value),
         params=cfg.workbench,
+        lot=market_profile.current().lot_size,
     )
     if sizing.get("shares") is not None and sizing["shares"] < 0:
         sizing = {**sizing, "shares": 0}
@@ -216,6 +217,26 @@ def _day_industry(conn, session: date) -> dict:
     return ((run or {}).get("factors") or {}).get("industry") or {}
 
 
+def _fees(conn, *, cfg: AssistantConfig, base: dict | None, sizing: dict) -> dict:
+    """The fee estimate of the two trades (buy B, sell A): the US median-of-fees rule, or in markets whose fees differ by
+    side the per-side medians with the default rates for a side that has no records. One round trip moves about the same
+    amount both ways, so both sides use the candidate's uncapped shares × the top of the entry zone (0 without sizing)."""
+    trades = facts_repo.list_trades(conn)
+    if not market_profile.current().fee_by_side:
+        return rotation_math.fee_estimate(trades, lookback=cfg.v3.rotation_fee_trades)
+    shares = sizing.get("uncapped_shares")
+    notional = Decimal(0) if base is None or shares is None else _dec(shares) * _dec(base["levels"]["entry_high"])
+    rates = rotation_math.FeeRates(
+        commission_rate=Decimal(str(cfg.v3.fee_commission_rate)),
+        commission_min=Decimal(str(cfg.v3.fee_commission_min)),
+        stamp_rate=Decimal(str(cfg.v3.fee_stamp_rate)),
+        transfer_rate=Decimal(str(cfg.v3.fee_transfer_rate)),
+    )
+    return rotation_math.fee_estimate_by_side(
+        trades, lookback=cfg.v3.rotation_fee_trades, notional=notional, rates=rates
+    )
+
+
 def comparison_table(
     conn, *, session: date, cutoff_at: datetime, cfg: AssistantConfig, candidate: str
 ) -> dict:
@@ -272,6 +293,7 @@ def comparison_table(
             avg_cost=holding["position"]["avg_cost"],
             last_close=holding["last_close"],
             verdict=verdict,
+            lot=market_profile.current().lot_size,
         )
         if done is None:
             return None
@@ -326,7 +348,7 @@ def comparison_table(
                 "full": line("full", holding),
             }
         )
-    fees = rotation_math.fee_estimate(facts_repo.list_trades(conn), lookback=cfg.v3.rotation_fee_trades)
+    fees = _fees(conn, cfg=cfg, base=base, sizing=sizing)
     effective = rotation_repo.effective_since(conn, date(1970, 1, 1))
     window_start = add_trading_days(session, -(HISTORY_WINDOW - 1))
     return {

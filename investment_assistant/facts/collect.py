@@ -2,29 +2,70 @@
 
 from __future__ import annotations
 
+import logging
 import secrets
 from datetime import date, datetime
 from types import SimpleNamespace
 
 import investment_assistant.analysis.pool as pool_module
+import investment_assistant.core.market as market_profile
 import investment_assistant.core.tx as core_tx
 from investment_assistant.config import AssistantConfig
 from investment_assistant.data import collect as data_collect
 from investment_assistant.data import registry as data_registry
 from investment_assistant.data.adapter_support import adapter_deps_from_service
 from investment_assistant.data.adapter_types import AdapterDeps, TargetFacts
-from investment_assistant.data.adapters.universe import load as load_universe
+from investment_assistant.data import universes
+from investment_assistant.data.adapter_support import cn_source
+from investment_assistant.data.cn import calendar_check, names
+from investment_assistant.data.fetch_policy import FetchError
 from investment_assistant.data.sources.edgar import COMPANY_TICKERS_TARGET
 from investment_assistant.db import list_watchlist_items
 from investment_assistant.execution.positions import PositionError, build
 from investment_assistant.facts import plan_repo, research_repo
 from investment_assistant.facts import repo as facts_repo
 
+logger = logging.getLogger(__name__)
+
 DAILY_FAMILIES = ("universe", "bars", "earnings", "sector", "fred", "news", "sec_filings", "fundamentals")
 EXTRA_FAMILIES = ("news", "sec_filings", "fundamentals")
+CN_DAILY_FAMILIES = ("universe", "bars", "earnings", "sector", "macro", "news", "announcements", "fundamentals")
+CN_EXTRA_FAMILIES = ("news", "announcements", "fundamentals")
 YF_FAMILIES = ("bars", "news", "earnings")  # cfg.v3.collect_workers
 SEC_FAMILIES = ("sec_filings", "fundamentals", "sector")  # cfg.v3.sec_workers
+# A 股独有的族 id（美股没有，不进上面两个美股元组：test_v3_collect 用它们推导美股的 workers 表）
+CN_YF_FAMILIES = ("announcements",)
+CN_SEC_FAMILIES = ("macro",)
 FEATURES = {"backup_sources": True}
+
+
+def daily_families() -> tuple[str, ...]:
+    """The current market's daily families in run order (the US value is ``DAILY_FAMILIES``)."""
+    return DAILY_FAMILIES if market_profile.current().code == "us" else CN_DAILY_FAMILIES
+
+
+def extra_families() -> tuple[str, ...]:
+    """The current market's screen-backfill families (the US value is ``EXTRA_FAMILIES``)."""
+    return EXTRA_FAMILIES if market_profile.current().code == "us" else CN_EXTRA_FAMILIES
+
+
+def calendar_sentences(now: datetime) -> list[str]:
+    """A-share: the trading-calendar cross-check sentences (extra information); the US has none."""
+    if market_profile.current().code == "us":
+        return []
+    return calendar_check.check(now)
+
+
+def refresh_names(facts: TargetFacts, cfg: AssistantConfig, deps: AdapterDeps) -> None:
+    """A-share: fetch the short name of every pool / holding / sector ETF / benchmark code that has none yet.
+    A source failure is one warning and nothing else — names are decoration, never a reason to fail the run."""
+    if market_profile.current().code == "us":
+        return
+    tickers = [market_profile.current().benchmark, *facts.sector_etfs, *facts.pool, *facts.holdings]
+    try:
+        names.refresh(tickers, fetch=cn_source(deps, "quote").fetch_names)
+    except FetchError as exc:
+        logger.warning("short-name refresh skipped: %s", exc)
 
 
 def new_run_id(now: datetime) -> str:
@@ -65,9 +106,9 @@ def target_facts(conn, cfg: AssistantConfig) -> TargetFacts:
 
 
 def _workers(family_id: str, cfg: AssistantConfig) -> int:
-    if family_id in YF_FAMILIES:
+    if family_id in YF_FAMILIES or family_id in CN_YF_FAMILIES:
         return cfg.v3.collect_workers
-    if family_id in SEC_FAMILIES:
+    if family_id in SEC_FAMILIES or family_id in CN_SEC_FAMILIES:
         return cfg.v3.sec_workers
     return 1
 
@@ -124,7 +165,8 @@ def collect_daily(
     deps = deps if deps is not None else _default_deps(cfg)
     tallies: dict[str, data_collect.Tally] = {}
     started_at = data_collect.wall_clock()
-    with data_collect.family_locks(_locked(DAILY_FAMILIES)):
+    families = daily_families()
+    with data_collect.family_locks(_locked(families)):
         with core_tx._tx() as conn:
             facts = target_facts(conn, cfg)
         loaded: list[str] = []
@@ -133,11 +175,11 @@ def collect_daily(
             if rows:
                 loaded[:] = list(rows[0]["tickers"])
 
-        for family_id in DAILY_FAMILIES:
+        for family_id in families:
             tally = tallies[family_id] = data_collect.Tally(family_id, "v3")
             try:
                 with core_tx._tx() as conn:
-                    if family_id in ("universe", "fred"):
+                    if family_id in ("universe", "fred", "macro"):
                         targets = data_registry.get(family_id).targets(conn, "daily")
                     else:
                         targets = data_registry.get(family_id).targets(
@@ -167,9 +209,10 @@ def collect_daily(
             )
             if family_id == "universe" and not loaded:
                 try:
-                    loaded = list(load_universe().tickers)
+                    loaded = list(universes.load_members().tickers)
                 except ValueError:
                     loaded = []
+        refresh_names(facts, cfg, deps)
     rows = [
         tallies[family_id].row(
             trigger=trigger,
@@ -179,7 +222,7 @@ def collect_daily(
             finished_at=data_collect.wall_clock(),
             scope="daily",
         )
-        for family_id in DAILY_FAMILIES
+        for family_id in families
     ]
     data_collect.write_runs_with_ids(rows)
     return rows
@@ -193,12 +236,13 @@ def collect_extra(
     run_id: str,
     trigger: str,
     cfg: AssistantConfig,
-    families: tuple[str, ...] = EXTRA_FAMILIES,
+    families: tuple[str, ...] | None = None,
     deps: AdapterDeps | None = None,
 ) -> list[dict]:
     """The named families for exactly these tickers (screen-backfill scope); empty input runs nothing."""
     if not tickers:
         return []
+    families = families if families is not None else extra_families()
     deps = deps if deps is not None else _default_deps(cfg)
     started_at = data_collect.wall_clock()
     tallies: list[data_collect.Tally] = []

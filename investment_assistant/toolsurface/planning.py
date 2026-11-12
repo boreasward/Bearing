@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
+import investment_assistant.core.market as market_profile
 from investment_assistant.core.texts import NO_EQUITY_TEXT
 from investment_assistant.data import repo as data_repo
 from investment_assistant.derivation.indicators import price as price_indicators
@@ -92,6 +93,7 @@ def compute_plan_levels(env: ToolEnv, *, ticker: str) -> dict:
             ticker_value=ticker_value,
             total_value=total_value,
             params=env.cfg.workbench,
+            lot=market_profile.current().lot_size,
         )
         earnings = data_repo.latest_earnings(conn, ticker, cutoff_at=env.cutoff_at)
         invalid, warnings = earnings_flags(
@@ -305,13 +307,17 @@ def _prepare_plan(
         ticker_value=ticker_value,
         total_value=total_value - sold_value,
         params=env.cfg.workbench,
+        lot=market_profile.current().lot_size,
     )
     sizing = _sized(sizing)
     if funding is not None:
         if sizing["shares"] is None or sizing["shares"] < 1:
             raise ValueError("no_room_after_rotation: 换仓之后额度仍不够买 1 股，换仓结论不成立")
     elif sizing["shares"] == 0:  # 待办判为「钱够」而自报价位算出 0 股：不留 0 股的计划（spec §5.2）
-        raise ToolError(f"no_room: {ZERO_SHARES_TEXT.get(sizing.get('applied_cap'), NO_ROOM_TEXT)}")
+        text = ZERO_SHARES_TEXT.get(sizing.get("applied_cap"), NO_ROOM_TEXT)
+        if sizing.get("lot_note"):  # A 股：取整到一手后为 0，说明是「一手都买不起」
+            text += f"（{sizing['lot_note']}）"
+        raise ToolError(f"no_room: {text}")
     plan_warnings = [*warnings, *size_invalid]
     if sizing["status"] == "no_equity":
         plan_warnings.append(NO_EQUITY_TEXT)
