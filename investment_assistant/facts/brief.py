@@ -1,6 +1,7 @@
 """v3.1 brief rendering (spec §11): the ten-section Markdown for draft and final, the
-error brief and the Discord summary lines. String assembly only — no database, no config
-reads; everything comes in through the `view` dict that facts.view.brief_view produces.
+error brief and the Discord summary lines. String assembly only — no database and no config
+reads, except that A-share output is read once at the end against the short-name file; everything
+else comes in through the `view` dict that facts.view.brief_view produces.
 
 view keys consumed here:
 - session, as_of (北京时间), top_n, first_run
@@ -28,6 +29,9 @@ view keys consumed here:
   'holding_ticker'}] 是当天的换仓结论（Discord 各一行）
 - footer: {'runtime', 'provider', 'model', 'usage': {'input','output'} | None,
            'elapsed_seconds', 'note'} — model empty -> 「未选定模型，二次确认未做」
+- v3.4（A 股，美股的 view 没有这些键）：'tomorrow': {'lines': [str], 'rows': [...], 'unchanged_stops': int}
+  取代「今日操作」段（草稿与终稿都有）；'notices': [str] 非空时页脚前多一段「提醒」；持仓行可带
+  'suspended': bool（行尾加「（停牌）」）；市场环境的 20 日涨幅读 'spy_ret20'，没有时读 'benchmark_ret20'
 """
 
 from __future__ import annotations
@@ -37,6 +41,7 @@ from datetime import date, datetime
 
 import investment_assistant.core.market as market_profile
 from investment_assistant.core.texts import NO_EQUITY_TEXT, REGIME_LABEL_TEXT, money_value, price_text, quantity_value
+from investment_assistant.data.cn import names as cn_names
 from investment_assistant.execution.rotation import VERDICT_TEXT, exposure_text
 from investment_assistant.facts.coverage import coverage_lines
 from investment_assistant.facts.ranking import TIER_TEXT
@@ -65,6 +70,20 @@ WEEKLY_EXIT_TEXT = {
     "manual": "用户自行卖出",
     "rotation": "换仓",
 }
+
+
+def _is_cn() -> bool:
+    """A-share output differs in titles, the tomorrow section and the short names; the US output never does."""
+    return market_profile.current().code != "us"
+
+
+def _title(kind: str) -> str:
+    """The first-line prefix: 「简报」「周报」, with the market label in front outside the US (「A 股简报」)。"""
+    return f"{market_profile.current().label}{kind}" if _is_cn() else kind
+
+
+def _decorated(text: str) -> str:
+    return cn_names.decorate(text) if _is_cn() else text
 
 
 def _share(breadth: dict, pct_key: str, above_key: str, eligible_key: str) -> str:
@@ -99,9 +118,11 @@ def _market_lines(market: dict) -> list[str]:
         f"站上 200 日线 {_share(breadth, 'pct_200', 'above_200', 'eligible_200')}"
     )
     lines.append(f"- 52 周新高 {breadth.get('new_highs', 0)} 只、新低 {breadth.get('new_lows', 0)} 只")
-    spy_ret20 = market.get("spy_ret20")
+    ret20 = market.get("spy_ret20")
+    if ret20 is None:
+        ret20 = market.get("benchmark_ret20")
     bench = market_profile.current().benchmark_label
-    lines.append(f"- {bench} 20 日 {spy_ret20:+.1%}" if spy_ret20 is not None else f"- {bench} 20 日样本不足")
+    lines.append(f"- {bench} 20 日 {ret20:+.1%}" if ret20 is not None else f"- {bench} 20 日样本不足")
     lines.extend(_etf_table_rows(market.get("etf_table") or []))
     return lines
 
@@ -155,7 +176,7 @@ def _holding_lines(holdings: list[dict], *, final: bool) -> list[str]:
             parts.append(f"复查：{verdict}——{review['reasons']}" if review.get("reasons") else f"复查：{verdict}")
         if not parts and row.get("quantity") is not None:
             parts.append(f"{quantity_value(row['quantity'])} 股，均价 {price_text(row['avg_cost'])}")
-        lines.append(f"- {row['ticker']}：" + "，".join(parts) + "。")
+        lines.append(f"- {row['ticker']}：" + "，".join(parts) + "。" + ("（停牌）" if row.get("suspended") else ""))
     return lines
 
 
@@ -283,6 +304,7 @@ def _footer_text(view: dict, *, final: bool) -> str:
 
 SECTION_TITLES: tuple[tuple[str, str], ...] = (
     ("actions", "今日操作"),
+    ("tomorrow", "明天开盘前"),
     ("summary", "一句话"),
     ("changes", "和昨天比变了什么"),
     ("market", "市场环境"),
@@ -292,6 +314,7 @@ SECTION_TITLES: tuple[tuple[str, str], ...] = (
     ("candidates", "适合交易什么（规则名单）"),
     ("account", "账户"),
     ("unresolved", "今天下不了结论的"),
+    ("notices", "提醒"),
 )
 _SECTION_KEYS_BY_TITLE = {title: key for key, title in SECTION_TITLES}
 
@@ -354,13 +377,18 @@ def render_brief(view: dict, *, final: bool) -> str:
     """The ten-section brief of spec §11. `final=False` is the draft: the agent parts are
     gone (section 1, the §4 review conclusions, the §6 verdicts) and the title is followed
     by 「二次确认未完成」."""
-    head = [f"# 简报 · {view['session']:%Y-%m-%d}"]
+    head = [f"# {_title('简报')} · {view['session']:%Y-%m-%d}"]
     if not final:
         head.append("二次确认未完成")
     sections: list[list[str]] = [head]
-    actions = view.get("today_actions") or []
-    if actions:
-        sections.append([_heading("actions"), *[f"- {row['ticker']}：{row['text']}" for row in actions]])
+    if _is_cn():  # 「明天开盘前」取代「今日操作」：宿主算的，模型不可用的一天也有
+        tomorrow = view.get("tomorrow")
+        if tomorrow:
+            sections.append([_heading("tomorrow"), *[f"- {line}" for line in tomorrow["lines"]]])
+    else:
+        actions = view.get("today_actions") or []
+        if actions:
+            sections.append([_heading("actions"), *[f"- {row['ticker']}：{row['text']}" for row in actions]])
     if final and view.get("summary"):
         sections.append([_heading("summary"), view["summary"]])
     sections.append([_heading("changes"), *_change_lines(view)])
@@ -379,8 +407,11 @@ def render_brief(view: dict, *, final: bool) -> str:
     )
     sections.append([_heading("account"), *_account_lines(view.get("account"))])
     sections.append([_heading("unresolved"), *_unresolved_lines(view)])
+    notices = (view.get("notices") or []) if _is_cn() else []
+    if notices:
+        sections.append([_heading("notices"), *[f"- {notice}" for notice in notices]])
     sections.append([_footer_text(view, final=final)])
-    return "\n\n".join("\n".join(section) for section in sections) + "\n"
+    return _decorated("\n\n".join("\n".join(section) for section in sections) + "\n")
 
 
 def render_error_brief(*, session: date, as_of: datetime, error: str, has_holdings: bool) -> str:
@@ -390,7 +421,7 @@ def render_error_brief(*, session: date, as_of: datetime, error: str, has_holdin
     footer = (
         f"数据截至 {session:%Y-%m-%d} 收盘（采集于北京时间 {as_of:%Y-%m-%d %H:%M}）。规则未经验证，不构成投资建议。"
     )
-    return f"# 简报 · {session:%Y-%m-%d}\n\n{lead}\n\n{footer}\n"
+    return f"# {_title('简报')} · {session:%Y-%m-%d}\n\n{lead}\n\n{footer}\n"
 
 
 def _rotation_sentence(row: dict) -> str:
@@ -399,12 +430,18 @@ def _rotation_sentence(row: dict) -> str:
     return text + f"（{row['holding_ticker']}）" if row.get("holding_ticker") else text
 
 
-def discord_lines(view: dict, *, brief_path: str) -> list[str]:
+def discord_lines(view: dict, *, brief_path: str, page_base_url: str = "") -> list[str]:
     """The Discord summary (spec §11)：今日操作、一句话、持仓操作、当天的换仓结论各一行（v3.3）、
-    新计划、条件已到的研究各一行、结束的计划，最后是简报文件。"""
+    新计划、条件已到的研究各一行、结束的计划，最后是简报文件。
+
+    v3.4：A 股以「明天开盘前」的各行取代今日操作的行，整体过一遍简称；``page_base_url`` 非空时最后加一行
+    「页面：{base}/{#today | #cn/today}」，为空则不加（美股的推送因此不变）。"""
     lines: list[str] = []
-    for row in view.get("today_actions") or []:
-        lines.append(f"{row['ticker']}：{row['text']}")
+    if _is_cn():
+        lines.extend((view.get("tomorrow") or {}).get("lines") or [])
+    else:
+        for row in view.get("today_actions") or []:
+            lines.append(f"{row['ticker']}：{row['text']}")
     if view.get("summary"):
         lines.append(view["summary"])
     for row in view.get("holdings") or []:
@@ -422,6 +459,9 @@ def discord_lines(view: dict, *, brief_path: str) -> list[str]:
     if changes.get("ended_plans"):
         lines.append("结束的计划：" + "；".join(changes["ended_plans"]))
     lines.append(f"简报文件：{brief_path}")
+    lines = [_decorated(line) for line in lines]
+    if page_base_url:
+        lines.append(f"页面：{page_base_url.rstrip('/')}/{'#cn/today' if _is_cn() else '#today'}")
     return lines
 
 
@@ -448,7 +488,7 @@ def _hypothetical_sentence(simulation: dict | None) -> str:
 def render_weekly(weekly: dict, *, as_of: datetime) -> str:
     """周报（spec §5.4）：结束的计划、已平仓、没买的、账户、名单，页脚与简报同句加「金额单位美元」；
     没有记录的周写「本周没有结束的计划」。"""
-    sections = [[f"# 周报 · {weekly['week_start']:%Y-%m-%d}–{weekly['week_end']:%Y-%m-%d}"]]
+    sections = [[f"# {_title('周报')} · {weekly['week_start']:%Y-%m-%d}–{weekly['week_end']:%Y-%m-%d}"]]
     ended = ["## 结束的计划"]
     if not weekly.get("ended"):
         ended.append("本周没有结束的计划。")
@@ -504,4 +544,4 @@ def render_weekly(weekly: dict, *, as_of: datetime) -> str:
         f"规则未经验证，不构成投资建议。金额单位{market_profile.current().currency_name}。"
     )
     sections.append([footer])
-    return "\n\n".join("\n".join(section) for section in sections) + "\n"
+    return _decorated("\n\n".join("\n".join(section) for section in sections) + "\n")

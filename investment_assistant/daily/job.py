@@ -3,6 +3,7 @@ push. Steps 1–4 never depend on the model; a dead session leaves them intact (
 
 from __future__ import annotations
 
+import logging
 from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -12,6 +13,7 @@ from investment_assistant.config import AssistantConfig, briefs_dir, load_config
 from investment_assistant.daily import push
 from investment_assistant.daily.session import run_brief_session
 from investment_assistant.data import collect as data_collect
+from investment_assistant.data.calendar import CalendarNotCovered
 from investment_assistant.execution import retrospect
 from investment_assistant.facts import plan_repo
 from investment_assistant.facts import repo as facts_repo
@@ -26,6 +28,7 @@ from investment_assistant.runtime.base import Runtime, RuntimeSpec
 # 错误简报第一行的判别串来自 facts.brief.render_error_brief（有持仓时才有这一行）
 STOP_CHECK_WARNING = "今天无法检查止损"
 _BEIJING = ZoneInfo("Asia/Shanghai")  # 周报页脚的时间口径（同简报）
+logger = logging.getLogger(__name__)
 
 
 def run_daily(
@@ -128,7 +131,12 @@ def _error_day(*, session, result, draft_md, now, cfg, client) -> dict:
 def _weekly(session: date, *, now: datetime, cfg: AssistantConfig, client) -> bool:
     """周报（spec §5.4）：每周最后一个交易日的运行在最终简报之后算本周汇总、写进当天的
     简报行并单独推一条；同一周重跑不重推。全是宿主算的，模型不可用照常产出。"""
-    if not retrospect.is_week_end(session):
+    try:
+        week_end = retrospect.is_week_end(session)
+    except CalendarNotCovered as exc:  # 下一个交易日超出日历覆盖：当作今天不是周末，不让整次任务失败
+        logger.warning("交易日历未覆盖下一个交易日，周报本次不产出：%s", exc)
+        return False
+    if not week_end:
         return False
     client = client if client is not None else DiscordClient.from_config(cfg.notify)
     with core_tx.read_only_tx() as conn:
@@ -207,7 +215,7 @@ def _session_day(*, session, result, draft_md, now, cfg, spec, runtime, client, 
         plan_repo.update_brief(conn, session, final_md=path.read_text(encoding="utf-8"))
     pushed = False
     if row["pushed_final_at"] is None:
-        push.push_brief(view, brief_path=path, client=client)
+        push.push_brief(view, brief_path=path, client=client, page_base_url=cfg.notify.page_base_url)
         with core_tx._tx() as conn:
             plan_repo.update_brief(conn, session, pushed_final_at=now)
         pushed = True

@@ -12,9 +12,10 @@ from investment_assistant.facts.brief import discord_lines, render_error_brief
 from investment_assistant.notify.discord import DiscordChannel
 
 
-def push_brief(view: dict, *, brief_path: Path, client) -> None:
-    """The final brief's summary lines, chunked by the client (v3 设计验收 7)."""
-    text = "\n".join(discord_lines(view, brief_path=str(brief_path)))
+def push_brief(view: dict, *, brief_path: Path, client, page_base_url: str = "") -> None:
+    """The final brief's summary lines, chunked by the client (v3 设计验收 7); a configured page address
+    adds the last line linking to the page (v3.4)."""
+    text = "\n".join(discord_lines(view, brief_path=str(brief_path), page_base_url=page_base_url))
     client.send_text(DiscordChannel.SIGNALS, text)
 
 

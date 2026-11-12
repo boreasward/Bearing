@@ -13,6 +13,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
+import investment_assistant.core.market as market_profile
 from investment_assistant.config import AssistantConfig
 from investment_assistant.core.texts import quantity_value
 from investment_assistant.data import repo as data_repo
@@ -29,6 +30,7 @@ from investment_assistant.facts.account import account_view
 from investment_assistant.facts.agenda import agenda
 from investment_assistant.facts.continuity import continuity
 from investment_assistant.facts.holdings import holdings_view
+from investment_assistant.facts.tomorrow import build as build_tomorrow
 
 _BEIJING = ZoneInfo("Asia/Shanghai")
 
@@ -48,6 +50,41 @@ HOLDING_EVENTS = (
 )
 RESEARCH_CONCLUSION_EVENTS = ("concluded", "rejected", "planned")  # 当天结论句取它们的 reason（spec §8 第 5a 段）
 NO_STOP_TEXT = "缺日线，未能给出止损"  # 补录计划还没算出止损（spec §6.6）
+STOP_HIT_LIMIT_DOWN_REASON = "跌停顺延"  # 明天开盘前的卖出原因（v3.4）
+STOP_HIT_UNRESOLVED_REASON = "止损触及后未卖出"
+ROTATION_REASON = "换仓"
+
+
+def _suspended_on(conn, tickers, *, session: date, cutoff_at: datetime) -> set[str]:
+    """停牌当天在停牌表里的代码（v3.4）；档案没开停牌（美股）时恒为空，不碰那张表。"""
+    if not market_profile.current().suspensions:
+        return set()
+    return {
+        ticker
+        for ticker in set(tickers)
+        if session in data_repo.suspended_days(conn, ticker, since=session, until=session, cutoff_at=cutoff_at)
+    }
+
+
+def _stop_hit_notes(conn, plan: dict, *, cutoff_at: datetime) -> tuple[bool, Decimal | None]:
+    """止损已触及那天的两条旁注（A 股）：是否收盘在跌停价（复查写在 stop_hit 事件的 after.limit_down 里），
+    以及当天除息每股多少元（库里是当前送转口径，换回那一天自己的口径：乘上之后各次送转的比例）。"""
+    hit_session = plan["stop_hit_session"]
+    events = [
+        event
+        for event in plan_repo.events(conn, plan["id"])
+        if event["event"] == "stop_hit" and event["session"] == hit_session
+    ]
+    limit_down = bool(events and (events[-1]["after"] or {}).get("limit_down"))
+    extras = data_repo.read_bar_extras(conn, plan["ticker"], hit_session, cutoff_at=cutoff_at, limit=1)
+    cash = (extras.get(hit_session) or {}).get("cash_dividend")
+    if not cash:
+        return limit_down, None
+    later = Decimal(1)
+    for ex_date, ratio in data_repo.split_events(conn, plan["ticker"], cutoff_at=cutoff_at):
+        if ex_date > hit_session:
+            later *= ratio
+    return limit_down, Decimal(str(cash)) * later
 
 
 def plan_actions(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConfig) -> list[dict]:
@@ -56,11 +93,14 @@ def plan_actions(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConf
     简报第 4 段、Discord 推送与 get_positions 的持仓行都取这张全表；「今日操作」（第 0 段）
     用 :func:`today_actions` 的过滤视图。"""
     del cfg  # 目前无需配置；签名留给页面与简报共用
+    profile = market_profile.current()
     by_ticker: dict[str, list[dict]] = {}
     for trade in facts_repo.list_trades(conn):
         by_ticker.setdefault(trade["ticker"], []).append(trade)
     actions: list[dict] = []
-    for plan in plan_repo.plans_by_status(conn, ("open",)):
+    open_plans = plan_repo.plans_by_status(conn, ("open",))
+    suspended = _suspended_on(conn, (plan["ticker"] for plan in open_plans), session=session, cutoff_at=cutoff_at)
+    for plan in open_plans:
         ticker = plan["ticker"]
         if ticker not in by_ticker:
             continue
@@ -85,7 +125,23 @@ def plan_actions(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConf
             if plan["sell_instruction"] == "rotation" and plan["rotation_id"] is not None:
                 record = rotation_repo.rotation(conn, plan["rotation_id"])
                 counterpart = record["candidate"] if record is not None else None
-            action = next_action(plan=shown, position=position, unchecked=unchecked, counterpart=counterpart)
+            if profile.code == "us":
+                action = next_action(plan=shown, position=position, unchecked=unchecked, counterpart=counterpart)
+            else:
+                limit_down, ex_dividend = False, None
+                if profile.limit_pct is not None and plan["stop_hit_session"] is not None:
+                    limit_down, ex_dividend = _stop_hit_notes(conn, plan, cutoff_at=cutoff_at)
+                action = next_action(
+                    plan=shown,
+                    position=position,
+                    unchecked=unchecked,
+                    counterpart=counterpart,
+                    term=profile.stop_term,
+                    t_plus_1=profile.t_plus_1,
+                    limit_down=limit_down,
+                    ex_dividend=ex_dividend,
+                    suspended=ticker in suspended,
+                )
         actions.append(
             {
                 "plan_id": plan["id"],
@@ -125,6 +181,58 @@ def actions_by_ticker(conn, *, session: date, cutoff_at: datetime, cfg: Assistan
         }
         for row in plan_actions(conn, session=session, cutoff_at=cutoff_at, cfg=cfg)
     }
+
+
+def tomorrow_view(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConfig) -> dict | None:
+    """A 股「明天开盘前」：待入场的买入、要卖出的、条件单的新设 / 上调 / 改数量、没有变化的条件单张数（v3.4）。
+    美股没有这一段，返回 ``None``。输入全取当前状态：待入场计划（有股数的）、每日操作表里的三种卖出、
+    未平仓计划里有止损价且不在卖出名单里的条件单。下一个交易日超出日历覆盖范围时 ``CalendarNotCovered`` 原样抛出。"""
+    if market_profile.current().code == "us":
+        return None
+    pending = [
+        {
+            "plan_id": plan["id"],
+            "ticker": plan["ticker"],
+            "valid_from": plan["valid_from"],
+            "valid_until": plan["valid_until"],
+            "entry_high": plan["entry_high"],
+            "shares": plan["shares"],
+        }
+        for plan in plan_repo.plans_by_status(conn, ("pending",))
+        if plan["shares"] is not None
+    ]
+    actions = plan_actions(conn, session=session, cutoff_at=cutoff_at, cfg=cfg)
+    open_by_id = {plan["id"]: plan for plan in plan_repo.plans_by_status(conn, ("open",))}
+    sells: list[dict] = []
+    for row in actions:
+        kind = row["kind"]
+        if kind == "sell_next_open":
+            sells.append({"plan_id": row["plan_id"], "ticker": row["ticker"], "quantity": row["quantity"], "reason": row["reason"]})
+        elif kind == "rotation_sell":
+            sells.append(
+                {"plan_id": row["plan_id"], "ticker": row["ticker"], "quantity": row["sell_quantity"], "reason": ROTATION_REASON}
+            )
+        elif kind == "stop_hit_unresolved":
+            limit_down, _ = _stop_hit_notes(conn, open_by_id[row["plan_id"]], cutoff_at=cutoff_at)
+            reason = STOP_HIT_LIMIT_DOWN_REASON if limit_down else STOP_HIT_UNRESOLVED_REASON
+            sells.append({"plan_id": row["plan_id"], "ticker": row["ticker"], "quantity": row["quantity"], "reason": reason})
+    selling = {row["ticker"] for row in sells}
+    candidates = [row for row in actions if row["ticker"] not in selling and open_by_id[row["plan_id"]]["stop"] is not None]
+    confirmed = plan_repo.confirmed_quantities(conn, [row["plan_id"] for row in candidates])
+    stops = []
+    for row in sorted(candidates, key=lambda item: item["ticker"]):
+        plan = open_by_id[row["plan_id"]]
+        stops.append(
+            {
+                "plan_id": plan["id"],
+                "ticker": row["ticker"],
+                "stop": _cent(plan["stop"]),
+                "quantity": row["quantity"],
+                "confirmed_stop_order": None if plan["confirmed_stop_order"] is None else _cent(plan["confirmed_stop_order"]),
+                "confirmed_stop_quantity": confirmed[plan["id"]],
+            }
+        )
+    return build_tomorrow(session=session, pending=pending, sells=sells, stops=stops)
 
 
 def _changes(conn, session: date) -> dict:
@@ -244,6 +352,7 @@ def _ma_history_short(condition: dict | None, bars: list[dict], session: date) -
 def brief_view(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConfig, run: dict) -> dict:
     """``render_brief`` 的全部输入；agent 已保存的结论（复查、verdict、一句话）一并带入。"""
     run = run or {}
+    profile = market_profile.current()
     market = run.get("market") or {}
     cov = run.get("coverage") or {}
     dropped = list(run.get("dropped") or [])
@@ -286,7 +395,24 @@ def brief_view(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConfig
         )
         plans_map[plan["ticker"]] = row
     actions = actions_by_ticker(conn, session=session, cutoff_at=cutoff_at, cfg=cfg)
-    holdings = holdings_view(trades, closes=closes, plans=plans_map, splits=splits, actions=actions)
+    suspended = _suspended_on(
+        conn,
+        {
+            *(trade["ticker"] for trade in trades),
+            *(plan["ticker"] for plan in active if plan["status"] == "pending"),
+            *(cov.get("missing_bars") or []),
+        },
+        session=session,
+        cutoff_at=cutoff_at,
+    )
+    holdings = holdings_view(
+        trades,
+        closes=closes,
+        plans=plans_map,
+        splits=splits,
+        actions=actions,
+        suspended=suspended if profile.code != "us" else None,
+    )
     reviews = plan_repo.holding_reviews(conn, session)
     plans_by_id = {plan["id"]: plan for plan in active}
     for row in holdings:
@@ -366,7 +492,7 @@ def brief_view(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConfig
                 "target1": plan["target1"],
                 "shares": plan["shares"],
                 "valid_until": plan["valid_until"],
-                "missing_bar": not bars or bars[-1]["price_date"] != session,
+                "missing_bar": (not bars or bars[-1]["price_date"] != session) and plan["ticker"] not in suspended,
             }
         )
     changes = _changes(conn, session)
@@ -427,7 +553,7 @@ def brief_view(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConfig
         if brief_row is not None
         else {}
     )
-    return {
+    view = {
         "session": session,
         "as_of": cutoff_at.astimezone(_BEIJING),
         "error": None,
@@ -452,7 +578,7 @@ def brief_view(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConfig
         "account": account_row,
         "coverage": cov,
         "unresolved": {
-            "missing_bars": list(cov.get("missing_bars") or []),
+            "missing_bars": [ticker for ticker in cov.get("missing_bars") or [] if ticker not in suspended],
             "agenda": unresolved_items,
             "rotation": unresolved_rotation,
         },
@@ -470,3 +596,7 @@ def brief_view(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConfig
         "first_run": previous_run is None,
         "top_n": cfg.v3.top_n,
     }
+    if profile.code != "us":  # 美股的 view 不加键
+        view["tomorrow"] = tomorrow_view(conn, session=session, cutoff_at=cutoff_at, cfg=cfg)
+        view["notices"] = list(cov.get("notices") or [])
+    return view

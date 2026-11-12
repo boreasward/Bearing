@@ -8,13 +8,15 @@ from decimal import Decimal
 
 from fastapi import APIRouter
 
+import investment_assistant.core.market as market_profile
 from investment_assistant.api import deps
 from investment_assistant.config import AssistantConfig, load_config
 from investment_assistant.core.texts import money_value
+from investment_assistant.data.calendar import CalendarNotCovered
 from investment_assistant.facts import plan_repo, research_repo
 from investment_assistant.facts.account import account_view
 from investment_assistant.facts.rotation import exposure_row
-from investment_assistant.facts.view import today_actions
+from investment_assistant.facts.view import today_actions, tomorrow_view
 
 router = APIRouter(prefix="/api")
 
@@ -52,32 +54,46 @@ def _counts(conn, actions: list) -> dict:
     }
 
 
+def _tomorrow(conn, env) -> dict:
+    """A 股的「明天开盘前」：日历覆盖不到明天时页面照常打开，只给一句说明。"""
+    try:
+        return tomorrow_view(conn, session=env.session, cutoff_at=env.cutoff_at, cfg=env.cfg)  # type: ignore[return-value]
+    except CalendarNotCovered as exc:
+        return {"lines": [f"明天开盘前的事项没有列出：{exc}"], "rows": [], "unchanged_stops": 0}
+
+
 @router.get("/today")
 def get_today():
     now = datetime.now(UTC)
+    cn = market_profile.current().code != "us"  # 只有 A 股多 tomorrow 键，美股的返回不变
     try:
         env = deps.web_env(now=now)
     except ValueError:  # no_run：页面照常打开，没有运行记录时今日操作为空
-        return deps.ok(
-            deps.read_tx(
-                lambda conn: {
-                    "session": None,
-                    "cutoff_at": now,
-                    "actions": [],
-                    "counts": _counts(conn, []),
-                    "account": _account_row(conn, session=None, cutoff_at=now, cfg=load_config()),
-                }
-            )
-        )
+        def _empty(conn):
+            payload = {
+                "session": None,
+                "cutoff_at": now,
+                "actions": [],
+                "counts": _counts(conn, []),
+                "account": _account_row(conn, session=None, cutoff_at=now, cfg=load_config()),
+            }
+            if cn:
+                payload["tomorrow"] = {"lines": [], "rows": [], "unchanged_stops": 0}
+            return payload
+
+        return deps.ok(deps.read_tx(_empty))
 
     def _read(conn):
         actions = today_actions(conn, session=env.session, cutoff_at=env.cutoff_at, cfg=env.cfg)
-        return {
+        payload = {
             "session": env.session,
             "cutoff_at": env.cutoff_at,
             "actions": actions,
             "counts": _counts(conn, actions),
             "account": _account_row(conn, session=env.session, cutoff_at=env.cutoff_at, cfg=env.cfg),
         }
+        if cn:
+            payload["tomorrow"] = _tomorrow(conn, env)
+        return payload
 
     return deps.ok(env.read(_read))

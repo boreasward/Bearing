@@ -10,6 +10,7 @@ from investment_assistant.api.routes import (  # noqa: F401 - create_app 经包�
     ledger,
     market,
     markets,
+    names,
     plans,
     research,
     retrospect,
