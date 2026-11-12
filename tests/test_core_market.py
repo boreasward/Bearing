@@ -1,4 +1,7 @@
+import ast
+import sys
 import threading
+from pathlib import Path
 from datetime import time
 
 import pytest
@@ -110,3 +113,17 @@ def test_bind_passes_arguments_and_returns_value(restore_market):
     with market.use("cn"):
         fn = market.bind(lambda a, b=0: (market.current().code, a + b))
     assert fn(1, b=2) == ("cn", 3)
+
+
+def test_market_module_imports_only_the_standard_library():
+    """tests/test_layer_dependencies.py lets every layer import core.market only because it is a stdlib-only leaf."""
+    tree = ast.parse(Path(market.__file__).read_text(encoding="utf-8"))
+    imported = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported |= {alias.name.split(".")[0] for alias in node.names}
+        elif isinstance(node, ast.ImportFrom):
+            assert node.level == 0, "relative import in core/market.py"
+            imported.add((node.module or "").split(".")[0])
+    assert imported
+    assert imported - {"__future__"} <= set(sys.stdlib_module_names), imported - set(sys.stdlib_module_names)

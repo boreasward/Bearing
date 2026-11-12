@@ -47,7 +47,7 @@ def load_inputs(conn, *, session: date, now: datetime, cfg: AssistantConfig) -> 
     except ValueError:
         watch = ()
     profile = market_profile.current()
-    stocks = sorted((set(members) | set(watch)) - {profile.benchmark, profile.rs_benchmark, *cfg.v3.sector_etfs})
+    stocks = sorted((set(members) | set(watch)) - {profile.benchmark, *cfg.v3.sector_etfs})
 
     def bars_of(ticker: str) -> list[dict]:
         return data_repo.read_bars(conn, ticker, session, cutoff_at=now, limit=300)

@@ -442,8 +442,8 @@ def latest_filing_dates(conn, tickers, *, cutoff_at: datetime) -> dict[str, date
     """Per ticker the greater of the newest filing_date and the newest sec_8k news date.
 
     Both sources are checked as known by ``cutoff_at`` (filings.created_at, news
-    fetched_at); the news date is the New York calendar date of its published_at
-    (EDGAR acceptance time). sec_8k rows without a published_at have no filing-date
+    fetched_at); the news date is the calendar date of its published_at in the
+    current market timezone (EDGAR acceptance time in the US). sec_8k rows without a published_at have no filing-date
     basis and are not counted — the fetch date must not masquerade as a filing
     date; better undercounted than faked (I14)."""
     if not tickers:
