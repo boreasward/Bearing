@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
-  import { parseHash, type ViewName } from '$lib/router'
+  import { parseHash, hrefOf, marketOfHash, type ViewName } from '$lib/router'
+  import { activeMarket, initialMarket, loadMarkets, setMarket, type MarketCode } from '$lib/markets.svelte'
   import { today, chats, invalidateAll } from '$lib/stores'
   import { BRING_EVENT, ACTION_EVENT, type BringEvent, type ActionEvent, type ContextChip } from '$lib/views/context'
   import Shell from '$lib/shell/Shell.svelte'
@@ -17,10 +18,16 @@
   import RetrospectView from '$lib/views/RetrospectView.svelte'
   import JobsView from '$lib/views/JobsView.svelte'
   import SettingsSheet from '$lib/home/SettingsSheet.svelte'
+  // Align the market with the link before anything is fetched, so the first requests already carry the right one.
+  const startMarket = initialMarket(location.hash)
+  if (startMarket !== activeMarket.code) setMarket(startMarket)
   let hash = $state(location.hash)
   const route = $derived(parseHash(hash))
-  const chatRows = $derived(chats.data?.chats ?? [])
+  const chatRows = $derived(switching ? [] : chats.data?.chats ?? [])
   let recentChatId = $state<string | null>(null)
+  // Until the chat list of the new market has arrived, the old market's chats must not be picked as the current chat.
+  let switching = $state(false)
+  $effect(() => { if (switching && chats.state !== 'loading') switching = false })
   const chatId = $derived(route.kind === 'chat' ? route.chatId ?? chatRows[0]?.chat_id ?? null : recentChatId ?? chatRows[0]?.chat_id ?? null)
   const session = $derived(new URLSearchParams(hash.split('?')[1] ?? '').get('session'))
   const titles: Record<ViewName, string> = { today:'今日', account:'账户', market:'行情', plans:'计划与持仓', research:'研究', retrospect:'复盘', jobs:'定时任务' }
@@ -35,23 +42,43 @@
   function navigate(hashValue: string) { hash = hashValue; location.hash = hashValue }
   async function openChat() {
     await shell?.dismissForChat()
-    navigate(chatId ? `#chat/${encodeURIComponent(chatId)}` : '#')
+    navigate(hrefOf({ kind: 'chat', chatId }, activeMarket.code))
     await tick(); await panel?.focusInput()
   }
   function bring(chip: ContextChip) { prefillChips = [chip]; void openChat() }
   function startResearch(text: string) { prefillText = { text, seq: ++prefillSeq }; void openChat() }
   async function newChat() {
     const id = await panel?.createChat()
-    if (id) { recentChatId = id; navigate(`#chat/${encodeURIComponent(id)}`) }
+    if (id) { recentChatId = id; navigate(hrefOf({ kind: 'chat', chatId: id }, activeMarket.code)) }
   }
+  // Leave the current page for its counterpart in the active market: a view keeps its name but loses its id and
+  // `?session`; a conversation goes to that market's most recent one (or a new one). The old market's data is
+  // refetched; the chat panel is rebuilt under `{#key}`, whose teardown aborts a stream that is still running.
+  function enterMarket() {
+    invalidateAll(); recentChatId = null; switching = true
+    if (route.kind === 'gallery') return
+    navigate(hrefOf(route.kind === 'view' ? { kind: 'view', view: route.view, id: null } : { kind: 'chat', chatId: null }, activeMarket.code))
+  }
+  function changeMarket(code: MarketCode) {
+    if (code === activeMarket.code) return
+    setMarket(code); enterMarket()
+  }
+  // A link without a prefix is an old (US) link, except the bare `#`, which names no market.
+  const linkedMarket = (value: string): MarketCode | null => marketOfHash(value) ?? (value === '' || value === '#' ? null : 'us')
   onMount(() => {
-    const hashChanged = () => { hash = location.hash }
+    const hashChanged = () => {
+      hash = location.hash
+      const linked = linkedMarket(hash)
+      if (linked && linked !== activeMarket.code) { setMarket(linked); invalidateAll(); recentChatId = null; switching = true }
+    }
     const brought = (event: Event) => bring((event as BringEvent).detail)
     const action = (event: Event) => panel?.appendFeedback((event as ActionEvent).detail.text)
     const key = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); void openChat() }
     }
     window.addEventListener('hashchange', hashChanged)
+    const opened = activeMarket.code
+    void loadMarkets().then(() => { if (activeMarket.code !== opened) enterMarket() })
     window.addEventListener(BRING_EVENT, brought)
     window.addEventListener(ACTION_EVENT, action)
     window.addEventListener('keydown', key)
@@ -64,8 +91,9 @@
   })
 </script>
 <Shell bind:this={shell} {title} session={today.data?.session ?? null} counts={today.data?.counts ?? null} chats={chatRows} currentChatId={chatId}
-  onNewChat={() => { void newChat() }} onOpenSettings={() => { settingsOpen = true }}>
+  onNewChat={() => { void newChat() }} onOpenSettings={() => { settingsOpen = true }} onMarketChange={changeMarket}>
   {#snippet center()}
+    {#key activeMarket.code}
     <div class="h-full" hidden={route.kind !== 'chat'}><ChatPanel bind:this={panel} {chatId} {prefillChips} {prefillText} onWrote={() => { recentChatId = chatId }} /></div>
     {#if route.kind === 'view'}
       {#if route.view === 'today'}<TodayView {session} />
@@ -76,12 +104,15 @@
       {:else if route.view === 'retrospect'}<RetrospectView />
       {:else if route.view === 'jobs'}<div class="p-4"><JobsView /></div>{/if}
     {/if}
+    {/key}
   {/snippet}
   {#snippet drawerPane(pane)}
+    {#key activeMarket.code}
     {#if pane === 'dash'}<DashboardPane onBring={bring} />
     {:else if pane === 'market'}<MarketPane onBring={bring} />
     {:else if pane === 'jobs'}<JobsPane onBring={bring} />
     {:else}<ToolsPane />{/if}
+    {/key}
   {/snippet}
 </Shell>
 <SettingsSheet bind:open={settingsOpen} onSaved={invalidateAll} />

@@ -1,10 +1,12 @@
 <script lang="ts">
   import { Button } from '$lib/ui/button/index'
   import Icon from '$lib/ui/domain/Icon.svelte'
+  import type { MarketCode } from '$lib/markets.svelte'
   import { layout, type DrawerPane } from './layout.svelte'
-  let { title, session, onToggleDrawer, onOpenNav, onOpenSettings, drawerHidden = false }: {
+  import MarketSwitch from './MarketSwitch.svelte'
+  let { title, session, onToggleDrawer, onOpenNav, onOpenSettings, onMarketChange, drawerHidden = false }: {
     title: string; session: string | null; drawerHidden?: boolean; onToggleDrawer(pane: DrawerPane, trigger: HTMLElement): void
-    onOpenNav(trigger: HTMLElement): void; onOpenSettings(): void
+    onOpenNav(trigger: HTMLElement): void; onOpenSettings(): void; onMarketChange(code: MarketCode): void
   } = $props()
   const panes = [
     { pane: 'dash', label: '仪表', icon: 'layout-grid' },
@@ -20,6 +22,7 @@
     {/if}
     <h1 class="truncate font-serif text-lg font-semibold">{title}</h1>
     <span class="text-xs text-muted-foreground">{session ? `数据截至 ${session}` : '还没有运行记录'}</span>
+    <MarketSwitch onChange={onMarketChange} />
   </div>
   <div class="flex items-center gap-1" aria-label="侧览面板">
     {#each panes as item (item.pane)}

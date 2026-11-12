@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi, type Mock } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte'
 import { tick } from 'svelte'
 import { layout } from '$lib/shell/layout.svelte'
+import { BUILTIN_PROFILES, activeMarket, loadMarkets, setMarket } from '$lib/markets.svelte'
 import Home from './Home.svelte'
 import * as stores from '$lib/stores'
 import { bringToChat, actionCompleted } from '$lib/views/context'
@@ -30,7 +31,11 @@ function setup(empty = false) {
   vi.stubGlobal('fetch', fetcher)
 }
 beforeEach(() => { Object.assign(layout, { narrow:false, drawer:'dash', navSegment:'quick', navCollapsed:false }); location.hash = ''; localStorage.clear(); setup(); stores.invalidateAll() })
-afterEach(async () => { cleanup(); await tick(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
+afterEach(async () => {
+  cleanup(); await tick(); vi.restoreAllMocks(); vi.unstubAllGlobals(); setMarket('us')
+  // 档案是模块级状态：把某个用例改过的就绪状态还原
+  vi.stubGlobal('fetch', vi.fn(async () => json({ markets: [BUILTIN_PROFILES.us, BUILTIN_PROFILES.cn] }))); await loadMarkets(); vi.unstubAllGlobals()
+})
 it('default_route_opens_latest_chat', async () => {
   render(Home)
   expect(await screen.findByText('最近一段对话')).toBeVisible()
@@ -144,4 +149,106 @@ it('narrow bring-to-chat dismisses the drawer and focuses the visible chip input
   await waitFor(() => expect(screen.getByLabelText('提问')).toHaveFocus())
   expect(layout.drawer).toBe('market')
   expect(localStorage.getItem('ws.drawer')).toBe('market')
+})
+
+const marketOf = (init?: RequestInit) => (init?.headers as Record<string, string> | undefined)?.['X-Market']
+const callsTo = (path: string) => fetcher.mock.calls.filter(([url]) => String(url) === path)
+const topButton = (name: string) => within(screen.getByRole('group', { name: '市场' })).getByRole('button', { name })
+it('从 #cn/today 打开时开关落在 A 股且请求带 cn；旧链接 #today 落在美股', async () => {
+  location.hash = '#cn/today'; render(Home)
+  await waitFor(() => expect(topButton('A 股')).toHaveAttribute('aria-pressed', 'true'))
+  await waitFor(() => expect(callsTo('/api/today').length).toBeGreaterThan(0))
+  expect(callsTo('/api/today').every(([, init]) => marketOf(init) === 'cn')).toBe(true)
+  cleanup(); await tick(); stores.invalidateAll(); setup()
+  location.hash = '#today'; render(Home)
+  await waitFor(() => expect(topButton('美股')).toHaveAttribute('aria-pressed', 'true'))
+  expect(activeMarket.code).toBe('us')
+  await waitFor(() => expect(callsTo('/api/today').length).toBeGreaterThan(0))
+  expect(callsTo('/api/today').every(([, init]) => marketOf(init) === 'us')).toBe(true)
+})
+it('切到 A 股：重取当前视图的数据并带 cn，hash 变成 #cn/account，抽屉不变', async () => {
+  location.hash = '#account'; render(Home)
+  await waitFor(() => expect(callsTo('/api/account').some(([, init]) => marketOf(init) === 'us')).toBe(true))
+  await fireEvent.click(topButton('A 股'))
+  await waitFor(() => expect(callsTo('/api/account').some(([, init]) => marketOf(init) === 'cn')).toBe(true))
+  expect(location.hash).toBe('#cn/account')
+  expect(layout.drawer).toBe('dash')
+  expect(topButton('A 股')).toHaveAttribute('aria-pressed', 'true')
+  expect(localStorage.getItem('ws.market')).toBe('cn')
+  expect(within(screen.getByRole('navigation', { name: '快捷入口' })).getByRole('link', { name: /账户/ })).toHaveAttribute('href', '#cn/account')
+})
+it('切换时对话离开当前对话，正在进行的流被中止', async () => {
+  const response = new Response(new ReadableStream<Uint8Array>({ start() { /* never ends */ } }))
+  const original = fetcher.getMockImplementation()!
+  fetcher.mockImplementation(async (url: RequestInfo | URL, init?: RequestInit) => String(url).endsWith('/messages') ? response : original(url, init))
+  location.hash = '#chat/c1'; render(Home)
+  await screen.findByText('最近一段对话')
+  await fireEvent.input(screen.getByLabelText('提问'), { target:{ value:'继续问' } })
+  await fireEvent.click(screen.getByRole('button', { name:'发送' }))
+  const sent = await waitFor(() => { const call = fetcher.mock.calls.find(([url]) => String(url).endsWith('/messages')); expect(call).toBeTruthy(); return call! })
+  const signal = sent[1]!.signal!
+  expect(marketOf(sent[1])).toBe('us'); expect(signal.aborted).toBe(false)
+  await fireEvent.click(topButton('A 股'))
+  expect(signal.aborted).toBe(true)
+  expect(location.hash).toBe('#cn')
+})
+it('带 id 的视图切换后去掉 id，也去掉 session 参数', async () => {
+  location.hash = '#plans/12'; render(Home)
+  await screen.findAllByRole('heading', { name:'计划与持仓', level:1 })
+  await fireEvent.click(topButton('A 股'))
+  expect(location.hash).toBe('#cn/plans')
+  await fireEvent.click(topButton('美股'))
+  expect(location.hash).toBe('#plans')
+  location.hash = '#today?session=2026-11-09'; window.dispatchEvent(new Event('hashchange'))
+  await fireEvent.click(topButton('A 股'))
+  expect(location.hash).toBe('#cn/today')
+})
+it('切到 A 股后新对话链接带前缀；对话回该市场最近的一个对话', async () => {
+  render(Home)
+  await screen.findByText('最近一段对话')
+  await fireEvent.click(topButton('A 股'))
+  expect(location.hash).toBe('#cn')
+  await waitFor(() => expect(callsTo('/api/chats').some(([, init]) => marketOf(init) === 'cn')).toBe(true))
+  await waitFor(() => expect(callsTo('/api/chats/c1').some(([, init]) => marketOf(init) === 'cn')).toBe(true))
+  await fireEvent.keyDown(window, { key:'k', metaKey:true })
+  await waitFor(() => expect(location.hash).toBe('#cn/chat/c1'))
+})
+it('地址栏改成另一个市场的链接时跟着切换并重取数据', async () => {
+  location.hash = '#account'; render(Home)
+  await waitFor(() => expect(callsTo('/api/account').length).toBeGreaterThan(0))
+  location.hash = '#cn/market'; window.dispatchEvent(new Event('hashchange'))
+  await waitFor(() => expect(topButton('A 股')).toHaveAttribute('aria-pressed', 'true'))
+  await waitFor(() => expect(callsTo('/api/market').some(([, init]) => marketOf(init) === 'cn')).toBe(true))
+  expect(activeMarket.code).toBe('cn')
+})
+it('A 股未就绪时开关不可点；从 A 股链接打开则退回美股并回到对应链接', async () => {
+  const original = fetcher.getMockImplementation()!
+  fetcher.mockImplementation(async (url: RequestInfo | URL, init?: RequestInit) => String(url) === '/api/markets'
+    ? json({ markets: [BUILTIN_PROFILES.us, { ...BUILTIN_PROFILES.cn, ready: false, reason: 'A 股的表还没建' }] })
+    : original(url, init))
+  location.hash = '#cn/plans/3'; render(Home)
+  await waitFor(() => expect(topButton('美股')).toHaveAttribute('aria-pressed', 'true'))
+  expect(topButton('A 股')).toBeDisabled()
+  expect(location.hash).toBe('#plans')
+  expect(screen.getByText('A 股的表还没建')).toBeInTheDocument()
+})
+it('A 股下抽屉里的链接带 cn 前缀', async () => {
+  location.hash = '#cn/account'; render(Home)
+  const link = await screen.findByRole('link', { name: '打开今日' })
+  expect(link).toHaveAttribute('href', '#cn/today')
+})
+it('切换后不会拿旧市场的对话去请求新市场', async () => {
+  const original = fetcher.getMockImplementation()!
+  fetcher.mockImplementation(async (url: RequestInfo | URL, init?: RequestInit) => {
+    const path = String(url)
+    if (path === '/api/chats' && marketOf(init) === 'cn') return json({ chats: [{ ...chat, chat_id: 'c9', title: 'A 股对话' }] })
+    if (path === '/api/chats/c9') return json({ chat: { ...chat, chat_id: 'c9' }, messages: [{ seq: 1, role: 'user', content: 'A 股那边的对话', tool_refs: [] }] })
+    return original(url, init)
+  })
+  render(Home)
+  await screen.findByText('最近一段对话')
+  await fireEvent.click(topButton('A 股'))
+  expect(await screen.findByText('A 股那边的对话')).toBeVisible()
+  expect(callsTo('/api/chats/c1').some(([, init]) => marketOf(init) === 'cn')).toBe(false)
+  expect(screen.queryByText('最近一段对话')).not.toBeInTheDocument()
 })
