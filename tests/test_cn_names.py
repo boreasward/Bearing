@@ -120,3 +120,20 @@ def test_names_store_merges_updates_atomically(tmp_path):
     store.update({"600519.SH": ""})                         # blank names are ignored
     assert NamesStore(tmp_path / "sub" / "n.json").all() == {"000001.SZ": "平安银行", "600089.SH": "特变电工"}
     assert [p.name for p in (tmp_path / "sub").iterdir()] == ["n.json"]      # no temp file left behind
+
+
+def test_decorate_needs_a_boundary_after_the_code(tmp_path):
+    store = NamesStore(tmp_path / "n.json"); store.update({"600089.SH": "特变电工"})
+    for text in ("600089.SHX", "600089.SH2", "x600089.SHy", "1600089.SH"):
+        assert names.decorate(text, store=store) == text
+    assert names.decorate("600089.SH.", store=store) == "600089.SH 特变电工."
+    assert names.decorate("(600089.SH)", store=store) == "(600089.SH 特变电工)"
+
+
+def test_decorate_treats_a_name_stuck_to_the_code_as_decorated(tmp_path):
+    store = NamesStore(tmp_path / "n.json"); store.update({"600089.SH": "特变电工"})
+    for text in ("600089.SH特变电工 止损", "600089.SH 特变电工 止损"):
+        assert names.decorate(text, store=store) == text
+        assert names.decorate(names.decorate(text, store=store), store=store) == text
+    other = "600089.SH平安银行"                        # another name stuck to it is not this company's name
+    assert names.decorate(other, store=store) == "600089.SH 特变电工平安银行"

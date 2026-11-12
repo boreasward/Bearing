@@ -11,7 +11,7 @@ from pathlib import Path
 
 from investment_assistant.core import constants
 
-_TICKER = re.compile(r'(?<!\d)(\d{6}\.(?:SH|SZ))')
+_TICKER = re.compile(r'(?<!\d)(\d{6}\.(?:SH|SZ))(?![A-Za-z0-9])')
 _LOCK = threading.Lock()
 
 
@@ -78,7 +78,7 @@ def decorate(text: str, *, store: NamesStore | None = None) -> str:
     def label(match: re.Match) -> str:
         ticker = match.group(1)
         name = found.get(ticker)
-        if name is None or text.startswith(f' {name}', match.end()):
+        if name is None or text.startswith(name, match.end()) or text.startswith(f' {name}', match.end()):
             return ticker
         return f'{ticker} {name}'
 

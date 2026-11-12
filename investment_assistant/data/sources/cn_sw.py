@@ -11,10 +11,11 @@ import json
 import re
 import threading
 import time
+import warnings
 from datetime import date
 from pathlib import Path
 
-import urllib3
+from urllib3.exceptions import InsecureRequestWarning
 
 import investment_assistant.core.market as market
 from investment_assistant.data import fetch_policy
@@ -31,8 +32,6 @@ _CACHE: dict = {}               # {'day': date, 'table': dict} or {'day': date, 
 _LOCK = threading.Lock()
 _monotonic = time.monotonic     # tests replace it
 
-# The relaxed session below is the only unverified TLS request of the process; urllib3 would warn on each one.
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 
 def load_names(path: Path | None = None) -> dict:
@@ -106,7 +105,10 @@ def fetch_sw_table(*, today: date, fetch=net.get_bytes) -> dict:
                 error = cached['error']
                 raise FetchError(str(error), kind=error.kind, status=error.status, attempts=error.attempts)
         try:
-            content = fetch(URL, target='sw-stock-classify', session_factory=_relaxed_session, min_interval=1.0).value
+            with warnings.catch_warnings():       # the unverified-request warning is silenced for this download only
+                warnings.simplefilter('ignore', InsecureRequestWarning)
+                content = fetch(URL, target='sw-stock-classify', session_factory=_relaxed_session,
+                                min_interval=1.0).value
             table = parse_sw_table(_read_table(content), load_names())
             if not table:
                 raise FetchError('Shenwan table has no main-board stock with a known level-1 industry code', kind='parse')

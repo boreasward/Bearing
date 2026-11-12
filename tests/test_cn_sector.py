@@ -261,3 +261,42 @@ def test_sector_latest_reports_the_stored_answer_time(v3_db):
     _run(v3_db, {"sw": _FakeSw({"600089.SH": ("630205", "电力设备")})})
     got = cn_sector.ADAPTER.latest(v3_db, ["600089.SH", "000001.SZ"], cutoff_at=NOW + timedelta(hours=1))
     assert set(got) == {"600089.SH"} and got["600089.SH"] == NOW
+
+
+def test_sw_parse_error_switches_to_the_baostock_backup(v3_db):
+    class BrokenSw:
+        def fetch_sw_table(self, *, today, fetch=None):
+            raise FetchError("Shenwan table cannot be read: ValueError", kind="parse")
+
+    assert "parse" in cn_sector.ADAPTER.fallback_kinds
+    sources = {"sw": BrokenSw(), "baostock": _FakeBaostock([{"code": "sh.600089", "industry": "C38电气机械和器材制造业"}])}
+    tally = _run(v3_db, sources, backup=True)
+    record = tally.record_for("600089.SH")
+    assert record["ok"] is True and record["source_used"] == "baostock" and record["fallback"]["tried"] is True
+    assert _stored(v3_db)[0]["group"] == "电气机械和器材制造业" and _stored(v3_db)[0]["source"] == "baostock"
+    # without the backup switch the parse error stays a failure
+    assert _run(v3_db, {"sw": BrokenSw()}, ticker="000001.SZ", backup=False).record_for("000001.SZ")["error_kind"] == "parse"
+
+
+def test_unverified_session_and_its_warning_stay_inside_the_sw_download(sw):
+    import warnings
+
+    from urllib3.exceptions import InsecureRequestWarning
+
+    from investment_assistant.data.fetch_policy import policy_session
+
+    def fetch(url, **kwargs):
+        warnings.warn("unverified", InsecureRequestWarning)         # what the real request would emit
+        return Fetched(b"xls")
+
+    before = list(warnings.filters)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        sw.fetch_sw_table(today=date(2026, 11, 12), fetch=fetch)
+        assert caught == []                                          # silenced inside the download
+        warnings.warn("elsewhere", InsecureRequestWarning)
+        assert len(caught) == 1                                      # not silenced afterwards, nor at import time
+    assert warnings.filters == before
+    assert policy_session(FetchPolicy()).verify is True              # default sessions keep verification
+    assert sw._relaxed_session(FetchPolicy()).verify is False
+    assert policy_session(FetchPolicy()).verify is True              # and the relaxed one did not leak into them
