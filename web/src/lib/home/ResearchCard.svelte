@@ -44,9 +44,9 @@
   const conditionText = $derived.by(() => {
     const c = card.condition
     if (c == null) return card.condition_text ?? '尚无条件'
-    if (c.kind === 'close_above' && c.level != null) return `收盘站上 ${moneyText(c.level)}`
-    if (c.kind === 'close_below' && c.level != null) return `收盘跌破 ${moneyText(c.level)}`
-    if (c.kind === 'touch_below' && c.level != null) return `最低价触及 ${moneyText(c.level)} 或以下`
+    if (c.kind === 'close_above' && c.level != null) return `收盘站上 ${moneyText(c.level, activeMarket.profile.symbol)}`
+    if (c.kind === 'close_below' && c.level != null) return `收盘跌破 ${moneyText(c.level, activeMarket.profile.symbol)}`
+    if (c.kind === 'touch_below' && c.level != null) return `最低价触及 ${moneyText(c.level, activeMarket.profile.symbol)} 或以下`
     return card.condition_text ?? '尚无条件'
   })
 

@@ -45,7 +45,7 @@
       <div>区制 <StatusPill domain="regime" value={data.label} /></div>
       <div>广度<p>50 日 <MetricValue value={data.breadth?.pct_50} percent /></p><p>200 日 <MetricValue value={data.breadth?.pct_200} percent /></p></div>
       <div>52 周新高 / 新低<p>{data.breadth?.new_highs ?? '没算'} / {data.breadth?.new_lows ?? '没算'}</p></div>
-      <div>SPY 20 日<p><MetricValue value={data.spy_ret20} percent tone="updown" /></p></div>
+      <div>{activeMarket.profile.benchmark_label} 20 日<p><MetricValue value={data.spy_ret20} percent tone="updown" /></p></div>
     </div>
   {:else if pane}
     <div class="grid gap-2 text-sm">
@@ -56,7 +56,7 @@
   {:else}
     <div class="grid grid-cols-2 gap-3 text-sm">
       <div>广度<p>50 日 <MetricValue value={data.breadth?.pct_50} percent />（{data.breadth?.above_50 ?? '没算'}/{data.breadth?.eligible_50 ?? '没算'}）</p><p>200 日 <MetricValue value={data.breadth?.pct_200} percent />（{data.breadth?.above_200 ?? '没算'}/{data.breadth?.eligible_200 ?? '没算'}）</p></div>
-      <div>SPY 20 日<p><MetricValue value={data.spy_ret20} percent tone="updown" /></p></div>
+      <div>{activeMarket.profile.benchmark_label} 20 日<p><MetricValue value={data.spy_ret20} percent tone="updown" /></p></div>
       <div>52 周新高 / 新低<p>{data.breadth?.new_highs ?? '没算'} / {data.breadth?.new_lows ?? '没算'}（样本 {data.breadth?.eligible_52w ?? '没算'}）</p></div>
       <div>领涨<p>{etfs.slice(0, 2).map(row => row.etf).join('、') || '没算'}</p></div>
     </div>

@@ -197,3 +197,9 @@ export const FIELD_LABELS: Record<string, string> = {
   "over_cap": "超出仓位上限",
   "stop_order_quantity": "止损单股数"
 }
+
+/** Field label; the benchmark inside `spy_ret20` follows the market (`SPY二十日` / `沪深 300二十日`). */
+export function fieldLabel(key: string, benchmark: string): string {
+  const label = FIELD_LABELS[key]
+  return label && key === 'spy_ret20' ? label.replace('SPY', benchmark) : label ?? key
+}

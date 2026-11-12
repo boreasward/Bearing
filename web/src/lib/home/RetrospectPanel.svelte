@@ -10,6 +10,7 @@
   import { bringToChat } from '$lib/views/context'
   import { retrospectFor } from '$lib/stores'
   import { moneyText } from '$lib/format'
+  import { activeMarket } from '$lib/markets.svelte'
   import RotationRetro from './RotationRetro.svelte'
   import { type Hypothetical, type RetroRecord, type RuleKey, type RuleStatRow, type WeeklySummary } from './types'
 
@@ -82,8 +83,8 @@
     const sell = record.actual.last_sell
     if (!buy && !sell) return '未买入'
     const parts: string[] = []
-    if (buy) parts.push(`买 ${moneyText(buy.price)} × ${buy.quantity}（${buy.session}）`)
-    if (sell) parts.push(`卖 ${moneyText(sell.price)}（${sell.session}）`)
+    if (buy) parts.push(`买 ${moneyText(buy.price, activeMarket.profile.symbol)} × ${buy.quantity}（${buy.session}）`)
+    if (sell) parts.push(`卖 ${moneyText(sell.price, activeMarket.profile.symbol)}（${sell.session}）`)
     return parts.join(' → ')
   }
 
@@ -92,7 +93,7 @@
     if (h.status === 'not_filled') return `照做未成交：${NOT_FILLED_TEXT[h.reason ?? ''] ?? '价格未进入场区间'}`
     if (h.status === 'unfinished') return `照做进行中，浮动 R ${h.r_multiple ?? ''}`
     const exitKind = EXIT_TEXT[h.exit_reason ?? ''] ?? '离场'
-    return `照做会在 ${h.fill_session} 成交于 ${moneyText(h.fill_price)}，${h.exit_session} 以${exitKind} ${moneyText(h.exit_price)} 离场，R ${h.r_multiple ?? ''}`
+    return `照做会在 ${h.fill_session} 成交于 ${moneyText(h.fill_price, activeMarket.profile.symbol)}，${h.exit_session} 以${exitKind} ${moneyText(h.exit_price, activeMarket.profile.symbol)} 离场，R ${h.r_multiple ?? ''}`
   }
 
   // 本周名单一句（spec §5.4）：新上榜 / 掉出 / 再次上榜最多，空项不写

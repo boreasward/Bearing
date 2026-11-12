@@ -108,7 +108,7 @@
   <Section title="市场温度">
     {#snippet actions()}<a href={hrefOf({ kind: 'view', view: 'market', id: null }, activeMarket.code)} aria-label="打开行情">›</a>{/snippet}
     <ResourceBlock resource={market} emptyMessage="还没有运行记录">
-      {#if market.data}<StatusPill domain="regime" value={market.data.label} /><p>广度 <MetricValue value={market.data.breadth.pct_50} percent /></p><p>SPY 20 日 <MetricValue value={market.data.spy_ret20} percent /></p>{/if}
+      {#if market.data}<StatusPill domain="regime" value={market.data.label} /><p>广度 <MetricValue value={market.data.breadth.pct_50} percent /></p><p>{activeMarket.profile.benchmark_label} 20 日 <MetricValue value={market.data.spy_ret20} percent /></p>{/if}
     </ResourceBlock>
   </Section>
 </div>

@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within, waitFor } from '@testing-li
 import AccountView from './AccountView.svelte'
 import { loadWorkbench } from './workbench-fixtures'
 import { fixture } from './test-fixtures'
+import { setMarket } from '$lib/markets.svelte'
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 it('renders five cards with their own header actions', async () => {
  await loadWorkbench(); const { container } = render(AccountView)
@@ -83,4 +84,14 @@ it('stops requesting more at the API cap of one hundred', async () => {
  }
  expect(screen.queryByRole('button', { name:'显示更多' })).toBeNull()
  expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes('limit=120'))).toBe(false)
+})
+
+it('页头说明跟着市场：美元 / 人民币', async () => {
+ await loadWorkbench(); render(AccountView)
+ expect(screen.getByText('金额为美元 · 页面时间为北京')).toBeInTheDocument()
+ cleanup(); setMarket('cn')
+ try {
+  render(AccountView)
+  expect(screen.getByText('金额为人民币 · 页面时间为北京')).toBeInTheDocument()
+ } finally { setMarket('us') }
 })

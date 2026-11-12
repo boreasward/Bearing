@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte'
 import TradeForm from './TradeForm.svelte'
+import { setMarket } from '$lib/markets.svelte'
 
 afterEach(() => {
   cleanup()
@@ -104,5 +105,39 @@ describe('TradeForm', () => {
     expect(await screen.findByText('卖出超过持仓')).toBeInTheDocument()
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(onDone).not.toHaveBeenCalled()
+  })
+})
+
+describe('TradeForm by market', () => {
+  afterEach(() => setMarket('us'))
+  it('美股下标签与说明文字与改动前逐字相同', async () => {
+    render(TradeForm, { open: true, ticker: 'MU', planId: 41, shares: 120 })
+    await screen.findByRole('dialog')
+    expect(screen.getByLabelText('日期（美东）')).toBeInTheDocument()
+    expect(screen.getByLabelText('时间（美东）')).toBeInTheDocument()
+    expect(screen.getByText('成交发生在美股交易所，按美东日期')).toBeInTheDocument()
+    expect(screen.getByText('按美东时间')).toBeInTheDocument()
+  })
+  it('A 股下按北京时间：标签、说明与 +08:00 偏移', async () => {
+    setMarket('cn')
+    const calls: Record<string, unknown>[] = []
+    vi.stubGlobal('fetch', vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push(JSON.parse(String(init?.body ?? '{}')))
+      return json({ write: false, preview: '将记录成交。确认后写入。' })
+    }))
+    render(TradeForm, { open: true, ticker: '600089.SH', shares: 100 })
+    await screen.findByRole('dialog')
+    const date = screen.getByLabelText('日期（北京）') as HTMLInputElement
+    const time = screen.getByLabelText('时间（北京）') as HTMLInputElement
+    expect(screen.queryByLabelText('日期（美东）')).toBeNull()
+    expect(screen.getByText('成交发生在A 股交易所，按北京日期')).toBeInTheDocument()
+    expect(screen.getByText('按北京时间')).toBeInTheDocument()
+    await fireEvent.input(date, { target: { value: '2026-07-15' } })
+    await fireEvent.input(time, { target: { value: '10:30' } })
+    await fireEvent.input(screen.getByLabelText('价格'), { target: { value: '12.5' } })
+    await fireEvent.click(screen.getByRole('button', { name: '提交' }))
+    await waitFor(() => expect(calls).toHaveLength(1))
+    expect(String(calls[0].executed_at).endsWith('+08:00')).toBe(true)
+    expect(calls[0].executed_at).toBe('2026-07-15T10:30:00+08:00')
   })
 })

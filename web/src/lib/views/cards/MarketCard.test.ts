@@ -3,6 +3,7 @@ import { cleanup, render, screen } from '@testing-library/svelte'
 import MarketCard from './MarketCard.svelte'
 import { fixture, meta } from '../test-fixtures'
 import type { MarketData } from '$lib/stores/types'
+import { setMarket } from '$lib/markets.svelte'
 const data = { ...(fixture('get_market') as MarketData), watch: [{ ticker: 'MU', last_close: null, prev_close: null, change_pct: null, source: 'research' as const, plan_id: null, research_id: 1 }] }
 afterEach(cleanup)
 it.each([['risk_on','进攻'],['neutral','中性'],['risk_off','防守'],['insufficient','样本不足']])('regime %s', (label, text) => {
@@ -62,4 +63,14 @@ it('brief keeps ETF percentages on one line with a compact table, other forms ke
  unmount()
  const full = render(MarketCard, { data, meta, full:true })
  expect(full.container.querySelector('[data-density="compact"]')).toBeNull()
+})
+
+it('沪深 300 作基准时表头写基准名，美股仍写 SPY', () => {
+ const { container, unmount } = render(MarketCard, { data, meta })
+ expect(container).toHaveTextContent('SPY 20 日'); unmount()
+ setMarket('cn')
+ try {
+  const cn = render(MarketCard, { data, meta, full: true })
+  expect(cn.container).toHaveTextContent('沪深 300 20 日'); expect(cn.container).not.toHaveTextContent('SPY')
+ } finally { cleanup(); setMarket('us') }
 })

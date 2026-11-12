@@ -6,8 +6,10 @@
   import Field from '$lib/ui/field/Field.svelte'
   import Input from '$lib/ui/input/input.svelte'
   import ConfirmDialog from '$lib/ui/confirm-dialog/ConfirmDialog.svelte'
+  import { untrack } from 'svelte'
   import { post } from '$lib/api'
-  import { nowInNewYork, newYorkIso } from '$lib/format'
+  import { nowInZone, zonedIso } from '$lib/format'
+  import { activeMarket } from '$lib/markets.svelte'
   import { notify } from '$lib/ui/toast'
   import { errorText, type WritePreview } from './types'
 
@@ -35,10 +37,13 @@
   let error = $state('')
   let submitting = $state(false)
 
-  // every opening starts from the current prefill; the date and time default to now in New York (spec §7)
+  // every opening starts from the current prefill; the date and time default to now in the market's time zone
+  // (New York for the US, Beijing for A 股; spec §7)
+  const zone = $derived(activeMarket.profile.timezone)
+  const zoneLabel = $derived(activeMarket.profile.tz_label)
   $effect(() => {
     if (open) {
-      const now = nowInNewYork()
+      const now = nowInZone(untrack(() => zone))
       draft = {
         ticker,
         side,
@@ -78,8 +83,8 @@
       side: draft.side,
       quantity: Number(draft.quantity),
       price: Number(draft.price),
-      // 两个控件拼成带美东偏移的 ISO（夏令时按日期算，spec §7）；后端接口与校验不变
-      executed_at: newYorkIso(draft.date, draft.time),
+      // 两个控件拼成带该市场时区偏移的 ISO（美东夏令时按日期算，北京固定 +08:00，spec §7）；后端接口与校验不变
+      executed_at: zonedIso(draft.date, draft.time, zone),
       fee: feeNumber,
       note: draft.note.trim(),
       ...(planId == null ? {} : { plan_id: planId }),
@@ -155,12 +160,12 @@
           <Input {id} inputmode="decimal" class="text-right tabular-nums" bind:value={draft.price} />
         {/snippet}
       </Field>
-      <Field label="日期（美东）" id="trade-date" required hint="成交发生在美股交易所，按美东日期">
+      <Field label={`日期（${zoneLabel}）`} id="trade-date" required hint={`成交发生在${activeMarket.profile.label}交易所，按${zoneLabel}日期`}>
         {#snippet children({ id })}
           <Input {id} type="date" bind:value={draft.date} />
         {/snippet}
       </Field>
-      <Field label="时间（美东）" id="trade-time" required hint="按美东时间">
+      <Field label={`时间（${zoneLabel}）`} id="trade-time" required hint={`按${zoneLabel}时间`}>
         {#snippet children({ id })}
           <Input {id} type="time" step="60" bind:value={draft.time} />
         {/snippet}

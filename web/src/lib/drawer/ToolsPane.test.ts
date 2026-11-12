@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte'
 import { afterEach } from 'vitest'
 import ToolsPane from './ToolsPane.svelte'
+import { setMarket } from '$lib/markets.svelte'
 
 afterEach(cleanup)
 
@@ -36,5 +37,16 @@ describe('ToolsPane', () => {
     await fireEvent.click(screen.getByRole('button', { name: '研究 · 3' }))
     expect(screen.queryByText('start_research')).not.toBeInTheDocument()
     expect(screen.getByText('save_plan')).toBeVisible()
+  })
+})
+
+describe('ToolsPane in A 股', () => {
+  afterEach(() => setMarket('us'))
+  it('get_market 的说明用当前市场的基准', () => {
+    render(ToolsPane)
+    expect(screen.getByText(/SPY 20 日收益/)).toBeInTheDocument()
+    cleanup(); setMarket('cn')
+    render(ToolsPane)
+    expect(screen.getByText(/沪深 300 20 日收益/)).toBeInTheDocument(); expect(screen.queryByText(/SPY/)).toBeNull()
   })
 })

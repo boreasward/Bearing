@@ -7,16 +7,14 @@
   import { Button } from '$lib/ui/button/index'
   import ResourceBlock from '$lib/views/ResourceBlock.svelte'
   import RunStatus from '$lib/views/RunStatus.svelte'
-  import { fmtBeijing } from '$lib/format'
+  import { fmtBeijing, todayInZone } from '$lib/format'
   import type { ContextChip } from '$lib/views/context'
   let { onBring }: { onBring(chip: ContextChip): void } = $props()
   const watching = research('watching')
   const recent = $derived(runs.data?.runs.slice(0, 4) ?? [])
   const week = $derived.by(() => {
     void runs.data
-    const parts = new Intl.DateTimeFormat('en-CA', { timeZone:'America/New_York', year:'numeric', month:'2-digit', day:'2-digit' }).formatToParts(new Date())
-    const get = (key: string) => parts.find(part => part.type === key)?.value ?? ''
-    const start = new Date(`${get('year')}-${get('month')}-${get('day')}T00:00:00Z`)
+    const start = new Date(`${todayInZone(activeMarket.profile.timezone)}T00:00:00Z`)
     start.setUTCDate(start.getUTCDate() - (start.getUTCDay() + 6) % 7)
     const end = new Date(start); end.setUTCDate(end.getUTCDate() + 4)
     return { start:start.toISOString().slice(0, 10), end:end.toISOString().slice(0, 10) }

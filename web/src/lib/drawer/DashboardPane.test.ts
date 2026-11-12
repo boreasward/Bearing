@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte'
 import DashboardPane from './DashboardPane.svelte'
 import { loadWorkbench, todayData } from '$lib/views/workbench-fixtures'
+import { setMarket } from '$lib/markets.svelte'
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 it('renders five blocks, primary action and correct per-object chips', async () => {
  await loadWorkbench(); const onBring = vi.fn(); render(DashboardPane, { onBring })
@@ -81,4 +82,14 @@ it('换仓卖出一行的「记成交」预填卖出与股数，仪表里没有�
  expect(await screen.findByLabelText('股票')).toHaveValue('AAA')
  expect(screen.getByLabelText('方向')).toHaveTextContent('卖出')
  expect(screen.getByLabelText('股数')).toHaveValue('150')
+})
+
+it('市场温度块的基准名跟着市场', async () => {
+ await loadWorkbench(); render(DashboardPane, { onBring:vi.fn() })
+ expect(await screen.findByText(/SPY 20 日/)).toBeInTheDocument()
+ cleanup(); setMarket('cn')
+ try {
+  render(DashboardPane, { onBring:vi.fn() })
+  expect(await screen.findByText(/沪深 300 20 日/)).toBeInTheDocument(); expect(screen.queryByText(/SPY/)).toBeNull()
+ } finally { setMarket('us') }
 })

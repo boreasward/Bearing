@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/svelte'
 import PlanLevels from './PlanLevels.svelte'
+import { setMarket } from '$lib/markets.svelte'
 
 afterEach(() => cleanup())
 
@@ -62,5 +63,14 @@ describe('PlanLevels', () => {
     cleanup()
     const bad = render(PlanLevels, { low: Number('x'), high: 2, stop: 1, target1: 3 })
     expect(text(bad.container)).toBe('入场 没算–$2.00 · 止损 $1.00 · T1 $3.00')
+  })
+})
+
+describe('PlanLevels in A 股', () => {
+  afterEach(() => setMarket('us'))
+  it('价位带人民币符号', () => {
+    setMarket('cn')
+    const { container } = render(PlanLevels, { low: 95.1, high: 97.3, stop: 91.4, target1: null })
+    expect(text(container)).toBe('入场 ¥95.10–¥97.30 · 止损 ¥91.40 · T1 没算')
   })
 })

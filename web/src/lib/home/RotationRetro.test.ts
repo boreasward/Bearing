@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, render, screen, within } from '@testing-library/svelte'
 import RotationRetro from './RotationRetro.svelte'
 import type { RotationGroup, RotationRecord, RotationRetroData } from './types'
+import { setMarket } from '$lib/markets.svelte'
 
 afterEach(cleanup)
 
@@ -134,5 +135,14 @@ describe('RotationRetro', () => {
     })
     expect(screen.getByText('还没有换仓比较')).toBeInTheDocument()
     expect(screen.queryByRole('table')).toBeNull()
+  })
+})
+
+describe('RotationRetro in A 股', () => {
+  afterEach(() => setMarket('us'))
+  it('手续费合计带人民币符号', () => {
+    setMarket('cn')
+    render(RotationRetro, { data: data() })
+    expect(screen.getByText(/手续费估计合计/)).toHaveTextContent('手续费估计合计 ¥2.00')
   })
 })

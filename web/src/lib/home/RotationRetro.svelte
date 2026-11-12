@@ -3,6 +3,7 @@
   import MetricValue from '$lib/ui/domain/MetricValue.svelte'
   import StatusPill from '$lib/ui/domain/StatusPill.svelte'
   import { moneyText } from '$lib/format'
+  import { activeMarket } from '$lib/markets.svelte'
   import type { RotationGroup, RotationRecord, RotationRetroData } from './types'
 
   // 复盘页的换仓块（v3.3 spec §9）：每次比较一行（交易日、B、A、结论、执行情况、结论之后第 5 / 10 / 20 个交易日 B 减 A 的差），
@@ -53,7 +54,7 @@
         <span>半仓换 {data.summary.counts.half} 次</span>
         <span>全仓换 {data.summary.counts.full} 次</span>
         <span>已执行 {data.summary.executed} 次</span>
-        <span>手续费估计合计 {moneyText(data.summary.fee_total)}</span>
+        <span>手续费估计合计 {moneyText(data.summary.fee_total, activeMarket.profile.symbol)}</span>
       </p>
       {@render group('换仓（半仓与全仓）', data.summary.switched)}
       {@render group('继续持有', data.summary.held)}

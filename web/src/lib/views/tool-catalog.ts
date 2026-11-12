@@ -53,12 +53,17 @@ export const TOOL_CATALOG: Record<ToolName, { group: ToolGroupKey; write: ToolWr
   ensure_data: { group: 'watch', write: 'direct', summary: '给名单外的股票补齐日线、新闻、申报、财报日与基本面数据。' },
 }
 
-export function toolsByGroup() {
+/** The tool's one-line description; the benchmark named in it (`SPY`) follows the market. */
+export function toolSummary(name: ToolName, benchmark: string): string {
+  return TOOL_CATALOG[name].summary.replaceAll('SPY', benchmark)
+}
+
+export function toolsByGroup(benchmark = 'SPY') {
   return TOOL_GROUPS.map(({ key, label }) => ({
     key,
     label,
     tools: (Object.entries(TOOL_CATALOG) as [ToolName, (typeof TOOL_CATALOG)[ToolName]][])
       .filter(([, tool]) => tool.group === key)
-      .map(([name, tool]) => ({ name, label: TOOL_LABELS[name], write: tool.write, summary: tool.summary })),
+      .map(([name, tool]) => ({ name, label: TOOL_LABELS[name], write: tool.write, summary: toolSummary(name, benchmark) })),
   }))
 }
