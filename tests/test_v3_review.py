@@ -4,6 +4,8 @@ idempotent reruns, catch-up on missed sessions, missing bars, adopted levels, sp
 from datetime import UTC, date, datetime
 from decimal import Decimal as D
 
+import pytest
+
 from investment_assistant.config import AssistantConfig
 from investment_assistant.data import repo as data_repo
 from investment_assistant.data.calendar import add_trading_days
@@ -562,3 +564,24 @@ def test_rerun_same_session_is_idempotent(v3_tx):
     assert len(events_of(v3_tx, stale["id"], "rotation_withdrawn")) == 1
     assert len(events_of(v3_tx, superseded["id"], "rotation_superseded")) == 1
     assert [row for row in second["changes"] if row["event"].startswith("rotation_")] == []
+
+
+@pytest.mark.parametrize("with_column", [True, False])
+def test_us_split_review_scales_the_confirmed_quantity_only_when_the_column_exists(v3_tx, with_column):
+    if not with_column:
+        v3_tx.execute("ALTER TABLE v3_plans DROP COLUMN confirmed_stop_quantity")
+    data_repo.store_bars(
+        v3_tx,
+        "AAA",
+        bars(19, end=D2, close=50.0) + bars(1, end=SESSION, close=50.0, high=51.0, low=49.0, split=2.0),
+        now=NOW,
+    )
+    plan = plan_repo.insert_plan(
+        v3_tx, plan_row("AAA", status="open", start_session=D0, reviewed_through=D2, shares=100)
+    )
+    plan_repo.set_confirmed_quantity(v3_tx, plan["id"], D(100))
+    v3_tx.commit()
+    review(v3_tx)
+    assert saved_plan(v3_tx, plan["id"])["shares"] == 200
+    assert len(events_of(v3_tx, plan["id"], "split_adjusted")) == 1
+    assert plan_repo.confirmed_quantities(v3_tx, [plan["id"]]) == {plan["id"]: D(200) if with_column else None}

@@ -149,3 +149,15 @@ def test_confirmed_stop_quantity_helpers(v3_db):
     assert all("confirmed_stop_quantity" not in p for p in plan_repo.plans_by_status(conn, plan_repo.ACTIVE))
     plan_repo.set_confirmed_quantity(conn, plan_id, None)
     assert plan_repo.confirmed_quantities(conn, [plan_id]) == {plan_id: None}
+
+
+def test_confirmed_stop_quantity_helpers_tolerate_a_schema_without_the_column(v3_db):
+    conn = v3_db
+    plan_id = plan_repo.insert_plan(conn, _plan_row())["id"]
+    assert plan_repo.confirmed_quantity_supported(conn)
+    conn.execute("ALTER TABLE v3_plans DROP COLUMN confirmed_stop_quantity")
+    assert not plan_repo.confirmed_quantity_supported(conn)
+    plan_repo.set_confirmed_quantity(conn, plan_id, Decimal("300"))
+    plan_repo.scale_confirmed_quantity(conn, plan_id, Decimal("3"))
+    assert plan_repo.confirmed_quantities(conn, [plan_id, 999]) == {plan_id: None, 999: None}
+    assert plan_repo.confirmed_quantities(conn, []) == {}
