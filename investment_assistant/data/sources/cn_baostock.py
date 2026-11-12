@@ -89,7 +89,7 @@ def fetch_events(ticker: str, *, start: date, end: date, query=baostock_client.q
             ex_date = _day(item["dividOperateDate"])
             if not start <= ex_date <= end:
                 continue
-            ratio = (1 + (_decimal(item.get("dividStockPsBeforeTax")) or 0)
+            ratio = (1 + (_decimal(item.get("dividStocksPs")) or 0)
                      + (_decimal(item.get("dividReserveToStockPs")) or 0))
             cash = _decimal(item.get("dividCashPsBeforeTax")) or Decimal(0)
             if ratio > 1 or cash > 0:

@@ -42,8 +42,8 @@ def test_bs_code_maps_the_exchange_suffix():
 
 def test_fetch_events_ratio_is_one_plus_stock_and_reserve_per_share():
     query = _fake_query({"query_dividend_data": [
-        {"dividOperateDate": "2025-07-29", "dividStockPsBeforeTax": "0.8", "dividReserveToStockPs": "1.2", "dividCashPsBeforeTax": "0.3"},
-        {"dividOperateDate": "2025-06-01", "dividStockPsBeforeTax": "", "dividReserveToStockPs": "", "dividCashPsBeforeTax": "0"}]})
+        {"dividOperateDate": "2025-07-29", "dividStocksPs": "0.8", "dividReserveToStockPs": "1.2", "dividCashPsBeforeTax": "0.3"},
+        {"dividOperateDate": "2025-06-01", "dividStocksPs": "", "dividReserveToStockPs": "", "dividCashPsBeforeTax": "0"}]})
     assert cn_baostock.fetch_events("002594.SZ", start=date(2025, 1, 1), end=date(2025, 12, 31), query=query) == [
         SplitEvent(date(2025, 7, 29), D("3.0"), D("0.3"))]
 
@@ -59,7 +59,7 @@ def test_fetch_events_asks_one_call_per_year_in_range():
 
 
 def test_fetch_events_keeps_only_the_range_and_real_events():
-    rows = [{"dividOperateDate": d, "dividStockPsBeforeTax": s, "dividReserveToStockPs": "", "dividCashPsBeforeTax": c}
+    rows = [{"dividOperateDate": d, "dividStocksPs": s, "dividReserveToStockPs": "", "dividCashPsBeforeTax": c}
             for d, s, c in (("2025-12-31", "", "0.2"), ("2026-01-01", "", "0.2"),      # one inside, one after the range
                             ("2025-03-03", "0", "0"), ("", "1", "1"),                  # nothing paid, no date
                             ("2025-05-05", "0.5", ""), ("2025-05-05", "0.5", ""))]     # a duplicated row counts once
