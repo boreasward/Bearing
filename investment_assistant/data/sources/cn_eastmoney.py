@@ -136,6 +136,8 @@ def _table(fetch, report: str, *, target: str, flt: str | None, sort: str, order
         rows.extend(page)
         if number >= pages:
             break
+    else:
+        raise FetchError(f"东方财富 {report} 超过 {MAX_PAGES} 页仍未取完，结果不完整", kind="parse", target=target)
     return rows, raws
 
 
@@ -300,23 +302,27 @@ def fetch_announcements(ticker: str, *, since: date, until: date, fetch: Callabl
                 rows.append(entry)
         if not page or number * ANNOUNCEMENT_PAGE_SIZE >= total or min(e["announced_on"] for e in page) < since:
             break
+    else:
+        raise FetchError(f"东方财富公告列表超过 {ANNOUNCEMENT_MAX_PAGES} 页仍未取完（{ticker}）", kind="parse",
+                         target=f"announcements:{ticker}")
     return rows
 
 
 # ---------------------------------------------------------------- suspensions (backup of baostock's trade status)
 
 def _is_trading_day(day: date) -> bool:
+    """False for a day the calendar table does not cover: a suspension is never invented outside its coverage."""
     try:
         return sse.is_trading_day(day)
     except sse.CalendarNotCovered:
-        return day.isoweekday() < 6
+        return False
 
 
 def fetch_suspended_days(*, start: date, end: date, fetch: Callable | None = None) -> dict[str, set[date]]:
     """``{ticker: suspended trading days inside [start, end]}`` for main-board codes; a suspension with no end date yet
     runs to ``end``."""
     rows, _ = _table(fetch, SUSPEND_REPORT, target="suspensions", sort="SUSPEND_START_DATE",
-                     flt=f"(SUSPEND_START_DATE<='{end.isoformat()}')")
+                     flt=f"(SUSPEND_START_DATE<='{end.isoformat()}')(SUSPEND_END_DATE>='{start.isoformat()}')")
     out: dict[str, set[date]] = {}
     for row in rows:
         ticker, first = main_board_ticker(row.get("SECURITY_CODE")), to_date(row.get("SUSPEND_START_DATE"))

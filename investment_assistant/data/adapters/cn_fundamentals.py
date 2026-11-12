@@ -5,13 +5,14 @@ instant balance-sheet lines) and ``repo.financial_quarters`` reads them unchange
 net profit; every other line of a period it knows is an empty row that says so."""
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 from datetime import date
 
 from investment_assistant.data import repo
 from investment_assistant.data.adapter_support import ONCE, cn_source, make_adapter
-from investment_assistant.data.adapter_types import Source
+from investment_assistant.data.adapter_types import DEFAULT_FALLBACK_KINDS, Source
 from investment_assistant.data.cn import baostock_client
 from investment_assistant.data.cn.financials import statements_to_rows
 from investment_assistant.data.fetch_policy import FetchError
@@ -46,12 +47,14 @@ def baostock_entry(row: dict, quarter: int) -> dict | None:
 
 def _baostock(target, *, session, start, end, deps, now):
     code, board = target.split('.')
+    # The injected baostock source may offer ``query``; the real source module has none, so the shared client is used.
+    query = getattr(cn_source(deps, 'baostock'), 'query', None) or baostock_client.query
     income, seen = [], []
     for year in (session.year - 1, session.year):
         for quarter, (month, day) in _QUARTER_ENDS.items():
             if date(year, month, day) > session:
                 continue
-            found = baostock_client.query('query_profit_data', code=f'{board.lower()}.{code}', year=year, quarter=quarter)
+            found = query('query_profit_data', code=f'{board.lower()}.{code}', year=year, quarter=quarter)
             seen.extend(found)
             entry = baostock_entry(found[0], quarter) if found else None
             if entry is not None:
@@ -66,14 +69,25 @@ def _baostock(target, *, session, start, end, deps, now):
 
 
 def _store(conn, rows, *, target, source_id, now):
-    return repo.store_observation_rows(conn, stock_id(target), 'financials', rows, now=now)
+    """The primary stores everything (a changed value appends a revision, the usual append-only rule). The backup only
+    adds keys (period and metric) the store has from no source yet: it covers few metrics, so it must never turn a real
+    value into an empty row or revise one, nor flip a key back and forth with the primary."""
+    sid = stock_id(target)
+    skipped = 0
+    if source_id != 'eastmoney':
+        have = {r['natural_key'] for r in repo.read_rows(conn, sid, 'financials')}
+        kept = [r for r in rows if r['natural_key'] not in have]
+        skipped, rows = len(rows) - len(kept), kept
+    result = repo.store_observation_rows(conn, sid, 'financials', rows, now=now)
+    return {**result, 'existing': result['existing'] + skipped}
 
 
 def _latest(conn, targets, *, cutoff_at):
     return repo.latest_observation_dates(conn, targets, dataset='financials', cutoff_at=cutoff_at)
 
 
-ADAPTER = make_adapter('fundamentals', '公司财务', 'A 股三大报表的单季科目', 'us_research_observations(financials)',
+ADAPTER = dataclasses.replace(make_adapter('fundamentals', '公司财务', 'A 股三大报表的单季科目', 'us_research_observations(financials)',
     (Source('eastmoney', _fetch, ONCE, '东方财富数据中心三大报表；累计值拆成单季'),
      Source('baostock', _baostock, ONCE, 'baostock 盈利指标；只覆盖营业收入与净利润，其余给空值行')),
-    _store, _latest, days=120, coverage_note='覆盖 = 最新disclosed_at不早于session前120天。')
+    _store, _latest, days=120, coverage_note='覆盖 = 最新disclosed_at不早于session前120天。'),
+    fallback_kinds=DEFAULT_FALLBACK_KINDS | {'parse'})      # a changed Eastmoney response reads the backup

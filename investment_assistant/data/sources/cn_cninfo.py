@@ -118,6 +118,9 @@ def fetch_announcements(ticker: str, *, since: date, until: date, fetch: Callabl
                 rows.append(entry)
         if not more or not page:
             break
+    else:
+        raise FetchError(f"巨潮公告查询超过 {ANNOUNCEMENT_MAX_PAGES} 页仍有更多，结果不完整（{ticker}）", kind="parse",
+                         target=f"announcements:{ticker}")
     return rows
 
 
@@ -145,5 +148,8 @@ def fetch_earnings_schedule(report_period: date, *, fetch: Callable | None = Non
         out.update(page)
         if not more:
             break
+    else:
+        raise FetchError(f"巨潮预约披露表超过 {SCHEDULE_MAX_PAGES} 页仍有更多，结果不完整", kind="parse",
+                         target=f"earnings_schedule:{report_period.isoformat()}")
     return out
 

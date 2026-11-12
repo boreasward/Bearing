@@ -244,3 +244,32 @@ def test_default_transport_is_the_shared_net_layer_with_a_gap_between_requests(m
     monkeypatch.setattr(em.net, "get_bytes", fake_get_bytes)
     assert len(em.fetch_news("600089.SH")) == 2
     assert seen[0]["min_interval"] == em.MIN_INTERVAL and seen[0]["target"] == "news:600089.SH"
+
+
+def test_suspended_days_outside_the_calendar_coverage_are_not_invented():
+    data = [{"SECURITY_CODE": "600089", "SUSPEND_START_DATE": "2026-12-30 00:00:00", "SUSPEND_END_DATE": "2027-01-05 00:00:00"}]
+    transport = Transport(lambda url, params: Fetched(_bytes({"result": {"pages": 1, "data": data}, "success": True})))
+    got = em.fetch_suspended_days(start=date(2026, 12, 28), end=date(2027, 1, 6), fetch=transport)
+    assert got == {"600089.SH": {date(2026, 12, 30), date(2026, 12, 31)}}          # 2027 is not covered: no row at all
+    flt = transport.calls[0]["params"]["filter"]
+    assert "SUSPEND_START_DATE<='2027-01-06'" in flt and "SUSPEND_END_DATE>='2026-12-28'" in flt
+
+
+def test_a_table_longer_than_the_page_cap_is_a_failure_not_a_truncation():
+    page = _bytes({"result": {"pages": em.MAX_PAGES + 5, "data": [{"SECURITY_CODE": "600089", "FIRST_APPOINT_DATE": "2026-10-25"}]}})
+    transport = Transport(lambda url, params: Fetched(page))
+    with pytest.raises(FetchError) as exc:
+        em.fetch_earnings_schedule(date(2026, 9, 30), fetch=transport)
+    assert exc.value.kind == "parse" and len(transport.calls) == em.MAX_PAGES
+    exact = _bytes({"result": {"pages": em.MAX_PAGES, "data": [{"SECURITY_CODE": "600089", "FIRST_APPOINT_DATE": "2026-10-25"}]}})
+    assert em.fetch_earnings_schedule(date(2026, 9, 30), fetch=Transport(lambda u, p: Fetched(exact))) == {
+        "600089.SH": date(2026, 10, 25)}
+
+
+def test_announcements_that_keep_coming_past_the_page_cap_are_a_failure():
+    def page(url, params):
+        return Fetched(_ann_page([_ann(f"A{params['page_index']}", "2026-11-01")], 100000))
+
+    with pytest.raises(FetchError) as exc:
+        em.fetch_announcements("600089.SH", since=date(2026, 7, 1), until=date(2026, 11, 12), fetch=Transport(page))
+    assert exc.value.kind == "parse"

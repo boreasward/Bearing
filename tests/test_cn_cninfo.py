@@ -146,3 +146,22 @@ def test_default_post_fails_at_once_on_a_4xx(monkeypatch):
     with pytest.raises(FetchError) as exc:
         cninfo.fetch_announcements("600089.SH", since=date(2026, 7, 1), until=date(2026, 11, 12))
     assert exc.value.kind == "http_4xx" and len(session.sent) == 1 and session.closed
+
+
+def test_announcements_that_never_stop_having_more_are_a_failure_not_a_truncation():
+    def page(data):
+        item = {"announcementId": f"id{data['pageNum']}", "announcementTitle": "t", "announcementTime": 1761667200000,
+                "adjunctUrl": None, "announcementTypeName": None}
+        return _bytes({"announcements": [item], "hasMore": True})
+
+    post = Post(page)
+    with pytest.raises(FetchError) as exc:
+        cninfo.fetch_announcements("600089.SH", since=date(2026, 7, 1), until=date(2026, 11, 12), fetch=post)
+    assert exc.value.kind == "parse" and len(post.calls) == cninfo.ANNOUNCEMENT_MAX_PAGES
+
+
+def test_earnings_schedule_backup_past_its_page_cap_is_a_failure():
+    post = Post(lambda data: _bytes({"prbookinfos": [{"SECCODE": "600089", "F001D": "2026-10-25"}], "hasMore": True}))
+    with pytest.raises(FetchError) as exc:
+        cninfo.fetch_earnings_schedule(date(2026, 9, 30), fetch=post)
+    assert exc.value.kind == "parse" and len(post.calls) == cninfo.SCHEDULE_MAX_PAGES

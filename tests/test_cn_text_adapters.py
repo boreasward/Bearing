@@ -381,3 +381,90 @@ def test_every_cn_family_failure_is_a_failure_row_not_a_stale_copy(cn, monkeypat
     assert len(repo.read_announcements(cn, "600089.SH", since=date(2026, 1, 1), cutoff_at=FAR)) == 1
     assert len(repo.read_earnings_history(cn, "600089.SH", cutoff_at=FAR)) == 1
     assert [r["obs_date"] for r in repo.read_macro(cn, "CN10Y2Y", end_date=next_session, cutoff_at=FAR)] == [date(2026, 11, 11)]
+
+
+# ---------------------------------------------------------------- parse failures read the backup
+
+def _parse_failing():
+    def fail(*args, **kwargs):
+        raise FetchError("响应格式不对", kind="parse", attempts=[{"n": 1}])
+
+    return fail
+
+
+def test_a_parse_failure_of_the_primary_reads_the_backup_for_every_family_that_has_one(cn):
+    # announcements
+    em = SimpleNamespace(fetch_announcements=lambda t, *, since, until, **kw: [_ann("e1", date(2026, 11, 10), source="eastmoney")])
+    tally = _run(cn_announcements.ADAPTER, ["600089.SH"], _deps(cn, cninfo=SimpleNamespace(fetch_announcements=_parse_failing()), eastmoney=em))
+    assert tally.record_for("600089.SH")["source_used"] == "eastmoney" and tally.outcomes["600089.SH"] is None
+    # earnings: the backup counts because it returns a known date
+    cn_earnings.clear_cache()
+    cninfo = ScheduleSource({date(2026, 12, 31): {"600089.SH": date(2026, 12, 28)}})
+    tally = _run(cn_earnings.ADAPTER, ["600089.SH"], _deps(cn, eastmoney=SimpleNamespace(fetch_earnings_schedule=_parse_failing()), cninfo=cninfo))
+    assert tally.record_for("600089.SH")["source_used"] == "cninfo" and tally.outcomes["600089.SH"] is None
+    # ... and a backup that only knows "unknown" still fails, with the primary's reason
+    cn_earnings.clear_cache()
+    tally = _run(cn_earnings.ADAPTER, ["000001.SZ"], _deps(cn, eastmoney=SimpleNamespace(fetch_earnings_schedule=_parse_failing()),
+                                                            cninfo=ScheduleSource({})), now=LATER)
+    assert tally.outcomes["000001.SZ"] is not None and "响应格式不对" in tally.outcomes["000001.SZ"]
+    # fundamentals
+    query = lambda name, **kw: [{"code": kw["code"], "pubDate": "2026-04-28", "statDate": "2026-03-31", "MBRevenue": "100", "netProfit": "12"}] if (kw["year"], kw["quarter"]) == (2026, 1) else []
+    tally = _run(cn_fundamentals.ADAPTER, ["600089.SH"], _deps(cn, eastmoney=SimpleNamespace(fetch_statements=_parse_failing()),
+                                                               baostock=SimpleNamespace(query=query)))
+    assert tally.record_for("600089.SH")["source_used"] == "baostock" and tally.outcomes["600089.SH"] is None
+
+
+def _observation_count(conn):
+    return conn.execute("SELECT count(*) FROM us_research_observations").fetchone()[0]
+
+
+def test_the_backup_never_revises_a_key_the_primary_already_stored(cn):
+    ok = SimpleNamespace(fetch_statements=lambda t, **kw: STATEMENTS)
+    _run(cn_fundamentals.ADAPTER, ["600089.SH"], _deps(cn, eastmoney=ok))
+    before = repo.financial_quarters(cn, "600089.SH", cutoff_at=FAR)
+    count = _observation_count(cn)
+
+    def query(name, **kw):                  # different numbers, and nothing for the lines the primary has
+        table = {(2026, 1): ("2026-04-28", "2026-03-31", "999", "1"), (2026, 3): ("2026-10-29", "2026-09-30", "2000", "2")}
+        if (kw["year"], kw["quarter"]) not in table:
+            return []
+        pub, stat, revenue, profit = table[(kw["year"], kw["quarter"])]
+        return [{"code": kw["code"], "pubDate": pub, "statDate": stat, "MBRevenue": revenue, "netProfit": profit}]
+
+    down = SimpleNamespace(fetch_statements=_failing())
+    tally = _run(cn_fundamentals.ADAPTER, ["600089.SH"], _deps(cn, eastmoney=down, baostock=SimpleNamespace(query=query)),
+                 now=LATER)
+    record = tally.record_for("600089.SH")
+    assert record["ok"] and record["source_used"] == "baostock"
+    after = repo.financial_quarters(cn, "600089.SH", cutoff_at=FAR + timedelta(days=1))
+    assert all(row in after for row in before)                               # no stored row was changed
+    added = [row for row in after if row not in before]
+    assert added and all(row["value"] is None for row in added)              # only empty rows for lines nobody had
+    keys = {r["natural_key"] for r in repo.read_rows(cn, "CN:stock:600089.SH", "financials")}
+    assert _observation_count(cn) - count == record["rows"]                  # only keys the store did not have are new
+    stored = {(r["metric"], r["period"]): r["value"] for r in repo.financial_quarters(cn, "600089.SH", cutoff_at=FAR)}
+    assert stored[("revenue", "2026-03-31")] == 100 and stored[("revenue", "2026-09-30")] == 160
+    assert stored[("net_income", "2026-09-30")] == 20 and ("revenue", "2026-03-31") in stored and keys
+    # a repeat of the same backup writes nothing at all
+    again = _run(cn_fundamentals.ADAPTER, ["600089.SH"], _deps(cn, eastmoney=down, baostock=SimpleNamespace(query=query)),
+                 now=LATER + timedelta(hours=1))
+    assert again.record_for("600089.SH")["rows"] == 0
+
+
+def test_the_backup_on_an_empty_store_stores_all_of_its_rows(cn):
+    query = lambda name, **kw: [{"code": kw["code"], "pubDate": "2026-04-28", "statDate": "2026-03-31", "MBRevenue": "100", "netProfit": "12"}] if (kw["year"], kw["quarter"]) == (2026, 1) else []
+    tally = _run(cn_fundamentals.ADAPTER, ["600089.SH"], _deps(cn, eastmoney=SimpleNamespace(fetch_statements=_failing()),
+                                                               baostock=SimpleNamespace(query=query)))
+    assert tally.record_for("600089.SH")["rows"] == 13               # 4 income, 3 cash-flow and 6 balance lines of the period
+    stored = {r["metric"]: r["value"] for r in repo.financial_quarters(cn, "600089.SH", cutoff_at=FAR)}
+    assert stored["revenue"] == 100 and stored["net_income"] == 12 and stored["assets"] is None
+
+
+def test_the_primary_still_revises_what_the_backup_stored_earlier(cn):
+    query = lambda name, **kw: [{"code": kw["code"], "pubDate": "2026-04-28", "statDate": "2026-03-31", "MBRevenue": "90", "netProfit": "9"}] if (kw["year"], kw["quarter"]) == (2026, 1) else []
+    _run(cn_fundamentals.ADAPTER, ["600089.SH"], _deps(cn, eastmoney=SimpleNamespace(fetch_statements=_failing()),
+                                                       baostock=SimpleNamespace(query=query)))
+    _run(cn_fundamentals.ADAPTER, ["600089.SH"], _deps(cn, eastmoney=SimpleNamespace(fetch_statements=lambda t, **kw: STATEMENTS)),
+         now=LATER)
+    stored = {(r["metric"], r["period"]): r["value"] for r in repo.financial_quarters(cn, "600089.SH", cutoff_at=FAR)}
+    assert stored[("revenue", "2026-03-31")] == 100 and stored[("assets", "2026-09-30")] == 1000

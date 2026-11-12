@@ -5,7 +5,8 @@ A statements dict is ``{"income": [...], "balance": [...], "cashflow": [...], "s
 element is ``{"report_date", "notice_date", "report_type", <metric>: "<number>", ...}`` with ISO date strings and
 the metric keys of ``INCOME`` / ``CASHFLOW`` / ``BALANCE`` (a metric the source does not have is simply absent).
 Income and cash-flow values are year-to-date; this module turns them into single quarters and never invents one: a
-quarter that needs a missing earlier cumulative figure has no row.
+quarter that needs a missing earlier cumulative figure has no row. If a report date appears more than once, the entry
+with the latest notice date is the one used (see ``_periods``).
 """
 from __future__ import annotations
 
@@ -73,13 +74,19 @@ def _row(payload: dict, *, source_url, source_hash) -> dict:
 
 def _periods(entries: list[dict]) -> dict[date, dict]:
     """Entries by report date (a period with no readable date, or no notice date, is dropped: it cannot be
-    placed in time, and a fact is only visible from the day it was announced)."""
-    out = {}
+    placed in time, and a fact is only visible from the day it was announced).
+
+    When one report date has several entries (a restated report), the one with the latest notice date wins; of two
+    with the same notice date, the one later in the list."""
+    out: dict[date, dict] = {}
     for entry in entries or []:
         day = _period(entry)
-        if day is None or not str(entry.get("notice_date") or "").strip():
+        notice = str(entry.get("notice_date") or "").strip()[:10]
+        if day is None or not notice:
             continue
-        out[day] = entry
+        kept = out.get(day)
+        if kept is None or notice >= str(kept["notice_date"])[:10]:
+            out[day] = entry
     return out
 
 

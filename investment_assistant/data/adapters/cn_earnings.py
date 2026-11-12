@@ -6,13 +6,15 @@ fabricated date; the backup only counts when it knows a date (an ``unknown`` fro
 failure and must not overwrite a stored date)."""
 from __future__ import annotations
 
+import dataclasses
+
 import threading
 import time
 from datetime import date
 
 from investment_assistant.data import repo
 from investment_assistant.data.adapter_support import ONCE, cn_source, make_adapter
-from investment_assistant.data.adapter_types import Source
+from investment_assistant.data.adapter_types import DEFAULT_FALLBACK_KINDS, Source
 from investment_assistant.data.fetch_policy import FetchError
 
 _PERIOD_ENDS = ((3, 31), (6, 30), (9, 30), (12, 31))
@@ -94,7 +96,8 @@ def _latest(conn, targets, *, cutoff_at):
             if (row := repo.latest_earnings(conn, t, cutoff_at=cutoff_at)) is not None}
 
 
-ADAPTER = make_adapter('earnings', '财报日期', '下一财报日，未知保持unknown', 'earnings_dates',
+ADAPTER = dataclasses.replace(make_adapter('earnings', '财报日期', '下一财报日，未知保持unknown', 'earnings_dates',
     (Source('eastmoney', _fetch, ONCE, '东方财富预约披露时间表，整张表按报告期下载一次'),
      Source('cninfo', _cninfo, ONCE, '巨潮预约披露表；备源只在查到日期时算成功')),
-    _store, _latest, days=7, coverage_note='覆盖 = 最新财报日答案在 session 前7天内采集。')
+    _store, _latest, days=7, coverage_note='覆盖 = 最新财报日答案在 session 前7天内采集。'),
+    fallback_kinds=DEFAULT_FALLBACK_KINDS | {'parse'})      # a changed Eastmoney table reads the backup

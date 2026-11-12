@@ -135,3 +135,13 @@ def test_a_backup_that_covers_few_metrics_can_ask_for_empty_rows_with_its_own_no
         assert by_metric[(metric, "2026-03-31")]["value"] is None and by_metric[(metric, "2026-03-31")]["note"] == "baostock 没有这一项"
     assert by_metric[("long_term_debt", "2026-03-31")]["note"] == "baostock 没有这一项"
     assert by_metric[("assets", "2026-03-31")]["start"] is None
+
+
+def test_a_restated_report_date_uses_the_entry_with_the_latest_notice_date_in_either_order():
+    first = {"report_date": "2026-03-31", "notice_date": "2026-04-28", "report_type": "一季报", "revenue": "100"}
+    restated = {**first, "notice_date": "2026-06-10", "revenue": "105"}
+    for entries in ([first, restated], [restated, first]):
+        stm = {"income": entries, "balance": [], "cashflow": [], "source_url": "u", "source_hash": "h"}
+        rows = [r for r in financials.statements_to_rows(stm, ticker="600089.SH") if r["payload"]["metric"] == "revenue"]
+        assert [(r["payload"]["value"], r["payload"]["filed"], r["disclosed_at"]) for r in rows] == [
+            (105, "2026-06-10", "2026-06-10")]
