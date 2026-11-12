@@ -84,6 +84,7 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.investment-assista
 - **先错后成再推一次**：先推送过「没法算」的通知、之后同一天重跑成功的，会再推送一次成功的简报；再重跑不再推送。
 - **漏跑补查**：每份有效计划记着自己复查到了哪个交易日（`reviewed_through`）。每日任务从那之后的每个有日线的交易日按顺序逐日复查到当天 S，不只看 S 这一天——机器关机一天，那天盘中触及止损也会被补查出来，记录的日期写它实际发生的交易日。补查出来的变化照常各记一行。
 - 缺日线的交易日不推进 `reviewed_through`：日线补上后，「收盘跌破止损」还能对那一天判定。
+- **补查跨过拆股日**（v3.3.1）：拆股生效后读到的日线整段是新口径，而计划价位要到复查走到拆股日那天才按比例折算。补查拆股之前的某一天时，先把日线与持仓成本换回那一天的口径再与当时的价位比较（`investment_assistant/execution/basis.py`），所以不会因为口径不同记出假的止损触及或把待入场计划错误作废；逐日正常运行时这个换算不起作用。研究条件的价位不随拆股改写，比较时把日线换到条件设定那天的口径。
 
 ## 简报与草稿文件在哪
 
@@ -172,7 +173,7 @@ v3.3 在当天待办里多一种判断（[spec](../specs/2026-11-11-v3.3-account
 | A17 | 模型不可用的日子草稿齐全 | `tests/test_daily_job.py::test_no_model_keeps_draft_note_and_skips_push`、`test_runtime_error_final_brief_keeps_host_parts`、`tests/test_daily_session.py::test_killed_session_keeps_draft_and_records_reason` |
 | A18 | 页面计划卡片、记成交表单预填、确认挂单 | `web/src/lib/home/PlanCard.test.ts`、`web/src/lib/home/TradeForm.test.ts`、`web/src/lib/home/TodayActions.test.ts`、`tests/test_api_plans.py::test_plan_detail_card_and_events` |
 | A19 | 对话写入先复述后确认；作废后重算 | `tests/test_v3_tools_chat.py::test_chat_writes_preview_before_confirming`、`test_record_cash_flow_kinds_and_opening_once`、`test_record_equity_returns_reconciliation`、`test_cancel_plan_only_pending_and_idempotent`、`test_watchlist_add_and_remove`、`test_void_buy_that_breaks_fifo_is_rejected`、`test_void_buy_cancels_plan_and_restores_cash` |
-| A20 | 拆股按比例调整并留记录 | `tests/test_plan_line.py::test_split_adjust`、`tests/test_v3_review.py::test_split_adjusts_levels_with_event` |
+| A20 | 拆股按比例调整并留记录 | `tests/test_plan_line.py::test_split_adjust`、`tests/test_v3_review.py::test_split_adjusts_levels_with_event`；拆股后的日线口径（v3.3.1）：`tests/test_execution_basis.py`、`tests/test_split_basis_repro.py` |
 | A21 | 漏跑一天后补查出那天的止损触及 | `tests/test_v3_review.py::test_catch_up_finds_stop_hit_on_missed_session` |
 | A22 | 先错后成再推一次，再重跑不推 | `tests/test_daily_job.py::test_error_day_pushes_once_with_stop_warning_line`、`test_error_then_success_pushes_again_then_stops` |
 

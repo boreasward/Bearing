@@ -2,11 +2,11 @@
 id: plan.trailing_stop
 title: 移动止损
 group: plan
-version: 2
+version: 3
 applies_to: [plan-1]
 summary: "目标触及后的下一个交易日起，止损 = max(当前止损, 起算日以来最高收盘 − 3×ATR, 持仓成本)，取到分；只上不下；补录持仓成本高于现价时不拿成本抬高。"
 related: [plan.stop, plan.target1, rule.plan_stop, indicator.atr14]
-sources: [investment_assistant/execution/plan_line.py]
+sources: [investment_assistant/execution/plan_line.py, investment_assistant/execution/basis.py]
 ---
 
 ## 是什么
@@ -18,6 +18,7 @@ sources: [investment_assistant/execution/plan_line.py]
 - **触发**：起算日之后（不含当天），某个交易日的最高价 ≥ [目标位](plan.target1.md) → 记一行「目标触及」，从**下一个交易日起**进入移动止损。
 - **公式**（每天收盘后算，下一个交易日生效）：新止损 = max(当天生效的止损, 起算日以来到当天的最高收盘 − `trail_atr` × ATR, 持仓平均成本)，取到分。`trail_atr` 取配置 `v3.trail_atr`（缺省 3）。
 - ATR 用计划建立时冻结的值（存在计划上，不重算）；发生拆股时价位与 ATR 按比例调整并记一行变化。
+- 拆股之后，「起算日以来的最高收盘」与止损、ATR 在同一口径下比较：拆股前的收盘按拆股后的口径算，拆股前的高点仍然有效，窗口不重置。
 - **例外**：补录持仓的平均成本可能高于现价，此时不拿成本抬高止损（只用前两项），否则止损会高于现价。
 - **止损只上不下**：公式取 max，任何途径（宿主、对话里用户调高、agent 写入）都不能把止损调低。
 - 触及判定与[止损](plan.stop.md)相同：进入移动止损后，最低价 ≤ 当前止损即触及，按移动止损离场。

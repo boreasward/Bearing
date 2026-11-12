@@ -11,6 +11,7 @@ from investment_assistant.config import AssistantConfig
 from investment_assistant.data import repo as data_repo
 from investment_assistant.data.calendar import add_trading_days, trading_days_between
 from investment_assistant.execution.account import ledger
+from investment_assistant.execution.basis import bars_as_of, price_as_of
 from investment_assistant.execution.plan_line import ENDED
 from investment_assistant.execution.retrospect import NY, plan_record, rule_stats, week_bounds, weekly_summary
 from investment_assistant.facts import plan_repo
@@ -55,17 +56,24 @@ def _decimal_bars(rows: list[dict]) -> list[dict]:
 
 def records(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConfig, limit: int | None = None) -> list[dict]:
     """每份已结束计划一行（spec §5.1）：日线按各计划自己的窗口读到（F6）、候选行取保存
-    当天、trail_atr 取配置；成交按 F1 的归属规则取各计划自己的。"""
+    当天、trail_atr 取配置；成交按 F1 的归属规则取各计划自己的。日线换到计划价位所在的
+    口径（``_levels_day``）：计划结束后才发生的拆股不改它的价位，读到的日线却已是新口径。"""
     trail_atr = Decimal(str(cfg.v3.trail_atr))
     out: list[dict] = []
     trades_by_ticker: dict[str, list[dict]] = {}
+    splits_by_ticker: dict[str, list] = {}
     for plan in plan_repo.plans_by_status(conn, ENDED, limit=limit):
         ticker = plan["ticker"]
         if ticker not in trades_by_ticker:
             trades_by_ticker[ticker] = facts_repo.list_trades(conn, ticker)
+            splits_by_ticker[ticker] = data_repo.split_events(conn, ticker, cutoff_at=cutoff_at)
         events = plan_repo.events(conn, plan["id"])
-        bars = _decimal_bars(
-            data_repo.read_bars(conn, ticker, _bar_end(plan, session), cutoff_at=cutoff_at, limit=BARS_LIMIT)
+        bars = bars_as_of(
+            _decimal_bars(
+                data_repo.read_bars(conn, ticker, _bar_end(plan, session), cutoff_at=cutoff_at, limit=BARS_LIMIT)
+            ),
+            splits_by_ticker[ticker],
+            _levels_day(plan),
         )
         out.append(
             plan_record(
@@ -83,19 +91,25 @@ def records(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConfig, l
 def _asof_ledger(conn, *, session: date, through: date, cutoff_at: datetime) -> dict:
     """该交易日收盘口径的账本快照：收盘价读到 ``session``，出入金、成交与拆股都只算纽约
     日历日在 ``through``（含）之前生效的（周内拆股不回灌进周初快照）；收盘价照 ``facts.account.account_view``
-    的同一读法。"""
+    的同一读法，再换到 ``through`` 那天的口径——读到的收盘已含截止时间之前的全部拆股
+    （``execution.basis``），股数却只算到 ``through``，两者要在同一口径下相乘。"""
     trades = [trade for trade in facts_repo.list_trades(conn) if trade["executed_at"].astimezone(NY).date() <= through]
     flows = [flow for flow in plan_repo.cash_flows(conn) if flow["effective_at"].astimezone(NY).date() <= through]
     closes: dict[str, Decimal] = {}
     splits: dict[str, list] = {}
     for ticker in sorted({trade["ticker"] for trade in trades}):
         bars = data_repo.read_bars(conn, ticker, session, cutoff_at=cutoff_at)
+        known = data_repo.split_events(conn, ticker, cutoff_at=cutoff_at)
         if bars:
-            closes[ticker] = Decimal(str(bars[-1]["close"]))
-        splits[ticker] = [
-            split for split in data_repo.split_events(conn, ticker, cutoff_at=cutoff_at) if split[0] <= through
-        ]
+            closes[ticker] = price_as_of(Decimal(str(bars[-1]["close"])), known, through)
+        splits[ticker] = [split for split in known if split[0] <= through]
     return ledger(cash_flows=flows, trades=trades, closes=closes, splits=splits)
+
+
+def _levels_day(plan: dict) -> date:
+    """已结束计划的价位所在口径的那一天：宿主最后一次复查它的交易日（拆股折算只在复查里做；
+    过期、作废的计划就是结束日），从没复查过的取保存日。"""
+    return plan["reviewed_through"] or plan["session"]
 
 
 def weekly_view(conn, *, week_end: date, cutoff_at: datetime, cfg: AssistantConfig) -> dict:

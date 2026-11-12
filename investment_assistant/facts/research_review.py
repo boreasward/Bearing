@@ -15,6 +15,7 @@ from datetime import date, datetime, timedelta
 from investment_assistant.config import AssistantConfig
 from investment_assistant.data import repo as data_repo
 from investment_assistant.data.calendar import add_trading_days, trading_days_between
+from investment_assistant.execution.basis import bars_as_of
 from investment_assistant.execution.research import research_check
 from investment_assistant.facts import research_repo
 
@@ -35,6 +36,27 @@ def _emit(conn, research_id: int, day: date, event: str, reason: str, *, before:
             "refs": [],
         },
     )
+
+
+SPLIT_NOTE = "（条件设定后发生过拆股，价格按设定当天的口径）"
+
+
+def condition_day(conn, row: dict) -> date:
+    """条件价位所在口径的那一天：最近一次写下条件的变化记录（``after`` 里带 condition）的交易日，
+    没有则是发起日。条件价位不随拆股改写，比较时把日线换到这一天的口径。"""
+    days = [
+        event["session"]
+        for event in research_repo.research_events(conn, row["id"])
+        if "condition" in (event.get("after") or {})
+    ]
+    return max(days) if days else row["created_session"]
+
+
+def condition_bars(conn, row: dict, bars: list[dict], *, cutoff_at: datetime) -> list[dict]:
+    """与研究条件比较用的日线：整段换到条件设定当天的口径（``execution.basis``）。之后没有
+    拆股时原样返回同一个列表；均线条件不受整段同比例换算影响。"""
+    splits = data_repo.split_events(conn, row["ticker"], cutoff_at=cutoff_at)
+    return bars_as_of(bars, splits, condition_day(conn, row)) if splits else bars
 
 
 def review_research(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConfig) -> dict:
@@ -94,7 +116,9 @@ def _expire_without_condition(conn, row: dict, *, session: date, changes: list) 
 
 def _review_one(conn, row: dict, *, session: date, cutoff_at: datetime, changes: list, unchecked: list) -> None:
     ticker = row["ticker"]
-    bars = data_repo.read_bars(conn, ticker, session, cutoff_at=cutoff_at, limit=BARS_LIMIT)
+    read = data_repo.read_bars(conn, ticker, session, cutoff_at=cutoff_at, limit=BARS_LIMIT)
+    bars = condition_bars(conn, row, read, cutoff_at=cutoff_at)
+    note = "" if bars is read else SPLIT_NOTE
     bars_by_date = {bar["price_date"]: bar for bar in bars}
     anchor = (
         add_trading_days(row["checked_through"], 1)
@@ -125,7 +149,7 @@ def _review_one(conn, row: dict, *, session: date, cutoff_at: datetime, changes:
                 row["id"],
                 day,
                 "triggered",
-                result["reason"],
+                result["reason"] + note,
                 before={"triggered_session": None},
                 after={"triggered_session": day, "checked_through": day},
             )

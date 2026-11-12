@@ -11,7 +11,7 @@ from investment_assistant.core.texts import price_value
 from investment_assistant.data import repo as data_repo
 from investment_assistant.data.calendar import trading_days_between
 from investment_assistant.execution.research import condition_met, validate_condition
-from investment_assistant.facts import research_repo
+from investment_assistant.facts import research_repo, research_review
 from investment_assistant.toolsurface import research as research_tools
 
 router = APIRouter(prefix="/api/research")
@@ -82,7 +82,12 @@ def _card(conn, env, row: dict) -> dict:
         "condition_text": row["condition_text"],
         "last_close": price_value(bars[-1]["close"]) if bars else None,
         "condition_met_today": (
-            None if missing or not condition else condition_met(validate_condition(condition), bars)
+            None
+            if missing or not condition
+            else condition_met(
+                validate_condition(condition),
+                research_review.condition_bars(conn, row, bars, cutoff_at=env.cutoff_at),
+            )
         ),
         "triggered_session": row["triggered_session"],
         "verdict": row["verdict"],

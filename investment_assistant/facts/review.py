@@ -18,6 +18,7 @@ from investment_assistant.data import repo as data_repo
 from investment_assistant.data.calendar import add_trading_days, trading_days_between
 from investment_assistant.derivation.indicators import price as price_indicators
 import investment_assistant.execution.plan_line as plan_line
+from investment_assistant.execution.basis import bars_as_of, price_as_of
 from investment_assistant.execution.plan_levels import rule_levels
 from investment_assistant.execution.positions import PositionError, build
 from investment_assistant.facts import plan_repo
@@ -93,8 +94,10 @@ def _review_one(
     conn, plan: dict, *, session: date, cutoff_at: datetime, cfg: AssistantConfig, changes: list, unchecked: list
 ) -> None:
     ticker = plan["ticker"]
+    # 读到的日线整段在「截止时间已知的最后一次拆股之后」的口径（execution.basis）；计划价位在
+    # 「复查日当时」的口径（拆股日才折算）。逐日运行时两者相同；补查到拆股之前的某天时，日线
+    # 与成本先换到那天的口径再比较。
     bars = data_repo.read_bars(conn, ticker, session, cutoff_at=cutoff_at, limit=BARS_LIMIT)
-    bars_by_date = {bar["price_date"]: bar for bar in bars}
     earnings = data_repo.latest_earnings(conn, ticker, cutoff_at=cutoff_at)
     splits = data_repo.split_events(conn, ticker, cutoff_at=cutoff_at)
     trades = facts_repo.list_trades(conn, ticker)
@@ -111,9 +114,10 @@ def _review_one(
         while pending_splits and pending_splits[0][0] <= day:
             split_day, factor = pending_splits.pop(0)
             plan = _apply_split(conn, plan, split_day, factor, changes)
-        bar = bars_by_date.get(day)
+        day_bars = bars_as_of(bars, splits, day)
+        bar = next((row for row in day_bars if row["price_date"] == day), None)
         if plan["kind"] == "adopted" and plan["stop"] is None and bar is not None:
-            plan = _fill_adopted_levels(conn, plan, day, bars, changes)
+            plan = _fill_adopted_levels(conn, plan, day, day_bars, changes)
         if plan["status"] == "pending":
             hit = plan_line.pending_check(plan=plan, bar=bar, earnings=earnings, session=day)
             if hit is not None:
@@ -141,9 +145,8 @@ def _review_one(
             plan,
             day=day,
             bar=bar,
-            bars=bars,
-            splits=splits,
-            avg_cost=avg_cost,
+            bars=day_bars,
+            avg_cost=price_as_of(avg_cost, splits, day),
             trail_atr=trail_atr,
             changes=changes,
         )
@@ -152,21 +155,10 @@ def _review_one(
         plan = _apply_split(conn, plan, split_day, factor, changes)
 
 
-def _folded_highest_close(bars: list[dict], splits: list, start: date, day: date) -> Decimal | None:
-    """起算日到当日的最高收盘，全部折到当日口径：某根日线之后发生过的拆股，其收盘按累计
-    比例除回去（spec §7.1 的 highest_close 与当日 stop/ATR 同基）。选择折算而不是在拆股日
-    重置窗口——历史高点仍是有效高点；不折算则混用未复权收盘，移动止损会跳到现价上方，
-    次日产生假 stop_hit。"""
-    closes = []
-    for row in bars:
-        bar_day = row["price_date"]
-        if not (start <= bar_day <= day):
-            continue
-        factor = Decimal(1)
-        for split_day, split_factor in splits:
-            if bar_day < split_day <= day:
-                factor *= split_factor
-        closes.append(Decimal(str(row["close"])) / factor)
+def _highest_close(bars: list[dict], start: date, day: date) -> Decimal | None:
+    """起算日到当日的最高收盘（spec §7.1），与当日 stop / ATR 同口径：``bars`` 已整段换到当日
+    口径，拆股前的高点仍是有效高点，直接取最大值。"""
+    closes = [Decimal(str(row["close"])) for row in bars if start <= row["price_date"] <= day]
     return max(closes) if closes else None
 
 
@@ -177,7 +169,6 @@ def _holding_day(
     day: date,
     bar: dict,
     bars: list[dict],
-    splits: list,
     avg_cost: Decimal,
     trail_atr: Decimal,
     changes: list,
@@ -185,7 +176,7 @@ def _holding_day(
     start = plan["start_session"]
     highest_close = None
     if start is not None:
-        highest_close = _folded_highest_close(bars, splits, start, day)
+        highest_close = _highest_close(bars, start, day)
     result = plan_line.holding_check(
         plan=plan,
         bar=bar,

@@ -268,11 +268,12 @@ def test_adopted_plan_gets_levels_when_bars_arrive(v3_tx):
 
 
 def test_split_adjusts_levels_with_event(v3_tx):
-    """A20：拆股后有效计划的价位按比例调整并留 split_adjusted 一行。"""
+    """A20：拆股后有效计划的价位按比例调整并留 split_adjusted 一行。日线是拆股日那次采集
+    之后读到的形状：拆股前的历史已整段换成新口径（100 → 50）。"""
     data_repo.store_bars(
         v3_tx,
         "AAA",
-        bars(19, end=D2, close=100.0) + bars(1, end=SESSION, close=50.0, high=51.0, low=49.0, split=2.0),
+        bars(19, end=D2, close=50.0) + bars(1, end=SESSION, close=50.0, high=51.0, low=49.0, split=2.0),
         now=NOW,
     )
     plan = plan_repo.insert_plan(
@@ -319,13 +320,15 @@ def test_stop_hit_persists_until_sold(v3_tx):
 
 
 def test_split_folds_trailing_window_no_false_stop_hit(v3_tx):
-    """拆股后移动止损的窗口按当日口径折算：止损不会跳到现价上方，次日不产生假 stop_hit。"""
+    """一次补查跨过拆股日：日线整段是拆股后的口径（拆股前实际成交的 100 / 110 读到的是
+    50 / 55），拆股前的那两天先换回当时的口径再与当时的价位比较；拆股后的窗口直接取最大值。
+    止损不会跳到现价上方，次日不产生假 stop_hit。"""
     data_repo.store_bars(
         v3_tx,
         "AAA",
         [
-            dict(bars(1, end=D0)[0], open=100.0, high=101.0, low=99.0, close=100.0),
-            dict(bars(1, end=D1)[0], open=110.0, high=111.0, low=109.0, close=110.0),
+            dict(bars(1, end=D0)[0], open=50.0, high=50.5, low=49.5, close=50.0),
+            dict(bars(1, end=D1)[0], open=55.0, high=55.5, low=54.5, close=55.0),
             dict(bars(1, end=D2)[0], open=58.0, high=59.0, low=57.0, close=58.0, split_factor=2.0),
             dict(bars(1, end=SESSION)[0], open=59.0, high=60.0, low=56.0, close=59.0),
         ],
@@ -343,9 +346,9 @@ def test_split_folds_trailing_window_no_false_stop_hit(v3_tx):
         for row in plan_repo.events(v3_tx, plan["id"])
         if row["event"] == "stop_raised"
     ]
-    assert raises == [(D1, D(104)), (D2, D(55)), (SESSION, D(56))]  # D1：110−3×2；D2/D4：折算后高点 58/59 − 3×1
+    assert raises == [(D1, D(104)), (D2, D(55)), (SESSION, D(56))]  # D1：当时口径 110−3×2；D2/D4：高点 58/59 − 3×1
     assert saved["stop"] == D(56)  # 全程低于当日现价（58/59）
-    assert events_of(v3_tx, plan["id"], "stop_hit") == []  # 未折算的高点 110 会把止损抬到 107 → 假触及
+    assert events_of(v3_tx, plan["id"], "stop_hit") == []  # 口径混用时：D0/D1 的最低 49.5/54.5 ≤ 旧口径止损 96 → 假触及
 
 
 def test_split_adjusts_initial_stop_for_r_multiple(v3_tx):
@@ -354,7 +357,8 @@ def test_split_adjusts_initial_stop_for_r_multiple(v3_tx):
     data_repo.store_bars(
         v3_tx,
         "AAA",
-        bars(3, end=D2, close=50.0) + bars(1, end=SESSION, close=25.0, high=26.0, low=24.0, split=2.0),
+        # 拆股日采集之后读到的形状：拆股前实际成交的 50 已整段换成新口径 25
+        bars(3, end=D2, close=25.0) + bars(1, end=SESSION, close=25.0, high=26.0, low=24.0, split=2.0),
         now=NOW,
     )
     plan = plan_repo.insert_plan(

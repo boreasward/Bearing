@@ -348,14 +348,15 @@ def test_weekly_view_splits_truncated_per_snapshot(v3_tx):
             "executed_at": datetime(2026, 10, 28, 15, tzinfo=NY),
         },
     )
-    pre = [_bar(day, 100.0) for day in trading_days_between(date(2026, 10, 26), date(2026, 11, 3))]
-    split_day = _bar(SESSION, 50.0, split=2.0)  # 周三 2:1 拆股，收盘价折半
+    # 周末读到的形状：拆股日那次采集把拆股前实际成交的 100 整段换成了新口径 50
+    pre = [_bar(day, 50.0) for day in trading_days_between(date(2026, 10, 26), date(2026, 11, 3))]
+    split_day = _bar(SESSION, 50.0, split=2.0)  # 周三 2:1 拆股
     data_repo.store_bars(v3_tx, "AAPL", pre + [split_day], now=NOW)
     v3_tx.commit()
 
     weekly = weekly_view(v3_tx, week_end=SESSION, cutoff_at=NOW, cfg=CFG)
 
-    # 周初（11/1 前的快照）：10 股 × 拆股前收盘 100 + 现金 19000 = 20000；拆股不该把它变成 20 股 × 100
+    # 周初（11/1 前的快照）：10 股 × 当时口径的收盘 100（读到的 50 换回去）+ 现金 19000 = 20000
     assert weekly["equity_start"] == D(20000)
     # 周末：拆股生效，20 股 × 50 + 现金 19000 = 20000
     assert weekly["equity_end"] == D(20000)
