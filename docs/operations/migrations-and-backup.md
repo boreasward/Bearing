@@ -586,7 +586,7 @@ INVESTMENT_ASSISTANT_DATABASE_URL=... .venv/bin/python -m investment_assistant.m
 
 第一条 `--status` 应见两个市场都是 `applied` 37、`latest` 为 `037_v3_3_rotation.sql`、`ready` 为真；`--market us` 与 `--market cn` 各输出 `{"applied": ["038_v3_4_a_share.sql"], "count": 1}`（重跑为空）；最后一条 `--status` 应见两个市场都是 `applied` 38、`latest` 为 `038_v3_4_a_share.sql`、`ready` 为真。然后核对美股那套没有变化：`schema_migrations` 38 行，各 `v3_` 表与 `price_bars`、`news_items`、`earnings_dates` 的行数与 R0 预检一致（`announcements`、`suspensions` 两张新表为空，`price_bars` 的两个新列全是 NULL），`.venv/bin/python -m investment_assistant.facts show` 照常。**不要执行任何别的迁移文件。**
 
-此时页面服务与每日任务（还是旧代码）照常工作：旧代码不读新列、不写新表，美股 11:30 的定时简报不受影响。回滚：A 股的 038 只放宽约束与加列加表，需要时可只恢复备份里的 `cn` schema（见上文「备份与恢复」的 `pg_restore -n cn`，另行授权）；整库回滚用 R0 的备份。
+**R1 必须在下一次页面服务重启之前、也在这批代码落地后的下一次美股每日任务（11:30）之前完成。** 每日任务每次启动都从工作树取代码，所以它已经在跑新代码；页面服务的进程还是旧代码，要等重启才换。新代码在美股一侧会写 `v3_plans.confirmed_stop_quantity`（确认止损单、拆股复查，spec §9.4 要求两个市场都记数量）。这几处现在都容忍 038 还没执行：`plan_repo.confirmed_quantity_supported` 用 `information_schema` 查当前 schema 有没有这一列，没有就让 `set_confirmed_quantity`、`scale_confirmed_quantity` 什么也不做、`confirmed_quantities` 返回全是 `None`，所以美股的确认止损单、拆股复查与每日简报在 R1 之前也照常工作，只是不记数量。执行 R1 之后才开始记；R1 之前已确认的止损单没有数量记录。回滚：A 股的 038 只放宽约束与加列加表，需要时可只恢复备份里的 `cn` schema（见上文「备份与恢复」的 `pg_restore -n cn`，另行授权）；整库回滚用 R0 的备份。
 
 ## 一次性测试库
 

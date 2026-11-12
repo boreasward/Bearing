@@ -86,7 +86,7 @@ cd web && npm test && npx svelte-check --tsconfig ./tsconfig.json && npx vite bu
 | R2 | 在 `.venv` 里装新依赖，重载页面服务，再重建 `web/dist`（先后端后前端）；**在这一步停下，等美股下一次定时简报照常产出、账户数字与上线前一致，再往下走** | 需用户授权，未执行 | 本节下文 |
 | R3 | （spec §16 第 4 步）`INVESTMENT_ASSISTANT_LIVE_CN=1 pytest tests/test_cn_live.py` 核对日历与比亚迪送转的真数据形状；逐项核对其余数据源的字段与单位；手动 `facts --market cn run` 补齐历史日线，记耗时与各族成功数，核对覆盖率与草稿名单，按耗时决定 19:00 是否后移 | 需用户授权，未执行 | [daily-run.md](daily-run.md#a-股上线步骤-r0-到-r6需用户逐步授权未执行)、[cn-data-sources.md](cn-data-sources.md#r3-核对清单手写夹具里所有假设的厂商形状) |
 | R4 | （spec §16 第 5 步）在 A 股账户页录入期初现金，补录特变电工（股数、成本、止损价），确认条件单（记下数量）；核对账户页与券商一致 | 需用户授权，未执行 | [daily-run.md](daily-run.md#a-股上线步骤-r0-到-r6需用户逐步授权未执行) |
-| R5 | （spec §16 第 6 步）安装 A 股的定时任务：复制 `scripts/launchd/local.investment-assistant.daily.cn.plist.example`，替换 `__REPO__` / `__HOME__`，`launchctl load` | 需用户授权，未执行 | [daily-run.md](daily-run.md#a-股-launchagent-的安装r5需用户授权未执行) |
+| R5 | （spec §16 第 6 步）安装 A 股的定时任务：复制 `scripts/launchd/local.investment-assistant.daily.cn.plist.example`，替换 `__REPO__` / `__HOME__`，`launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.investment-assistant.daily.cn.plist` | 需用户授权，未执行 | [daily-run.md](daily-run.md#a-股-launchagent-的安装r5需用户授权未执行) |
 | R6 | （spec §16 第 7 步）连续 3 个交易日按时产出 A 股简报、中间无人工干预之后，更新 roadmap 与 CHANGELOG；打 tag 与 push 仍需单独授权 | 待真实运行 | 同上 |
 
 之后第一件要跟的事：2027 年休市安排公布后补 `config/calendars/sse.json`（2026-12-02 起简报每天提醒），见 [cn-data-sources.md](cn-data-sources.md#日历每年更新休市表)。
