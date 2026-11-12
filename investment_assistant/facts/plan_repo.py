@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
+from decimal import Decimal
 
 from investment_assistant.core.dbutil import _all, _one, _plan_json
 
@@ -155,6 +156,24 @@ def update_plan(conn, plan_id: int, **fields) -> dict:
     )
     assert saved is not None  # the plan row is always there
     return saved
+
+
+def set_confirmed_quantity(conn, plan_id: int, quantity: Decimal | None) -> None:
+    """The share count of the stop order the user confirmed (A-share conditional order); kept out of PLAN_COLUMNS."""
+    conn.execute("UPDATE v3_plans SET confirmed_stop_quantity = %s WHERE id = %s", (quantity, plan_id))
+
+
+def confirmed_quantities(conn, plan_ids: list[int]) -> dict[int, Decimal | None]:
+    """Confirmed stop-order quantity per plan id; an unset or unknown id maps to None."""
+    found = dict(conn.execute("SELECT id, confirmed_stop_quantity FROM v3_plans WHERE id = ANY(%s)",
+                              (list(plan_ids),)).fetchall())
+    return {plan_id: found.get(plan_id) for plan_id in plan_ids}
+
+
+def scale_confirmed_quantity(conn, plan_id: int, factor: Decimal) -> None:
+    """A bonus or capitalisation issue multiplies the confirmed quantity; an unset quantity stays unset."""
+    conn.execute("UPDATE v3_plans SET confirmed_stop_quantity = confirmed_stop_quantity * %s "
+                 "WHERE id = %s AND confirmed_stop_quantity IS NOT NULL", (factor, plan_id))
 
 
 def plan(conn, plan_id: int) -> dict | None:

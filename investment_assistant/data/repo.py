@@ -147,8 +147,13 @@ def _quantized(row: dict[str, Any]) -> tuple:
 def _same_bar(stored: dict[str, Any], fetched: dict[str, Any]) -> bool:
     if _quantized(stored) != _quantized(fetched):
         return False
+    if fetched.get('prev_close') is not None and stored.get('prev_close') is None:
+        return False  # A-share rows: the previous close is filled in by a revision (only a missing one counts)
     old, new = Decimal(stored['adj_close']), Decimal(fetched['adj_close'])
     return abs(new - old) <= abs(old) * ADJ_CLOSE_TOLERANCE
+
+
+BAR_EXTRAS = ('prev_close', 'cash_dividend')  # A-share extras; a row carries them only when the source has them
 
 
 def store_bars(conn, ticker: str, rows: list[dict[str, Any]], *, now: datetime,
@@ -157,23 +162,27 @@ def store_bars(conn, ticker: str, rows: list[dict[str, Any]], *, now: datetime,
 
     Dividends rewrite historical adj_close, so a re-fetch after one appends new
     revisions for older dates; earlier revisions stay readable by cutoff.
+    A row carrying ``prev_close`` / ``cash_dividend`` writes those columns; a row without the keys leaves them
+    out of the statement (the US statement is unchanged).
     """
     ticker = ticker.upper()
     counts = {'inserted': 0, 'unchanged': 0}
     with conn.cursor(row_factory=dict_row) as cur:
         for row in rows:
+            extras = [k for k in BAR_EXTRAS if k in row]
             cur.execute(
-                f"SELECT revision, {', '.join(BAR_VALUES)} FROM price_bars "
-                'WHERE ticker = %s AND price_date = %s ORDER BY revision DESC LIMIT 1',
+                f"SELECT revision, {', '.join([*BAR_VALUES, *(['prev_close'] if 'prev_close' in extras else [])])} "
+                'FROM price_bars WHERE ticker = %s AND price_date = %s ORDER BY revision DESC LIMIT 1',
                 (ticker, row['price_date']))
             latest = cur.fetchone()
             if latest and _same_bar(latest, row):
                 counts['unchanged'] += 1
                 continue
+            columns = [*BAR_VALUES, *extras]
             cur.execute(
-                f"INSERT INTO price_bars (ticker, price_date, {', '.join(BAR_VALUES)}, revision, fetched_at, source) "
-                f"VALUES (%s, %s, {', '.join(['%s'] * len(BAR_VALUES))}, %s, %s, %s)",
-                (ticker, row['price_date'], *(row[k] for k in BAR_VALUES),
+                f"INSERT INTO price_bars (ticker, price_date, {', '.join(columns)}, revision, fetched_at, source) "
+                f"VALUES (%s, %s, {', '.join(['%s'] * len(columns))}, %s, %s, %s)",
+                (ticker, row['price_date'], *(row[k] for k in columns),
                  (latest['revision'] + 1) if latest else 1, now, source))
             counts['inserted'] += 1
     return counts
@@ -192,6 +201,20 @@ def read_bars(conn, ticker: str, end_date: date, *, cutoff_at: datetime, limit: 
         for key in _FLOAT_FIELDS:
             row[key] = float(row[key])
     return list(reversed(rows))
+
+
+def read_bar_extras(conn, ticker: str, end_date: date, *, cutoff_at: datetime,
+                    limit: int = 260) -> dict[date, dict[str, float | None]]:
+    """A-share extras of the latest revision per date known by ``cutoff_at``, the same window as ``read_bars``."""
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            'SELECT DISTINCT ON (price_date) price_date, prev_close, cash_dividend '
+            'FROM price_bars WHERE ticker = %s AND price_date <= %s AND fetched_at <= %s '
+            'ORDER BY price_date DESC, revision DESC LIMIT %s',
+            (ticker.upper(), end_date, cutoff_at, limit))
+        rows = cur.fetchall()
+    return {row['price_date']: {key: None if row[key] is None else float(row[key]) for key in BAR_EXTRAS}
+            for row in reversed(rows)}
 
 
 _BAR_BY_ID_COLUMNS = f"id, ticker, price_date, revision, fetched_at, {', '.join(BAR_VALUES)}"
@@ -307,6 +330,56 @@ def read_filings(conn, ticker: str, *, since: date, cutoff_at: datetime) -> list
     return _all(conn, 'SELECT id, ticker, form, filing_date, accession_number, primary_document, accepted_at, items '
                       'FROM filings WHERE ticker = %s AND filing_date >= %s AND created_at <= %s '
                       'ORDER BY filing_date, id', (ticker.upper(), since, cutoff_at))
+
+
+def store_announcements(conn, entries: list[dict[str, Any]], *, now: datetime) -> dict[str, int]:
+    """Append announcement list entries; the same (source, ann_key) is kept as first stored."""
+    counts = {'inserted': 0, 'existing': 0}
+    with conn.cursor() as cur:
+        for entry in entries:
+            cur.execute(
+                'INSERT INTO announcements (ticker, ann_key, title, category, announced_on, url, source, fetched_at) '
+                'VALUES (%s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT (source, ann_key) DO NOTHING',
+                (entry['ticker'].upper(), entry['ann_key'], entry['title'], entry.get('category'),
+                 entry['announced_on'], entry.get('url'), entry['source'], now))
+            counts['inserted' if cur.rowcount else 'existing'] += 1
+    return counts
+
+
+def read_announcements(conn, ticker: str, *, since: date, cutoff_at: datetime) -> list[dict[str, Any]]:
+    """Announcements stored by ``cutoff_at`` (created_at is when this system first stored them), oldest first."""
+    return _all(conn, 'SELECT id, ticker, ann_key, title, category, announced_on, url, source, fetched_at '
+                      'FROM announcements WHERE ticker = %s AND announced_on >= %s AND created_at <= %s '
+                      'ORDER BY announced_on, id', (ticker.upper(), since, cutoff_at))
+
+
+def latest_announcement_dates(conn, tickers, *, cutoff_at: datetime) -> dict[str, date]:
+    """Newest announcement date per ticker among those stored by ``cutoff_at``; tickers without one are absent."""
+    names = [t.upper() for t in tickers]
+    if not names:
+        return {}
+    rows = conn.execute('SELECT ticker, max(announced_on) FROM announcements '
+                        'WHERE ticker = ANY(%s) AND created_at <= %s GROUP BY ticker', (names, cutoff_at)).fetchall()
+    return {ticker: latest for ticker, latest in rows}
+
+
+def store_suspensions(conn, ticker: str, days: list[date], *, now: datetime, source: str) -> dict[str, int]:
+    """Append suspended trading days; a (ticker, day) already stored is kept as is."""
+    counts = {'inserted': 0, 'existing': 0}
+    with conn.cursor() as cur:
+        for day in days:
+            cur.execute('INSERT INTO suspensions (ticker, price_date, source, fetched_at) VALUES (%s, %s, %s, %s) '
+                        'ON CONFLICT (ticker, price_date) DO NOTHING', (ticker.upper(), day, source, now))
+            counts['inserted' if cur.rowcount else 'existing'] += 1
+    return counts
+
+
+def suspended_days(conn, ticker: str, *, since: date, until: date, cutoff_at: datetime) -> set[date]:
+    """Suspended days in ``[since, until]`` stored by ``cutoff_at``."""
+    rows = conn.execute('SELECT price_date FROM suspensions '
+                        'WHERE ticker = %s AND price_date BETWEEN %s AND %s AND created_at <= %s',
+                        (ticker.upper(), since, until, cutoff_at)).fetchall()
+    return {day for (day,) in rows}
 
 
 def store_macro(conn, series_id: str, rows: list[dict[str, Any]], *, now: datetime) -> dict[str, int]:

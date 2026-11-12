@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import os
 import threading
-import uuid
 from datetime import date
 
 import pytest
@@ -76,33 +75,6 @@ def test_family_locks_do_not_block_across_markets(two_markets_db):  # M20
         worker.start()
         assert got_it.wait(5), "the cn family lock must not wait for the us one"
     worker.join(5)
-
-
-@pytest.fixture
-def empty_test_db():
-    """A throwaway database on the explicit test server (not a schema: migrations 001-037 run on the default one)."""
-    base = os.environ.get("INVESTMENT_ASSISTANT_TEST_DATABASE_URL")
-    if not base:
-        pytest.skip("explicit test database URL required; disposable database only")
-    import psycopg
-    from psycopg import sql
-    from psycopg.conninfo import make_conninfo
-
-    from investment_assistant.db import close_pools
-
-    name = f"wb_empty_{uuid.uuid4().hex[:12]}"
-    with psycopg.connect(base, autocommit=True) as conn:
-        conn.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
-
-    class Db:
-        url = make_conninfo(base, dbname=name)
-
-    try:
-        yield Db
-    finally:
-        close_pools()
-        with psycopg.connect(base, autocommit=True) as conn:
-            conn.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name)))
 
 
 def _columns(db, schema):
