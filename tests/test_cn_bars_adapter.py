@@ -357,6 +357,28 @@ def test_index_falls_back_to_tencent_when_the_index_source_fails(v3_db):
     assert _source_of(conn, "000300.SH") == {"tencent"}
 
 
+def test_index_falls_back_to_tencent_when_the_index_source_lacks_the_session_bar(v3_db):
+    conn = v3_db
+    seen, calls = {}, []
+    stale = [_bar(date(2026, 11, 9), "4000.00"), _bar(date(2026, 11, 11), "4030.50")]       # csindex has no 11-12 yet
+    _run(conn, "000300.SH", sources=_sources(index=stale, calls=calls), seen=seen)
+    assert calls == ["index", "tencent"] and seen["000300.SH"][1].facts["vendor"] == "tencent"
+    assert _source_of(conn, "000300.SH") == {"tencent"}
+    assert max(_bars(conn, "000300.SH", SESSION)) == SESSION                                # Tencent's own 11-12 bar
+    assert _bars(conn, "000300.SH", SESSION)[date(2026, 11, 12)]["close"] == 30.2          # never a relabelled csindex bar
+
+
+def test_index_keeps_the_index_rows_when_tencent_adds_nothing_or_fails(v3_db):
+    stale = [_bar(date(2026, 11, 9), "4000.00"), _bar(date(2026, 11, 11), "4030.50")]
+    for tencent in ([_bar(date(2026, 11, 9), "3999.00"), _bar(date(2026, 11, 11), "4029.00")],   # no later bar either
+                    FetchError("腾讯 断开", kind="network")):
+        seen, calls = {}, []
+        _run(v3_db, "000300.SH", sources=_sources(index=stale, tencent=tencent, calls=calls), seen=seen)
+        assert calls == ["index", "tencent"] and seen["000300.SH"][1].facts["vendor"] == "csindex"
+        assert _source_of(v3_db, "000300.SH") == {"csindex"}
+        assert max(_bars(v3_db, "000300.SH", SESSION)) == date(2026, 11, 11)
+
+
 # ---------------------------------------------------------------- review round: cash events, retries, index robustness
 
 def test_cash_dividend_published_after_the_ex_day_bar_was_stored_appends_a_revision(v3_db):

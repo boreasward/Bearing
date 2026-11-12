@@ -88,13 +88,24 @@ def _within(rows: list[dict], start: date, end: date) -> list[dict]:
 
 
 def _bars(deps, target: str, kind: str, start: date, end: date) -> tuple[str, list[dict]]:
-    """(vendor, rows): an index comes from the index company first and falls back to Tencent."""
+    """(vendor, rows): an index comes from the index company first and falls back to Tencent, both when the index
+    source has nothing and when its last bar is earlier than ``end`` (it may lack today's bar while Tencent has it).
+    A fallback that does not reach further than the index source's own rows never replaces them; dates are never
+    relabelled — every row keeps the date its vendor gave it."""
     if kind == "index":
         try:
             rows = _within(cn_source(deps, "index").fetch_index_bars(target, start=start, end=end), start, end)
         except Exception:       # noqa: BLE001 - a transport or parsing failure of the index source: Tencent takes over
             rows = []
+        if rows and max(row["price_date"] for row in rows) >= end:
+            return "csindex", rows
         if rows:
+            try:
+                later = _within(cn_source(deps, "tencent").fetch_bars(target, start=start, end=end), start, end)
+            except Exception:   # noqa: BLE001 - Tencent is only a completion here: the index source's rows stand
+                later = []
+            if later and max(row["price_date"] for row in later) > max(row["price_date"] for row in rows):
+                return "tencent", later
             return "csindex", rows
     return "tencent", _within(cn_source(deps, "tencent").fetch_bars(target, start=start, end=end), start, end)
 
