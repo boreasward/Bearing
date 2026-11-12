@@ -44,6 +44,7 @@ cd web && npm install && npm run build && cd ..
 
 - `v3`：事实任务与规则的参数，全部可选，缺省即 spec 冻结值；每个键的含义与默认值见 [operations/v3-facts.md](operations/v3-facts.md)（`top_n`、`collect_workers`、`sec_workers`、`replay_sessions`、`hold_sessions`、`min_triggers`、`win_hi` / `win_lo`、`min_group`、`sector_etfs`、`briefs_dir`）；v3.3 新增四个换仓键：`rotation_cooldown_sessions`（5，换仓冷却的交易日数）、`rotation_min_fill`（0.5，「钱不够」的比例线）、`rotation_fee_trades`（20，手续费估计取最近几笔成交）、`rotation_horizons`（`[5, 10, 20]`，复盘对照的三个时点），取值与范围见 [operations/v3-facts.md](operations/v3-facts.md)。
 - `workbench`：`risk_pct`（默认 0.01）、`single_cap`（0.25）、`total_cap`（**0.6**，v3.3 起由 1.0 改为 0.6：持仓总市值占总资产的上限，同时是换仓比较的触发线；本机 `config/local.json` 没有设这个键，改默认值即生效），计算计划股数时的仓位参数。
+- `markets`（v3.4）：按市场分开的覆盖，形如 `{"markets": {"cn": {"v3": {...}, "workbench": {...}}}}`，目前认 `cn`（A 股）这一个键，里面只认 `v3` 与 `workbench` 两段，键与取值范围同上面的同名段。分层是：基础配置（上面的 `v3`、`workbench`，**就是美股的值**，不改名、不搬位置）→ A 股的内置默认值（每日运行时间周一至周五 19:00、`daily_weekdays` `[1, 2, 3, 4, 5]`、8 只行业 ETF）→ 文件里的 `markets.cn`；没写的项用前一层。美股忽略 `markets`。示例见 `config/investment-assistant.example.json`（`cn` 把运行时间写成 19:00）；**阶段一只有结构，A 股的采集与每日任务是阶段二**，这一节现在主要影响页面「定时任务」面板对 A 股下次运行的推算。
 - `filings`：`forms`（默认 10-Q、10-K）、`output_dir`；`sec_monitor`、`notify`：库里保留的 SEC 监控与 Discord 发送通道读取，目前没有入口调用。
 
 采集范围是 `config/universes/nasdaq100.json`（相对运行目录，请在仓库根目录运行命令）；关注列表读数据库表 `watchlist_items`。
@@ -82,6 +83,17 @@ INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://... .venv/bin/python -m investmen
 
 输出一行 JSON：`{"applied": [...], "count": N}`。新建的空库直接运行上面这条即可，一路应用到 037。**真实库的迁移 037（v3.3）已于 2026-11-11 经用户授权执行，记录见 [operations/migrations-and-backup.md](operations/migrations-and-backup.md#037-与-v33-上线五步第-1-4-步已执行第-5-步观察中)；今后对真实库的迁移仍须先备份、并取得用户单独授权，不要直接执行上面这条。**
 
+**每个市场各有一套表（v3.4）**：上面这条只迁移美股那套（连接缺省的 schema）。A 股那套建在同一个数据库的 schema `cn` 里，结构与美股逐列一致，由同一批 001–037 建出来（阶段一没有新迁移）；`--status` 只读，列出各市场执行到哪一号、是否就绪，不建任何东西：
+
+```bash
+# 建出 A 股那套表（先建 schema cn，再在其中执行迁移）
+INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://... .venv/bin/python -m investment_assistant.migrate --market cn
+# 查看各市场的迁移与就绪情况
+INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://... .venv/bin/python -m investment_assistant.migrate --status
+```
+
+`--status` 输出形如 `{"us": {"applied": 37, "latest": "037_v3_3_rotation.sql", "ready": true, "reason": null}, "cn": {...}}`；`cn` 还没建时 `ready` 为假、`reason` 是「A 股的表还没建」，落后于美股时是「A 股的表落后于美股：缺 <文件>」。页面服务对未就绪的 A 股请求返回 503 `market_not_ready`、市场开关里「A 股」不可点。**对真实库建 A 股的表同样要先备份并取得用户单独授权**，步骤见 [operations/migrations-and-backup.md](operations/migrations-and-backup.md#v34-阶段一两套表与上线第-1-2-步待用户授权未执行)。
+
 **`migrate` 在已有 v2 数据的库上会拒绝执行**：033 待执行、且它要删的表里有任何一张存在并且有行时，整个 `migrate` 退出、一条迁移都不应用，需要设置 `INVESTMENT_ASSISTANT_ALLOW_DROP_V2_TABLES=1` 确认；见 [operations/migrations-and-backup.md](operations/migrations-and-backup.md)。
 
 **033 会删除 v2 的全部业务表**（账户、成交、计划、复盘、Agent 连接等 57 张表，外加 LangGraph 的四张检查点表，有就删），事实表与 `v3_` 表保留。新库跑完整条链没有影响；**已有数据的库在执行前先读 [operations/migrations-and-backup.md](operations/migrations-and-backup.md)**，按其中的步骤先备份。数据库测试用的一次性库的搭建方法也在那里。
@@ -106,8 +118,10 @@ INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://... .venv/bin/python -m investmen
 ./start.command
 ```
 
+- **`--market`（v3.4）**：`daily`、`facts`、`data.registry`、`derivation.indicators` 的命令都有 `--market us|cn`（缺省 `us`，不带参数与以前完全一样），写在子命令之前，如 `.venv/bin/python -m investment_assistant.daily --market cn run`、`.venv/bin/python -m investment_assistant.facts --market cn show`；`toolsurface` 没有子命令，直接 `--market cn`；`migrate` 的 `--market` 见上一节。A 股的草稿与简报在美股目录下的 `cn/` 子目录（`briefs/cn/`），`pi.lock` 仍是全机一把。**阶段一没有 A 股的数据来源与每日任务，不要在真实库上跑 `--market cn` 的 `run`**，见 [operations/daily-run.md](operations/daily-run.md#按市场运行v34-阶段一)。
 - `facts run` 的参数、退出码、草稿位置与实测耗时见 [operations/v3-facts.md](operations/v3-facts.md)；`toolsurface` 的两条运维要求也在那里，Pi 客户端的接法见 [operations/pi-unattended.md](operations/pi-unattended.md)。
 - `daily run` 的退出码、同日重跑与补查、预算与重试、LaunchAgent 的安装见 [operations/daily-run.md](operations/daily-run.md)。
+- 页面服务一个进程同时服务两个市场：请求头 `X-Market`（`us` 或 `cn`，缺省 `us`）决定读哪一套表，`GET /api/markets` 列出市场与就绪状态，A 股的表没建时返回 503；页面顶栏有「美股 / A 股」开关，A 股红涨绿跌、金额带 `¥`、链接形如 `#cn/today`。见 [operations/local-service.md](operations/local-service.md)。
 - `start.command` 启动的服务托管 v3.1 的页面（今日操作、今日简报、计划与持仓、对话，另有账户条与设置面板）及其 `/api/...` 接口；接口清单与认证见 [operations/local-service.md](operations/local-service.md)。打开 `http://127.0.0.1:8787`。
 - 组件画廊只在开发模式可用：`cd web && npm run dev`，再打开 `#_ui`。
 
@@ -127,10 +141,13 @@ INVESTMENT_ASSISTANT_TEST_DATABASE_URL=postgresql://test@127.0.0.1:55433/workben
 cd web && npm test && npm run build
 ```
 
+第三套里的 `npm run build` 会写 `web/dist`，而外壳服务直接读它：服务在运行、又改了后端接口（如 v3.4 的 `X-Market`）的版本，上线之前不要运行它，改成 `cd web && npm test && npx svelte-check --tsconfig ./tsconfig.json && npx vite build --outDir <仓库之外的临时目录> --emptyOutDir`（`npm run build` 就是 `svelte-check` 加 `vite build`，类型检查与打包都验证到了，只是产物不落线上目录）；重建 `web/dist` 随上线一起做，顺序见 [operations/local-service.md](operations/local-service.md#v34-阶段一上线步骤待用户授权未执行)。
+
 `INVESTMENT_ASSISTANT_TEST_DATABASE_URL` **必须指向一次性库，永远不要指向真实库**；搭建方法见 [operations/migrations-and-backup.md](operations/migrations-and-backup.md#一次性测试库)。
 
 ## 常见问题
 
 - **`facts` 退出码 2「数据库不可用」**：没有设置 `INVESTMENT_ASSISTANT_DATABASE_URL`、数据库连不上，或事实表缺失（`price_bars`、`news_items`、`news_item_tickers`、`filings`、`earnings_dates`、`watchlist_items`、`macro_observations` 缺一张就判不可用）。迁移不会自动执行。
 - **yfinance 偶发空数据**（如 `^VIX`）：记为非致命错误，下一次运行通常恢复。
+- **页面接口返回 503 `market_not_ready`**：A 股的表还没建全（或数据库连不上），detail 里写原因；`migrate --status` 看各市场的情况，`migrate --market cn` 建表（真实库先备份并取得授权）。美股不受影响。建好后服务端最多 5 秒就认，刷新页面后开关即可选（前端只在加载时取一次 `/api/markets`）。
 - **首页返回 `frontend_not_built`**：没有 `web/dist`，先 `cd web && npm run build`。

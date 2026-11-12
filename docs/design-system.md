@@ -260,6 +260,15 @@ v3.1 首页（`routes/Home.svelte`）的组合件：只组合通用层与领域�
 
 消费者在 Svelte 模板中直接读 `today.state` / `today.data` / `today.error`（或在 effect 中读）即订阅；组件外按需 `await today.load()`，普通非响应式读取不触发网络。动态路径函数可以读响应式状态；返回 null 时清空数据并转 empty。`invalidateAll()` 只立即刷新仍有消费者的资源，其余标脏等下次挂载。`errorDetails` 缺省开启以读取接口错误，错误经中文映射后展示；取数只经 `lib/api.ts`（`X-Market` 由 `api.ts` 统一注入），不新加依赖。
 
+**跟着市场走的显示（v3.4）**：当前市场的档案来自 `activeMarket.profile`（`GET /api/markets` 的一行，取不到时用 `BUILTIN_PROFILES` 里与后端相同的值），组件不自己写美元、纽约或 SPY：
+
+- **币种符号**：`profile.symbol`（美股 `$`、A 股 `¥`）经 `format.ts` 的 `moneyText(raw, symbol = '$')` 拼成金额（两位小数、负数 `-¥12.34`）；`MetricValue`（`currency`）、`PlanLevels`、复盘与换仓复盘的金额、`ResearchCard` 的条件文字都这样取，缺省 `$` 保证美股逐字不变。账户页副标题的币种名取 `profile.currency_name`，页面时间仍按北京（`fmtBeijing`）。
+- **时区**：`nowInZone` / `todayInZone` / `zonedIso`（`format.ts`）按市场时区取当前时间与拼带偏移的 ISO，`nowInNewYork` / `newYorkIso` 是它们在美东的薄封装；`TradeForm` 的「日期（美东）」随市场变成「日期（北京）」、固定 `+08:00`，定时任务面板里「本周」按该市场时区的日历周。
+- **基准名**：`profile.benchmark_label`（美股 SPY、A 股沪深 300）用在行情卡与仪表的「… 20 日」、工具面板的说明与通用卡片的字段标签里。
+- **涨跌色**：`profile.up_color` 由 `setMarket` 写到根元素 `data-up`，`--up` / `--down` 随之互换，组件只引用令牌。
+- **链接**：站内链接一律经 `hrefOf(route, activeMarket.code)`，A 股带 `cn/` 前缀；`links.test.ts` 扫描 `lib/` 下所有 `.svelte` 文件，守着没有手写的 `#…` 链接。
+- **整页切换**：切市场等于换一个市场的数据：`Home.svelte` 在 `setMarket` 之后失效全部缓存、清掉最近对话、把视图换到新市场的同名页（不带 id 与 `?session`），中心区域与抽屉用 `{#key activeMarket.code}` 包起来，进行中的对话流被中止。已知取舍：共享缓存的数据块在重取完成前会短暂显示上一个市场的数字，今日页在新市场的今日数据到达前隐藏顶栏的数据时点与左栏计数。
+
 ### 6.2.3 数据视图与抽屉（`web/src/lib/views/`、`drawer/`）
 
 | 组件 / 模块 | API | 职责 |

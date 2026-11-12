@@ -5,6 +5,7 @@
 ## 当前状态
 
 **服务在运行（v3.3 已于 2026-11-11 上线：迁移 037 已执行、页面服务已重载，观察中，见下文 [v3.3 上线五步](#v33-上线五步第-1-4-步已执行第-5-步观察中)）。** 2026-11-06 移除 v2 之前曾 `launchctl bootout` 停掉旧服务；2026-11-07 v3.1 上线时经用户授权重新 `bootstrap`，页面与 `/api/...` 接口在 `http://127.0.0.1:8787/` 对外。2026-11-09 v3.2 上线：迁移 035 执行后 `npm run build` 重建 `web/dist`、`launchctl kickstart -k` 重启服务；冒烟时 `/api/research`（两组）、`/api/research/{id}`（不存在 404 `unknown_research`）、`/api/retrospect`（空库 `empty` 为真、周界 2026-11-02–11-06）与非法参数的 400 都符合契约，首页「研究」「复盘」两块渲染、控制台无错误。同日 v3.2.1 上线：迁移 036 执行后重建 `web/dist` 并 `kickstart -k` 重启，首页换成三栏工作台；执行记录见下文 [v3.2.1 上线四步](#v321-上线四步2026-11-09-已执行)。2026-11-10 v3.2.2 上线：重建 `web/dist` 并 `kickstart -k` 重启，「今日」「账户」换成卡片、抽屉加「工具」面板；执行记录见下文 [v3.2.2 上线两步](#v322-上线两步2026-11-10-已执行)。
+**v3.4 阶段一（多市场：市场档案与市场开关）的代码与测试已落地，尚未上线**：正在运行的服务还是 v3.3 的代码与前端；上线要用户逐步授权，步骤见下文 [v3.4 阶段一上线步骤](#v34-阶段一上线步骤待用户授权未执行)。
 每日任务另有一个 LaunchAgent `local.investment-assistant.daily`（同日安装，见 [daily-run.md](daily-run.md)）；两者的 `INVESTMENT_ASSISTANT_RUNTIME_BASE` 都是 `~/Library/Application Support/investment-assistant`，共用其下的 `pi.lock`。
 
 ## 启动链路
@@ -20,6 +21,8 @@
 
 服务处理这些请求：
 
+- **按市场分开（v3.4 阶段一，`investment_assistant/api/market.py`）**：除下面两条特例外，所有 `/api/...` 请求按请求头 `X-Market` 决定市场（`us` 或 `cn`，大小写与首尾空白不计；没有这个头时是 `us`，所以旧前端与脚本照常是美股）。头里是未知值或空值得 400 `{"error": "unknown_market"}`；A 股的表还没建全时得 503 `{"error": "market_not_ready", "detail": "<原因>"}`，原因是「A 股的表还没建」「A 股的表落后于美股：缺 <迁移文件>」「数据库未配置」或「数据库不可达」。就绪判定只读（拿 `cn` 的迁移台账比美股的），结果在进程内缓存：就绪 30 秒、未就绪（含数据库不可达）5 秒，探测连接最多等 3 秒；美股从不探测，行为不变。认证在最外层，没带凭据先得 401。两条特例：非 `/api/` 的路径（页面与静态资源）一律当美股、不读请求头；`GET /api/markets` 也不读请求头（见下），因为市场开关要在当前市场不可用时也能列出可选的市场。接口内部在 `market.use(<代码>)` 里运行，对话的工作线程显式带着请求的市场。服务启动时对每个未就绪的非美股市场写一行警告「市场 cn 未就绪：<原因>」，服务照常启动。
+  - `GET /api/markets`：`{"markets": [...]}`，每个市场一行 `{ code, label, currency, currency_name, symbol, timezone, tz_label, benchmark_label, up_color, ready, reason }`（`up_color` 为 `green` 或 `red`，`reason` 在就绪时为 null）。前端的市场开关、币种符号、时区说明、基准名与涨跌色都从它来；取不到时前端用内置的同样的值。
 - **页面接口（v3.1，`investment_assistant/api/routes/`）**，全部 JSON（金额与价位为字符串，日期 `YYYY-MM-DD`），错误一律 `{"error": "<code>[: 说明]"}`，校验错误 400，没有运行记录 404 `no_run`，运行时忙 409：
   - `GET /api/today`：今日操作与账户条；v3.2.1 增加 `counts: { actions, holdings, pending, watching }`，分别统计操作、持仓计划、待入场计划与观察中研究；空库四项为 0。v3.3：`account.exposure = { pct, cap, room, incomplete }`（仓位占比、上限、剩余额度均为字符串，没有资金记录时 `pct` 与 `room` 为 null；`incomplete` 为真表示有持仓缺最新收盘、占比偏低）；`actions[]` 每行加 `sell_quantity`（只在 `kind = rotation_sell` 时有值）、`counterpart`（换仓的 B）与 `stale_quantity`（止损单数量待改），`kind` 多一种 `rotation_sell`，排在 `sell_next_open` 之后、`unchecked` 之前。
   - `GET /api/market`（v3.2.1）：最新成功运行的市场快照（含 `session`、`calc_version`）与 `watch[]`。关注表按持仓计划 → 待入场计划 → 观察中研究对股票去重，带计划 / 研究 id；两根最近日线给出收盘价与两位小数百分比字符串，缺一根时三个价格 / 涨跌字段均为 null；没有成功运行返回 404 `no_run`。
@@ -37,6 +40,36 @@
 - 这两类兜底（`GET` 的静态托管与其他方法的 404）是 `create_app()` 里最后注册的两个路由；新的 `/api/...` 路由必须在它们之前 `include_router`，否则会被拦成 404（有测试守着这个顺序）。
 - 没有 `web/dist` 时 `/` 返回 503 `{"error": "frontend_not_built", …}`。
 - 组件画廊（`#_ui`）只在开发模式（`cd web && npm run dev`）可用，构建产物不含它。
+
+## v3.4 阶段一上线步骤（待用户授权，未执行）
+
+依据 [v3.4 设计 spec](../specs/2026-11-12-v3.4-multi-market-a-share-design.md) §16 第 1–3 步，**每一步都需要用户单独授权，截至写本节时一步都没有执行**：真实库没有动，`web/dist` 没有重建，页面服务没有重载。阶段一没有新迁移，A 股的表由现有的 001–037 建出来；第 4–7 步（A 股采集、录入账户、安装 A 股定时任务、连续三个交易日出简报）属阶段二。
+
+1. **备份真实库**（未执行）：步骤见 [migrations-and-backup.md](migrations-and-backup.md#v34-阶段一两套表与上线第-1-2-步待用户授权未执行)。建议同时把上线前的账户数字留一份，第 3 步之后用来对照：`curl --fail --silent http://127.0.0.1:8787/api/account -o .local/v3/before-v34-account.json`（启用了 Basic 认证时加 `--user`）。
+2. **建出 A 股的表**（未执行）：`python -m investment_assistant.migrate --market cn`，再用 `--status` 核对两个市场都就绪，步骤同上。此时旧的页面服务不认 A 股，美股照常。
+3. **重新加载页面服务并重建前端**（未执行）。**`web/dist` 是页面服务直接读的静态目录**（`investment_assistant/api/static_files.py` 每次请求从磁盘读），构建一落盘，下一次打开页面就是新前端；而旧的后端不认 `X-Market`、也没有 `GET /api/markets`，新前端会让「A 股」可选，切过去看到的却是美股的数据。所以顺序是**先重载后端、再重建前端**，两步紧挨着做，**不要留下「新前端配旧后端」的窗口**（反过来，新后端配旧前端是安全的：旧前端不带 `X-Market`，按美股处理）。构建期间 `web/dist` 会被重写，那几十秒里打开页面可能暂时拿不到资源，构建完成后恢复。
+
+   ```bash
+   git rev-parse HEAD
+   launchctl kickstart -k gui/$(id -u)/local.investment-assistant
+   launchctl print gui/$(id -u)/local.investment-assistant | grep -E 'state|pid'
+   curl --fail --silent --show-error http://127.0.0.1:8787/api/markets
+   cd web && npm run build
+   cd ..
+   test -s web/dist/index.html
+   curl --fail --silent --show-error http://127.0.0.1:8787/api/account
+   ```
+
+   重载后 `GET /api/markets` 应返回两个市场、`cn` 的 `ready` 为真（第 2 步已做）；若 `cn` 未就绪，开关里「A 股」是灰的并带原因，美股不受影响。构建后打开页面：顶栏有「美股 / A 股」开关，美股一侧与上线前一致；切到 A 股看到的是空的一侧（没有运行记录、账户为空），不应出现 500 或美股的数字；链接 `#cn/today` 落在 A 股，没有前缀的旧链接仍是美股。启用了 Basic 认证时每条 `curl` 加 `--user '<用户名>'`，不要把密码写进命令。
+   **在这一步停下来**：等美股的下一次定时简报（LaunchAgent 周二至周六北京 11:30）照常产出、账户数字与第 1 步留下的上线前数字一致，再往下走，不要在同一次授权里继续做阶段二的步骤。
+
+不重建、只验证代码时，不要运行会写 `web/dist` 的 `npm run build`；用同样的检查但把产物放到仓库之外的临时目录：
+
+```bash
+cd web && npm test && npx svelte-check --tsconfig ./tsconfig.json && npx vite build --outDir <仓库之外的临时目录> --emptyOutDir
+```
+
+`npm run build` 就是 `svelte-check` 加 `vite build`，所以上面三条把类型检查与打包都验证到了，只是产物不进线上目录。
 
 ## v3.3 上线五步（第 1–4 步已执行，第 5 步观察中）
 
@@ -213,7 +246,7 @@ launchctl print gui/$(id -u)/local.investment-assistant | grep -E 'state|pid'
 curl -i http://127.0.0.1:8787/
 ```
 
-前端构建产物在每次请求时从磁盘读取，`cd web && npm run build` 之后不必重启。`web/dist` 不入库。
+前端构建产物在每次请求时从磁盘读取，`cd web && npm run build` 之后不必重启。`web/dist` 不入库。**从 v3.4 起注意顺序**：新前端依赖后端认 `X-Market` 并提供 `GET /api/markets`，所以改了前端又改了后端的版本，先重载后端再重建前端（见上节），不要让线上出现新前端配旧后端。
 
 ## 路径
 
@@ -221,6 +254,7 @@ curl -i http://127.0.0.1:8787/
 | --- | --- |
 | 服务日志 | `~/Library/Application Support/investment-assistant/logs/service.stdout.log`、`service.stderr.log`（plist 里的 `StandardOutPath` / `StandardErrorPath`） |
 | 事实任务草稿目录 | `INVESTMENT_ASSISTANT_RUNTIME_BASE` 下的 `briefs/`，本机为 `~/Library/Application Support/investment-assistant/briefs/`，见 [v3-facts.md](v3-facts.md) |
+| A 股的草稿与简报（v3.4） | 美股目录下的 `cn/` 子目录：`briefs/cn/`；agent 会话与对话的工作目录在 `<RUNTIME_BASE>/cn/` 下的 `briefs/<交易日>/attempt-N/`、`chats/<对话编号>/`；`pi.lock` 仍是 `<RUNTIME_BASE>/pi.lock` 一把，不随市场分开 |
 | 配置文件（`INVESTMENT_ASSISTANT_CONFIG`） | `config/local.json` |
 | 迁移前备份、验收证据 | `.local/`（不入库） |
 

@@ -28,11 +28,14 @@ v3 第 1 步交付两样东西：每天跑一次的**事实任务**（采集八�
 
 `v3_runs` 只追加：重复跑产生新的运行记录；草稿文件按交易日命名，同一交易日最新的运行覆盖文件内容。
 
+**`--market`（v3.4）**：`facts` 顶层有 `--market`（`us` 或 `cn`，缺省 `us`），写在子命令之前（`facts --market cn run`、`facts --market cn show`），进程启动即定下市场：连接落在该市场的表（`cn` 是 schema `cn`，没建时数据库不可用、退出码 2），日历、时区、基准、股票池与币种文字读该市场的档案，运行记录与草稿也是该市场自己的。美股不带参数时与以前逐字节相同（`tests/test_us_golden.py` 守护）。**阶段一没有 A 股的数据来源**（阶段二），所以 `cn` 一侧现在只有结构，没有可采集、可计算的内容，不要在真实库上手动跑 `facts --market cn run`；`data.registry`、`derivation.indicators`、`toolsurface` 的 `--market` 同此。
+
 ## 草稿文件在哪
 
 按优先级取三处之一：配置键 `v3.briefs_dir`（见下）→ 环境变量 `INVESTMENT_ASSISTANT_RUNTIME_BASE` 下的
 `briefs/` → 都没设时仓库本地 `.local/v3/briefs/`。本机 `.env` 设了 `INVESTMENT_ASSISTANT_RUNTIME_BASE`，
 草稿落在 `~/Library/Application Support/investment-assistant/briefs/<交易日>.draft.md`。
+**A 股（v3.4）的草稿在这个目录下的 `cn/` 子目录**：`briefs/cn/<交易日>.draft.md`（`cn/` 是美股目录的下一级，配置键 `v3.briefs_dir` 若设置，A 股也是它的 `cn/`）；简报会话与对话的工作目录在运行目录下的 `cn/` 里，美股的不动。`pi.lock` 仍是运行目录下的一把、不分市场。
 
 正常草稿是十一段简报去掉 agent 部分的宿主版：今日操作（没有就不出现）、和昨天比变了什么（v3.2 含研究的变化）、
 市场环境、持仓（含止损与下一交易日的操作）、待入场计划、研究（v3.2：观察中的研究每份一行；没有研究时整段不出现）、
@@ -93,12 +96,14 @@ v3 第 1 步交付两样东西：每天跑一次的**事实任务**（采集八�
 
 ## 工具面：怎么起、两个运维要求
 
-一个进程服务一个交易日、一种模式，stdio JSON-RPC：
+一个进程服务一个交易日、一种模式、一个市场，stdio JSON-RPC：
 
 ```bash
 .venv/bin/python -m investment_assistant.toolsurface \
-  --session 2026-11-05 --mode brief --agent-session <会话编号> [--env-file .env]
+  --session 2026-11-05 --mode brief --agent-session <会话编号> [--env-file .env] [--market us|cn]
 ```
+
+`--market` 缺省 `us`；简报会话与页面对话生成的 MCP 配置（`<工作目录>/.pi/mcp.json`）会带上当前市场的 `--market <代码>`，所以工具面进程与调用方在同一个市场的表上读写；工具环境在创建时就钉住市场，之后的读写都在该市场里运行。
 
 - 38 个工具（v3.3 起；v3.2 为 35 个）：25 个两种模式都有（读、算计划价位、保存结论与计划、计划线的延续 / 修订 / 持仓复查 /
   一句话总结、研究结论与读研究、换仓比较表与换仓结论）；`record_trade`、`record_equity`（对账）、`record_cash_flow`、`confirm_stop_order`、

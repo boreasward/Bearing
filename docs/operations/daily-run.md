@@ -1,4 +1,4 @@
-# 每日任务（v3.1；v3.2 增研究复查与周报；v3.3 增换仓比较）
+# 每日任务（v3.1；v3.2 增研究复查与周报；v3.3 增换仓比较；v3.4 增 `--market`）
 
 一个 LaunchAgent 在北京时间 11:30（周二至周六，美股收盘后的早晨）触发一条命令 `python -m investment_assistant.daily run`。
 本文是它的运维说明：它做什么、怎么装、重跑与补查的行为、简报落在哪、预算与重试、故障排查；末尾是本版验收条款与测试的对照表。
@@ -36,6 +36,23 @@
 | 1 | 事实任务错误（错误简报已写库并推送） |
 | 2 | 参数错误或数据库不可用（stderr 有原因） |
 | 3 | 已有运行时会话在跑（锁被占，见「故障排查」） |
+
+## 按市场运行（v3.4 阶段一）
+
+`daily` 顶层有 `--market`（`us` 或 `cn`，缺省 `us`），**写在子命令之前**，解析完立刻设成这个进程的市场，之后的数据库连接、日历、时区、配置、目录与简报文字都读该市场的档案：
+
+```bash
+.venv/bin/python -m investment_assistant.daily run                       # 美股，与以前完全一样
+.venv/bin/python -m investment_assistant.daily --market cn run           # A 股：连 schema cn，目录在 cn/ 子目录
+.venv/bin/python -m investment_assistant.daily --market cn settings show # 设置也是每个市场各一份
+```
+
+- **只有美股能日常运行。阶段一只做了市场抽象，没有 A 股的数据来源、规则差异与 A 股每日任务**（阶段二，见 [v3.4 设计](../specs/2026-11-12-v3.4-multi-market-a-share-design.md) §7–§11），所以不要为 `cn` 装 LaunchAgent、也不要在真实库上手动跑 `--market cn run`；LaunchAgent 模板与美股的安装步骤不变，仍是周二至周六 11:30、不带 `--market`。`facts`、`toolsurface`、`data.registry`、`derivation.indicators` 的 `--market` 同理（`facts --market cn run`、`toolsurface --market cn …`，同样写在子命令之前，`toolsurface` 没有子命令）。
+- **A 股的表要先建**：`cn` 的表没建全时 `--market cn` 的命令会因缺表退出（数据库不可用，退出码 2），建法见 [migrations-and-backup.md](migrations-and-backup.md#v34-阶段一两套表与上线第-1-2-步待用户授权未执行)。
+- **简报与草稿、工作目录按市场分开**：A 股的草稿与简报在 `briefs/cn/`（见下文「简报与草稿文件在哪」），简报会话与页面对话的工作目录在运行目录下的 `cn/briefs/<交易日>/attempt-N/` 与 `cn/chats/<对话编号>/`，同一天两个市场不会撞名。
+- **`pi.lock` 仍是全机一把**：位置固定在 `INVESTMENT_ASSISTANT_RUNTIME_BASE` 下，不随市场变；两个市场的简报会话与页面对话共用它，同一时刻只有一个 Pi 进程，遇到锁的表现不变（`daily run` 退出码 3、页面提问 409）。
+- **配置**：配置文件的 `markets.cn` 一节叠在基础配置之上（`v3` 与 `workbench` 两段，没写的项用 A 股的默认值：每日运行时间周一至周五 19:00、8 只行业 ETF）；美股读基础配置、忽略 `markets`。页面「定时任务」面板按请求的市场读这份配置推算下次运行，A 股一侧显示的周几与时刻只是推算，不代表有 A 股的 LaunchAgent。
+- **advisory lock**：数据族的锁键在 A 股加 `cn:` 前缀，所以两个市场的采集不会互相等待（美股的键不变）。
 
 ## 专用 Pi 目录与设置命令
 
@@ -88,7 +105,7 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.investment-assista
 
 ## 简报与草稿文件在哪
 
-目录按优先级：配置键 `v3.briefs_dir` → 环境变量 `INVESTMENT_ASSISTANT_RUNTIME_BASE` 下的 `briefs/` → 都没设时仓库本地 `.local/v3/briefs/`（与 [v3-facts.md](v3-facts.md) 的草稿目录一致）。
+目录按优先级：配置键 `v3.briefs_dir` → 环境变量 `INVESTMENT_ASSISTANT_RUNTIME_BASE` 下的 `briefs/` → 都没设时仓库本地 `.local/v3/briefs/`（与 [v3-facts.md](v3-facts.md) 的草稿目录一致）。以下是美股的目录；**A 股（v3.4）在同一目录下的 `cn/` 子目录**（如 `briefs/cn/<交易日>.draft.md`），简报会话的工作目录在 `<运行目录>/cn/briefs/<交易日>/attempt-N/`。
 
 - `<交易日>.draft.md`：第 4 步的草稿（十一段简报去掉 agent 部分，开头写「二次确认未完成」；v3.2 起「待入场计划」之后多一段「研究」）；
 - `<交易日>.md`：最终简报（含 agent 结论与页脚的运行时、模型、token 用量与耗时）；
@@ -137,7 +154,7 @@ v3.3 在当天待办里多一种判断（[spec](../specs/2026-11-11-v3.3-account
 ## 故障排查
 
 - **锁文件**：每日任务与页面的每轮对话共用一个运行时锁 `pi.lock`（在 `INVESTMENT_ASSISTANT_RUNTIME_BASE` 下，缺省 `.local/v3/pi.lock`），
-  同一时刻只允许一个 Pi 进程。锁被占时 `daily run` 退出码 3，页面提问得到 409。锁用 `flock` 实现，持有进程退出即自动释放；
+  同一时刻只允许一个 Pi 进程（v3.4 起仍是全机一把，不分市场）。锁被占时 `daily run` 退出码 3，页面提问得到 409。锁用 `flock` 实现，持有进程退出即自动释放；
   怀疑卡死时看锁文件内容（`brief` 或 `chat`，说明谁持有），不要手工删文件。
 - **`stopReason`**：Pi 每轮结束的事件里 `stopReason == "error"`（或 `errorMessage`）时该次尝试记失败，简报行的未完成原因写它；
   最后一条助手消息正常结束（`stop`）而待办未完成时，按预算重试。

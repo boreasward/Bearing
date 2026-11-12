@@ -2,6 +2,36 @@
 
 版本号与 roadmap 版本对应，见 [roadmap](docs/roadmap.md)。
 
+## [3.4.0] - 未发布
+
+多市场：市场档案与 A 股（[设计 spec](docs/specs/2026-11-12-v3.4-multi-market-a-share-design.md)、[阶段一实施 plan](docs/plans/2026-11-12-v3.4-phase1-market-profile-and-switch.md)）。**本节只是阶段一：把「因市场而异」的东西收进市场档案，给 A 股建一套同构的空表，让命令行与页面接口按市场分开，页面加市场开关。阶段二（A 股的数据来源、T+1 / 涨跌停 / 每手 100 股等规则差异、A 股每日任务与简报、迁移 038）没有做。** 代码与测试已落地，上线（spec §16 第 1–3 步）需用户单独授权，尚未执行；`web/dist` 没有重建，页面服务没有重载。
+
+**美股行为不变，由金样测试守护**：阶段一动手之前先在 `tests/golden/us/` 录下 35 个对话工具的成功返回与一份离线草稿，`tests/test_us_golden.py` 逐字节比对（工具返回与草稿都按文本比，`1` 与 `1.0` 不会混过去；只抹掉 `created_at` / `updated_at` 两个数据库生成的时间戳）；录制与重录办法见 `tests/golden/us/README.md`。重构全程金样没有重录，现有测试的断言一条没改。金样覆盖不到的地方：三个手写的换仓工具、触发组（`trigger_rules`）这条路径与形态档位（金样里没有历史触发记录）。
+
+- **市场档案**（`investment_assistant/core/market.py`，只依赖标准库）：`us` 与 `cn` 两份档案，回答 spec §5 表里的问题——币种与符号（`$` / `¥`）、时区（纽约 / 上海）、日历（`nyse` / `sse`）、日线几点算结算（17:00 / 16:00）、数据库 schema（缺省 / `cn`）、大盘基准与相对强度基准（SPY、QQQ / 沪深 300）、宏观序列、股票池名、涨跌色。流程代码读「当前市场」：上下文变量（`market.use` / `market.bind`，跨线程用 `bind`）→ 进程默认（`set_process_market`，命令行用）→ `us`；页面服务启动时调 `market.require_explicit()`，线程里没带市场会抛 `MarketUnset`，而不是悄悄落到美股。美股档案的每一项都等于原来写死的值。
+- **读档案的地方**：时区（各模块自己定义的纽约时区常量没有了）、交易日历（`data/calendars/{nyse,sse}.py`，`data/calendar.py` 按市场分派）、股票代码的写法（A 股 6 位数字按号段补 `.SH` / `.SZ`，创业板、科创板、北交所明确拒绝；`CN:stock:<代码>` 身份）、币种文字、大盘与相对强度基准、宏观序列、股票池。新增 `tests/test_market_guards.py`（AST 扫描）守着流程代码里不再直接出现 `SPY` / `QQQ` / `nasdaq100`、纽交所日历、自定义纽约时区与写死的 `$`；白名单里每条的数量与理由写在测试里。
+- **A 股的表**：建在同一个数据库的 schema `cn` 里，由现有的迁移 001–037 逐个建出来，**没有新迁移**（038 属于阶段二）；结构与美股那套逐列一致（`test_migrate_builds_an_identical_market_schema`）。美股的表一行不动。迁移台账也是每个市场各一份（各自 schema 里的 `schema_migrations`）。
+- **连接、锁与目录按市场分开**：连接的 `search_path` 由市场定（美股连接串原样不动，A 股只带 `cn`，表不存在时是报错、不会读到美股的表）；族级 advisory lock 的键在 A 股加 `cn:` 前缀（美股键不变）；简报与草稿目录 A 股在其下的 `cn/` 子目录，agent 会话与对话的工作目录在运行目录下的 `cn/` 里；**`pi.lock` 仍是全机一把**，位置固定在运行目录（`INVESTMENT_ASSISTANT_RUNTIME_BASE`）下，不随市场变，两个市场的 agent 会话互斥。配置的 `markets.<代码>` 一节叠在基础配置之上（A 股默认值：周一至周五 19:00、8 只行业 ETF；美股忽略该节），没写的项用默认值。
+- **命令行**：`daily`、`facts`、`data.registry`、`derivation.indicators` 都有 `--market`（`us` / `cn`，缺省 `us`），写在子命令之前（`daily --market cn run`），`toolsurface` 也认 `--market`；解析完立刻设进程市场。`python -m investment_assistant.migrate` 加 `--market`（建出该市场的表）与 `--status`（只读，列出各市场已执行到哪一号、是否就绪，不建任何 schema 与表）。MCP 配置里的工具面进程带 `--market <当前市场>`。
+- **页面接口**：每个请求带 `X-Market`（缺省 `us`；未知值与空值 400 `unknown_market`）；A 股的表没建全时 503 `{"error": "market_not_ready", "detail": <原因>}`，原因是「A 股的表还没建」「A 股的表落后于美股：缺 <文件>」「数据库未配置」或「数据库不可达」。就绪判定只读（拿 A 股的迁移台账比美股的），结果在进程内缓存：就绪 30 秒、未就绪 5 秒（建好表之后服务端几秒内就认，刷新页面后开关可选）；探测连接最多等 3 秒；美股不探测。新增 `GET /api/markets`（不看 `X-Market`，当前市场不可用时也能答）：每个市场一行，带档案与 `ready` / `reason`。服务启动时对未就绪的市场写一行警告，服务照常起。页面对话的线程显式带上请求的市场。
+- **前端**：顶栏的市场开关（美股 / A 股；未就绪的市场不可点并带原因），选择记在浏览器里；所有请求带 `X-Market`；站内链接带市场（A 股 `#cn/today`、`#cn/chat/<id>`，美股与旧链接不带前缀、仍是美股）；切换等于整页换一个市场的数据，不保留另一个市场的界面状态，进行中的对话流会被中止；A 股红涨绿跌（根元素 `data-up` 切换 `--up` / `--down`），金额带 `¥`，成交表单是「日期（北京）」与 `+08:00`，行情卡的基准名随市场。见 [docs/design-system.md](docs/design-system.md)。
+- **测试**：新增 `tests/test_us_golden.py`、`tests/test_core_market.py`、`tests/test_calendar_markets.py`、`tests/test_market_identity.py`、`tests/test_market_config.py`、`tests/test_market_guards.py`、`tests/test_market_db.py`、`tests/test_market_paths.py`、`tests/test_market_cli.py`、`tests/test_api_market_switch.py` 与前端的 `markets.test.ts`、`MarketSwitch.test.ts` 等；`tests/conftest.py` 加 `two_markets_db`、`us_only_db`、`restore_market` 夹具与每个测试后复位市场的自动夹具；`tests/test_layer_dependencies.py` 给 `core.market`（只依赖标准库的叶子）开了一条豁免。现有断言没改。
+- **与 plan 的出入与已知限制**（各 Task 报告里有细节）：
+  - 上海证券交易所的休市表 `config/calendars/sse.json` 只覆盖 2025-01-01 至 2026-12-31（取自 v2 移除时的节假日表），之外的日期 A 股日历报 `calendar_not_covered`，到期前要补表；2026-09-30 之后的第一个上交所交易日是 2026-10-08（国庆休市 10-01 至 10-07），不是 10-09。
+  - `data/repo.py` 里研究数据的 advisory lock 键（`us-research:…`）没有市场前缀：两个市场写同一个键只会互相等待、不会写错，阶段二加数据时再看要不要加。
+  - 就绪判定缓存的竞态：A 股的表在 30 秒缓存期内被删掉时，请求会走到 `core.tx` 抛出旧的「需执行迁移…」`Unavailable` 文案，而不是 503；这条路径美股一直如此，没有为 A 股单独映射。数据库不可达时非美股的请求得到 503「数据库不可达」（缓存 5 秒），美股不探测、行为不变。
+  - 开盘、收盘时刻（`analysis/rules.py` 的 `MARKET_OPEN` / `MARKET_CLOSE`，16:00 收盘）与页脚里的北京时间文案仍是美股的值，阶段二再按市场读档案。
+  - `data/repo.py` 的 `latest_filing_dates` 只对 EDGAR 的申报有意义，A 股下的时区跟着市场，但会查一个不存在的来源，阶段二处理公告时再改。
+  - 指标注册表的标题「vs SPY / vs QQQ」与 `get_market` 工具说明里的 SPY 是给 agent 看的文字，留到阶段二（spec §12.1）的 A 股补充说明；`derivation/indicators` 的基准按市场取。
+  - `load_config()` 现在按当前市场叠加配置，跨市场缓存配置的调用方要按市场各自加载。前端对 503 没有专门的界面，沿用现有的错误展示。
+  - 前端切换市场后，共享缓存的数据块在重取完成前会短暂显示上一个市场的数字（`stores/` 的缓存保留旧数据直到新结果到达）；今日页的顶栏与左栏计数在 A 股的今日数据到达前先隐藏。
+- **测试结果**：
+  - 离线 pytest：`<OFFLINE_RESULT>`
+  - 一次性库 pytest：`<DB_RESULT>`
+  - 前端（`cd web && npm test && npx svelte-check --tsconfig ./tsconfig.json && npx vite build --outDir <仓库之外的临时目录> --emptyOutDir`，不写 `web/dist`）：`<WEB_RESULT>`
+- **验收对照**（spec §17 的阶段一部分）：`<ACCEPTANCE_TABLE>`
+- **上线状态**：代码与测试已提交到 `main`；未打 tag、未推送；真实库没有动，`web/dist` 没有重建，页面服务没有重载。上线分三步，每步需用户单独授权，第 3 步之后停下来等美股下一次定时简报照常产出、账户数字与上线前一致：备份真实库；`python -m investment_assistant.migrate --market cn` 建出 A 股的表（阶段一没有迁移 038）并用 `--status` 核对；先重载页面服务、再重建前端（或紧挨着做，不留「新前端配旧后端」的窗口，因为页面服务直接读 `web/dist`，见 [local-service.md](docs/operations/local-service.md#v34-阶段一上线步骤待用户授权未执行)）。步骤见 [local-service.md](docs/operations/local-service.md#v34-阶段一上线步骤待用户授权未执行) 与 [migrations-and-backup.md](docs/operations/migrations-and-backup.md#v34-阶段一两套表与上线第-1-2-步待用户授权未执行)。
+
 ## [3.3.1] - 2026-11-12
 
 补丁：拆股（含并股）之后日线口径的读法。为 v3.4 写 A 股设计时发现（[v3.4 设计 spec](docs/specs/2026-11-12-v3.4-multi-market-a-share-design.md) §7.5、§19 R1），2026-11-12 核实为缺陷并经用户同意修复。只改读日线的一方，采集、迁移、工具面、前端与配置都没动。
