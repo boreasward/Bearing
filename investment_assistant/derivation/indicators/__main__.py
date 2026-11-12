@@ -63,15 +63,21 @@ def compute_one(indicator_id: str, ticker: str, *, now: datetime) -> dict[str, A
             'computed_through': max((row['price_date'] for row in bars), default=None)}
 
 
-def main(argv: list[str] | None = None) -> int:
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog='python -m investment_assistant.derivation.indicators',
                                      description='指标注册表：列出口径、对一只标的现算一个指标（只读）。')
+    parser.add_argument('--market', choices=market.codes(), default='us', help='市场（缺省 us），写在子命令之前')
     commands = parser.add_subparsers(dest='command', required=True)
     commands.add_parser('list', help='列出全部指标（id、标题、价格口径、窗口、使用方、概念卡）')
     compute = commands.add_parser('compute', help='按最近已收盘交易日现算一个指标')
     compute.add_argument('indicator_id', metavar='id', help='指标 id，见 list')
     compute.add_argument('ticker')
-    args = parser.parse_args(argv)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    market.set_process_market(args.market)
     if args.command == 'list':
         for line in _table(['id', '标题', '口径', '窗口', '使用方', '概念'], list_rows()):
             print(line)

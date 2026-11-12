@@ -7,8 +7,10 @@ from datetime import date
 
 from dotenv import load_dotenv
 
+import investment_assistant.core.market as market
 
-def main(argv: list[str] | None = None) -> int:
+
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog='python -m investment_assistant.toolsurface',
                                      description='v3 工具面：一个交易日、一种模式的 MCP 服务（stdio）。')
     parser.add_argument('--session', required=True, help='交易日 YYYY-MM-DD（所有读工具的数据边界）')
@@ -16,7 +18,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument('--agent-session', required=True, dest='agent_session',
                         help='会话编号，写进每次工具调用记录')
     parser.add_argument('--env-file', help='数据库连接所在的环境文件；不指定则用进程环境里的连接串')
-    args = parser.parse_args(argv)
+    parser.add_argument('--market', choices=market.codes(), default='us', help='市场（缺省 us）')
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    market.set_process_market(args.market)
     try:
         session = date.fromisoformat(args.session)
     except ValueError:
