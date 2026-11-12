@@ -135,6 +135,16 @@ def restore_market():
     market._reset()
 
 
+def _record_migration_ledger(conn):
+    """The ledger table the migration runner keeps, listing WORKBENCH_MIGRATIONS (what market readiness reads)."""
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS schema_migrations "
+        "(filename TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())"
+    )
+    for name in WORKBENCH_MIGRATIONS:
+        conn.execute("INSERT INTO schema_migrations (filename) VALUES (%s) ON CONFLICT DO NOTHING", (name,))
+
+
 @pytest.fixture
 def two_markets_db(monkeypatch):
     """Two throwaway schemas (both built from WORKBENCH_MIGRATIONS) standing in for the US and the A-share table sets.
@@ -157,6 +167,7 @@ def two_markets_db(monkeypatch):
             conn.execute(sql.SQL("SET search_path TO {}").format(sql.Identifier(schema)))
             for name in WORKBENCH_MIGRATIONS:
                 conn.execute(Path("migrations", name).read_text(encoding="utf-8"))  # type: ignore[call-overload, arg-type]
+            _record_migration_ledger(conn)
     monkeypatch.setenv("INVESTMENT_ASSISTANT_DATABASE_URL", url)
     monkeypatch.setattr(core_tx, "market_schema", lambda market: schemas[market.code])
     try:
@@ -166,3 +177,35 @@ def two_markets_db(monkeypatch):
         with psycopg.connect(url, autocommit=True) as conn:
             for schema in schemas.values():
                 conn.execute(sql.SQL("DROP SCHEMA IF EXISTS {} CASCADE").format(sql.Identifier(schema)))
+
+
+@pytest.fixture
+def us_only_db(monkeypatch):
+    """One throwaway schema standing in for the US table set; the A-share schema name points at nothing.
+
+    ``core.tx.market_schema`` is swapped so that us -> the built schema and cn -> a schema that does not exist (the
+    state of a service whose ``migrate --market cn`` has not run yet). Returns ``{"us": schema, "cn": missing}``."""
+    url = os.environ.get("INVESTMENT_ASSISTANT_TEST_DATABASE_URL")
+    if not url:
+        pytest.skip("explicit test database URL required; disposable schema only")
+    import psycopg
+    from psycopg import sql
+
+    from investment_assistant.core import tx as core_tx
+    from investment_assistant.db import close_pools
+
+    schemas = {"us": f"wb_test_us_{uuid.uuid4().hex[:10]}", "cn": f"wb_test_missing_{uuid.uuid4().hex[:10]}"}
+    with psycopg.connect(url, autocommit=True) as conn:
+        conn.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schemas["us"])))
+        conn.execute(sql.SQL("SET search_path TO {}").format(sql.Identifier(schemas["us"])))
+        for name in WORKBENCH_MIGRATIONS:
+            conn.execute(Path("migrations", name).read_text(encoding="utf-8"))  # type: ignore[call-overload, arg-type]
+        _record_migration_ledger(conn)
+    monkeypatch.setenv("INVESTMENT_ASSISTANT_DATABASE_URL", url)
+    monkeypatch.setattr(core_tx, "market_schema", lambda market: schemas[market.code])
+    try:
+        yield schemas
+    finally:
+        close_pools()
+        with psycopg.connect(url, autocommit=True) as conn:
+            conn.execute(sql.SQL("DROP SCHEMA IF EXISTS {} CASCADE").format(sql.Identifier(schemas["us"])))

@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from fastapi import APIRouter, Body
 from fastapi.responses import JSONResponse, StreamingResponse
 
+import investment_assistant.core.market as market
 from investment_assistant.api import deps
 from investment_assistant.config import AssistantConfig, load_config
 from investment_assistant.facts import plan_repo
@@ -73,7 +74,7 @@ def _sse_stream(*, chat_id: str, text: str, cfg: AssistantConfig, runtime, now: 
             finished.set()
             events.put(None)
 
-    threading.Thread(target=_work, daemon=True).start()
+    threading.Thread(target=market.bind(_work), daemon=True).start()  # 工作线程带着请求的市场
     try:
         while (event := events.get()) is not None:
             yield _sse_frame(event)
