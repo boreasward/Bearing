@@ -6,6 +6,7 @@
 
 **服务在运行（v3.3 已于 2026-11-11 上线：迁移 037 已执行、页面服务已重载，观察中，见下文 [v3.3 上线五步](#v33-上线五步第-1-4-步已执行第-5-步观察中)）。** 2026-11-06 移除 v2 之前曾 `launchctl bootout` 停掉旧服务；2026-11-07 v3.1 上线时经用户授权重新 `bootstrap`，页面与 `/api/...` 接口在 `http://127.0.0.1:8787/` 对外。2026-11-09 v3.2 上线：迁移 035 执行后 `npm run build` 重建 `web/dist`、`launchctl kickstart -k` 重启服务；冒烟时 `/api/research`（两组）、`/api/research/{id}`（不存在 404 `unknown_research`）、`/api/retrospect`（空库 `empty` 为真、周界 2026-11-02–11-06）与非法参数的 400 都符合契约，首页「研究」「复盘」两块渲染、控制台无错误。同日 v3.2.1 上线：迁移 036 执行后重建 `web/dist` 并 `kickstart -k` 重启，首页换成三栏工作台；执行记录见下文 [v3.2.1 上线四步](#v321-上线四步2026-11-09-已执行)。2026-11-10 v3.2.2 上线：重建 `web/dist` 并 `kickstart -k` 重启，「今日」「账户」换成卡片、抽屉加「工具」面板；执行记录见下文 [v3.2.2 上线两步](#v322-上线两步2026-11-10-已执行)。
 **v3.4 阶段一（多市场：市场档案与市场开关）的代码与测试已落地，2026-11-12 已上线第 1–3 步**（服务已重载、前端已重建，A 股一侧是空的；美股定时简报与账户数字已核对无误）；步骤与执行记录见下文 [v3.4 阶段一上线步骤](#v34-阶段一上线步骤与执行记录)。
+**v3.4 阶段二（A 股的数据来源、规则差异、每日任务与简报）的代码与测试已落地，待上线**：迁移 038 没有执行、A 股的定时任务没有装、线上的页面服务与 `web/dist` 还是阶段一的版本；上线步骤 R0–R6 见下文 [v3.4 阶段二上线步骤](#v34-阶段二上线步骤-r0-到-r6需用户逐步授权未执行)，每一步需用户单独授权。
 每日任务另有一个 LaunchAgent `local.investment-assistant.daily`（同日安装，见 [daily-run.md](daily-run.md)）；两者的 `INVESTMENT_ASSISTANT_RUNTIME_BASE` 都是 `~/Library/Application Support/investment-assistant`，共用其下的 `pi.lock`。
 
 ## 启动链路
@@ -22,9 +23,10 @@
 服务处理这些请求：
 
 - **按市场分开（v3.4 阶段一，`investment_assistant/api/market.py`）**：除下面两条特例外，所有 `/api/...` 请求按请求头 `X-Market` 决定市场（`us` 或 `cn`，大小写与首尾空白不计；没有这个头时是 `us`，所以旧前端与脚本照常是美股）。头里是未知值或空值得 400 `{"error": "unknown_market"}`；A 股的表还没建全时得 503 `{"error": "market_not_ready", "detail": "<原因>"}`，原因是「A 股的表还没建」「A 股的表落后于美股：缺 <迁移文件>」「数据库未配置」或「数据库不可达」。就绪判定只读（拿 `cn` 的迁移台账比美股的），结果在进程内缓存：就绪 30 秒、未就绪（含数据库不可达）5 秒，探测连接最多等 3 秒；美股从不探测，行为不变。认证在最外层，没带凭据先得 401。两条特例：非 `/api/` 的路径（页面与静态资源）一律当美股、不读请求头；`GET /api/markets` 也不读请求头（见下），因为市场开关要在当前市场不可用时也能列出可选的市场。接口内部在 `market.use(<代码>)` 里运行，对话的工作线程显式带着请求的市场。服务启动时对每个未就绪的非美股市场写一行警告「市场 cn 未就绪：<原因>」，服务照常启动。
+  - `GET /api/names`（v3.4 阶段二，`api/routes/names.py`）：`{"names": {"600089.SH": "特变电工", …}}`，A 股代码到中文简称的对照（读 `.local/cn-workbench/names.json`，文件缺失或损坏时是空对象）；美股没有简称，恒为 `{"names": {}}`。页面显示代码的地方按这张表加简称，前端在加载与切换到 A 股时取一次。
   - `GET /api/markets`：`{"markets": [...]}`，每个市场一行 `{ code, label, currency, currency_name, symbol, timezone, tz_label, benchmark_label, up_color, ready, reason }`（`up_color` 为 `green` 或 `red`，`reason` 在就绪时为 null）。前端的市场开关、币种符号、时区说明、基准名与涨跌色都从它来；取不到时前端用内置的同样的值。
 - **页面接口（v3.1，`investment_assistant/api/routes/`）**，全部 JSON（金额与价位为字符串，日期 `YYYY-MM-DD`），错误一律 `{"error": "<code>[: 说明]"}`，校验错误 400，没有运行记录 404 `no_run`，运行时忙 409：
-  - `GET /api/today`：今日操作与账户条；v3.2.1 增加 `counts: { actions, holdings, pending, watching }`，分别统计操作、持仓计划、待入场计划与观察中研究；空库四项为 0。v3.3：`account.exposure = { pct, cap, room, incomplete }`（仓位占比、上限、剩余额度均为字符串，没有资金记录时 `pct` 与 `room` 为 null；`incomplete` 为真表示有持仓缺最新收盘、占比偏低）；`actions[]` 每行加 `sell_quantity`（只在 `kind = rotation_sell` 时有值）、`counterpart`（换仓的 B）与 `stale_quantity`（止损单数量待改），`kind` 多一种 `rotation_sell`，排在 `sell_next_open` 之后、`unchecked` 之前。
+  - `GET /api/today`：今日操作与账户条；v3.2.1 增加 `counts: { actions, holdings, pending, watching }`，分别统计操作、持仓计划、待入场计划与观察中研究；空库四项为 0。**v3.4 阶段二：A 股多一个 `tomorrow` 键**（美股的返回不加键）：`{ lines, rows, unchanged_stops }`，宿主算的「明天开盘前」（`lines` 是各行文字，先是 `rows` 各行的文字、其后至多一句「没有变化的条件单：N 张」；`rows` 每行 `kind`（`buy` / `sell` / `stop_set` / `stop_raise` / `stop_qty`）、`ticker`、`text`，买入带 `limit`、`shares`，卖出带 `quantity`，条件单带 `stop`、`quantity`，有计划时带 `plan_id`）；没有运行记录时是空的 `lines` / `rows`，下一个交易日超出日历覆盖时页面照常打开、`lines` 里写一句说明；`actions[].kind` 在 A 股多一种 `suspended`（停牌）。v3.3：`account.exposure = { pct, cap, room, incomplete }`（仓位占比、上限、剩余额度均为字符串，没有资金记录时 `pct` 与 `room` 为 null；`incomplete` 为真表示有持仓缺最新收盘、占比偏低）；`actions[]` 每行加 `sell_quantity`（只在 `kind = rotation_sell` 时有值）、`counterpart`（换仓的 B）与 `stale_quantity`（止损单数量待改），`kind` 多一种 `rotation_sell`，排在 `sell_next_open` 之后、`unchecked` 之前。
   - `GET /api/market`（v3.2.1）：最新成功运行的市场快照（含 `session`、`calc_version`）与 `watch[]`。关注表按持仓计划 → 待入场计划 → 观察中研究对股票去重，带计划 / 研究 id；两根最近日线给出收盘价与两位小数百分比字符串，缺一根时三个价格 / 涨跌字段均为 null；没有成功运行返回 404 `no_run`。
   - `GET /api/runs?limit=20`（v3.2.1）：按交易日倒序的事实运行与对应简报（含未完成、推送、周报状态），以及配置的 `schedule`；`next_at` 是北京时间、ISO 带 `+08:00`。空库仍返回完整计划表与空 `runs`。`limit` 为 1–100，否则 400 `invalid_argument`。
   - `GET /api/briefs`、`GET /api/briefs/latest`、`GET /api/briefs/{session}`：简报列表与单份简报；两个单份简报接口除原字段外还返回 `sections`（按正文顺序的小节，含 `key` / `title` / `markdown`）、`lead`（错误简报提示）、`footer`（页脚）与 `market`（该简报对应运行的市场快照，不含 `watch`，取不到时为 `null`）。
@@ -72,6 +74,43 @@ cd web && npm test && npx svelte-check --tsconfig ./tsconfig.json && npx vite bu
 ```
 
 `npm run build` 就是 `svelte-check` 加 `vite build`，所以上面三条把类型检查与打包都验证到了，只是产物不进线上目录。
+
+## v3.4 阶段二上线步骤 R0 到 R6（需用户逐步授权，未执行）
+
+依据 [v3.4 设计 spec](../specs/2026-11-12-v3.4-multi-market-a-share-design.md) §16 第 4–7 步与[阶段二 plan](../plans/2026-11-12-v3.4-phase2-a-share-data-and-rules.md) 的 Task 12。**每一步都需要用户单独授权，每一步等用户说可以再做下一步，截至写本节时一步都没有执行。** 阶段二与阶段一不同的是它要改两套表的结构（迁移 038）并引入 A 股的真实数据源，所以第 1 步的备份不能沿用阶段一的备份。
+
+| 步 | 内容 | 状态 | 详细步骤 |
+| --- | --- | --- | --- |
+| R0 | `pg_dump -Fc` 备份真实库（阶段一第 1 步的备份不能代替：本次要改两套表的结构） | 需用户授权，未执行 | [migrations-and-backup.md](migrations-and-backup.md#038-与-v34-阶段二上线-r0-与-r1需用户授权未执行) |
+| R1 | 对真实库两套表各执行迁移 038：`migrate --market us`、`migrate --market cn`，再 `--status` 确认两套都到 `038_v3_4_a_share.sql`；038 对美股只放宽约束、加列、加表，不改任何一行 | 需用户授权，未执行 | 同上 |
+| R2 | 在 `.venv` 里装新依赖，重载页面服务，再重建 `web/dist`（先后端后前端）；**在这一步停下，等美股下一次定时简报照常产出、账户数字与上线前一致，再往下走** | 需用户授权，未执行 | 本节下文 |
+| R3 | （spec §16 第 4 步）`INVESTMENT_ASSISTANT_LIVE_CN=1 pytest tests/test_cn_live.py` 核对日历与比亚迪送转的真数据形状；逐项核对其余数据源的字段与单位；手动 `facts --market cn run` 补齐历史日线，记耗时与各族成功数，核对覆盖率与草稿名单，按耗时决定 19:00 是否后移 | 需用户授权，未执行 | [daily-run.md](daily-run.md#a-股上线步骤-r0-到-r6需用户逐步授权未执行)、[cn-data-sources.md](cn-data-sources.md#r3-核对清单手写夹具里所有假设的厂商形状) |
+| R4 | （spec §16 第 5 步）在 A 股账户页录入期初现金，补录特变电工（股数、成本、止损价），确认条件单（记下数量）；核对账户页与券商一致 | 需用户授权，未执行 | [daily-run.md](daily-run.md#a-股上线步骤-r0-到-r6需用户逐步授权未执行) |
+| R5 | （spec §16 第 6 步）安装 A 股的定时任务：复制 `scripts/launchd/local.investment-assistant.daily.cn.plist.example`，替换 `__REPO__` / `__HOME__`，`launchctl load` | 需用户授权，未执行 | [daily-run.md](daily-run.md#a-股-launchagent-的安装r5需用户授权未执行) |
+| R6 | （spec §16 第 7 步）连续 3 个交易日按时产出 A 股简报、中间无人工干预之后，更新 roadmap 与 CHANGELOG；打 tag 与 push 仍需单独授权 | 待真实运行 | 同上 |
+
+之后第一件要跟的事：2027 年休市安排公布后补 `config/calendars/sse.json`（2026-12-02 起简报每天提醒），见 [cn-data-sources.md](cn-data-sources.md#日历每年更新休市表)。
+
+### R2：装依赖、先后端后前端（需授权，未执行）
+
+R1 之后做。新依赖是 `baostock`、`xlrd`、`openpyxl`（`requirements.txt`），页面服务读 A 股简称、「明天开盘前」与新的接口形状，所以后端必须先于前端：
+
+```bash
+git rev-parse HEAD
+.venv/bin/pip install -r requirements.txt
+launchctl kickstart -k gui/$(id -u)/local.investment-assistant
+launchctl print gui/$(id -u)/local.investment-assistant | grep -E 'state|pid'
+curl --fail --silent --show-error http://127.0.0.1:8787/api/markets
+cd web && npm run build
+cd ..
+test -s web/dist/index.html
+curl --fail --silent --show-error http://127.0.0.1:8787/api/account
+curl --fail --silent --show-error -H 'X-Market: cn' http://127.0.0.1:8787/api/names
+```
+
+顺序与阶段一相同：**先重载后端、再重建前端，两步紧挨着做，不留「新前端配旧后端」的窗口**（新前端会请求 `GET /api/names` 并读 `/api/today` 的 `tomorrow`，旧后端没有）；反过来新后端配旧前端是安全的。重载后 `GET /api/markets` 两个市场都应就绪，`/api/account` 与上线前一致，A 股一侧 `/api/names` 在第一次采集之前是空对象，`/api/today` 的 `tomorrow` 是空的行与句子。美股一侧不应有任何变化（今日页没有 `tomorrow` 键、没有 `/api/names` 的内容）。启用了 Basic 认证时每条 `curl` 加 `--user '<用户名>'`，不要把密码写进命令。
+
+**在这一步停下来**：等美股的下一次定时简报（LaunchAgent 周二至周六北京 11:30）照常产出、账户数字与 R0 之前留下的上线前数字一致，再往下走（R3 起的步骤会联网、会写 A 股的表，不要在同一次授权里继续）。
 
 ## v3.3 上线五步（第 1–4 步已执行，第 5 步观察中）
 
@@ -257,6 +296,7 @@ curl -i http://127.0.0.1:8787/
 | 服务日志 | `~/Library/Application Support/investment-assistant/logs/service.stdout.log`、`service.stderr.log`（plist 里的 `StandardOutPath` / `StandardErrorPath`） |
 | 事实任务草稿目录 | `INVESTMENT_ASSISTANT_RUNTIME_BASE` 下的 `briefs/`，本机为 `~/Library/Application Support/investment-assistant/briefs/`，见 [v3-facts.md](v3-facts.md) |
 | A 股的草稿与简报（v3.4） | 美股目录下的 `cn/` 子目录：`briefs/cn/`；agent 会话与对话的工作目录在 `<RUNTIME_BASE>/cn/` 下的 `briefs/<交易日>/attempt-N/`、`chats/<对话编号>/`；`pi.lock` 仍是 `<RUNTIME_BASE>/pi.lock` 一把，不随市场分开 |
+| A 股的股票池快照与简称（v3.4 阶段二） | 仓库本地 `.local/cn-workbench/`（不入库）：`universe/YYYY-MM-DD.json` 与 `names.json`，见 [cn-data-sources.md](cn-data-sources.md#快照与简称文件在哪怎么重建) |
 | 配置文件（`INVESTMENT_ASSISTANT_CONFIG`） | `config/local.json` |
 | 迁移前备份、验收证据 | `.local/`（不入库） |
 

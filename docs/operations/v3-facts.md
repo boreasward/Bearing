@@ -28,14 +28,14 @@ v3 第 1 步交付两样东西：每天跑一次的**事实任务**（采集八�
 
 `v3_runs` 只追加：重复跑产生新的运行记录；草稿文件按交易日命名，同一交易日最新的运行覆盖文件内容。
 
-**`--market`（v3.4）**：`facts` 顶层有 `--market`（`us` 或 `cn`，缺省 `us`），写在子命令之前（`facts --market cn run`、`facts --market cn show`），进程启动即定下市场：连接落在该市场的表（`cn` 是 schema `cn`，没建时数据库不可用、退出码 2），日历、时区、基准、股票池与币种文字读该市场的档案，运行记录与草稿也是该市场自己的。美股不带参数时与以前逐字节相同（`tests/test_us_golden.py` 守护）。**阶段一没有 A 股的数据来源**（阶段二），所以 `cn` 一侧现在只有结构，没有可采集、可计算的内容，不要在真实库上手动跑 `facts --market cn run`；`data.registry`、`derivation.indicators`、`toolsurface` 的 `--market` 同此。
+**`--market`（v3.4）**：`facts` 顶层有 `--market`（`us` 或 `cn`，缺省 `us`），写在子命令之前（`facts --market cn run`、`facts --market cn show`），进程启动即定下市场：连接落在该市场的表（`cn` 是 schema `cn`，没建时数据库不可用、退出码 2），日历、时区、基准、股票池与币种文字读该市场的档案，运行记录与草稿也是该市场自己的。美股不带参数时与以前逐字节相同（`tests/test_us_golden.py` 守护）。**A 股的数据来源与规则（阶段二）代码已落地**，见下文「A 股的事实任务」；**真实库还没有迁移 038 与 A 股数据，在上线步骤 R0–R3 完成（见 [daily-run.md](daily-run.md#a-股上线步骤-r0-到-r6需用户逐步授权未执行)）之前不要在真实库上手动跑 `facts --market cn run`**；`data.registry`、`derivation.indicators`、`toolsurface` 的 `--market` 同此。
 
 ## 草稿文件在哪
 
 按优先级取三处之一：配置键 `v3.briefs_dir`（见下）→ 环境变量 `INVESTMENT_ASSISTANT_RUNTIME_BASE` 下的
 `briefs/` → 都没设时仓库本地 `.local/v3/briefs/`。本机 `.env` 设了 `INVESTMENT_ASSISTANT_RUNTIME_BASE`，
 草稿落在 `~/Library/Application Support/investment-assistant/briefs/<交易日>.draft.md`。
-**A 股（v3.4）的草稿在这个目录下的 `cn/` 子目录**：`briefs/cn/<交易日>.draft.md`（`cn/` 是美股目录的下一级，配置键 `v3.briefs_dir` 若设置，A 股也是它的 `cn/`）；简报会话与对话的工作目录在运行目录下的 `cn/` 里，美股的不动。`pi.lock` 仍是运行目录下的一把、不分市场。
+**A 股（v3.4）的草稿在这个目录下的 `cn/` 子目录**：`briefs/cn/<交易日>.draft.md`（文件名的交易日是上交所日历的交易日）（`cn/` 是美股目录的下一级，配置键 `v3.briefs_dir` 若设置，A 股也是它的 `cn/`）；简报会话与对话的工作目录在运行目录下的 `cn/` 里，美股的不动。`pi.lock` 仍是运行目录下的一把、不分市场。
 
 正常草稿是十一段简报去掉 agent 部分的宿主版：今日操作（没有就不出现）、和昨天比变了什么（v3.2 含研究的变化）、
 市场环境、持仓（含止损与下一交易日的操作）、待入场计划、研究（v3.2：观察中的研究每份一行；没有研究时整段不出现）、
@@ -80,6 +80,37 @@ v3 第 1 步交付两样东西：每天跑一次的**事实任务**（采集八�
 
 采集并发的实现是 `data.registry.run_adapter` 新增的 `workers` 参数：缺省 1，与改动前的逐个拉取完全等价，
 旧调用不受影响；只有事实任务按 `collect_workers` / `sec_workers` 传入。
+
+## A 股的事实任务（v3.4 阶段二）
+
+`facts --market cn run` 在 A 股那套表上跑同一条流程：采集八族（股票池 → 日线 → 财报日 → 行业 → 宏观 → 新闻 → 公告 → 基本面，顺序见 `facts/collect.py::CN_DAILY_FAMILIES`，来源与备源见 [cn-data-sources.md](cn-data-sources.md)）→ 规则算名单（偏科技成长）→ 计划与持仓复查（含停牌、涨跌停、除权）→ 草稿（带「明天开盘前」与「提醒」）。美股的八族与 `DAILY_FAMILIES` 不变。
+
+- **八族与美股的对应**：美股的 `fred`（利差）在 A 股是 `macro`（国债期限利差 `CN10Y2Y`，没有信用利差）；美股的 `sec_filings`（EDGAR 申报）在 A 股是 `announcements`（公告列表）；财报日、行业、基本面、新闻、日线、股票池各有 A 股自己的适配器。筛选补采（`collect_extra`，名单前几只的新闻、公告、基本面）同理。
+- **股票池**：沪深 300 主板成分的快照（`.local/cn-workbench/universe/`），不是配置文件；没有快照时第一族会拉出第一份，读不出来的快照不会变成空名单。关注列表里不在沪深 300 的 A 股也会采集。
+- **错误运行**：日历覆盖到期（「交易日历未更新到 {年} 年」）与基准（沪深 300）当天没有日线各写一条 `status=error` 的运行与错误草稿（退出码 1），原因与处理见 [daily-run.md](daily-run.md#a-股每日任务v34-阶段二)。
+- **覆盖与提醒**：`coverage` 在 A 股多一个 `notices`（美股的 `coverage` 不加键）：交易日历核对一句、覆盖结束前不足 `calendar_warn_days` 天的提醒、股票池快照超过 `universe_stale_days` 天未更新；简报渲染成「提醒」段。
+- **本机试跑前**：真实库先有迁移 038（`price_bars` 的 `prev_close` / `cash_dividend` 两列、公告表、停牌表、放宽的来源约束），否则采集写不进去，见 [migrations-and-backup.md](migrations-and-backup.md#038-与-v34-阶段二上线-r0-与-r1需用户授权未执行)。
+
+### A 股的配置键（v3.4 阶段二）
+
+写在配置文件的 `markets.cn` 下（`v3` 段与 `notify` 段）；没写的项用下面的缺省，美股忽略 `markets`、读基础配置。下面这些键在基础配置的 `v3` 里也认，美股的缺省保证美股行为不变（`tech_growth` 为空即没有这一层，`min_turnover` 缺省 5000 万美元，等于原来的常量；费率与两个天数美股不读）。
+
+| 键 | A 股缺省 | 含义 |
+| --- | --- | --- |
+| `tech_growth` | 电子、计算机、通信、电力设备、医药生物、国防军工 | 偏科技成长的申万一级行业清单：属于清单的候选在「触发组先于形态组」之后、「形态档位」之前先排，只动排序不动筛选，理由行带「科技成长」；字符串列表（元素非空，列表留空就没有这一层），名字须与 `config/cn/sw_industry_names.json` 里的一级行业名逐字一致 |
+| `min_turnover` | 300000000（3 亿元） | 流动性门槛：20 日均成交额不低于它（元，≥ 0）；美股缺省 5000 万美元（原常量） |
+| `fee_commission_rate` / `fee_commission_min` | 0.00025 / 5 | 佣金费率（万分之 2.5）与每笔最低佣金（元），买卖两边都收 |
+| `fee_stamp_rate` | 0.0005 | 卖出印花税（万分之 5），只在卖出一边 |
+| `fee_transfer_rate` | 0.00001 | 过户费（十万分之 1），买卖两边 |
+| `universe_stale_days` | 10 | 股票池快照超过这么多个自然日没更新，简报「提醒」里标出（≥ 1） |
+| `calendar_warn_days` | 30 | 交易日历覆盖结束前不足这么多天，简报「提醒」里每天提醒（≥ 1） |
+| `collect_workers` / `sec_workers` | 4 / 2 | 并发数：日线、新闻、财报日与公告各族用 `collect_workers`，宏观、基本面与行业用 `sec_workers`（美股的缺省是 6 与 3） |
+| `sector_etfs` | 510300.SH、159995.SZ、515880.SH、159852.SZ、159819.SZ、515030.SH、515790.SH、159992.SZ | 行业 ETF 清单（八只） |
+| `daily_weekdays` / `daily_hour` / `daily_minute` | `[1, 2, 3, 4, 5]` / 19 / 0 | 下次运行的推算与 LaunchAgent 要同步的时刻，见 [daily-run.md](daily-run.md) |
+| `notify.page_base_url` | 空 | 非空时 A 股的推送摘要最后加一行页面链接 `<base>/#cn/today`；空则不加 |
+| `notify.webhooks` | 空 | 与基础配置的 `notify.webhooks` 合并；A 股推送地址的取法见 [daily-run.md](daily-run.md#discord-通道)：先 `DISCORD_WEBHOOK_SIGNALS_CN` 环境变量 |
+
+非法值（负的费率或门槛、空的 `tech_growth` 元素、小于 1 的天数）在加载配置时报错。示例见 `config/investment-assistant.example.json`。
 
 ## 并行期：与旧系统共用事实表
 
@@ -166,6 +197,17 @@ v3 第 1 步交付两样东西：每天跑一次的**事实任务**（采集八�
 - v3.2.1 的 `get_market` 追加 `calc_version`（来自运行记录的 `market.calc_version`，缺失为 null），
   工具集合、参数与模式划分不变。
 - 提供方与模型 id 只由宿主以命令行参数传入，不进任何仓库文件（做法见 [pi-unattended.md](pi-unattended.md)）。
+
+### A 股的工具面与 agent 材料（v3.4 阶段二）
+
+工具仍是同样的 38 个，A 股下的差异（美股的返回与说明逐字不变，`tests/test_us_golden.py` 守护）：
+
+- **工具说明按市场**：`tools/list` 在 A 股下，`get_market`、`get_filings`、`get_fundamentals` 三个工具用 A 股的说明文字（`toolsurface/dispatch.py::CN_DESCRIPTIONS`，前端 `tool-catalog.ts` 的同名句子逐字一致），其余工具的说明不变。
+- **`get_market`**：A 股返回 `benchmark_ret20`（沪深 300 的 20 日收益）取代 `spy_ret20`；宏观只留国债期限利差（`CN10Y2Y`），并带 `credit_spread: {"status": "no_source", "note": "没有可取的数据源"}`。
+- **`get_filings`**：A 股读公告表，返回 `{announced_on, title, category, url}`（只有标题，没有正文）；**顺序与美股不同**：A 股给最近 `days` 天里**最新的 20 条、新在前**，美股的申报列表是按申报日升序读出再取前 20 条（旧在前）。
+- **`get_fundamentals`**：A 股多一个 `note`：写明「A 股口径：利润表与现金流量表为单季值；长期借款、应付债券等数据源没有的科目给空值」，没有数据时再加「没有基本面数据」；美股只有 `rows`。
+- **`confirm_stop_order`**：确认挂单时在同一个事务里记下当时的持仓股数（`v3_plans.confirmed_stop_quantity`，两个市场都存，事件的 `after` 不带它）；A 股的复述与事件原因里写「条件单」，美股文字不变。
+- **A 股的 agent 补充说明**：`agent/market-cn.md`（交易制度：T+1、条件单、每手 100 股、涨跌停与名单里的两个标注；数据的限制：公告与新闻只有标题、基本面单季值、没有信用利差、基准是沪深 300；简报与清单怎么读）接在 playbook 之后：简报会话的提示是「指令、playbook、A 股补充、当天任务头」，页面对话的第一轮是「playbook、A 股补充、用户的话」；美股的提示逐字节不变。`get_concept` 在 A 股下，对按美股措辞写成的 14 张概念卡多返回一个 `market_note`（`docs/knowledge/cn-notes/<卡 id>.md` 的内容）；原卡不动，版本号不变。
 
 ### Pi 引用与历史回放（v3.2.1）
 

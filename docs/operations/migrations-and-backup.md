@@ -2,7 +2,7 @@
 
 ## 迁移清单
 
-**v3.4 起每个市场各有一套表、各自的迁移台账**：下表的每一号对美股那套（连接的缺省 schema）和 A 股那套（schema `cn`）都执行一遍，执行入口是 `python -m investment_assistant.migrate [--market us|cn]`，见下文 [v3.4 阶段一](#v34-阶段一两套表与上线第-1-2-步及执行记录)。阶段一没有新迁移，A 股那套由 001–037 建出来；038 属于阶段二。
+**v3.4 起每个市场各有一套表、各自的迁移台账**：下表的每一号对美股那套（连接的缺省 schema）和 A 股那套（schema `cn`）都执行一遍，执行入口是 `python -m investment_assistant.migrate [--market us|cn]`，见下文 [v3.4 阶段一](#v34-阶段一两套表与上线第-1-2-步及执行记录)。阶段一没有新迁移，A 股那套由 001–037 建出来；阶段二加了 038，**对两套表都要执行**，见下文 [038 与 v3.4 阶段二上线 R0–R1](#038-与-v34-阶段二上线-r0-与-r1需用户授权未执行)。
 
 迁移文件只增不改：已执行的文件不再编辑，改 schema 一律新增编号。业务表只追加，迁移不回填、不改写旧行（`021` 删除 A 股数据是唯一例外；`033` 整体删除 v2 的业务表，见下文）。
 
@@ -44,6 +44,7 @@
 | 035 | v3.2（spec §11）：新建 `v3_research`（研究记录：股票、论点、状态五值 CHECK、发起交易日、有效期末日、条件 JSON 与文案、结论与理由与引用、`checked_through` / `triggered_session` / `plan_id` / 结束交易日与原因、来源、agent 会话；部分唯一索引 `uq_v3_research_one_watching_per_ticker`：`status = 'watching'` 时每只股票一份）与 `v3_research_events`（只追加的变化记录，形状同 `v3_plan_events`；宿主事件按（研究、交易日、类型）唯一，已加进 `tests/test_no_update_on_append_only_tables.py` 的清单）；`v3_plans` 加 `research_id`（可空，指向研究；`entry_type` 四种由代码的 `ENTRY_TYPES` 保证，无数据库 CHECK）；`v3_briefs` 加 `weekly_md`、`pushed_weekly_at`。只建对象、不动任何旧行、不加种子，`IF EXISTS` / `IF NOT EXISTS` 可重跑。2026-11-09 已在真实库执行，记录见下文 | v3 |
 | 036 | v3.2.1：`v3_tool_calls` 加 `result JSONB`（可空）与 `truncated BOOLEAN NOT NULL DEFAULT FALSE`。历史行 `result` 为 NULL、`truncated` 为 false，不回填；仍只追加。两列均用 `ADD COLUMN IF NOT EXISTS`，可重跑。2026-11-09 已在真实库执行（先于新代码重载），记录见下文 | v3 |
 | 037 | v3.3（spec §11）：新建 `v3_rotations`（换仓记录：交易日、来源 `brief` / `chat`、候选、结论 `hold` / `half` / `full`、选定的 A（计划与股票）、理由、A 的问题、反证、对那笔账的回应、引用、当时摆出的整张比较表 `snapshot`、卖出股数与 B 的股数、`request_id` 唯一；半仓或全仓的约束：A、卖出股数、买入股数都有且 `weakness` 与 `cost_response` 非空；部分唯一索引 `uq_v3_rotations_brief_once`：简报来源每个交易日一行；只追加，已加进 `tests/test_no_update_on_append_only_tables.py` 的清单）；`v3_plans` 加 `sell_quantity`、`rotation_id`、`funded_by_rotation_id`、`stop_quantity_stale`，部分唯一索引 `uq_v3_plans_funded_by_rotation`（一次换仓只供一份 B 的计划），`sell_instruction` 约束放开到 `rotation`，新约束 `v3_plans_rotation_check`（`sell_instruction = 'rotation'` ⇔ 有 `rotation_id` ⇔ 有 `sell_quantity`，三列必须同一条 UPDATE 一起改）；`v3_plan_events` 的事件约束加 `rotation_instruction`、`rotation_withdrawn`、`rotation_superseded`、`stop_quantity_stale`。可重跑（`IF NOT EXISTS`，约束先 `DROP ... IF EXISTS` 再建）；不改任何旧行、不加种子行。对 v3.2 代码无害（只新增表 / 列、放宽约束）。已在一次性库验证（`tests/test_migration_037.py`）；2026-11-11 经用户授权已在真实库执行，步骤与记录见下文 | v3 |
+| 038 | v3.4 阶段二（spec §9–§11）：A 股的数据来源与规则所需的结构，对美股与 A 股两套表都执行，**只放宽约束、加列、建表，不改写任何已有行**，可重跑。放宽四条来源与数据族约束：`price_bars.source` 加 `tencent`、`baostock`、`csindex`，`news_items.source` 加 `eastmoney`，`earnings_dates.source` 加 `eastmoney`、`cninfo`，`data_fetch_runs.family` 加 `announcements`、`macro`（约束名查不到时按定义找出后删除，同 031 的 `DO` 块）；`price_bars` 加可空列 `prev_close`（前收盘价）与 `cash_dividend`（除息当天每股现金分红）；新建只追加的 `announcements`（公告：股票、`ann_key`、标题、类别、公告日、PDF 链接、来源 `cninfo` / `eastmoney`，`UNIQUE (source, ann_key)`）与 `suspensions`（停牌：股票、日期、来源 `baostock` / `eastmoney`，`UNIQUE (ticker, price_date)`），二者已加进 `tests/test_no_update_on_append_only_tables.py` 的清单；`v3_plans` 加可空列 `confirmed_stop_quantity`（条件单确认时的持仓股数）。对美股那套：约束只放宽（旧值仍合法）、新列全为 NULL、新表为空，美股的任何一行与任何输出都不变（`tests/test_migration_038.py` 在一次性库上验证两套表结构一致、重跑后美股行逐字节相同；金样 `tests/test_us_golden.py` 守护）。**真实库没有执行，需用户授权，见下文** | v3.4 |
 
 016–031 建出的业务表，除 033 的保留清单外都由 033 删除；033 已于 2026-11-06 在真实库执行，这些表已不在库里。
 
@@ -490,7 +491,7 @@ roadmap 待验收天数按版本顺序中的**当前连续 pending 时期**计�
 - **美股那套**：连接缺省的 schema（本机是 `public`）里的表，一行不动。
 - **A 股那套**：同一个数据库里的 schema `cn`，结构与美股那套逐列一致，由同一批迁移文件（现在是 001–037）建出来。A 股连接的 `search_path` 里只有 `cn`，所以表不存在时是报错，不会悄悄读到美股的表；连接怎么选由当前市场决定（`core.tx.database_url`），SQL 语句本身不加 schema 前缀。
 - **没有跨市场共用的表**：每个 schema 里各有一份 `schema_migrations`（迁移台账）、对话、设置与工具调用记录。美股的台账仍是原来那份。
-- **阶段一没有迁移 038**：038（放宽只认美股来源的取值约束、公告表、条件单确认数量）属于阶段二，写成后对两套表都执行。
+- **阶段一没有迁移 038**：038（放宽只认美股来源的取值约束、公告表、停牌表、日线附加列、条件单确认数量）属于阶段二，已写成，对两套表都执行，见下文 [038 与 v3.4 阶段二上线 R0–R1](#038-与-v34-阶段二上线-r0-与-r1需用户授权未执行)。
 
 ### `migrate` 的两个参数
 
@@ -549,9 +550,47 @@ pg_restore --clean --if-exists -n public -d "$INVESTMENT_ASSISTANT_DATABASE_URL"
 
 此时页面服务（还是旧代码）并不认 A 股，美股照常；表建好后要等第 3 步重载页面服务与重建前端，开关才出现。回滚：A 股的 `cn` 是新建的 schema、美股的表没有动，需要时按上文 `DROP SCHEMA cn CASCADE`（另行授权）；整库回滚用第 1 步的备份。
 
+## 038 与 v3.4 阶段二上线 R0 与 R1（需用户授权，未执行）
+
+**状态：迁移文件与测试已落地；以下步骤依据 [阶段二 plan](../plans/2026-11-12-v3.4-phase2-a-share-data-and-rules.md) 的 Task 12（spec §16 第 4 步之前），每一步都需要用户单独授权，每一步等用户说可以再做下一步，截至写本节时一步都没有执行，真实库没有动。**之后的 R2（装依赖、先后端后前端）见 [local-service.md](local-service.md#v34-阶段二上线步骤-r0-到-r6需用户逐步授权未执行)，R3–R6 见 [daily-run.md](daily-run.md#a-股上线步骤-r0-到-r6需用户逐步授权未执行)。
+
+038 做什么见上面清单里的一行。与之前的迁移不同的是：**它对两套表都执行**，而两套表现在装着不同的东西——美股那套有全部历史数据，A 股那套（阶段一建好、至今是空的）没有数据。美股一侧只放宽约束、加列、加表，不改任何一行；A 股一侧同理，所以哪一套先执行都不会损坏数据。
+
+- **先在一次性库演练**：`tests/test_migration_038.py`（两套表在一次性库上建出、逐列一致、美股行重跑后逐字节相同、四条放宽后的约束新旧值都合法）与 `tests/test_market_db.py` 已在 55433 上通过；执行真实库之前不需要再演练一遍，但要先备份。
+- **执行顺序与就绪判定**：先美股、后 A 股。页面服务对 A 股的就绪判定是「A 股的迁移台账不缺美股已执行的任何一号」，所以美股先到 038 之后、A 股还没执行的那几秒里，A 股一侧会短暂是未就绪（503 `market_not_ready`，原因「A 股的表落后于美股：缺 038_v3_4_a_share.sql」，最多 5 秒的缓存），美股不受影响；反过来先执行 A 股则不会出现这个窗口，但 A 股有了美股还没有的一号，`--status` 仍都就绪。两种顺序都对，计划写的是 `--market us` 在先。
+
+### R0：备份真实库（需授权，未执行）
+
+**阶段一第 1 步的备份（`.local/v3/backup-before-v34.dump`）不能代替**：本次要改两套表的结构，回滚用的备份必须是 038 执行之前、含两套表的那一份。先确认没有进行中的 daily / facts / 对话轮次：
+
+```bash
+mkdir -p .local/v3
+psql "$INVESTMENT_ASSISTANT_DATABASE_URL" -X -v ON_ERROR_STOP=1 -Atc 'SELECT max(filename), count(*) FROM schema_migrations'
+pg_dump -Fc "$INVESTMENT_ASSISTANT_DATABASE_URL" -f .local/v3/backup-before-038.dump
+chmod 600 .local/v3/backup-before-038.dump
+shasum -a 256 .local/v3/backup-before-038.dump
+pg_restore --list .local/v3/backup-before-038.dump > .local/v3/backup-before-038.list
+test -s .local/v3/backup-before-038.list
+```
+
+预检应见美股那套最新一条为 `037_v3_3_rotation.sql`、共 37 行（A 股那套另查：`psql … -c 'SELECT count(*) FROM cn.schema_migrations'` 应是 37）。记下备份大小与 sha256。同时留一份上线前账户数字（R2 之后用来对照）：`curl --fail --silent http://127.0.0.1:8787/api/account -o .local/v3/before-038-account.json`（启用了 Basic 认证时加 `--user`）。
+
+### R1：对两套表各执行 038（需授权，未执行）
+
+```bash
+INVESTMENT_ASSISTANT_DATABASE_URL=... .venv/bin/python -m investment_assistant.migrate --status
+INVESTMENT_ASSISTANT_DATABASE_URL=... .venv/bin/python -m investment_assistant.migrate --market us
+INVESTMENT_ASSISTANT_DATABASE_URL=... .venv/bin/python -m investment_assistant.migrate --market cn
+INVESTMENT_ASSISTANT_DATABASE_URL=... .venv/bin/python -m investment_assistant.migrate --status
+```
+
+第一条 `--status` 应见两个市场都是 `applied` 37、`latest` 为 `037_v3_3_rotation.sql`、`ready` 为真；`--market us` 与 `--market cn` 各输出 `{"applied": ["038_v3_4_a_share.sql"], "count": 1}`（重跑为空）；最后一条 `--status` 应见两个市场都是 `applied` 38、`latest` 为 `038_v3_4_a_share.sql`、`ready` 为真。然后核对美股那套没有变化：`schema_migrations` 38 行，各 `v3_` 表与 `price_bars`、`news_items`、`earnings_dates` 的行数与 R0 预检一致（`announcements`、`suspensions` 两张新表为空，`price_bars` 的两个新列全是 NULL），`.venv/bin/python -m investment_assistant.facts show` 照常。**不要执行任何别的迁移文件。**
+
+此时页面服务与每日任务（还是旧代码）照常工作：旧代码不读新列、不写新表，美股 11:30 的定时简报不受影响。回滚：A 股的 038 只放宽约束与加列加表，需要时可只恢复备份里的 `cn` schema（见上文「备份与恢复」的 `pg_restore -n cn`，另行授权）；整库回滚用 R0 的备份。
+
 ## 一次性测试库
 
-数据库测试只在设置了 `INVESTMENT_ASSISTANT_TEST_DATABASE_URL` 时运行，每个测试在独立 schema 中建表、结束后删除。永远不要把它指向真实库。夹具（`tests/conftest.py`）的显式迁移清单按顺序应用到 037 为止（v3.4 起 `two_markets_db` 夹具在两个独立 schema 里各建一套，替换 `core.tx.market_schema` 来模拟美股与 A 股两套表；`test_market_db.py` 里的 `empty_test_db` 夹具在同一台测试服务上另建一个临时数据库、不是 schema，`migrate` 与 `migrate --market cn` 的测试在里面建出真正的 `public` 与 `cn`，测试结束后整个数据库删除），所以保留的数据库测试都在已删掉 v2 表、含 v3.2 研究表与周报列、v3.2.1 工具结果列、v3.3 换仓记录与计划新列的 schema 上跑。
+数据库测试只在设置了 `INVESTMENT_ASSISTANT_TEST_DATABASE_URL` 时运行，每个测试在独立 schema 中建表、结束后删除。永远不要把它指向真实库。夹具（`tests/conftest.py`）的显式迁移清单按顺序应用到 038 为止（v3.4 起 `two_markets_db` 夹具在两个独立 schema 里各建一套，替换 `core.tx.market_schema` 来模拟美股与 A 股两套表；`test_market_db.py` 里的 `empty_test_db` 夹具在同一台测试服务上另建一个临时数据库、不是 schema，`migrate` 与 `migrate --market cn` 的测试在里面建出真正的 `public` 与 `cn`，测试结束后整个数据库删除），所以保留的数据库测试都在已删掉 v2 表、含 v3.2 研究表与周报列、v3.2.1 工具结果列、v3.3 换仓记录与计划新列、v3.4 阶段二的公告表、停牌表、日线附加列与条件单确认数量的 schema 上跑。
 
 ```bash
 initdb -D <临时目录>/pg/data -U test -A trust --no-locale -E UTF8
