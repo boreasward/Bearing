@@ -20,6 +20,7 @@ KEPT = (
     "investment_assistant.core.texts",
     "investment_assistant.core.knowledge",
     "investment_assistant.data",
+    "investment_assistant.data.calendars",
     "investment_assistant.derivation",
     "investment_assistant.analysis.rules",
     "investment_assistant.analysis.screen_rules",
