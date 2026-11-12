@@ -1,5 +1,6 @@
 """Ordered data-family registry and per-target primary/backup dispatch."""
 import argparse
+import importlib
 import json
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -20,22 +21,50 @@ from investment_assistant.data.tally import Tally
 
 ADAPTERS: tuple[Adapter, ...] = tuple(m.ADAPTER for m in (
     bars, news, sec_listing, earnings, fred, universe, fundamentals, sec_text, sector))
-_BY_ID = {a.id: a for a in ADAPTERS}
+
+# The A-share adapter modules in daily collection order; each defines ``ADAPTER`` (imported on first use, so a US
+# process never loads them).
+CN_MODULES: tuple[str, ...] = ("cn_universe", "cn_bars", "cn_earnings", "cn_sector", "cn_macro", "cn_news",
+                               "cn_announcements", "cn_fundamentals")
+
+
+def adapters_for(code: str) -> tuple[Adapter, ...]:
+    """The adapter tuple of market ``code`` (``'us'`` or ``'cn'``)."""
+    if code == 'us':
+        return ADAPTERS
+    if code != 'cn':
+        raise ValueError(f'unknown market: {code}')
+    loaded, missing = [], []
+    for name in CN_MODULES:
+        full = f'investment_assistant.data.adapters.{name}'
+        try:
+            loaded.append(importlib.import_module(full).ADAPTER)
+        except ModuleNotFoundError as exc:
+            if exc.name != full:
+                raise
+            missing.append(name)
+    if missing:
+        raise ImportError(f'A 股数据族模块缺失：{", ".join(missing)}')
+    return tuple(loaded)
+
+
+def _current() -> tuple[Adapter, ...]:
+    return adapters_for(market.current().code)
 
 
 def get(family_id: str) -> Adapter:
-    try:
-        return _BY_ID[family_id]
-    except KeyError:
-        raise LookupError(f'未知数据族：{family_id}') from None
+    for adapter in _current():
+        if adapter.id == family_id:
+            return adapter
+    raise LookupError(f'未知数据族：{family_id}')
 
 
 def ids() -> tuple[str, ...]:
-    return tuple(a.id for a in ADAPTERS)
+    return tuple(a.id for a in _current())
 
 
 def tool_families() -> list[Adapter]:
-    return [a for a in ADAPTERS if a.tool is not None]
+    return [a for a in _current() if a.tool is not None]
 
 
 def run_adapter(adapter, targets, *, scope, trigger, run_id, session, now, deps, features, tally=None,
@@ -153,7 +182,7 @@ def run_adapter(adapter, targets, *, scope, trigger, run_id, session, now, deps,
 
 def _list_rows() -> list[list[str]]:
     return [[a.id, a.title, '逐只' if a.per_ticker else '整族', a.kind, '/'.join(s.id for s in a.sources)]
-            for a in ADAPTERS]
+            for a in _current()]
 
 
 def _fetch(family_id: str, ticker: str | None) -> int:

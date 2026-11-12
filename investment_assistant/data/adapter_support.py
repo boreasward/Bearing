@@ -1,4 +1,5 @@
 """Lower-level target selection, freshness and outcome preservation."""
+import importlib
 import os
 import time
 from datetime import date, datetime, timedelta
@@ -20,9 +21,9 @@ def targets(conn, scope, *, family, explicit=None, facts=None, universe_loader=N
     if scope not in SCOPES:
         raise ValueError(f'unknown scope: {scope}')
     if explicit is not None:
-        return list(dict.fromkeys(str(t).upper() if family not in {'fred', 'universe'} else str(t)
+        return list(dict.fromkeys(str(t).upper() if family not in {'fred', 'universe', 'macro'} else str(t)
                                   for t in explicit))
-    if family == 'fred':
+    if family in {'fred', 'macro'}:
         return list(market.current().macro_series)
     if family == 'universe':
         return [market.current().universe]
@@ -71,6 +72,13 @@ def sec_source(deps):
     return deps.filing_source
 
 
+def cn_source(deps: AdapterDeps, name: str) -> Any:
+    """The A-share source ``name`` (``tencent``, ``baostock``, ...): the injected one, else ``data.sources.cn_<name>``."""
+    if deps.sources and name in deps.sources:
+        return deps.sources[name]
+    return importlib.import_module(f'investment_assistant.data.sources.cn_{name}')
+
+
 def adapter_deps_from_service(deps, *, transaction, config=None, sleep=None) -> AdapterDeps:
     """The one host→data projection of a ``core.tx.Deps``: fetchers, the config-derived
     SEC text root and effective config keys (the manual fetch and the v3 collection
@@ -85,7 +93,8 @@ def adapter_deps_from_service(deps, *, transaction, config=None, sleep=None) -> 
                        fred_api_key=os.environ.get('FRED_API_KEY'),
                        sec_text_dir=config.filings.output_dir,
                        sec_monitor_state_dir=Path(config.sec_monitor.state_dir) if config.sec_monitor.state_dir else None,
-                       sleep=sleep if sleep is not None else time.sleep)
+                       sleep=sleep if sleep is not None else time.sleep,
+                       sources=getattr(deps, 'sources', None))
 
 
 def _http_outcomes(source) -> list:

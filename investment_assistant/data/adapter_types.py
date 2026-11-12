@@ -87,3 +87,4 @@ class AdapterDeps:
     sec_text_dir: Path | None = None
     sec_monitor_state_dir: Path | None = None
     sleep: Callable = time.sleep
+    sources: dict[str, Any] | None = None     # injected A-share source modules by short name (tests; see cn_source)

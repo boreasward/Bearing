@@ -28,8 +28,22 @@ def _table() -> tuple[date, date, frozenset[date]]:
     )
 
 
+def covered_from() -> date:
+    return _table()[0]
+
+
 def covered_through() -> date:
     return _table()[1]
+
+
+def notice(today: date, covered_through: date, warn_days: int) -> str | None:
+    """A sentence for the brief when the closure table is expired or about to run out (``warn_days`` ahead)."""
+    left = (covered_through - today).days
+    if left < 0:
+        return f"交易日历已过期：休市表只更新到 {covered_through:%Y-%m-%d}，请更新 config/calendars/sse.json"
+    if left < warn_days:
+        return f"交易日历只更新到 {covered_through:%Y-%m-%d}，还剩 {left} 天；请更新 config/calendars/sse.json"
+    return None
 
 
 def is_trading_day(d: date) -> bool:

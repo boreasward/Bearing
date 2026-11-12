@@ -28,6 +28,20 @@ def last_completed_trading_day(now: datetime | None = None) -> date:
     return add_trading_days(today, -1)
 
 
+def coverage_notice(today: date, *, warn_days: int) -> str | None:
+    """A sentence when the current market's calendar table is close to its end (US: its rules never expire)."""
+    if market.current().calendar != "sse":
+        return None
+    return sse.notice(today, sse.covered_through(), warn_days)
+
+
+def covered_range() -> tuple[date, date] | None:
+    """First and last day the current market's calendar table covers; ``None`` when its rules never expire (US)."""
+    if market.current().calendar != "sse":
+        return None
+    return sse.covered_from(), sse.covered_through()
+
+
 def is_trading_day(d: date) -> bool:
     return _CALENDARS[market.current().calendar](d)
 
