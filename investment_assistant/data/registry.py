@@ -7,6 +7,7 @@ from contextlib import nullcontext
 from datetime import timedelta
 from functools import partial
 
+import investment_assistant.core.market as market
 from investment_assistant.core import schema as core_schema
 from investment_assistant.core.constants import HISTORY_DAYS
 from investment_assistant.core.tx import Unavailable
@@ -139,7 +140,7 @@ def run_adapter(adapter, targets, *, scope, trigger, run_id, session, now, deps,
         return tally
     with ThreadPoolExecutor(max_workers=workers) as executor:
         try:
-            for outcome in executor.map(fetch_one, targets):   # results arrive in input order
+            for outcome in executor.map(market.bind(fetch_one), targets):   # results arrive in input order
                 if not book(outcome):
                     break
         except Unavailable:
@@ -204,15 +205,21 @@ def _fetch(family_id: str, ticker: str | None) -> int:
     return 0 if row['status'] != 'failed' else 1
 
 
-def main(argv: list[str] | None = None) -> int:
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog='python -m investment_assistant.data.registry',
                                      description='数据族注册表：列出适配器、手动拉取一个族。')
+    parser.add_argument('--market', choices=market.codes(), default='us', help='市场（缺省 us），写在子命令之前')
     commands = parser.add_subparsers(dest='command', required=True)
     commands.add_parser('list', help='列出全部数据族（id、标题、拉取方式、数据源）')
     fetch = commands.add_parser('fetch', help='手动拉取一个族（写一行 manual_family 拉取记录）')
     fetch.add_argument('family', help='族 id，见 list')
     fetch.add_argument('--ticker', help='只拉这一只（逐只族必填）')
-    args = parser.parse_args(argv)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    market.set_process_market(args.market)
     if args.command == 'list':
         for line in _table(['id', '标题', '拉取', '类型', '数据源'], _list_rows()):
             print(line)

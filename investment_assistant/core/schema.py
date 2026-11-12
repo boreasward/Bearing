@@ -4,6 +4,8 @@ Every check is a pure existence probe on the connection: no row is ever written 
 raises."""
 from __future__ import annotations
 
+from investment_assistant.db import market_status  # noqa: F401  (defined in db: the migration runner shares it)
+
 WORKBENCH_TABLES = ('price_bars', 'news_items', 'news_item_tickers', 'filings', 'earnings_dates',
                     'watchlist_items', 'macro_observations')
 
@@ -26,3 +28,4 @@ def five_layers_ready(conn) -> bool:
     """The tables of migration 031 that survive migration 033, on this connection's search_path."""
     checks = ' AND '.join(f"to_regclass('{table}') IS NOT NULL" for table in FIVE_LAYER_TABLES)
     return bool(conn.execute(f'SELECT {checks}').fetchone()[0])
+

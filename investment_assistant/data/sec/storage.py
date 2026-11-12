@@ -85,9 +85,10 @@ def _persist_filing_index(filings_meta: list[dict[str, Any]]) -> None:
     database_url = os.environ.get("INVESTMENT_ASSISTANT_DATABASE_URL")
     if not database_url:
         return
-    from investment_assistant.db import connect, upsert_filing
+    from investment_assistant.core import tx as core_tx
+    from investment_assistant.db import upsert_filing
 
-    with connect(database_url) as conn:
+    with core_tx.connection() as conn:
         for meta in filings_meta:
             upsert_filing(
                 conn,

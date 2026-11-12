@@ -27,6 +27,15 @@ def _get_pool(database_url: str):
         return pool
 
 
+def schema_url(database_url: str, schema: str | None) -> str:
+    """``database_url`` unchanged for the default schema; otherwise with a search_path holding only ``schema``."""
+    if schema is None:
+        return database_url
+    from psycopg.conninfo import make_conninfo
+
+    return make_conninfo(database_url, options=f"-c search_path={schema}")
+
+
 def connect(database_url: str):
     """Return a pooled connection context manager.
 
@@ -97,6 +106,22 @@ def apply_pending_migrations(conn, migrations_dir: str | Path) -> list[str]:
         conn.commit()
         applied.append(sql_path.name)
     return applied
+
+
+def market_status(conn, m, *, reference: set[str]) -> dict:
+    """Read-only readiness of one market's table set, on a connection already pinned to that market.
+
+    The US is always ready (``missing_tables`` guards it as before). Any other market is not ready when its schema has
+    no migration ledger, or when its applied migrations lack some of ``reference`` (the US applied set)."""
+    if m.code == 'us':
+        return {'ready': True, 'reason': None}
+    if conn.execute("SELECT to_regclass('schema_migrations')").fetchone()[0] is None:
+        return {'ready': False, 'reason': f'{m.label}的表还没建'}
+    applied = {row[0] for row in conn.execute('SELECT filename FROM schema_migrations').fetchall()}
+    missing = sorted(reference - applied)
+    if missing:
+        return {'ready': False, 'reason': f'{m.label}的表落后于美股：缺 {missing[0]}'}
+    return {'ready': True, 'reason': None}
 
 
 def list_watchlist_items(conn, *, include_archived: bool = False) -> list[dict[str, Any]]:
