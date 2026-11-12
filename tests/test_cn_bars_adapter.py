@@ -27,6 +27,13 @@ EVENT = SplitEvent(date(2025, 7, 29), D("3.0"), D("0.3"))     # BYD 10 bonus 8 c
 KLINE = (Path(__file__).parent / "fixtures" / "cn" / "tencent_kline.json").read_bytes()
 
 
+@pytest.fixture(autouse=True)
+def _forget_failed_adjustments():
+    cn_bars.clear_failed_adjustments()
+    yield
+    cn_bars.clear_failed_adjustments()
+
+
 # ---------------------------------------------------------------- fixtures and fakes
 
 def _bar(day, close, volume=1_000_000):
@@ -348,3 +355,69 @@ def test_index_falls_back_to_tencent_when_the_index_source_fails(v3_db):
         assert calls == ["index", "tencent"]
         assert seen["000300.SH"][1].facts["vendor"] == "tencent"
     assert _source_of(conn, "000300.SH") == {"tencent"}
+
+
+# ---------------------------------------------------------------- review round: cash events, retries, index robustness
+
+def test_cash_dividend_published_after_the_ex_day_bar_was_stored_appends_a_revision(v3_db):
+    conn = v3_db
+    cash_event = SplitEvent(date(2025, 7, 29), D("1"), D("0.3"))                  # a pure cash dividend: ratio 1
+    flat = _sources(tencent=_BYD, events=[], fore=_BYD_FORE, raw_meta=_BYD_META)
+    _run(conn, "002594.SZ", sources=flat, session=BYD_SESSION)                    # baostock had not published it yet
+    assert repo.read_bar_extras(conn, "002594.SZ", date(2025, 7, 29), cutoff_at=FAR)[date(2025, 7, 29)]["cash_dividend"] is None
+    later = _sources(tencent=_BYD, events=[cash_event], fore=_BYD_FORE, raw_meta=_BYD_META)
+    second = _run(conn, "002594.SZ", sources=later, now=LATER, session=BYD_SESSION)
+    assert _inserted(second, "002594.SZ") == 1                                     # only the ex-day gets a revision
+    assert [rev for rev, _ in _revisions(conn, "002594.SZ", date(2025, 7, 29))] == [1, 2]
+    assert [rev for rev, _ in _revisions(conn, "002594.SZ", date(2025, 7, 28))] == [1]
+    ex_day = repo.read_bar_extras(conn, "002594.SZ", date(2025, 7, 29), cutoff_at=FAR)[date(2025, 7, 29)]
+    assert ex_day["cash_dividend"] == pytest.approx(0.3)                           # cash / ratio
+    third = _run(conn, "002594.SZ", sources=later, now=LATER + timedelta(hours=1), session=BYD_SESSION)
+    assert _inserted(third, "002594.SZ") == 0 and _revision_counts_never_decrease(conn)
+
+
+def test_events_failure_is_not_asked_again_on_the_backup_source(v3_db):
+    calls = []
+    tally = _run(v3_db, "002594.SZ", sources=_sources(events=FetchError("连接失败", kind="network"), calls=calls))
+    record = _record(tally, "002594.SZ")
+    assert calls.count("events") == 3 and calls.count("fore") == 0                 # the primary's three attempts, nothing more
+    assert record["fallback"]["tried"] is True and record["source_used"] is None
+    assert "复权事件取不到" in record["reason"] and record["error_kind"] == "network"
+    assert "raw" not in calls and "tencent" not in calls
+
+
+def test_fore_close_failure_is_not_asked_again_on_the_backup_source(v3_db):
+    calls = []
+    tally = _run(v3_db, "002594.SZ", sources=_sources(fore=FetchError("超时", kind="timeout"), calls=calls))
+    assert calls.count("fore") == 3 and calls.count("events") == 3                 # primary only: events then fore, three times
+    assert "复权事件取不到" in _record(tally, "002594.SZ")["reason"]
+
+
+def test_the_backup_asks_baostock_when_the_primary_failed_elsewhere(v3_db):
+    calls = []
+    tally = _run(v3_db, "600089.SH", sources=_sources(tencent=FetchError("连接失败", kind="network"), calls=calls))
+    assert _record(tally, "600089.SH")["source_used"] == "baostock"
+    assert calls.count("events") == 4 and calls.count("fore") == 4                 # three primary attempts (Tencent is retried) + the backup's one
+
+
+def test_a_later_success_clears_the_remembered_failure(v3_db):
+    _run(v3_db, "600089.SH", sources=_sources(events=FetchError("连接失败", kind="network")))
+    assert ("600089.SH", SESSION) in cn_bars._FAILED_ADJUSTMENTS
+    calls = []
+    tally = _run(v3_db, "600089.SH", sources=_sources(tencent=FetchError("连接失败", kind="network"), calls=calls), now=LATER)
+    assert _record(tally, "600089.SH")["source_used"] == "baostock" and ("600089.SH", SESSION) not in cn_bars._FAILED_ADJUSTMENTS
+    assert calls.count("events") == 4                                              # three primary attempts + the backup's one
+
+
+def test_a_newer_session_drops_older_remembered_failures(v3_db):
+    _run(v3_db, "600089.SH", sources=_sources(events=FetchError("x", kind="network")), session=date(2026, 11, 11))
+    assert set(cn_bars._FAILED_ADJUSTMENTS) == {("600089.SH", date(2026, 11, 11))}
+    _run(v3_db, "000001.SZ", sources=_sources(events=FetchError("x", kind="network")), session=SESSION)
+    assert set(cn_bars._FAILED_ADJUSTMENTS) == {("000001.SZ", SESSION)}
+
+
+def test_index_source_raising_anything_falls_through_to_tencent(v3_db):
+    seen = {}
+    calls = []
+    _run(v3_db, "000300.SH", sources=_sources(index=ValueError("坏数据"), calls=calls), seen=seen)
+    assert calls == ["index", "tencent"] and seen["000300.SH"][1].facts["vendor"] == "tencent"

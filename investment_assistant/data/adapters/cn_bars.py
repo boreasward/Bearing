@@ -12,6 +12,7 @@ previous closes of earlier revisions, so a revision it appends has ``prev_close`
 """
 from __future__ import annotations
 
+import threading
 from datetime import date
 
 import investment_assistant.core.market as market
@@ -34,8 +35,40 @@ def ticker_kind(ticker: str) -> str:
     return "stock"
 
 
+# The stock's adjustments failed during the primary source: the backup needs the same ones, so it re-raises that
+# failure instead of asking baostock again (which is down or flaky, and each ask costs the retries of the outer fetch).
+# Keyed by (target, session); a success clears the entry, recording a newer session drops the older sessions.
+_FAILED_ADJUSTMENTS: dict[tuple[str, date], FetchError] = {}
+_FAILED_LOCK = threading.Lock()
+
+
+def clear_failed_adjustments() -> None:
+    with _FAILED_LOCK:
+        _FAILED_ADJUSTMENTS.clear()
+
+
+def _remember_adjustment(target: str, end: date, failure: FetchError | None) -> None:
+    with _FAILED_LOCK:
+        if failure is None:
+            _FAILED_ADJUSTMENTS.pop((target, end), None)
+            return
+        for key in [k for k in _FAILED_ADJUSTMENTS if k[1] < end]:
+            del _FAILED_ADJUSTMENTS[key]
+        _FAILED_ADJUSTMENTS[(target, end)] = failure
+
+
 def _adjustments(deps, target: str, start: date, end: date):
-    """(events, forward-adjusted closes) of a stock; either missing fails the stock."""
+    """(events, forward-adjusted closes) of a stock; either missing fails the stock (and is remembered, see above)."""
+    try:
+        found = _fetch_adjustments(deps, target, start, end)
+    except FetchError as exc:
+        _remember_adjustment(target, end, exc)
+        raise
+    _remember_adjustment(target, end, None)
+    return found
+
+
+def _fetch_adjustments(deps, target: str, start: date, end: date):
     baostock = cn_source(deps, "baostock")
     try:
         events = baostock.fetch_events(target, start=start, end=end)
@@ -59,7 +92,7 @@ def _bars(deps, target: str, kind: str, start: date, end: date) -> tuple[str, li
     if kind == "index":
         try:
             rows = _within(cn_source(deps, "index").fetch_index_bars(target, start=start, end=end), start, end)
-        except FetchError:
+        except Exception:       # noqa: BLE001 - a transport or parsing failure of the index source: Tencent takes over
             rows = []
         if rows:
             return "csindex", rows
@@ -100,6 +133,12 @@ def _fetch_tencent(target, *, session, start, end, deps, now):
 
 def _fetch_baostock(target, *, session, start, end, deps, now):
     kind = ticker_kind(target)
+    with _FAILED_LOCK:
+        earlier = _FAILED_ADJUSTMENTS.get((target, end))
+    if kind == "stock" and earlier is not None:
+        # final (attempts set): the enclosing fetch must not retry a failure that is only being repeated
+        raise FetchError(str(earlier), kind=earlier.kind,
+                         attempts=[{"n": 1, "kind": earlier.kind, "status": None, "elapsed_ms": 0}])
     events, fore = _adjustments(deps, target, start, end) if kind == "stock" else ([], None)
     raw = cn_source(deps, "baostock").fetch_raw(target, start=start, end=end)
     usable, skipped = [], []

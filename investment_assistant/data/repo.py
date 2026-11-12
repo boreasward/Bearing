@@ -149,6 +149,8 @@ def _same_bar(stored: dict[str, Any], fetched: dict[str, Any]) -> bool:
         return False
     if fetched.get('prev_close') is not None and stored.get('prev_close') is None:
         return False  # A-share rows: the previous close is filled in by a revision (only a missing one counts)
+    if fetched.get('cash_dividend') is not None and stored.get('cash_dividend') is None:
+        return False  # likewise a cash dividend published after the ex-date bar was stored
     old, new = Decimal(stored['adj_close']), Decimal(fetched['adj_close'])
     return abs(new - old) <= abs(old) * ADJ_CLOSE_TOLERANCE
 
@@ -171,7 +173,7 @@ def store_bars(conn, ticker: str, rows: list[dict[str, Any]], *, now: datetime,
         for row in rows:
             extras = [k for k in BAR_EXTRAS if k in row]
             cur.execute(
-                f"SELECT revision, {', '.join([*BAR_VALUES, *(['prev_close'] if 'prev_close' in extras else [])])} "
+                f"SELECT revision, {', '.join([*BAR_VALUES, *extras])} "
                 'FROM price_bars WHERE ticker = %s AND price_date = %s ORDER BY revision DESC LIMIT 1',
                 (ticker, row['price_date']))
             latest = cur.fetchone()

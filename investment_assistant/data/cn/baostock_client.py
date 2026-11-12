@@ -9,11 +9,18 @@ from __future__ import annotations
 
 import atexit
 import threading
+import time
 
 from investment_assistant.data import fetch_policy
 from investment_assistant.data.fetch_policy import FetchError
 
 DEADLINE_S = 35
+BREAKER_FAILURES = 3        # consecutive network / timeout failures that open the breaker
+BREAKER_OPEN_S = 120        # how long an open breaker refuses calls without touching baostock
+_clock = time.monotonic     # tests replace it
+_BREAKER_LOCK = threading.Lock()
+_consecutive_failures = 0
+_open_until = 0.0
 _LOCK = threading.Lock()
 _logged_in = False
 _registered = False
@@ -68,7 +75,50 @@ def _run(name: str, kwargs: dict) -> list[dict]:
     return rows
 
 
+def reset_breaker() -> None:
+    global _consecutive_failures, _open_until
+    with _BREAKER_LOCK:
+        _consecutive_failures, _open_until = 0, 0.0
+
+
+def _note(outcome: str) -> None:
+    """``ok`` resets the failure streak, ``down`` (network / timeout) extends it and may open the breaker; any other
+    failure means baostock answered, which also ends the streak."""
+    global _consecutive_failures, _open_until
+    with _BREAKER_LOCK:
+        if outcome != 'down':
+            _consecutive_failures, _open_until = 0, 0.0
+            return
+        _consecutive_failures += 1
+        if _consecutive_failures >= BREAKER_FAILURES:
+            _open_until = _clock() + BREAKER_OPEN_S       # still failing after the window: it opens again at once
+
+
+def _check_breaker(name: str) -> None:
+    with _BREAKER_LOCK:
+        remaining = _open_until - _clock()
+    if remaining > 0:
+        # attempts are set, so the enclosing fetch treats it as final instead of retrying a call that never went out
+        raise FetchError(f'baostock {name}: 连续失败，熔断中（约 {remaining:.0f} 秒后重试）', kind='network',
+                         attempts=[{'n': 1, 'kind': 'network', 'status': None, 'elapsed_ms': 0}])
+
+
 def query(name: str, **kwargs) -> list[dict]:
+    """Circuit breaker: after ``BREAKER_FAILURES`` consecutive network / timeout failures every call raises
+    ``FetchError(kind='network')`` at once for ``BREAKER_OPEN_S`` seconds without touching baostock; a success resets
+    the streak. ``_query`` below is the call itself.
+    """
+    _check_breaker(name)
+    try:
+        rows = _query(name, **kwargs)
+    except FetchError as exc:
+        _note('down' if exc.kind in ('network', 'timeout') else 'other')
+        raise
+    _note('ok')
+    return rows
+
+
+def _query(name: str, **kwargs) -> list[dict]:
     """Call ``baostock.<name>(**kwargs)`` and return its rows as dicts keyed by ``fields`` (possibly empty: whether
     that is a failure is the caller's call). An error code is ``FetchError(kind='other')`` (``10002xxx`` codes, the
     network ones, ``kind='network'``), a connection exception ``kind='network'``, the deadline ``kind='timeout'``."""

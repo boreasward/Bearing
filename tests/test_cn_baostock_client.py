@@ -61,7 +61,9 @@ def bs(monkeypatch):
     fake = FakeBs()
     monkeypatch.setattr(client, "_bs", fake)
     monkeypatch.setattr(client, "_logged_in", False)
-    return fake
+    client.reset_breaker()
+    yield fake
+    client.reset_breaker()
 
 
 def test_rows_are_dicts_zipped_with_fields_and_login_happens_once(bs):
@@ -166,3 +168,92 @@ def test_a_queued_call_whose_caller_gave_up_does_not_run_later(bs, monkeypatch):
             client.query("query_trade_dates")
     time.sleep(0.4)
     assert bs.calls == 1 and bs.peak == 1
+
+
+# ---------------------------------------------------------------- circuit breaker
+
+class Clock:
+    def __init__(self):
+        self.now = 1000.0
+
+    def __call__(self):
+        return self.now
+
+
+@pytest.fixture()
+def clock(monkeypatch):
+    fake = Clock()
+    monkeypatch.setattr(client, "_clock", fake)
+    return fake
+
+
+def test_three_network_failures_open_the_breaker_for_120_seconds(bs, clock):
+    bs.raises = ConnectionResetError("reset")
+    for _ in range(3):
+        with pytest.raises(FetchError):
+            client.query("query_trade_dates")
+    assert bs.calls == 3
+    with pytest.raises(FetchError) as exc:
+        client.query("query_trade_dates")
+    assert exc.value.kind == "network" and "熔断" in str(exc.value) and bs.calls == 3        # baostock not touched
+    assert exc.value.attempts                                   # final: the enclosing fetch does not retry it
+    clock.now += 119
+    with pytest.raises(FetchError):
+        client.query("query_trade_dates")
+    assert bs.calls == 3
+    clock.now += 2                                              # 121 s after the third failure: one probe goes out
+    bs.raises = None
+    assert client.query("query_trade_dates")
+    assert bs.calls == 4
+    client.query("query_trade_dates")                           # and the breaker is closed again
+    assert bs.calls == 5
+
+
+def test_a_failing_probe_after_the_window_reopens_the_breaker(bs, clock):
+    bs.raises = ConnectionResetError("reset")
+    for _ in range(3):
+        with pytest.raises(FetchError):
+            client.query("query_trade_dates")
+    clock.now += 121
+    with pytest.raises(FetchError):
+        client.query("query_trade_dates")                       # the probe fails
+    assert bs.calls == 4
+    with pytest.raises(FetchError) as exc:
+        client.query("query_trade_dates")
+    assert "熔断" in str(exc.value) and bs.calls == 4
+
+
+def test_a_success_or_an_answered_error_resets_the_streak(bs, clock):
+    bs.raises = ConnectionResetError("reset")
+    for _ in range(2):
+        with pytest.raises(FetchError):
+            client.query("query_trade_dates")
+    bs.raises = None
+    client.query("query_trade_dates")                           # a success: the streak starts over
+    bs.raises = ConnectionResetError("reset")
+    for _ in range(2):
+        with pytest.raises(FetchError):
+            client.query("query_trade_dates")
+    bs.raises = None
+    bs.reply = Result(error_code="10004011", error_msg="参数错误")
+    with pytest.raises(FetchError) as other:                    # baostock answered (kind other): ends the streak too
+        client.query("query_trade_dates")
+    assert other.value.kind == "other"
+    bs.reply = Result(fields=["calendar_date"], rows=[["2026-01-02"]])
+    bs.raises = ConnectionResetError("reset")
+    for _ in range(2):
+        with pytest.raises(FetchError):
+            client.query("query_trade_dates")
+    bs.raises = None
+    assert client.query("query_trade_dates") and bs.calls == 9      # never opened: all nine calls reached baostock
+
+
+def test_timeouts_count_towards_the_breaker(bs, clock, monkeypatch):
+    monkeypatch.setattr(client, "DEADLINE_S", 0.01)
+    for _ in range(3):
+        with pytest.raises(FetchError) as exc:
+            client.query("query_trade_dates")
+        assert exc.value.kind == "timeout"
+    with pytest.raises(FetchError) as opened:
+        client.query("query_trade_dates")
+    assert "熔断" in str(opened.value)
