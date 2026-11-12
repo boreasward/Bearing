@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tickerLabel } from '$lib/names.svelte'
   import * as Select from '$lib/ui/select/index'
   import * as Table from '$lib/ui/table/index'
   import Section from '$lib/ui/domain/Section.svelte'
@@ -148,16 +149,16 @@
                   <li>本周偏差：{Object.entries(view.weekly.tag_counts).map(([tag, count]) => `${tag} ×${count}`).join('；')}</li>
                 {/if}
                 {#each view.weekly.closed as row (row.plan_id)}
-                  <li>{row.ticker}：R {row.r_multiple}（{EXIT_TEXT[row.exit_reason ?? ''] ?? row.exit_reason}）{row.tags.length ? ` · ${row.tags.join('、')}` : ''}</li>
+                  <li>{tickerLabel(row.ticker)}：R {row.r_multiple}（{EXIT_TEXT[row.exit_reason ?? ''] ?? row.exit_reason}）{row.tags.length ? ` · ${row.tags.join('、')}` : ''}</li>
                 {/each}
                 {#each view.weekly.not_bought as row (row.plan_id)}
-                  <li>{row.ticker}：{row.end_reason}{row.hypothetical ? `；${hypotheticalText(row.hypothetical)}` : ''}</li>
+                  <li>{tickerLabel(row.ticker)}：{row.end_reason}{row.hypothetical ? `；${hypotheticalText(row.hypothetical)}` : ''}</li>
                 {/each}
                 {#if listingText(view.weekly.listing)}
                   <li>本周名单：{listingText(view.weekly.listing)}</li>
                 {/if}
                 {#each view.weekly.rotations ?? [] as row, index (index)}
-                  <li>本周换仓：{row.session} {row.candidate} {row.verdict_text}{row.holding_ticker ? `（${row.verdict === 'hold' ? '对照' : '卖出'} ${row.holding_ticker}）` : ''}</li>
+                  <li>本周换仓：{row.session} {tickerLabel(row.candidate)} {row.verdict_text}{row.holding_ticker ? `（${row.verdict === 'hold' ? '对照' : '卖出'} ${tickerLabel(row.holding_ticker)}）` : ''}</li>
                 {/each}
               </ul>
             {/if}
@@ -184,7 +185,7 @@
               <Table.Body>
                 {#each view.records as record (record.plan_id)}
                   <Table.Row>
-                    <Table.Cell>{record.ticker} <Button size="sm" variant="ghost" onclick={() => bringToChat({ kind:'plan', ticker:record.ticker, id:record.plan_id })}>带进对话</Button></Table.Cell>
+                    <Table.Cell>{tickerLabel(record.ticker)} <Button size="sm" variant="ghost" onclick={() => bringToChat({ kind:'plan', ticker:record.ticker, id:record.plan_id })}>带进对话</Button></Table.Cell>
                     <Table.Cell class="whitespace-nowrap text-xs">{record.session}{record.ended_session ? `–${record.ended_session}` : ''}</Table.Cell>
                     <Table.Cell>
                       <PlanLevels

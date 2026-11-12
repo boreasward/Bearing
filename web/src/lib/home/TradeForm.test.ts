@@ -141,3 +141,34 @@ describe('TradeForm by market', () => {
     expect(calls[0].executed_at).toBe('2026-07-15T10:30:00+08:00')
   })
 })
+
+describe('TradeForm 预填价格与简称', () => {
+  afterEach(() => setMarket('us'))
+  it('price 预填价格；不传时价格为空', async () => {
+    const first = render(TradeForm, { open: true, ticker: '600089.SH', shares: 300, price: '28.50' })
+    await screen.findByRole('dialog')
+    expect((screen.getByLabelText('价格') as HTMLInputElement).value).toBe('28.50')
+    expect((screen.getByLabelText('股数') as HTMLInputElement).value).toBe('300')
+    first.unmount(); document.body.innerHTML = ''
+    render(TradeForm, { open: true, ticker: 'MU', shares: 120 })
+    await screen.findByRole('dialog')
+    expect((screen.getByLabelText('价格') as HTMLInputElement).value).toBe('')
+  })
+  it('A 股下股票栏旁写出简称，输入框里仍是代码；美股没有这一行；「止损单」换成「条件单」', async () => {
+    const names = await import('$lib/names.svelte')
+    vi.stubGlobal('fetch', vi.fn(async () => json({ names: { '600089.SH': '特变电工' } })))
+    setMarket('cn'); await names.loadNames()
+    try {
+      render(TradeForm, { open: true, ticker: '600089.SH', shares: 100 })
+      await screen.findByRole('dialog')
+      expect((screen.getByLabelText('股票') as HTMLInputElement).value).toBe('600089.SH')
+      expect(screen.getByText('600089.SH 特变电工')).toBeInTheDocument()
+      expect(screen.getByText('记录一笔买入或卖出；买入会关联或补录计划并给出条件单指令。')).toBeInTheDocument()
+    } finally { names.resetNames() }
+    cleanup(); document.body.innerHTML = ''; setMarket('us')
+    render(TradeForm, { open: true, ticker: '600089.SH', shares: 100 })
+    await screen.findByRole('dialog')
+    expect(screen.queryByText('600089.SH 特变电工')).toBeNull()
+    expect(screen.getByText('记录一笔买入或卖出；买入会关联或补录计划并给出止损单指令。')).toBeInTheDocument()
+  })
+})

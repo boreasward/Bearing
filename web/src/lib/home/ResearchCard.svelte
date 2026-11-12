@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tickerLabel } from '$lib/names.svelte'
   import { activeMarket } from '$lib/markets.svelte'
   import { hrefOf } from '$lib/router'
   import * as Card from '$lib/ui/card/index'
@@ -102,7 +103,7 @@
 <Card.Root size="sm" class={watching ? '' : 'opacity-80'}>
   <Card.Header>
     <Card.Title class="flex flex-wrap items-center gap-2">
-      {card.ticker}
+      {tickerLabel(card.ticker)}
       <StatusPill domain="research" value={card.status} />
     </Card.Title>
     <Card.Description>

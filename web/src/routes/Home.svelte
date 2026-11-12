@@ -2,7 +2,8 @@
   import { onMount, tick } from 'svelte'
   import { parseHash, hrefOf, marketOfHash, type ViewName } from '$lib/router'
   import { activeMarket, initialMarket, loadMarkets, setMarket, type MarketCode } from '$lib/markets.svelte'
-  import { today, chats, invalidateAll } from '$lib/stores'
+  import { today, chats, invalidateAll, resetAll } from '$lib/stores'
+  import { loadNames, resetNames } from '$lib/names.svelte'
   import { BRING_EVENT, ACTION_EVENT, type BringEvent, type ActionEvent, type ContextChip } from '$lib/views/context'
   import Shell from '$lib/shell/Shell.svelte'
   import ChatPanel from '$lib/chat/ChatPanel.svelte'
@@ -55,11 +56,16 @@
     const id = await panel?.createChat()
     if (id) { recentChatId = id; navigate(hrefOf({ kind: 'chat', chatId: id }, activeMarket.code)) }
   }
+  // Everything cached belongs to the market that was left: clear it first (so nothing of it shows, mounted or not),
+  // then refetch what is mounted; the short names are per market too.
+  function refetchForMarket() {
+    resetAll(); invalidateAll(); resetNames(); void loadNames()
+  }
   // Leave the current page for its counterpart in the active market: a view keeps its name but loses its id and
   // `?session`; a conversation goes to that market's most recent one (or a new one). The old market's data is
-  // refetched; the chat panel is rebuilt under `{#key}`, whose teardown aborts a stream that is still running.
+  // cleared and refetched; the chat panel is rebuilt under `{#key}`, whose teardown aborts a stream that is still running.
   function enterMarket() {
-    invalidateAll(); recentChatId = null; switching = true; todaySettled = false
+    refetchForMarket(); recentChatId = null; switching = true; todaySettled = false
     if (route.kind === 'gallery') return
     navigate(hrefOf(route.kind === 'view' ? { kind: 'view', view: route.view, id: null } : { kind: 'chat', chatId: null }, activeMarket.code))
   }
@@ -73,7 +79,7 @@
     const hashChanged = () => {
       hash = location.hash
       const linked = linkedMarket(hash)
-      if (linked && linked !== activeMarket.code) { setMarket(linked); invalidateAll(); recentChatId = null; switching = true; todaySettled = false }
+      if (linked && linked !== activeMarket.code) { setMarket(linked); refetchForMarket(); recentChatId = null; switching = true; todaySettled = false }
     }
     const brought = (event: Event) => bring((event as BringEvent).detail)
     const action = (event: Event) => panel?.appendFeedback((event as ActionEvent).detail.text)
@@ -82,6 +88,7 @@
     }
     window.addEventListener('hashchange', hashChanged)
     const opened = activeMarket.code
+    void loadNames()
     void loadMarkets().then(() => { if (activeMarket.code !== opened) enterMarket() })
     window.addEventListener(BRING_EVENT, brought)
     window.addEventListener(ACTION_EVENT, action)

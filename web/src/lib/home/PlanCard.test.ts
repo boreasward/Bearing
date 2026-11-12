@@ -195,3 +195,25 @@ describe('PlanCard', () => {
     await waitFor(() => expect(onChanged).toHaveBeenCalled())
   })
 })
+
+describe('PlanCard 在 A 股', () => {
+  afterEach(async () => { const { setMarket } = await import('$lib/markets.svelte'); const { resetNames } = await import('$lib/names.svelte'); resetNames(); setMarket('us') })
+  async function cn() {
+    const { setMarket } = await import('$lib/markets.svelte'); const { loadNames } = await import('$lib/names.svelte')
+    vi.stubGlobal('fetch', vi.fn(async () => json({ names: { '600089.SH': '特变电工' } })))
+    setMarket('cn'); await loadNames(); vi.unstubAllGlobals()
+  }
+  it('代码带简称，「止损单」写成「条件单」，停牌的下一步显示文字', async () => {
+    await cn()
+    const card: PlanCardData = { ...OPEN, ticker: '600089.SH', next_action: { kind: 'suspended', text: '停牌，复牌当天按正常口径检查止损', stop: '201.50', reason: null } }
+    const { container } = render(PlanCard, { card })
+    expect(container).toHaveTextContent('600089.SH 特变电工')
+    expect(container).toHaveTextContent('条件单 条件单需上调'); expect(container).not.toHaveTextContent('止损单')
+    expect(container).toHaveTextContent('停牌，复牌当天按正常口径检查止损')
+    expect(container.querySelector('[data-status="suspended"]')).not.toBeNull()
+  })
+  it('美股下仍是「止损单」', () => {
+    const { container } = render(PlanCard, { card: OPEN })
+    expect(container).toHaveTextContent('止损单 止损单需上调'); expect(container).not.toHaveTextContent('条件单')
+  })
+})

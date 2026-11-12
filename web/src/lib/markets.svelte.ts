@@ -88,6 +88,16 @@ export async function loadMarkets(): Promise<void> {
   else applyColor()
 }
 
+/** The long-lived protective sell order: a stop order in the US, a condition order (条件单) in A-share brokers. */
+export function stopTerm(): '止损单' | '条件单' {
+  return state.code === 'cn' ? '条件单' : '止损单'
+}
+
+/** Text written with the US word for the protective sell order, in the current market's word. */
+export function withStopTerm(text: string): string {
+  return stopTerm() === '止损单' ? text : text.replaceAll('止损单', stopTerm())
+}
+
 export function marketHeaders(): { 'X-Market': MarketCode } {
   return { 'X-Market': state.code }
 }

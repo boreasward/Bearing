@@ -108,3 +108,36 @@ describe('resources', () => {
     stopToday(); stopMarket(); await settle()
   })
 })
+
+describe('reset', () => {
+  it('reset 清掉旧数据并让进行中的请求作废', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(response({ a: 1 })))
+    const r = createResource<{ a: number }>('/api/x')
+    await r.load(); expect(r.data).toEqual({ a: 1 }); expect(r.state).toBe('ready')
+    let release!: (value: Response) => void
+    vi.stubGlobal('fetch', vi.fn().mockImplementationOnce(() => new Promise<Response>(resolve => { release = resolve })))
+    const loading = r.load(); r.reset(); release(response({ a: 2 })); await loading
+    expect(r.data).toBeNull(); expect(r.state).toBe('loading'); expect(r.error).toBe('')
+  })
+  it('reset 清掉错误；路径为 null 时回到 empty', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+    const r = createResource('/api/x'); await r.load(); expect(r.error).toBe('网络连接失败，请稍后重试')
+    r.reset(); expect(r.error).toBe(''); expect(r.state).toBe('loading')
+    const none = createResource(() => null); none.reset(); expect(none.state).toBe('empty'); expect(none.data).toBeNull()
+  })
+  it('reset 不发请求；挂载着的消费者随后 invalidate 才重取', async () => {
+    const fetcher = vi.fn().mockResolvedValueOnce(response({ v: 1 })).mockResolvedValue(response({ v: 2 }))
+    vi.stubGlobal('fetch', fetcher)
+    const r = createResource<{ v: number }>('/api/x'); const stop = mount(r); await settle()
+    expect(r.data).toEqual({ v: 1 })
+    r.reset(); await settle(); expect(fetcher).toHaveBeenCalledTimes(1); expect(r.data).toBeNull()
+    r.invalidate(); await settle(); expect(fetcher).toHaveBeenCalledTimes(2); expect(r.data).toEqual({ v: 2 })
+    stop(); await settle()
+  })
+  it('没人挂载时 reset 后下一次挂载照常取', async () => {
+    const fetcher = vi.fn().mockResolvedValue(response({ v: 3 }))
+    vi.stubGlobal('fetch', fetcher)
+    const r = createResource<{ v: number }>('/api/x'); await r.load(); r.reset()
+    const stop = mount(r); await settle(); expect(fetcher).toHaveBeenCalledTimes(2); expect(r.data).toEqual({ v: 3 }); stop(); await settle()
+  })
+})

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tickerLabel } from '$lib/names.svelte'
   import { bringToChat } from '$lib/views/context'
   import PageCard from '$lib/views/PageCard.svelte'
   import StatusPill from '$lib/ui/domain/StatusPill.svelte'
@@ -98,7 +99,7 @@
       {#each sorted as action (action.plan_id)}
         <li class="grid gap-1.5 rounded-md border border-border bg-card p-3">
           <div class="flex flex-wrap items-center gap-2">
-            <span class="text-sm font-medium">{action.ticker}</span>
+            <span class="text-sm font-medium">{tickerLabel(action.ticker)}</span>
             <StatusPill domain="plan_action" value={action.kind} text={action.text} />
           </div>
           {#if action.stop || action.quantity}

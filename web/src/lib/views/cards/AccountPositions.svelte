@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tickerLabel } from '$lib/names.svelte'
   import DataTable from '$lib/ui/data-table/DataTable.svelte'
   import MetricValue from '$lib/ui/domain/MetricValue.svelte'
   import { Button } from '$lib/ui/button/index'
@@ -10,7 +11,7 @@
   const positions = $derived(records(ledger.positions))
 </script>
 {#snippet amount(position: Record<string, unknown>)}<MetricValue value={num(position.unrealized_pnl)} currency tone="updown" />{/snippet}
-{#snippet ticker(position: Record<string, unknown>)}<span>{text(position.ticker)}</span> <Button size="sm" variant="ghost" onclick={() => bringToChat({ kind: 'ticker', ticker: String(position.ticker), id: null })}>带进对话</Button>{/snippet}
+{#snippet ticker(position: Record<string, unknown>)}<span>{tickerLabel(text(position.ticker))}</span> <Button size="sm" variant="ghost" onclick={() => bringToChat({ kind: 'ticker', ticker: String(position.ticker), id: null })}>带进对话</Button>{/snippet}
 <DataTable ariaLabel="持仓" columns={[
   { key:'ticker', header:'股票', cell:ticker },
   { key:'quantity', header:'股数', align:'num', value:p => text(p.quantity) },

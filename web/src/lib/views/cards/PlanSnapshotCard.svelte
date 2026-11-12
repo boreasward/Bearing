@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tickerLabel } from '$lib/names.svelte'
   import { activeMarket } from '$lib/markets.svelte'
   import { hrefOf } from '$lib/router'
   import PlanLevels from '$lib/ui/domain/PlanLevels.svelte'
@@ -21,7 +22,7 @@
   <DataBlock state={rows.length ? 'ready' : 'empty'} message="没有符合条件的计划">
     {#each rows as row, index (index)}
       <section class="grid gap-2">
-        <h4 class="flex flex-wrap items-center gap-2 font-serif font-semibold">{text(row.ticker)} {#if row.status || meta.tool === 'get_positions'}<StatusPill domain="plan" value={String(row.status ?? 'open')} />{/if}</h4>
+        <h4 class="flex flex-wrap items-center gap-2 font-serif font-semibold">{tickerLabel(text(row.ticker))} {#if row.status || meta.tool === 'get_positions'}<StatusPill domain="plan" value={String(row.status ?? 'open')} />{/if}</h4>
         <PlanLevels low={num(row.entry_low)} high={num(row.entry_high)} stop={num(row.stop)} target1={num(row.target1)} shares={num(row.shares)} />
         {#if row.quantity != null}<p class="text-sm">持仓 {text(row.quantity)} 股 · 成本 <MetricValue value={num(row.avg_cost)} currency /></p>{/if}
         <p class="text-xs text-muted-foreground">有效期 {text(row.valid_from)} 至 {text(row.valid_until)}</p>

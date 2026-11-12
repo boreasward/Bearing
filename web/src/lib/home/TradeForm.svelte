@@ -9,7 +9,8 @@
   import { untrack } from 'svelte'
   import { post } from '$lib/api'
   import { nowInZone, zonedIso } from '$lib/format'
-  import { activeMarket } from '$lib/markets.svelte'
+  import { activeMarket, withStopTerm } from '$lib/markets.svelte'
+  import { tickerLabel } from '$lib/names.svelte'
   import { notify } from '$lib/ui/toast'
   import { errorText, type WritePreview } from './types'
 
@@ -20,6 +21,7 @@
     ticker = '',
     planId = null as number | null,
     shares = null as number | string | null,
+    price = null as number | string | null,
     side = 'buy' as 'buy' | 'sell',
     onDone,
   }: {
@@ -28,6 +30,8 @@
     planId?: number | null
     /** 预填股数；换仓卖出一行传计划卖出股数（字符串） */
     shares?: number | string | null
+    /** 预填价格；A 股「明天开盘前」的买入行传限价 */
+    price?: number | string | null
     /** 预填方向；默认买入，换仓卖出一行传 'sell' */
     side?: 'buy' | 'sell'
     onDone?: () => void
@@ -48,7 +52,7 @@
         ticker,
         side,
         quantity: shares == null ? '' : String(shares),
-        price: '',
+        price: price == null ? '' : String(price),
         date: now.date,
         time: now.time,
         fee: '',
@@ -131,10 +135,10 @@
   <Dialog.Content>
     <Dialog.Header>
       <Dialog.Title>记成交</Dialog.Title>
-      <Dialog.Description>记录一笔买入或卖出；买入会关联或补录计划并给出止损单指令。</Dialog.Description>
+      <Dialog.Description>{withStopTerm('记录一笔买入或卖出；买入会关联或补录计划并给出止损单指令。')}</Dialog.Description>
     </Dialog.Header>
     <form class="grid gap-3" onsubmit={submit}>
-      <Field label="股票" id="trade-ticker" required>
+      <Field label="股票" id="trade-ticker" required hint={tickerLabel(draft.ticker.trim()) === draft.ticker.trim() ? undefined : tickerLabel(draft.ticker.trim())}>
         {#snippet children({ id })}
           <Input {id} bind:value={draft.ticker} />
         {/snippet}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tickerLabel } from '$lib/names.svelte'
   import { activeMarket } from '$lib/markets.svelte'
   import { hrefOf } from '$lib/router'
   import { runs, research } from '$lib/stores'
@@ -40,7 +41,7 @@
     {#snippet actions()}<a href={hrefOf({ kind: 'view', view: 'jobs', id: null }, activeMarket.code)} aria-label="打开研究复查任务">›</a>{/snippet}
     <ResourceBlock resource={watching} emptyMessage="没有观察中的研究">
       <DataBlock state={watching.data?.research.length ? 'ready' : 'empty'} message="没有观察中的研究">
-        <ul class="grid gap-2">{#each watching.data?.research ?? [] as row (row.research_id)}<li><p>{row.ticker} · 第 {row.day} 天 · {condition(row)}</p><Button size="sm" variant="ghost" onclick={() => onBring({ kind:'research', ticker:row.ticker, id:row.research_id })}>带进对话</Button></li>{/each}</ul>
+        <ul class="grid gap-2">{#each watching.data?.research ?? [] as row (row.research_id)}<li><p>{tickerLabel(row.ticker)} · 第 {row.day} 天 · {condition(row)}</p><Button size="sm" variant="ghost" onclick={() => onBring({ kind:'research', ticker:row.ticker, id:row.research_id })}>带进对话</Button></li>{/each}</ul>
       </DataBlock>
     </ResourceBlock>
   </Section>

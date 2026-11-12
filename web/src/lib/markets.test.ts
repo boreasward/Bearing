@@ -56,4 +56,19 @@ describe('market state', () => {
     stubMarkets([{ ...m.BUILTIN_PROFILES.us }, { ...m.BUILTIN_PROFILES.cn, benchmark_label: '沪深三百' }]); await m.loadMarkets()
     expect(m.activeMarket.code).toBe('cn'); expect(m.activeMarket.profile.benchmark_label).toBe('沪深三百')
   })
+  it('stopTerm 跟着市场', async () => {
+    const m = await import('./markets.svelte')
+    m.setMarket('cn'); expect(m.stopTerm()).toBe('条件单'); m.setMarket('us'); expect(m.stopTerm()).toBe('止损单')
+  })
+})
+
+describe('withStopTerm', () => {
+  it('A 股下把「止损单」换成「条件单」，美股与没有该词的文字不变', async () => {
+    const m = await import('./markets.svelte')
+    m.setMarket('cn')
+    expect(m.withStopTerm('未确认止损单，止损单需上调')).toBe('未确认条件单，条件单需上调')
+    expect(m.withStopTerm('止损已触及')).toBe('止损已触及')
+    m.setMarket('us')
+    expect(m.withStopTerm('未确认止损单')).toBe('未确认止损单')
+  })
 })

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte'
 import TodayActions from './TodayActions.svelte'
 import type { TodayAction } from './types'
 
@@ -167,5 +167,24 @@ describe('TodayActions', () => {
     expect(tickers[1]).toContain('ZZZ')
     expect(tickers[2]).toContain('AAA')
     expect(tickers[3]).toContain('YYY')
+  })
+})
+
+describe('TodayActions 在 A 股', () => {
+  afterEach(async () => { const { setMarket } = await import('$lib/markets.svelte'); const { resetNames } = await import('$lib/names.svelte'); resetNames(); setMarket('us') })
+  it('代码带简称，停牌的操作显示文字且排在持有之后；美股不带简称', async () => {
+    const { setMarket } = await import('$lib/markets.svelte'); const { loadNames } = await import('$lib/names.svelte')
+    vi.stubGlobal('fetch', vi.fn(async () => json({ names: { '600089.SH': '特变电工', '000001.SZ': '平安银行' } })))
+    setMarket('cn'); await loadNames(); vi.unstubAllGlobals()
+    const suspended: TodayAction = { ...HOLD, plan_id: 8, ticker: '600089.SH', kind: 'suspended', text: '停牌，复牌当天按正常口径检查止损' }
+    const hold: TodayAction = { ...HOLD, plan_id: 9, ticker: '000001.SZ', kind: 'hold', text: '继续持有' }
+    render(TodayActions, { actions: [suspended, hold] })
+    const items = screen.getAllByRole('listitem')
+    expect(items[0]).toHaveTextContent('000001.SZ 平安银行'); expect(items[1]).toHaveTextContent('600089.SH 特变电工')
+    expect(items[1]).toHaveTextContent('停牌，复牌当天按正常口径检查止损')
+    expect(within(items[1]).queryByRole('button', { name: '记成交' })).toBeNull()
+    cleanup(); setMarket('us')
+    render(TodayActions, { actions: [suspended] })
+    expect(screen.getByRole('listitem')).not.toHaveTextContent('特变电工')
   })
 })

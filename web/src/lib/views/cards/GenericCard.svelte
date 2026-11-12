@@ -3,7 +3,7 @@
   import { Button } from '$lib/ui/button/index'
   import CardFrame from './CardFrame.svelte'
   import { FIELD_LABELS, TOOL_LABELS, fieldLabel } from '../labels'
-  import { activeMarket } from '$lib/markets.svelte'
+  import { activeMarket, withStopTerm } from '$lib/markets.svelte'
   import { record, records, text, type Row } from '../data'
   import type { CallMeta, ToolName } from '../registry'
   let { data, meta }: { data: unknown; meta: CallMeta } = $props()
@@ -13,7 +13,7 @@
   const keys = $derived([...new Set(records(data).flatMap(row => Object.keys(row)))])
   const lines = $derived((JSON.stringify(data, null, 2) ?? '没算').split('\n'))
 </script>
-<CardFrame title={TOOL_LABELS[meta.tool as ToolName] ?? meta.tool} {data} {meta}>
+<CardFrame title={withStopTerm(TOOL_LABELS[meta.tool as ToolName] ?? meta.tool)} {data} {meta}>
   {#if flat}
     <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
       {#each Object.entries(record(data)) as [key, value] (key)}

@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/svelte'
 import MarketCard from './MarketCard.svelte'
 import { fixture, meta } from '../test-fixtures'
@@ -73,4 +73,42 @@ it('沪深 300 作基准时表头写基准名，美股仍写 SPY', () => {
   const cn = render(MarketCard, { data, meta, full: true })
   expect(cn.container).toHaveTextContent('沪深 300 20 日'); expect(cn.container).not.toHaveTextContent('SPY')
  } finally { cleanup(); setMarket('us') }
+})
+
+describe('A 股行情卡', () => {
+ afterEach(() => { cleanup(); setMarket('us') })
+ const cnData = (extra: Record<string, unknown> = {}) => {
+  const { spy_ret20: _drop, ...rest } = data
+  return { ...rest, benchmark_ret20: 0.0345, macro: { CN10Y2Y: { value: 0.42, obs_date: '2026-11-11', change: 0.03, change_from: '2026-10-14' } }, ...extra } as unknown as MarketData
+ }
+ it('A 股读 benchmark_ret20，美股读 spy_ret20', () => {
+  setMarket('cn')
+  const cn = render(MarketCard, { data: cnData(), meta }); expect(cn.container).toHaveTextContent('沪深 300 20 日'); expect(cn.container).toHaveTextContent('3.45%')
+  cn.unmount(); setMarket('us')
+  const us = render(MarketCard, { data: { ...data, spy_ret20: 0.0123, benchmark_ret20: 0.0777 } as MarketData, meta })
+  expect(us.container).toHaveTextContent('1.23%'); expect(us.container).not.toHaveTextContent('7.77%')
+ })
+ it('A 股的 20 日收益缺失时写「没算」，不拿美股的字段顶替', () => {
+  setMarket('cn')
+  const { container } = render(MarketCard, { data: cnData({ benchmark_ret20: null, spy_ret20: 0.0999 }), meta, brief: true })
+  expect(container).not.toHaveTextContent('9.99%'); expect(container).toHaveTextContent('沪深 300 20 日')
+ })
+ it('宏观显示「国债期限利差」并注明「信用利差：无数据源」；美股的宏观名称与说明不变', () => {
+  setMarket('cn')
+  const cn = render(MarketCard, { data: cnData(), meta, full: true })
+  expect(cn.container).toHaveTextContent('国债期限利差'); expect(cn.container).not.toHaveTextContent('CN10Y2Y')
+  expect(cn.container).toHaveTextContent('信用利差：无数据源'); expect(cn.container).toHaveTextContent('0.42')
+  cn.unmount(); setMarket('us')
+  const us = render(MarketCard, { data, meta, full: true })
+  expect(us.container).toHaveTextContent('DGS10'); expect(us.container).not.toHaveTextContent('信用利差：无数据源')
+ })
+ it('关注的标的在 A 股带中文简称', async () => {
+  const names = await import('$lib/names.svelte')
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ names: { '600089.SH': '特变电工' } }))))
+  setMarket('cn'); await names.loadNames()
+  try {
+   const { container } = render(MarketCard, { data: cnData({ watch: [{ ...data.watch[0], ticker: '600089.SH', plan_id: null, research_id: null }] }), meta, full: true })
+   expect(container).toHaveTextContent('600089.SH 特变电工')
+  } finally { names.resetNames(); vi.unstubAllGlobals() }
+ })
 })

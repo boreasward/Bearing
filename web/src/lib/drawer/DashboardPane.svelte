@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tickerLabel } from '$lib/names.svelte'
   import { activeMarket } from '$lib/markets.svelte'
   import { hrefOf } from '$lib/router'
   import { today, plans, research, market, invalidateAll } from '$lib/stores'
@@ -60,7 +61,7 @@
     <ResourceBlock resource={today} emptyMessage="今日无操作">
       <DataBlock state={todayActions.length ? 'ready' : 'empty'} message="今日无操作">
         <ul class="grid gap-3">{#each todayActions as action (action.plan_id)}
-          <li class="grid gap-1"><span>{action.ticker} · {action.text}</span>
+          <li class="grid gap-1"><span>{tickerLabel(action.ticker)} · {action.text}</span>
             <div class="flex flex-wrap gap-1">
               {#if action.kind === 'stop_order' && action.stop != null}<Button size="sm" variant="primary" disabled={busy} onclick={() => confirmPlaced(action)}>确认已挂单</Button>{/if}
               {#if action.kind === 'stop_hit_unresolved' || action.kind === 'sell_next_open' || action.kind === 'rotation_sell'}<Button size="sm" variant="primary" onclick={() => { tradeTarget = action; tradeOpen = true }}>记成交</Button>{/if}
@@ -85,7 +86,7 @@
       <ResourceBlock resource={pending} emptyMessage="无持仓与计划">
         <DataBlock state={planRows.length ? 'ready' : 'empty'} message="无持仓与计划">
           <ul class="grid gap-3">{#each planRows as plan (plan.plan_id)}
-            <li class="grid gap-1"><span>{plan.ticker} <StatusPill domain="plan" value={plan.status} /></span>
+            <li class="grid gap-1"><span>{tickerLabel(plan.ticker)} <StatusPill domain="plan" value={plan.status} /></span>
               <PlanLevels low={num(plan.levels.entry_low)} high={num(plan.levels.entry_high)} stop={num(plan.levels.stop)} target1={num(plan.levels.target1)} shares={plan.shares} />
               {#if plan.position}<p>持仓 {plan.position.quantity} 股 · 成本 <MetricValue value={num(plan.position.avg_cost)} currency /></p>{/if}
               <Button size="sm" variant="ghost" onclick={() => onBring({ kind:'plan', ticker:plan.ticker, id:plan.plan_id })}>带进对话</Button>
@@ -100,7 +101,7 @@
     <ResourceBlock resource={watching} emptyMessage="没有观察中的研究">
       <DataBlock state={watching.data?.research.length ? 'ready' : 'empty'} message="没有观察中的研究">
         <ul class="grid gap-3">{#each watching.data?.research ?? [] as row (row.research_id)}
-          <li class="grid gap-1"><p>{row.ticker} · 第 {row.day} 天</p><p class="text-xs text-muted-foreground">{row.condition_text ?? '尚无条件'}</p><Button size="sm" variant="ghost" onclick={() => onBring({ kind:'research', ticker:row.ticker, id:row.research_id })}>带进对话</Button></li>
+          <li class="grid gap-1"><p>{tickerLabel(row.ticker)} · 第 {row.day} 天</p><p class="text-xs text-muted-foreground">{row.condition_text ?? '尚无条件'}</p><Button size="sm" variant="ghost" onclick={() => onBring({ kind:'research', ticker:row.ticker, id:row.research_id })}>带进对话</Button></li>
         {/each}</ul>
       </DataBlock>
     </ResourceBlock>
@@ -108,7 +109,7 @@
   <Section title="市场温度">
     {#snippet actions()}<a href={hrefOf({ kind: 'view', view: 'market', id: null }, activeMarket.code)} aria-label="打开行情">›</a>{/snippet}
     <ResourceBlock resource={market} emptyMessage="还没有运行记录">
-      {#if market.data}<StatusPill domain="regime" value={market.data.label} /><p>广度 <MetricValue value={market.data.breadth.pct_50} percent /></p><p>{activeMarket.profile.benchmark_label} 20 日 <MetricValue value={market.data.spy_ret20} percent /></p>{/if}
+      {#if market.data}<StatusPill domain="regime" value={market.data.label} /><p>广度 <MetricValue value={market.data.breadth.pct_50} percent /></p><p>{activeMarket.profile.benchmark_label} 20 日 <MetricValue value={(activeMarket.code === 'cn' ? market.data.benchmark_ret20 : market.data.spy_ret20) ?? null} percent /></p>{/if}
     </ResourceBlock>
   </Section>
 </div>

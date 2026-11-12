@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Badge } from '$lib/ui/badge/index'
   import { cn } from '$lib/utils.js'
+  import { withStopTerm } from '$lib/markets.svelte'
   import { statusOf, type StatusDomain, type Tone } from './status'
 
   // The only way to show a status. Colour carries the tone, the label is always text. `text` replaces the label
@@ -30,5 +31,5 @@
   class={cn('text-foreground', look.box, info.tone === 'running' && 'animate-running')}
 >
   <span class={cn('size-1.5 shrink-0 rounded-full', look.dot)} aria-hidden="true"></span>
-  {text ?? info.label}
+  {withStopTerm(text ?? info.label)}
 </Badge>

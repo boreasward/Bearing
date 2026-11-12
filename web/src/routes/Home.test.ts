@@ -296,3 +296,54 @@ it('开发画廊 #_ui 不会把 A 股切回美股', async () => {
   await tick()
   expect(activeMarket.code).toBe('cn'); expect(topButton('A 股')).toHaveAttribute('aria-pressed', 'true')
 })
+it('切到 A 股的瞬间旧市场的数字不再显示（cn 的请求还没返回）', async () => {
+  const original = fetcher.getMockImplementation()!
+  const never = new Promise<Response>(() => {})
+  const stalled = (path: string) => path === '/api/today' || path === '/api/market' || path === '/api/account' || path.startsWith('/api/plans?') || path.startsWith('/api/research?')
+  fetcher.mockImplementation(async (url: RequestInfo | URL, init?: RequestInit) =>
+    stalled(String(url)) && marketOf(init) === 'cn' ? never : original(url, init))
+  location.hash = '#today'; render(Home)
+  expect((await screen.findAllByText('AAPL')).length).toBeGreaterThan(0)
+  await fireEvent.click(screen.getByRole('button', { name: '行情' }))
+  expect((await screen.findAllByText(/MU/)).length).toBeGreaterThan(0)
+  await fireEvent.click(topButton('A 股'))
+  await waitFor(() => expect(callsTo('/api/today').some(([, init]) => marketOf(init) === 'cn')).toBe(true))
+  expect(screen.queryAllByText(/AAPL/)).toHaveLength(0)
+  expect(screen.queryAllByText(/MU/)).toHaveLength(0)
+  expect(screen.queryByText('数据截至 2026-11-06')).toBeNull()
+})
+it('切到 A 股时清掉旧简称并按新市场取 /api/names；切回美股不再显示简称', async () => {
+  const original = fetcher.getMockImplementation()!
+  fetcher.mockImplementation(async (url: RequestInfo | URL, init?: RequestInit) =>
+    String(url) === '/api/names' ? json({ names: { AAPL: '苹果简称' } }) : original(url, init))
+  location.hash = '#today'; render(Home)
+  await screen.findAllByText('AAPL')
+  expect(callsTo('/api/names')).toHaveLength(0)
+  await fireEvent.click(topButton('A 股'))
+  await waitFor(() => expect(callsTo('/api/names').some(([, init]) => marketOf(init) === 'cn')).toBe(true))
+  await fireEvent.click(topButton('美股'))
+  await waitFor(() => expect(topButton('美股')).toHaveAttribute('aria-pressed', 'true'))
+  expect(screen.queryAllByText(/苹果简称/)).toHaveLength(0)
+})
+it('从 A 股链接打开时也取简称', async () => {
+  const original = fetcher.getMockImplementation()!
+  fetcher.mockImplementation(async (url: RequestInfo | URL, init?: RequestInit) =>
+    String(url) === '/api/names' ? json({ names: { '600089.SH': '特变电工' } }) : original(url, init))
+  location.hash = '#cn/today'; render(Home)
+  await waitFor(() => expect(callsTo('/api/names').length).toBeGreaterThan(0))
+  expect(callsTo('/api/names').every(([, init]) => marketOf(init) === 'cn')).toBe(true)
+})
+it('切到 A 股时没挂载着的资源也清掉旧市场的数据（之后打开才不会先闪出美股的数字）', async () => {
+  const original = fetcher.getMockImplementation()!
+  const never = new Promise<Response>(() => {})
+  fetcher.mockImplementation(async (url: RequestInfo | URL, init?: RequestInit) =>
+    String(url) === '/api/market' && marketOf(init) === 'cn' ? never : original(url, init))
+  location.hash = '#account'; render(Home)
+  await screen.findByText('数据截至 2026-11-06')
+  await stores.market.load(); expect(stores.market.data).not.toBeNull()
+  await fireEvent.click(topButton('A 股'))
+  expect(stores.market.data).toBeNull()
+  await fireEvent.click(screen.getByRole('button', { name: '行情' }))
+  await waitFor(() => expect(callsTo('/api/market').some(([, init]) => marketOf(init) === 'cn')).toBe(true))
+  expect(screen.queryAllByText(/MU/)).toHaveLength(0)
+})

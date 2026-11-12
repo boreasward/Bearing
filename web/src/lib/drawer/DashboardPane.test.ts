@@ -103,3 +103,19 @@ it('今日操作标题的条数只在 today 就绪时显示', async () => {
  await waitFor(() => expect(screen.getByRole('heading', { name:'今日操作' })).toBeInTheDocument())
  expect(screen.queryByRole('heading', { name:/今日操作（/ })).toBeNull()
 })
+it('A 股：今日操作的代码带简称，市场温度读沪深 300 的 benchmark_ret20；美股不变', async () => {
+ const names = await import('$lib/names.svelte'); const { marketData } = await import('$lib/views/workbench-fixtures')
+ const { spy_ret20: _drop, ...rest } = marketData
+ await loadWorkbench({
+  '/api/today':{ ...todayData, actions:[{ ...todayData.actions[0], ticker:'600089.SH', text:'未确认条件单' }] },
+  '/api/market':{ ...rest, benchmark_ret20:0.0345 },
+ })
+ vi.mocked(fetch).mockImplementation(async () => new Response(JSON.stringify({ names:{ '600089.SH':'特变电工' } })))
+ setMarket('cn'); await names.loadNames()
+ try {
+  render(DashboardPane, { onBring:vi.fn() })
+  const actions = screen.getByRole('region', { name:/今日操作/ })
+  expect(actions).toHaveTextContent('600089.SH 特变电工 · 未确认条件单')
+  expect(screen.getByRole('region', { name:/市场温度/ })).toHaveTextContent('沪深 300 20 日 3.45%')
+ } finally { names.resetNames(); setMarket('us') }
+})

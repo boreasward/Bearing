@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tickerLabel } from '$lib/names.svelte'
   import * as Table from '$lib/ui/table/index'
   import MetricValue from '$lib/ui/domain/MetricValue.svelte'
   import StatusPill from '$lib/ui/domain/StatusPill.svelte'
@@ -26,7 +27,7 @@
     } else if (record.sell_quantity) {
       parts.push(`计划卖出 ${record.sell_quantity} 股`)
     }
-    parts.push(execution.bought ? `${record.candidate} 已买入` : `${record.candidate} 未买入`)
+    parts.push(execution.bought ? `${tickerLabel(record.candidate)} 已买入` : `${tickerLabel(record.candidate)} 未买入`)
     return parts.join(' · ')
   }
 </script>
@@ -77,8 +78,8 @@
         {#each data.records as record (record.rotation_id)}
           <Table.Row>
             <Table.Cell class="whitespace-nowrap text-xs">{record.session}</Table.Cell>
-            <Table.Cell>{record.candidate}</Table.Cell>
-            <Table.Cell>{record.holding_ticker ?? ''}</Table.Cell>
+            <Table.Cell>{tickerLabel(record.candidate)}</Table.Cell>
+            <Table.Cell>{record.holding_ticker ? tickerLabel(record.holding_ticker) : ''}</Table.Cell>
             <Table.Cell><StatusPill domain="rotation" value={record.verdict} /></Table.Cell>
             <Table.Cell class="text-xs">
               {#if record.execution}

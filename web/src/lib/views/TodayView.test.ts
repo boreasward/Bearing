@@ -1,10 +1,11 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte'
 import { tick } from 'svelte'
 import TodayView from './TodayView.svelte'
 import { invalidateAll, market } from '$lib/stores'
 import { fixture } from './test-fixtures'
 import type { MarketData } from '$lib/stores/types'
+import { setMarket } from '$lib/markets.svelte'
 const marketData = fixture('get_market') as MarketData
 const sections = [
  ['actions','今日操作','记下当天动作'], ['summary','一句话','摘要文字'], ['changes','和昨天比变了什么','变化文字'],
@@ -188,4 +189,47 @@ it('changing the session prop after the latest brief loads fetches and shows tha
  expect(await screen.findByText('十一月六日摘要')).toBeInTheDocument()
  expect(fetcher.mock.calls.map(([input]) => String(input))).toContain('/api/briefs/2026-11-06')
  expect(screen.getByRole('region',{name:'行情'})).toHaveTextContent('2026-11-06')
+})
+
+const cnRows = [
+ { kind:'buy', ticker:'600089.SH', text:'买入 600089.SH 限价 28.50 300 股（计划第 2/5 天）', plan_id:7, limit:'28.50', shares:'300' },
+ { kind:'stop_set', ticker:'600036.SH', text:'条件单 600036.SH 新设 止损 31.20 200 股', plan_id:9, stop:'31.20', quantity:'200' },
+]
+const cnTomorrow = { rows:cnRows, lines:[...cnRows.map(row => row.text), '没有变化的条件单：1 张'], unchanged_stops:1 }
+const cnToday = (tomorrow?: unknown) => ({ session:'2026-11-09', cutoff_at:'2026-11-10T00:00:00Z', actions:[{ plan_id:1,ticker:'MU',kind:'sell_next_open',text:'下次开盘卖出',stop:'90',quantity:'20',reason:null }], account:{ cash:'1',equity:'2',unrealized_pnl:'0',realized_pnl:'0',cash_negative:false,notes:[] }, ...(tomorrow ? { tomorrow } : {}) })
+describe('A 股今日页', () => {
+ afterEach(() => setMarket('us'))
+ it('A 股有 tomorrow 时用 TomorrowCard，没有今日操作那张卡', async () => {
+  setMarket('cn'); install({ today:cnToday(cnTomorrow) }); render(TodayView)
+  const card = await screen.findByRole('region', { name:'明天开盘前' })
+  expect(within(card).getAllByRole('listitem')).toHaveLength(2)
+  expect(within(card).getByRole('button', { name:'确认已设' })).toBeInTheDocument()
+  expect(within(card).getAllByRole('button', { name:'记成交' })).toHaveLength(1)
+  expect(card).toHaveTextContent('没有变化的条件单：1 张')
+  expect(screen.queryByRole('region', { name:'今日操作' })).toBeNull()
+  expect(screen.queryByText('下次开盘卖出')).toBeNull()
+ })
+ it('简报里的「明天开盘前」段不与实时卡片重复；其余段落照常', async () => {
+  setMarket('cn')
+  const withSection = [...sections, { key:'tomorrow', title:'明天开盘前', markdown:'简报里的明天开盘前文字' }]
+  install({ today:cnToday(cnTomorrow), bySession:{ latest:brief('2026-11-09', { sections:withSection }) } }); render(TodayView)
+  await screen.findByRole('region', { name:'明天开盘前' })
+  expect(screen.getAllByRole('region', { name:'明天开盘前' })).toHaveLength(1)
+  expect(screen.queryByText('简报里的明天开盘前文字')).toBeNull()
+  expect(screen.getByRole('region', { name:'一句话' })).toBeInTheDocument()
+ })
+ it('A 股的历史简报：「明天开盘前」段是当天的文字，没有按钮，也没有空的今日操作卡', async () => {
+  setMarket('cn')
+  const withSection = sections.filter(section => section.key !== 'actions').concat({ key:'tomorrow', title:'明天开盘前', markdown:'当天的明天开盘前文字' })
+  install({ today:cnToday(cnTomorrow), bySession:{ '2026-11-06':brief('2026-11-06', { sections:withSection }) } }); render(TodayView, { session:'2026-11-06' })
+  const card = await screen.findByRole('region', { name:'明天开盘前' })
+  expect(card).toHaveTextContent('当天的明天开盘前文字'); expect(within(card).queryByRole('button')).toBeNull()
+  expect(screen.queryByRole('region', { name:'今日操作' })).toBeNull()
+ })
+ it('没有 tomorrow（美股）时仍用 TodayActions', async () => {
+  install({ today:cnToday() }); render(TodayView)
+  const operations = await screen.findByRole('region', { name:'今日操作' })
+  expect(within(operations).getByRole('button', { name:'记成交' })).toBeInTheDocument()
+  expect(screen.queryByRole('region', { name:'明天开盘前' })).toBeNull()
+ })
 })

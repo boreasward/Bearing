@@ -54,3 +54,21 @@ describe('StatusPill', () => {
     expect(screen.getByText('需要重新登录')).toBeInTheDocument()
   })
 })
+
+describe('StatusPill 的条件单用词', () => {
+  afterEach(async () => { const { setMarket } = await import('$lib/markets.svelte'); setMarket('us') })
+  it('A 股下「止损单」一律显示为「条件单」，美股不变', async () => {
+    const { setMarket } = await import('$lib/markets.svelte')
+    const label = (domain: string, value: string, text?: string) => {
+      const { container, unmount } = render(StatusPill, { domain: domain as 'plan_action', value, text })
+      const out = container.querySelector('[data-slot="badge"]')!.textContent!.trim(); unmount(); return out
+    }
+    expect(label('plan_action', 'stop_order')).toBe('未确认止损单'); expect(label('stop_order', 'none')).toBe('未挂止损单')
+    setMarket('cn')
+    expect(label('plan_action', 'stop_order')).toBe('未确认条件单'); expect(label('stop_order', 'none')).toBe('未挂条件单')
+    expect(label('stop_order', 'needs_raise')).toBe('条件单需上调'); expect(label('stop_order', 'confirmed')).toBe('已确认挂单')
+    expect(label('plan_action', 'stop_order', '止损单需上调到 12.30')).toBe('条件单需上调到 12.30')
+    expect(label('plan_action', 'stop_hit_unresolved')).toBe('止损已触及，未见卖出记录')
+    expect(label('plan_action', 'suspended')).toBe('停牌')
+  })
+})

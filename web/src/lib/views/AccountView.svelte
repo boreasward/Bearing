@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tickerLabel } from '$lib/names.svelte'
   import { account, ledgerForLimit, invalidateAll } from '$lib/stores'
   import PageHeader from '$lib/ui/domain/PageHeader.svelte'
   import MetricValue from '$lib/ui/domain/MetricValue.svelte'
@@ -30,7 +31,7 @@
 </script>
 {#snippet tradeAmount(row: Trade)}<MetricValue value={null} raw={row.price} currency />{/snippet}
 {#snippet fee(row: Trade)}<MetricValue value={null} raw={row.fee} currency />{/snippet}
-{#snippet tradeTicker(row: Trade)}<span>{row.ticker}</span><Button size="sm" variant="ghost" onclick={() => bringToChat({ kind:row.plan_id == null ? 'ticker' : 'plan', ticker:row.ticker, id:row.plan_id })}>带进对话</Button>{/snippet}
+{#snippet tradeTicker(row: Trade)}<span>{tickerLabel(row.ticker)}</span><Button size="sm" variant="ghost" onclick={() => bringToChat({ kind:row.plan_id == null ? 'ticker' : 'plan', ticker:row.ticker, id:row.plan_id })}>带进对话</Button>{/snippet}
 {#snippet flowAmount(row: CashFlowRow)}<MetricValue value={null} raw={row.amount} currency />{/snippet}
 {#snippet equityAmount(row: EquityRow)}<MetricValue value={null} raw={row.equity} currency />{/snippet}
 <div class="grid gap-5">
