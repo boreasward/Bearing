@@ -275,15 +275,26 @@ def _validate_v3(cfg: V3Config) -> V3Config:
     )
 
 
-def briefs_dir(cfg: AssistantConfig) -> Path:
-    """Where the v3 daily brief lands: cfg.v3.briefs_dir, else $INVESTMENT_ASSISTANT_RUNTIME_BASE/briefs,
-    else the repo-local .local/v3/briefs."""
+def _us_briefs_dir(cfg: AssistantConfig) -> Path:
     if cfg.v3.briefs_dir:
         return Path(cfg.v3.briefs_dir)
     base = os.environ.get("INVESTMENT_ASSISTANT_RUNTIME_BASE")
     if base:
         return Path(base) / "briefs"
     return Path(".local/v3/briefs")
+
+
+def briefs_dir(cfg: AssistantConfig) -> Path:
+    """Where the v3 daily brief lands: cfg.v3.briefs_dir, else $INVESTMENT_ASSISTANT_RUNTIME_BASE/briefs,
+    else the repo-local .local/v3/briefs. Outside the US, a sub-directory named after the market code."""
+    us = _us_briefs_dir(cfg)
+    code = market.current().code
+    return us if code == "us" else us / code
+
+
+def runtime_base_dir(cfg: AssistantConfig) -> Path:
+    """The base of all runtime files (parent of the US briefs directory); the same for every market."""
+    return _us_briefs_dir(cfg).parent
 
 
 def _normalize_forms(raw: Any) -> list[str]:

@@ -9,6 +9,7 @@ import time
 from datetime import date, datetime
 from pathlib import Path
 
+import investment_assistant.core.market as market
 import investment_assistant.core.tx as core_tx
 from investment_assistant.config import AssistantConfig
 from investment_assistant.facts.agenda import agenda
@@ -97,7 +98,7 @@ def run_brief_session(
             break
         attempts += 1
         agent_session = f"brief-{session}-{attempts}"
-        workdir = lock.runtime_base(cfg) / "briefs" / session.isoformat() / f"attempt-{attempts}"
+        workdir = lock.market_base(cfg) / "briefs" / session.isoformat() / f"attempt-{attempts}"
         workdir.mkdir(parents=True, exist_ok=True)
         mcpconfig.write(
             workdir,
@@ -106,6 +107,7 @@ def run_brief_session(
             mode="brief",
             agent_session=agent_session,
             env_file=env_file,
+            market=market.current().code,
         )
         terminal, usage, crashed = _run_attempt(
             runtime,

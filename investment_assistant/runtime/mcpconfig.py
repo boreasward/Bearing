@@ -16,12 +16,13 @@ def write(
     mode: str,
     agent_session: str,
     env_file: Path | None = None,
+    market: str = "us",
 ) -> Path:
     """Write ``<workdir>/.pi/mcp.json`` declaring the ``ia`` server (direct exposure, repo cwd).
 
     Pi starts the server with its allow-listed environment (pi-unattended.md), which drops the
     database URL; so the server always gets ``--env-file``: the caller's pinned file, else the
-    repo's ``.env`` when it exists (the page chat pins none)."""
+    repo's ``.env`` when it exists (the page chat pins none). ``--market`` pins the tool surface to the caller's market."""
     if env_file is None and (Path(repo_root) / ".env").is_file():
         env_file = Path(repo_root) / ".env"
     args = [
@@ -33,6 +34,8 @@ def write(
         mode,
         "--agent-session",
         agent_session,
+        "--market",
+        market,
     ]
     if env_file is not None:
         args += ["--env-file", str(env_file)]

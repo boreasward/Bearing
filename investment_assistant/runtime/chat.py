@@ -9,6 +9,7 @@ import uuid
 from collections.abc import Iterator
 from datetime import datetime
 
+import investment_assistant.core.market as market
 from investment_assistant.runtime import lock, mcpconfig
 from investment_assistant.runtime.base import (
     REPO_ROOT,
@@ -70,8 +71,9 @@ def turn(
         session = latest["session"]
         seq = plan_repo.next_message_seq(conn, chat_id)
     agent_session = f"chat-{chat_id}-{seq}"
-    workdir = lock.runtime_base(cfg) / "chats" / chat_id
-    mcpconfig.write(workdir, repo_root=REPO_ROOT, session=session, mode="chat", agent_session=agent_session)
+    workdir = lock.market_base(cfg) / "chats" / chat_id
+    mcpconfig.write(workdir, repo_root=REPO_ROOT, session=session, mode="chat", agent_session=agent_session,
+                    market=market.current().code)
     prompt = text
     if seq == 1:  # 首轮把操作手册正文接在提示词前（spec §9.5）
         prompt = workspace_file("playbook.md").read_text(encoding="utf-8").strip() + "\n\n" + text

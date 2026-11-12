@@ -8,15 +8,24 @@ import os
 from contextlib import contextmanager
 from pathlib import Path
 
-from investment_assistant.config import AssistantConfig, briefs_dir, load_config
+import investment_assistant.core.market as market
+from investment_assistant.config import AssistantConfig, load_config, runtime_base_dir
 
 LOCK_NAME = "pi.lock"
 
 
 def runtime_base(cfg: AssistantConfig | None = None) -> Path:
-    """The base of all runtime files: ``INVESTMENT_ASSISTANT_RUNTIME_BASE`` (default ``.local/v3``),
-    i.e. the parent of ``briefs_dir``."""
-    return briefs_dir(cfg if cfg is not None else load_config()).parent
+    """The base of all runtime files: ``INVESTMENT_ASSISTANT_RUNTIME_BASE`` (default ``.local/v3``). The same for
+    every market, so ``pi.lock`` is one lock per machine."""
+    return runtime_base_dir(cfg if cfg is not None else load_config())
+
+
+def market_base(cfg: AssistantConfig | None = None) -> Path:
+    """The base of the session working directories: ``runtime_base`` for the US, a sub-directory named after the
+    market code otherwise."""
+    base = runtime_base(cfg)
+    code = market.current().code
+    return base if code == "us" else base / code
 
 
 class Busy(RuntimeError):
