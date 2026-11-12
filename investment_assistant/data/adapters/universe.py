@@ -7,11 +7,12 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+import investment_assistant.core.market as market
 from investment_assistant.data.identity import stock_id
 from investment_assistant.data.adapter_types import Source
 from investment_assistant.data.adapter_support import ONCE, make_adapter
 
-DEFAULT_PATH = Path('config/universes/nasdaq100.json')
+DEFAULT_PATH = Path(f'config/universes/{market.US.universe}.json')
 MIN_TICKERS = 90
 MAX_TICKERS = 105
 STALE_DAYS = 120
@@ -80,10 +81,11 @@ def _store(conn, rows, *, target, source_id, now):
 
 
 def _latest(conn, targets, *, cutoff_at):
-    if 'nasdaq100' not in targets:
+    key = market.current().universe
+    if key not in targets:
         return {}
     loaded = load()
-    return {'nasdaq100': loaded.as_of} if loaded.as_of <= cutoff_at.date() else {}
+    return {key: loaded.as_of} if loaded.as_of <= cutoff_at.date() else {}
 
 
 def _lagging(latest, session):
@@ -92,7 +94,7 @@ def _lagging(latest, session):
     return is_stale(latest if isinstance(latest, Universe) else Universe('', latest, '', ()), session)
 
 
-ADAPTER = make_adapter('universe', '纳指 100 范围', '手工版本化筛选范围', 'config/universes/nasdaq100.json',
+ADAPTER = make_adapter('universe', '纳指 100 范围', '手工版本化筛选范围', f'config/universes/{market.US.universe}.json',
     (Source('file', _fetch, ONCE, '本地范围文件，无网络'),), _store, _latest,
     per_ticker=False, kind='manual', lock=False, lagging=_lagging,
     coverage_note='覆盖 = 范围文件成员数（90–105）；超过120天未更新标过期。')

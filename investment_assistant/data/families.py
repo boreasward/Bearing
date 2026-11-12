@@ -41,6 +41,7 @@ def coverage(family_id, targets, latest, *, session, universe_members=None):
 def _universe_tickers():
     if market.current().code == 'us':
         return universe.load().tickers
-    from investment_assistant.data import universes     # A-share snapshot members; built in a later task
+    import importlib
 
-    return universes.load_members().tickers
+    # A-share snapshot members; resolved through sys.modules so a stand-in module is honoured however it was imported.
+    return importlib.import_module('investment_assistant.data.universes').load_members().tickers
