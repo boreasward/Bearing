@@ -6,8 +6,8 @@ absent), refuses an unknown value (400 ``unknown_market``) or a market whose tab
 the header being read. ``GET /api/markets`` ignores the header: the switcher must be able to list markets even when the
 current one is unusable.
 
-``readiness`` probes a non-US market read-only (its migration ledger against the US one) and caches the verdict for 30
-seconds in this process. The US is never probed. The probe goes through the regular connection pool and never closes it
+``readiness`` probes a non-US market read-only (its migration ledger against the US one) and caches the verdict in this
+process: 30 seconds when ready, 5 when not. The US is never probed. The probe goes through the regular connection pool and never closes it
 (``migrate.status`` would: it is for one-shot commands, not for a serving process).
 """
 from __future__ import annotations
@@ -23,10 +23,12 @@ import investment_assistant.core.market as market
 logger = logging.getLogger(__name__)
 
 HEADER = b"x-market"
-CACHE_SECONDS = 30.0
+CACHE_SECONDS = 30.0           # a ready verdict
+NOT_READY_CACHE_SECONDS = 5.0  # a not-ready one: after `migrate --market <code>` the switch opens within seconds
+PROBE_TIMEOUT = 3.0            # how long a probe waits for a connection; an unreachable database must not hang a request
 _DATABASE_URL_ENV = "INVESTMENT_ASSISTANT_DATABASE_URL"
 
-_cache: dict[tuple[str, str], tuple[float, dict]] = {}
+_cache: dict[tuple[str, str], tuple[float, float, dict]] = {}  # key -> (stored at, ttl, verdict)
 _cache_lock = threading.Lock()
 _clock = time.monotonic  # tests replace this
 
@@ -55,11 +57,11 @@ def _probe(code: str) -> dict:
         return {"ready": False, "reason": "数据库未配置"}
     profile = market.get(code)
     try:
-        with connect(tx.database_url(url, market.US)) as conn:
+        with connect(tx.database_url(url, market.US), timeout=PROBE_TIMEOUT) as conn:
             conn.execute("SET TRANSACTION READ ONLY")
             reference = _applied(conn)
             conn.rollback()
-        with connect(tx.database_url(url, profile)) as conn:
+        with connect(tx.database_url(url, profile), timeout=PROBE_TIMEOUT) as conn:
             conn.execute("SET TRANSACTION READ ONLY")
             verdict = market_status(conn, profile, reference=reference)
             conn.rollback()
@@ -85,11 +87,11 @@ def readiness(code: str) -> dict:
     now = _clock()
     with _cache_lock:
         hit = _cache.get(key)
-        if hit is not None and now - hit[0] < CACHE_SECONDS:
-            return dict(hit[1])
+        if hit is not None and now - hit[0] < hit[1]:
+            return dict(hit[2])
     verdict = _probe(profile.code)
     with _cache_lock:
-        _cache[key] = (_clock(), verdict)
+        _cache[key] = (_clock(), CACHE_SECONDS if verdict["ready"] else NOT_READY_CACHE_SECONDS, verdict)
     return dict(verdict)
 
 

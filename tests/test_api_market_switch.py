@@ -252,13 +252,13 @@ def test_middleware_passes_non_http_scopes_through_untouched():
     assert seen == [("lifespan", None)]
 
 
-def test_readiness_is_cached_for_thirty_seconds_and_us_is_never_probed(monkeypatch):
+def test_readiness_ready_is_cached_thirty_seconds_and_us_is_never_probed(monkeypatch):
     calls = []
     now = [1000.0]
     monkeypatch.setattr(api_market, "_clock", lambda: now[0])
-    monkeypatch.setattr(api_market, "_probe", lambda code: calls.append(code) or {"ready": False, "reason": "x"})
+    monkeypatch.setattr(api_market, "_probe", lambda code: calls.append(code) or {"ready": True, "reason": None})
     api_market.clear_readiness_cache()
-    assert api_market.readiness("cn") == {"ready": False, "reason": "x"}
+    assert api_market.readiness("cn") == {"ready": True, "reason": None}
     now[0] += 29
     api_market.readiness("cn")
     assert calls == ["cn"]
@@ -267,6 +267,37 @@ def test_readiness_is_cached_for_thirty_seconds_and_us_is_never_probed(monkeypat
     assert calls == ["cn", "cn"]
     assert api_market.readiness("us") == {"ready": True, "reason": None}
     assert calls == ["cn", "cn"]
+
+
+def test_readiness_not_ready_is_cached_only_five_seconds(monkeypatch):
+    """After ``migrate --market cn`` the switch must open within seconds, not after the 30 s of a ready verdict."""
+    calls = []
+    now = [1000.0]
+    monkeypatch.setattr(api_market, "_clock", lambda: now[0])
+    monkeypatch.setattr(api_market, "_probe", lambda code: calls.append(code) or {"ready": False, "reason": "x"})
+    api_market.clear_readiness_cache()
+    api_market.readiness("cn")
+    now[0] += 4
+    api_market.readiness("cn")
+    assert calls == ["cn"]
+    now[0] += 2  # 6 s after the probe
+    api_market.readiness("cn")
+    assert calls == ["cn", "cn"]
+
+
+def test_probe_of_an_unreachable_database_gives_up_in_seconds(monkeypatch):
+    import time
+
+    from investment_assistant import db
+
+    monkeypatch.setenv("INVESTMENT_ASSISTANT_DATABASE_URL", "postgresql://test@127.0.0.1:1/none")
+    started = time.monotonic()
+    try:
+        verdict = api_market._probe("cn")
+    finally:
+        db.close_pools()
+    assert verdict == {"ready": False, "reason": "数据库不可达"}
+    assert time.monotonic() - started < 10  # not the pool's default 30 s
 
 
 def test_startup_report_warns_once_per_not_ready_market(monkeypatch, caplog):

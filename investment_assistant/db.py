@@ -36,8 +36,10 @@ def schema_url(database_url: str, schema: str | None) -> str:
     return make_conninfo(database_url, options=f"-c search_path={schema}")
 
 
-def connect(database_url: str):
+def connect(database_url: str, *, timeout: float | None = None):
     """Return a pooled connection context manager.
+
+    ``timeout`` (seconds) bounds the wait for a connection; left out, the pool's own default applies, exactly as before.
 
     Usage is unchanged from the old per-call psycopg.connect:
         with connect(url) as conn:
@@ -45,7 +47,8 @@ def connect(database_url: str):
     On exit the connection is returned to the process-wide pool instead of
     being closed.
     """
-    return _get_pool(database_url).connection()
+    pool = _get_pool(database_url)
+    return pool.connection() if timeout is None else pool.connection(timeout=timeout)
 
 
 def close_pools() -> None:
