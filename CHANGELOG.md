@@ -82,8 +82,15 @@
   - 主源失败时 `run_adapter` 的外层会重试，每次重试都会重新取复权事件与前复权收盘（共 3 次，再加备源一次），熔断开了之后这些调用瞬间失败。
   - 前端：「明天开盘前」`lines` 与 `rows` 的对应靠位置（`lines` 先是各行文字，其后至多一句说明）；聊天里的上下文芯片（「移除 RKLB · 计划 #12」）仍显示裸代码，记在 roadmap。
 - **测试**：新增后端 `tests/test_cn_*.py`（数据源与适配器、价格口径、股票池与简称、日历核对、规则、排序、复查、换仓、简报、工具、前端接口等 40 多个文件）、`tests/test_migration_038.py`、`tests/cn_tool_support.py` 与 `tests/fixtures/cn/`（手写最小夹具）；联网探活 `tests/test_cn_live.py` 默认跳过；前端新增 `names.test.ts`、`TomorrowCard.test.ts`、`ticker-labels.test.ts` 等并扩充 `Home.test.ts`、`TodayView.test.ts`、`MarketCard.test.ts`、`resource.test.ts`、`status.test.ts` 等；`tests/test_no_update_on_append_only_tables.py` 登记 `announcements`、`suspensions`，`tests/test_v3_import_boundary.py` 登记新模块。
-- **测试结果**（Step 2 跑完三套全量后填写）：（待 Step 2/3 填写）
-- **验收对照**（spec §17 的 M1–M20，Step 3 逐条核对后填写；三条用户验收「连续三个交易日按时产出、特变电工每天有检查、美股不受影响」属于上线后的 R6，待真实运行）：（待 Step 2/3 填写）
+- **测试结果**（2026-11-12，提交 6d22bdb 之后各跑一次）：离线全量 1356 通过、702 跳过；一次性库（55433）全量 2056 通过、2 跳过（跳过的是需要 `INVESTMENT_ASSISTANT_LIVE_CN=1` 的 `tests/test_cn_live.py`）；前端 79 个文件 655 条通过，`svelte-check` 0 错误，`vite build` 打到仓库外临时目录（`web/dist` 未动）。
+- **验收对照**（spec §17；三条用户验收「连续三个交易日按时产出、特变电工每天有检查、美股不受影响」属于上线后的 R6，待真实运行）：
+  - M1 通过：`tests/test_us_golden.py` 三个测试在每个 Task 与最终全量里逐字节相同，另有各 Task「默认参数与旧实现等价」的用例。
+  - M2 通过（阶段一的隔离测试 + `test_cn_daily_push` 的两市场先后运行）；M3 通过（`test_market_guards`）；M4 通过（`test_migration_038` 与阶段一的迁移状态测试）；M5 通过（阶段一 `test_market_identity`）。
+  - M6 部分：日历提醒、日历未覆盖出错误简报有测试（`test_cn_calendar_notice`、`test_cn_facts_job`）；与 baostock 的 2026 年逐日一致性在 `tests/test_cn_live.py`，**待上线 R3 联网跑**。
+  - M7 部分：送转换算、成交量单位在 `test_cn_basis`、`test_cn_bars_adapter` 通过（构造数据，形状按比亚迪样例）；真实数据形状**待 R3**。
+  - M8 通过（`test_cn_universe`）；M9 通过（`test_cn_ranking`）；M10 通过（`test_cn_rules`、`test_cn_rotation`，含「一手都买不起」照常保存、股数 0 与说明）；M11、M12 通过（`test_cn_review`、`test_cn_rules`）；M13 通过（`test_cn_review`、`test_cn_view`）；M14 通过（`test_cn_tomorrow`、`test_cn_brief`）；M15 通过（`test_cn_rules`、`test_cn_rotation`）；M16 通过（`test_cn_bars_adapter`、`test_cn_text_adapters`、`test_cn_facts_job`）。
+  - M17 通过（`test_cn_tools`：38 个工具在 A 股下可调用，允许的 5 个预期错误逐条写明理由）；M18 通过（`test_cn_names`、`test_cn_brief`、前端测试）；M19 通过（`test_cn_adopted_holding`）；M20 通过（`test_cn_daily_push`）。
+  - 全部数据源字段名、单位、网址都来自假设与手写夹具（参考开源项目 HKUDS/Vibe-Trading 的腾讯、baostock、东方财富加载器核对过腾讯未复权日线接口与列序），真实响应的核对清单见 `docs/operations/cn-data-sources.md` 与上线步骤 R3。
 - **上线状态**：代码与测试已提交到 `main`；未打 tag、未推送。**阶段二上线步骤 R0–R6 一步都没有执行，每一步需用户单独授权，每一步等用户说可以再做下一步**：R0 备份真实库（阶段一的备份不能代替）；R1 对两套表各执行迁移 038 并用 `--status` 核对两套都到 `038_v3_4_a_share.sql`；R2 装新依赖、先重载页面服务再重建 `web/dist`，**停下来等美股下一次定时简报照常产出、账户数字与上线前一致**；R3 联网探活并核对真数据形状、手动采集 A 股、核对覆盖率与草稿名单、按耗时决定 19:00 是否后移；R4 在 A 股账户页录入期初现金、补录特变电工并确认条件单；R5 安装 A 股的定时任务；R6 连续 3 个交易日按时产出 A 股简报且无人工干预后更新 roadmap 与本文件，打 tag 与 push 另需授权。步骤见 [local-service.md](docs/operations/local-service.md#v34-阶段二上线步骤-r0-到-r6需用户逐步授权未执行)、[migrations-and-backup.md](docs/operations/migrations-and-backup.md#038-与-v34-阶段二上线-r0-与-r1需用户授权未执行)、[daily-run.md](docs/operations/daily-run.md#a-股上线步骤-r0-到-r6需用户逐步授权未执行)。之后第一件要跟的事：2027 年休市安排公布后补 `config/calendars/sse.json`。
 
 ## [3.3.1] - 2026-11-12
