@@ -118,3 +118,18 @@ describe('design tokens', () => {
     }
   })
 })
+
+describe('red-up markets', () => {
+  it('红涨的市场在两种主题下互换 up / down', () => {
+    const red = parse(block(tokensCss, "[data-up='red']")); const redDark = parse(block(tokensCss, "[data-theme='dark'][data-up='red']"))
+    expect(red).toEqual({ up: light.down, down: light.up }); expect(redDark).toEqual({ up: dark.down, down: dark.up })
+  })
+  it('互换后的涨跌色在卡片上仍满足 AA，且深色块排在浅色块之后（同层级时后者覆盖前者）', () => {
+    const red = parse(block(tokensCss, "[data-up='red']")); const redDark = parse(block(tokensCss, "[data-theme='dark'][data-up='red']"))
+    expect(contrast(red.up, light.card)).toBeGreaterThanOrEqual(4.5); expect(contrast(red.down, light.card)).toBeGreaterThanOrEqual(4.5)
+    expect(contrast(redDark.up, dark.card)).toBeGreaterThanOrEqual(4.5); expect(contrast(redDark.down, dark.card)).toBeGreaterThanOrEqual(4.5)
+    const at = (selector: string) => tokensCss.indexOf(`${selector} {`)
+    expect(at("[data-up='red']")).toBeGreaterThan(at("[data-theme='dark']"))
+    expect(at("[data-theme='dark'][data-up='red']")).toBeGreaterThan(at("\n[data-up='red']"))
+  })
+})

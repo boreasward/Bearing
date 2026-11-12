@@ -23,11 +23,11 @@
   if (startMarket !== activeMarket.code) setMarket(startMarket)
   let hash = $state(location.hash)
   const route = $derived(parseHash(hash))
-  const chatRows = $derived(switching ? [] : chats.data?.chats ?? [])
   let recentChatId = $state<string | null>(null)
   // Until the chat list of the new market has arrived, the old market's chats must not be picked as the current chat.
   let switching = $state(false)
   $effect(() => { if (switching && chats.state !== 'loading') switching = false })
+  const chatRows = $derived(switching ? [] : chats.data?.chats ?? [])
   const chatId = $derived(route.kind === 'chat' ? route.chatId ?? chatRows[0]?.chat_id ?? null : recentChatId ?? chatRows[0]?.chat_id ?? null)
   const session = $derived(new URLSearchParams(hash.split('?')[1] ?? '').get('session'))
   const titles: Record<ViewName, string> = { today:'今日', account:'账户', market:'行情', plans:'计划与持仓', research:'研究', retrospect:'复盘', jobs:'定时任务' }
