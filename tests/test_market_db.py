@@ -179,3 +179,44 @@ def test_adapter_worker_threads_run_in_the_callers_market(restore_market):  # Re
                              deps=AdapterDeps(transaction=memory_tx, sleep=lambda _: None),
                              features={"backup_sources": True}, workers=3)
     assert seen == ["cn"] * 4
+
+
+def test_cn_url_keeps_existing_options_and_adds_search_path():
+    url = "postgresql://u@h:5432/db?options=-c%20statement_timeout%3D5000"
+    options = conninfo_to_dict(tx.database_url(url, market.CN))["options"]
+    assert options == "-c statement_timeout=5000 -c search_path=cn"
+
+
+def test_cn_url_without_options_is_unchanged_in_other_parts():
+    parts = conninfo_to_dict(tx.database_url("postgresql://u@h:5432/db", market.CN))
+    assert (parts["host"], parts["port"], parts["dbname"], parts["user"]) == ("h", "5432", "db", "u")
+
+
+def test_us_relative_strength_benchmark_missing_still_raises(v3_tx):
+    """US keeps ``etf_bars.get(QQQ, [])``: QQQ outside sector_etfs is a BenchmarkMissing, no silent fallback read."""
+    from investment_assistant.analysis import screen_rules
+    from investment_assistant.config import AssistantConfig, V3Config
+    from investment_assistant.facts import job
+    from tests.test_v3_job import NOW, SESSION, seed_bars
+
+    cfg = AssistantConfig(v3=V3Config(sector_etfs=("XLK",)))
+    seed_bars(v3_tx, ["SPY", "QQQ", "XLK"])  # QQQ has bars, but it is not a sector ETF here
+    v3_tx.commit()
+    inputs = job.load_inputs(v3_tx, session=SESSION, now=NOW, cfg=cfg)
+    assert inputs["benchmark_bars"] == []
+    with pytest.raises(screen_rules.BenchmarkMissing):
+        job.compute(inputs, session=SESSION, cfg=cfg)
+
+
+def test_cn_relative_strength_benchmark_is_read_separately(v3_tx):
+    from investment_assistant.config import AssistantConfig, V3Config
+    from investment_assistant.facts import job
+    from tests.test_v3_job import NOW, SESSION, seed_bars
+
+    cfg = AssistantConfig(v3=V3Config(sector_etfs=("510300.SH",)))
+    seed_bars(v3_tx, ["000300.SH", "510300.SH"])  # the benchmark is not among the sector ETFs
+    v3_tx.commit()
+    with market.use("cn"):
+        inputs = job.load_inputs(v3_tx, session=SESSION, now=NOW, cfg=cfg)
+    assert len(inputs["benchmark_bars"]) > 0 and "000300.SH" not in inputs["etf_bars"]
+    assert inputs["benchmark_bars"] == inputs["spy_bars"]  # both are 000300.SH in the A-share profile

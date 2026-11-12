@@ -4,6 +4,8 @@ import argparse
 import json
 import os
 import re
+import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 from psycopg import sql
@@ -103,12 +105,13 @@ def status(database_url: str) -> dict[str, dict]:
     return result
 
 
-def main(argv: list[str] | None = None) -> None:
+def main(argv: Sequence[str] = ()) -> None:
+    """``argv`` defaults to no arguments (never ``sys.argv``): callers and tests invoke ``main()`` directly."""
     parser = argparse.ArgumentParser(prog="python -m investment_assistant.migrate",
                                      description="执行迁移，或查看各市场的表是否就绪。")
     parser.add_argument("--market", choices=market_profile.codes(), default="us", help="要迁移的市场（缺省 us）")
     parser.add_argument("--status", action="store_true", help="只读：列出各市场已执行的迁移与就绪情况")
-    args = parser.parse_args(argv)
+    args = parser.parse_args(list(argv))
     url = os.environ.get("INVESTMENT_ASSISTANT_DATABASE_URL")
     if not url:
         raise SystemExit("INVESTMENT_ASSISTANT_DATABASE_URL is required to run migrations")
@@ -116,11 +119,14 @@ def main(argv: list[str] | None = None) -> None:
         print(json.dumps(status(url), ensure_ascii=False))
         return
     try:
-        applied = run(url, market=args.market, allow_drop_v2_tables=os.environ.get(ALLOW_DROP_V2_ENV) == "1")
+        kwargs = {"allow_drop_v2_tables": os.environ.get(ALLOW_DROP_V2_ENV) == "1"}
+        if args.market != "us":
+            kwargs["market"] = args.market
+        applied = run(url, **kwargs)
     except DropV2NotConfirmed as exc:
         raise SystemExit(str(exc)) from None
     print(json.dumps({"applied": applied, "count": len(applied)}, ensure_ascii=False))
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1:])

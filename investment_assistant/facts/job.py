@@ -58,8 +58,11 @@ def load_inputs(conn, *, session: date, now: datetime, cfg: AssistantConfig) -> 
         "stocks": stocks,
         "bars_by_ticker": {ticker: bars_of(ticker) for ticker in stocks},
         "etf_bars": etf_bars,
-        # The relative-strength benchmark is a sector ETF in the US (QQQ); other markets read it separately.
-        "benchmark_bars": etf_bars[profile.rs_benchmark] if profile.rs_benchmark in etf_bars else bars_of(profile.rs_benchmark),
+        # The relative-strength benchmark is a sector ETF in the US (QQQ, missing means BenchmarkMissing as before);
+        # other markets read it separately when it is not one of their sector ETFs.
+        "benchmark_bars": (etf_bars.get(profile.rs_benchmark, []) if profile.code == "us"
+                           else etf_bars[profile.rs_benchmark] if profile.rs_benchmark in etf_bars
+                           else bars_of(profile.rs_benchmark)),
         "spy_bars": bars_of(profile.benchmark),
         "earnings_by_ticker": {ticker: data_repo.latest_earnings(conn, ticker, cutoff_at=now) for ticker in stocks},
         "groups": {ticker: (sectors.get(ticker) or {}).get("group") for ticker in stocks},

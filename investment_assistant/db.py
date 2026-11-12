@@ -28,12 +28,15 @@ def _get_pool(database_url: str):
 
 
 def schema_url(database_url: str, schema: str | None) -> str:
-    """``database_url`` unchanged for the default schema; otherwise with a search_path holding only ``schema``."""
+    """``database_url`` unchanged for the default schema; otherwise with a search_path holding only ``schema``
+    (options already in the URL are kept, the search_path is appended)."""
     if schema is None:
         return database_url
-    from psycopg.conninfo import make_conninfo
+    from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
-    return make_conninfo(database_url, options=f"-c search_path={schema}")
+    existing = conninfo_to_dict(database_url).get("options")
+    options = f"{existing} -c search_path={schema}" if existing else f"-c search_path={schema}"
+    return make_conninfo(database_url, options=options)
 
 
 def connect(database_url: str, *, timeout: float | None = None):

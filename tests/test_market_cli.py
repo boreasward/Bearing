@@ -94,3 +94,32 @@ def test_registry_cli_list_does_not_touch_the_database(restore_market, capsys):
 
     assert registry_main(["--market", "cn", "list"]) == 0
     assert market.current().code == "cn"
+
+
+def test_migrate_main_without_argv_ignores_sys_argv(monkeypatch):
+    """Existing callers (and pytest itself) invoke ``migrate.main()`` with a foreign sys.argv."""
+    from investment_assistant import migrate
+
+    seen = {}
+    monkeypatch.setattr("sys.argv", ["pytest", "-q", "tests/some_file.py"])
+    monkeypatch.setenv("INVESTMENT_ASSISTANT_DATABASE_URL", "postgres://x")
+    monkeypatch.delenv("INVESTMENT_ASSISTANT_ALLOW_DROP_V2_TABLES", raising=False)
+    monkeypatch.setattr(migrate, "run", lambda url, **kwargs: seen.update(kwargs) or [])
+    migrate.main()
+    assert seen == {"allow_drop_v2_tables": False}  # the US call carries no market argument
+
+
+def test_migrate_main_parses_market_and_status(monkeypatch, capsys):
+    from investment_assistant import migrate
+
+    seen = {}
+    monkeypatch.setenv("INVESTMENT_ASSISTANT_DATABASE_URL", "postgres://x")
+    monkeypatch.delenv("INVESTMENT_ASSISTANT_ALLOW_DROP_V2_TABLES", raising=False)
+    monkeypatch.setattr(migrate, "run", lambda url, **kwargs: seen.update(kwargs) or [])
+    monkeypatch.setattr(migrate, "status", lambda url: {"cn": {"ready": False}})
+    migrate.main(["--market", "cn"])
+    assert seen == {"market": "cn", "allow_drop_v2_tables": False}
+    migrate.main(["--market", "cn", "--status"])
+    assert '"cn"' in capsys.readouterr().out
+    with pytest.raises(SystemExit):
+        migrate.main(["--market", "hk"])
