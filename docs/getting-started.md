@@ -92,7 +92,7 @@ INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://... .venv/bin/python -m investmen
 INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://... .venv/bin/python -m investment_assistant.migrate --status
 ```
 
-`--status` 输出形如 `{"us": {"applied": 37, "latest": "037_v3_3_rotation.sql", "ready": true, "reason": null}, "cn": {...}}`；`cn` 还没建时 `ready` 为假、`reason` 是「A 股的表还没建」，落后于美股时是「A 股的表落后于美股：缺 <文件>」。页面服务对未就绪的 A 股请求返回 503 `market_not_ready`、市场开关里「A 股」不可点。**对真实库建 A 股的表同样要先备份并取得用户单独授权**，步骤见 [operations/migrations-and-backup.md](operations/migrations-and-backup.md#v34-阶段一两套表与上线第-1-2-步待用户授权未执行)。
+`--status` 输出形如 `{"us": {"applied": 37, "latest": "037_v3_3_rotation.sql", "ready": true, "reason": null}, "cn": {...}}`；`cn` 还没建时 `ready` 为假、`reason` 是「A 股的表还没建」，落后于美股时是「A 股的表落后于美股：缺 <文件>」。页面服务对未就绪的 A 股请求返回 503 `market_not_ready`、市场开关里「A 股」不可点。**对真实库建 A 股的表同样要先备份并取得用户单独授权**，步骤见 [operations/migrations-and-backup.md](operations/migrations-and-backup.md#v34-阶段一两套表与上线第-1-2-步及执行记录)。
 
 **`migrate` 在已有 v2 数据的库上会拒绝执行**：033 待执行、且它要删的表里有任何一张存在并且有行时，整个 `migrate` 退出、一条迁移都不应用，需要设置 `INVESTMENT_ASSISTANT_ALLOW_DROP_V2_TABLES=1` 确认；见 [operations/migrations-and-backup.md](operations/migrations-and-backup.md)。
 
@@ -141,7 +141,7 @@ INVESTMENT_ASSISTANT_TEST_DATABASE_URL=postgresql://test@127.0.0.1:55433/workben
 cd web && npm test && npm run build
 ```
 
-第三套里的 `npm run build` 会写 `web/dist`，而外壳服务直接读它：服务在运行、又改了后端接口（如 v3.4 的 `X-Market`）的版本，上线之前不要运行它，改成 `cd web && npm test && npx svelte-check --tsconfig ./tsconfig.json && npx vite build --outDir <仓库之外的临时目录> --emptyOutDir`（`npm run build` 就是 `svelte-check` 加 `vite build`，类型检查与打包都验证到了，只是产物不落线上目录）；重建 `web/dist` 随上线一起做，顺序见 [operations/local-service.md](operations/local-service.md#v34-阶段一上线步骤待用户授权未执行)。
+第三套里的 `npm run build` 会写 `web/dist`，而外壳服务直接读它：服务在运行、又改了后端接口（如 v3.4 的 `X-Market`）的版本，上线之前不要运行它，改成 `cd web && npm test && npx svelte-check --tsconfig ./tsconfig.json && npx vite build --outDir <仓库之外的临时目录> --emptyOutDir`（`npm run build` 就是 `svelte-check` 加 `vite build`，类型检查与打包都验证到了，只是产物不落线上目录）；重建 `web/dist` 随上线一起做，顺序见 [operations/local-service.md](operations/local-service.md#v34-阶段一上线步骤与执行记录)。
 
 `INVESTMENT_ASSISTANT_TEST_DATABASE_URL` **必须指向一次性库，永远不要指向真实库**；搭建方法见 [operations/migrations-and-backup.md](operations/migrations-and-backup.md#一次性测试库)。
 

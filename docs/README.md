@@ -43,7 +43,7 @@ v2 的路线、功能、架构、概念卡与运维文档已移入 [archive/v2/]
 
 | 文档 | 内容 |
 | --- | --- |
-| [local-service.md](operations/local-service.md) | 外壳服务：当前状态（v3.3 已上线，观察中；v3.4 阶段一待上线）、LaunchAgent、启动链路、页面接口清单（含 `X-Market`、`GET /api/markets`、503 `market_not_ready`）、v3.4 阶段一上线步骤（待授权，未执行；先重载后端再重建前端）、v3.3 上线五步（第 1–4 步已执行）、重新加载与卸载、日志与路径、认证 |
+| [local-service.md](operations/local-service.md) | 外壳服务：当前状态（v3.3 已上线，观察中；v3.4 阶段一已上线、待美股下一次简报核对）、LaunchAgent、启动链路、页面接口清单（含 `X-Market`、`GET /api/markets`、503 `market_not_ready`）、v3.4 阶段一上线步骤（待授权，未执行；先重载后端再重建前端）、v3.3 上线五步（第 1–4 步已执行）、重新加载与卸载、日志与路径、认证 |
 | [daily-run.md](operations/daily-run.md) | 每日任务（v3.1；v3.2 增研究复查与周报；v3.3 增换仓比较；v3.4 增 `--market`）：五件事、命令行与退出码、按市场运行（`briefs/cn`、工作目录、`pi.lock` 仍一把）、LaunchAgent 安装、重跑与补查、简报与草稿位置、Discord、周报、预算与重试、故障排查、验收对照（A1–A22、B1–B19 与 Review Focus） |
 | [migrations-and-backup.md](operations/migrations-and-backup.md) | 迁移清单 001–037、真实库备份与执行（含 033 的执行记录、034 的步骤与记录、035 的执行记录、036 的执行记录、037 与 v3.3 上线五步的步骤与执行记录）、v3.4 阶段一的两套表与各自的迁移台账、`migrate --market` 与 `--status`、整库备份与恢复单个市场、上线第 1–2 步（待授权，未执行）、一次性测试库 |
 | [pi-unattended.md](operations/pi-unattended.md) | Pi 无人值守运行可行性（v3 第 0 步）：专用配置目录、实测命令行、事件与成败判定、十项检查结果 |

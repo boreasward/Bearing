@@ -48,7 +48,7 @@
 ```
 
 - **只有美股能日常运行。阶段一只做了市场抽象，没有 A 股的数据来源、规则差异与 A 股每日任务**（阶段二，见 [v3.4 设计](../specs/2026-11-12-v3.4-multi-market-a-share-design.md) §7–§11），所以不要为 `cn` 装 LaunchAgent、也不要在真实库上手动跑 `--market cn run`；LaunchAgent 模板与美股的安装步骤不变，仍是周二至周六 11:30、不带 `--market`。`facts`、`toolsurface`、`data.registry`、`derivation.indicators` 的 `--market` 同理（`facts --market cn run`、`toolsurface --market cn …`，同样写在子命令之前，`toolsurface` 没有子命令）。
-- **A 股的表要先建**：`cn` 的表没建全时 `--market cn` 的命令会因缺表退出（数据库不可用，退出码 2），建法见 [migrations-and-backup.md](migrations-and-backup.md#v34-阶段一两套表与上线第-1-2-步待用户授权未执行)。
+- **A 股的表要先建**：`cn` 的表没建全时 `--market cn` 的命令会因缺表退出（数据库不可用，退出码 2），建法见 [migrations-and-backup.md](migrations-and-backup.md#v34-阶段一两套表与上线第-1-2-步及执行记录)。
 - **简报与草稿、工作目录按市场分开**：A 股的草稿与简报在 `briefs/cn/`（见下文「简报与草稿文件在哪」），简报会话与页面对话的工作目录在运行目录下的 `cn/briefs/<交易日>/attempt-N/` 与 `cn/chats/<对话编号>/`，同一天两个市场不会撞名。
 - **`pi.lock` 仍是全机一把**：位置固定在 `INVESTMENT_ASSISTANT_RUNTIME_BASE` 下，不随市场变；两个市场的简报会话与页面对话共用它，同一时刻只有一个 Pi 进程，遇到锁的表现不变（`daily run` 退出码 3、页面提问 409）。
 - **配置**：配置文件的 `markets.cn` 一节叠在基础配置之上（`v3` 与 `workbench` 两段，没写的项用 A 股的默认值：每日运行时间周一至周五 19:00、8 只行业 ETF）；美股读基础配置、忽略 `markets`。页面「定时任务」面板按请求的市场读这份配置推算下次运行，A 股一侧显示的周几与时刻只是推算，不代表有 A 股的 LaunchAgent。

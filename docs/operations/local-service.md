@@ -5,7 +5,7 @@
 ## 当前状态
 
 **服务在运行（v3.3 已于 2026-11-11 上线：迁移 037 已执行、页面服务已重载，观察中，见下文 [v3.3 上线五步](#v33-上线五步第-1-4-步已执行第-5-步观察中)）。** 2026-11-06 移除 v2 之前曾 `launchctl bootout` 停掉旧服务；2026-11-07 v3.1 上线时经用户授权重新 `bootstrap`，页面与 `/api/...` 接口在 `http://127.0.0.1:8787/` 对外。2026-11-09 v3.2 上线：迁移 035 执行后 `npm run build` 重建 `web/dist`、`launchctl kickstart -k` 重启服务；冒烟时 `/api/research`（两组）、`/api/research/{id}`（不存在 404 `unknown_research`）、`/api/retrospect`（空库 `empty` 为真、周界 2026-11-02–11-06）与非法参数的 400 都符合契约，首页「研究」「复盘」两块渲染、控制台无错误。同日 v3.2.1 上线：迁移 036 执行后重建 `web/dist` 并 `kickstart -k` 重启，首页换成三栏工作台；执行记录见下文 [v3.2.1 上线四步](#v321-上线四步2026-11-09-已执行)。2026-11-10 v3.2.2 上线：重建 `web/dist` 并 `kickstart -k` 重启，「今日」「账户」换成卡片、抽屉加「工具」面板；执行记录见下文 [v3.2.2 上线两步](#v322-上线两步2026-11-10-已执行)。
-**v3.4 阶段一（多市场：市场档案与市场开关）的代码与测试已落地，尚未上线**：正在运行的服务还是 v3.3 的代码与前端；上线要用户逐步授权，步骤见下文 [v3.4 阶段一上线步骤](#v34-阶段一上线步骤待用户授权未执行)。
+**v3.4 阶段一（多市场：市场档案与市场开关）的代码与测试已落地，2026-11-12 已上线第 1–3 步**（服务已重载、前端已重建，A 股一侧是空的，待美股下一次定时简报核对）；步骤与执行记录见下文 [v3.4 阶段一上线步骤](#v34-阶段一上线步骤与执行记录)。
 每日任务另有一个 LaunchAgent `local.investment-assistant.daily`（同日安装，见 [daily-run.md](daily-run.md)）；两者的 `INVESTMENT_ASSISTANT_RUNTIME_BASE` 都是 `~/Library/Application Support/investment-assistant`，共用其下的 `pi.lock`。
 
 ## 启动链路
@@ -41,13 +41,15 @@
 - 没有 `web/dist` 时 `/` 返回 503 `{"error": "frontend_not_built", …}`。
 - 组件画廊（`#_ui`）只在开发模式（`cd web && npm run dev`）可用，构建产物不含它。
 
-## v3.4 阶段一上线步骤（待用户授权，未执行）
+## v3.4 阶段一上线步骤与执行记录
 
-依据 [v3.4 设计 spec](../specs/2026-11-12-v3.4-multi-market-a-share-design.md) §16 第 1–3 步，**每一步都需要用户单独授权，截至写本节时一步都没有执行**：真实库没有动，`web/dist` 没有重建，页面服务没有重载。阶段一没有新迁移，A 股的表由现有的 001–037 建出来；第 4–7 步（A 股采集、录入账户、安装 A 股定时任务、连续三个交易日出简报）属阶段二。
+依据 [v3.4 设计 spec](../specs/2026-11-12-v3.4-multi-market-a-share-design.md) §16 第 1–3 步，每一步都需要用户单独授权。2026-11-12 的执行记录：用户授权三步后依次执行。第 1 步：`pg_dump -Fc` 备份到 `.local/v3/backup-before-v34.dump`（15 095 346 字节，sha256 `687e80a4f82d795d965d8f5aa4ccdcf4bac27ae255d6ff50396d2efa0f52027f`，`pg_restore --list` 268 行可读），预检最新迁移 `037_v3_3_rotation.sql`、共 37 行，上线前账户快照存为 `.local/v3/before-v34-account.json`（仓位占比 0.9862、上限 0.6、剩余额度 0.00）。第 2 步：`migrate --market cn` 建出 `cn` schema，`--status` 显示 `us` 与 `cn` 都是 37 条、`ready` 为真。第 3 步：`launchctl kickstart -k gui/$(id -u)/local.investment-assistant` 重载后端（`GET /api/markets` 返回两个市场、`cn` 就绪），随后 `npm run build` 重建 `web/dist`；之后 `GET /api/account` 与上线前快照逐字相同，`X-Market: cn` 的 `/api/account` 返回 `no_run`（A 股一侧是空的），`X-Market: hk` 返回 400 `unknown_market`。**第 3 步之后停下来，等美股下一次定时简报照常产出、账户数字与上线前一致，再往下走**（这一核对尚未做，做完后在此补记）。
 
-1. **备份真实库**（未执行）：步骤见 [migrations-and-backup.md](migrations-and-backup.md#v34-阶段一两套表与上线第-1-2-步待用户授权未执行)。建议同时把上线前的账户数字留一份，第 3 步之后用来对照：`curl --fail --silent http://127.0.0.1:8787/api/account -o .local/v3/before-v34-account.json`（启用了 Basic 认证时加 `--user`）。
-2. **建出 A 股的表**（未执行）：`python -m investment_assistant.migrate --market cn`，再用 `--status` 核对两个市场都就绪，步骤同上。此时旧的页面服务不认 A 股，美股照常。
-3. **重新加载页面服务并重建前端**（未执行）。**`web/dist` 是页面服务直接读的静态目录**（`investment_assistant/api/static_files.py` 每次请求从磁盘读），构建一落盘，下一次打开页面就是新前端；而旧的后端不认 `X-Market`、也没有 `GET /api/markets`，新前端会让「A 股」可选，切过去看到的却是美股的数据。所以顺序是**先重载后端、再重建前端**，两步紧挨着做，**不要留下「新前端配旧后端」的窗口**（反过来，新后端配旧前端是安全的：旧前端不带 `X-Market`，按美股处理）。构建期间 `web/dist` 会被重写，那几十秒里打开页面可能暂时拿不到资源，构建完成后恢复。
+阶段一没有新迁移，A 股的表由现有的 001–037 建出来；第 4–7 步（A 股采集、录入账户、安装 A 股定时任务、连续三个交易日出简报）属阶段二。
+
+1. **备份真实库**（已执行）：步骤见 [migrations-and-backup.md](migrations-and-backup.md#v34-阶段一两套表与上线第-1-2-步及执行记录)。建议同时把上线前的账户数字留一份，第 3 步之后用来对照：`curl --fail --silent http://127.0.0.1:8787/api/account -o .local/v3/before-v34-account.json`（启用了 Basic 认证时加 `--user`）。
+2. **建出 A 股的表**（已执行）：`python -m investment_assistant.migrate --market cn`，再用 `--status` 核对两个市场都就绪，步骤同上。此时旧的页面服务不认 A 股，美股照常。
+3. **重新加载页面服务并重建前端**（已执行）。**`web/dist` 是页面服务直接读的静态目录**（`investment_assistant/api/static_files.py` 每次请求从磁盘读），构建一落盘，下一次打开页面就是新前端；而旧的后端不认 `X-Market`、也没有 `GET /api/markets`，新前端会让「A 股」可选，切过去看到的却是美股的数据。所以顺序是**先重载后端、再重建前端**，两步紧挨着做，**不要留下「新前端配旧后端」的窗口**（反过来，新后端配旧前端是安全的：旧前端不带 `X-Market`，按美股处理）。构建期间 `web/dist` 会被重写，那几十秒里打开页面可能暂时拿不到资源，构建完成后恢复。
 
    ```bash
    git rev-parse HEAD

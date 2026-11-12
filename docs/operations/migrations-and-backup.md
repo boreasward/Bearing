@@ -2,7 +2,7 @@
 
 ## 迁移清单
 
-**v3.4 起每个市场各有一套表、各自的迁移台账**：下表的每一号对美股那套（连接的缺省 schema）和 A 股那套（schema `cn`）都执行一遍，执行入口是 `python -m investment_assistant.migrate [--market us|cn]`，见下文 [v3.4 阶段一](#v34-阶段一两套表与上线第-1-2-步待用户授权未执行)。阶段一没有新迁移，A 股那套由 001–037 建出来；038 属于阶段二。
+**v3.4 起每个市场各有一套表、各自的迁移台账**：下表的每一号对美股那套（连接的缺省 schema）和 A 股那套（schema `cn`）都执行一遍，执行入口是 `python -m investment_assistant.migrate [--market us|cn]`，见下文 [v3.4 阶段一](#v34-阶段一两套表与上线第-1-2-步及执行记录)。阶段一没有新迁移，A 股那套由 001–037 建出来；038 属于阶段二。
 
 迁移文件只增不改：已执行的文件不再编辑，改 schema 一律新增编号。业务表只追加，迁移不回填、不改写旧行（`021` 删除 A 股数据是唯一例外；`033` 整体删除 v2 的业务表，见下文）。
 
@@ -481,9 +481,9 @@ roadmap 待验收天数按版本顺序中的**当前连续 pending 时期**计�
 - 核对：`v3_rotations` 0 行；索引 `uq_v3_rotations_brief_once`、`uq_v3_plans_funded_by_rotation` 与约束 `v3_rotations_half_full_check`、`v3_plans_rotation_check`、`v3_plans_sell_instruction_check`、`v3_plan_events_event_check` 都在；`v3_plans` 四个新列都在，`stop_quantity_stale` 不可空默认 false；`v3_plans` 仍 7 行；`schema_migrations` 37 行；`facts show` 照常。
 - 回滚点：上面的备份；未使用。
 
-## v3.4 阶段一：两套表与上线第 1–2 步（待用户授权，未执行）
+## v3.4 阶段一：两套表与上线第 1–2 步及执行记录
 
-**状态：代码与测试已落地；以下步骤依据 [v3.4 设计](../specs/2026-11-12-v3.4-multi-market-a-share-design.md) §16 第 1、2 步，每一步都需要用户单独授权，截至写本节时一步都没有执行，真实库没有动。**第 3 步（重载页面服务、重建前端）见 [local-service.md](local-service.md#v34-阶段一上线步骤待用户授权未执行)。
+**状态：代码与测试已落地；以下步骤依据 [v3.4 设计](../specs/2026-11-12-v3.4-multi-market-a-share-design.md) §16 第 1、2 步，每一步都需要用户单独授权，截至写本节时一步都没有执行，真实库没有动。**第 3 步（重载页面服务、重建前端）见 [local-service.md](local-service.md#v34-阶段一上线步骤与执行记录)。
 
 ### 两套表与各自的台账
 
@@ -522,9 +522,9 @@ pg_restore --clean --if-exists -n public -d "$INVESTMENT_ASSISTANT_DATABASE_URL"
 
 恢复后用 `migrate --status` 核对两个市场都是就绪；页面服务对未就绪判定有 5 秒缓存，就绪判定有 30 秒缓存。A 股那套在阶段一结束时是空表（建出来、没有数据），出问题时也可以不恢复、直接 `DROP SCHEMA cn CASCADE` 之后重新 `migrate --market cn`（只对确认没有要保留的 A 股数据时做，需单独授权）。
 
-### 上线第 1–2 步（需要用户授权，未执行）
+### 上线第 1–2 步（2026-11-12 已执行，执行记录见 [local-service.md](local-service.md#v34-阶段一上线步骤与执行记录)）
 
-1. **备份真实库**（未执行）。先确认没有进行中的 daily / facts / 对话轮次；连接串由授权后的运维环境提供：
+1. **备份真实库**（已执行）。先确认没有进行中的 daily / facts / 对话轮次；连接串由授权后的运维环境提供：
 
    ```bash
    mkdir -p .local/v3
@@ -537,7 +537,7 @@ pg_restore --clean --if-exists -n public -d "$INVESTMENT_ASSISTANT_DATABASE_URL"
    ```
 
    预检应见最新一条为 `037_v3_3_rotation.sql`、共 37 行。记下备份大小与 sha256。
-2. **建出 A 股那套表**（未执行）：
+2. **建出 A 股那套表**（已执行）：
 
    ```bash
    INVESTMENT_ASSISTANT_DATABASE_URL=... .venv/bin/python -m investment_assistant.migrate --status
