@@ -95,15 +95,41 @@ def test_cn_unaffordable_lot_saves_zero_shares_with_the_note(two_markets_db):
     sizing = out["sizing"]
     assert sizing["shares"] == 0 and sizing["status"] == "no_room" and sizing["lot_size"] == 100
     assert sizing["lot_note"] == "一手都买不起（按当前上限最多 50 股，不足 100 股一手）"
-    # save_plan keeps its rule of leaving no zero-share plan, and now says why
+    # spec §9.2: the plan is saved as usual, shares 0, and says why (the sizing carries the note too)
     with market.use("cn"):
         env = _env()
-        ref = call(env, "get_market", {})["ref"]
-        verdict = call(env, "save_verdict", {"ticker": B, "verdict": "confirm", "reasons": "理由充分", "refs": [ref]})
-        assert "data" in verdict, verdict
+        _verdict(env, B)
         saved = call(env, "save_plan", {"ticker": B, **TEXTS})
-    assert saved["error"].startswith("no_room:") and "一手都买不起（按当前上限最多 50 股，不足 100 股一手）" in saved["error"]
+    assert "data" in saved, saved
+    plan = saved["data"]
+    note = "一手都买不起（按当前上限最多 50 股，不足 100 股一手）"
+    assert plan["shares"] == 0 and plan["status"] == "pending" and note in plan["warnings"]
+    assert plan["sizing"]["lot_note"] == note and plan["sizing"]["lot_size"] == 100
+    stored = _cn(lambda conn: plan_repo.active_plan(conn, B))
+    assert stored["shares"] == 0 and note in stored["warnings"]
+    assert _cn(lambda conn: conn.execute("SELECT count(*) FROM v3_plans").fetchone()[0]) == 1
+
+
+def test_cn_save_with_the_cap_itself_used_up_still_raises_no_room(two_markets_db):
+    # equity 100: risk 1 / 4 = 0 shares before any rounding, so there is no 一手 note: the refusal stays
+    _levels(100)
+    with market.use("cn"):
+        env = _env()
+        _verdict(env, B)
+        saved = call(env, "save_plan", {"ticker": B, **TEXTS})
+    assert saved["error"] == "no_room: 按风险预算算出 0 股，止损过宽或资金过小"
     assert _cn(lambda conn: conn.execute("SELECT count(*) FROM v3_plans").fetchone()[0]) == 0
+
+
+def test_us_save_with_zero_shares_still_raises_no_room(v3_tx):                      # v3.3 C21，美股不变
+    seed_run(v3_tx, ("BBB",))
+    seed_opening(v3_tx, 100)
+    v3_tx.commit()
+    env = make_env(session=SESSION, mode="brief", agent_session="t-us", cfg=load_config(), now=NOW)
+    _verdict(env, "BBB")
+    saved = call(env, "save_plan", {"ticker": "BBB", **TEXTS})
+    assert saved["error"] == "no_room: 按风险预算算出 0 股，止损过宽或资金过小"
+    assert v3_tx.execute("SELECT count(*) FROM v3_plans").fetchone()[0] == 0
 
 
 # --------------------------------------------------------------------------- half rotation

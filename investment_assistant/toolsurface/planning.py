@@ -313,12 +313,11 @@ def _prepare_plan(
     if funding is not None:
         if sizing["shares"] is None or sizing["shares"] < 1:
             raise ValueError("no_room_after_rotation: 换仓之后额度仍不够买 1 股，换仓结论不成立")
-    elif sizing["shares"] == 0:  # 待办判为「钱够」而自报价位算出 0 股：不留 0 股的计划（spec §5.2）
-        text = ZERO_SHARES_TEXT.get(sizing.get("applied_cap"), NO_ROOM_TEXT)
-        if sizing.get("lot_note"):  # A 股：取整到一手后为 0，说明是「一手都买不起」
-            text += f"（{sizing['lot_note']}）"
-        raise ToolError(f"no_room: {text}")
+    elif sizing["shares"] == 0 and not sizing.get("lot_note"):  # 待办判为「钱够」而自报价位算出 0 股：不留 0 股的计划（spec §5.2）
+        raise ToolError(f"no_room: {ZERO_SHARES_TEXT.get(sizing.get('applied_cap'), NO_ROOM_TEXT)}")
     plan_warnings = [*warnings, *size_invalid]
+    if sizing["shares"] == 0 and sizing.get("lot_note"):  # A 股：取整到一手后为 0，计划照常保存，股数 0 并说明（spec §9.2）
+        plan_warnings.append(sizing["lot_note"])
     if sizing["status"] == "no_equity":
         plan_warnings.append(NO_EQUITY_TEXT)
     if facts_rotation.exposure_row(conn, session=env.session, cutoff_at=env.cutoff_at, cfg=env.cfg)["incomplete"]:

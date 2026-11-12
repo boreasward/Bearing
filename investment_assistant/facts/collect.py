@@ -18,7 +18,6 @@ from investment_assistant.data.adapter_types import AdapterDeps, TargetFacts
 from investment_assistant.data import universes
 from investment_assistant.data.adapter_support import cn_source
 from investment_assistant.data.cn import calendar_check, names
-from investment_assistant.data.fetch_policy import FetchError
 from investment_assistant.data.sources.edgar import COMPANY_TICKERS_TARGET
 from investment_assistant.db import list_watchlist_items
 from investment_assistant.execution.positions import PositionError, build
@@ -64,7 +63,7 @@ def refresh_names(facts: TargetFacts, cfg: AssistantConfig, deps: AdapterDeps) -
     tickers = [market_profile.current().benchmark, *facts.sector_etfs, *facts.pool, *facts.holdings]
     try:
         names.refresh(tickers, fetch=cn_source(deps, "quote").fetch_names)
-    except FetchError as exc:
+    except Exception as exc:  # noqa: BLE001 - 简称只是装饰：任何失败（含名字文件读写）都不能拖垮采集
         logger.warning("short-name refresh skipped: %s", exc)
 
 

@@ -197,3 +197,17 @@ def test_calendar_sentences_are_the_cross_check_in_cn_and_empty_in_the_us(monkey
     with market.use("cn"):
         assert facts_collect.calendar_sentences(NOW) == ["核对一句"]
     assert seen == [NOW]
+
+
+def test_a_names_store_oserror_never_crashes_the_collection(two_markets_db, monkeypatch, caplog):
+    _record_run_adapter(monkeypatch)
+
+    def broken(self):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(names.NamesStore, "all", broken)
+    with market.use("cn"), caplog.at_level(logging.WARNING, logger=facts_collect.logger.name):
+        rows = _collect_daily()
+    assert len(rows) == 8
+    warnings = [r for r in caplog.records if r.levelno == logging.WARNING and "short-name" in r.getMessage()]
+    assert len(warnings) == 1 and "disk full" in warnings[0].getMessage()

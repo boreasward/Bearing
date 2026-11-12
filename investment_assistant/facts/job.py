@@ -205,7 +205,7 @@ def coverage_notices(*, session: date, now: datetime, cfg: AssistantConfig, coll
     the calendar-ending reminder and the stale universe snapshot. US runs have none."""
     if market_profile.current().code == "us":
         return []
-    notices = facts_collect.calendar_sentences(now) if collect else []
+    notices = list(facts_collect.calendar_sentences(now)) if collect else []
     reminder = data_calendar.coverage_notice(session, warn_days=cfg.v3.calendar_warn_days)
     if reminder is not None:
         notices.append(reminder)
@@ -305,6 +305,7 @@ def run_facts(
                     "candidates": rows,
                 },
             )
+        draft = render_brief(view, final=False)  # 渲染也可能越过日历覆盖（下一交易日）：同样写错误运行
     except screen_module.BenchmarkMissing as exc:
         return _error_run(
             run_id=run_id,
@@ -325,7 +326,6 @@ def run_facts(
             error=_calendar_error(exc),
             cfg=cfg,
         )
-    draft = render_brief(view, final=False)
     with core_tx._tx() as conn:
         facts_repo.insert_run(
             conn,

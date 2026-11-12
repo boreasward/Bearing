@@ -241,6 +241,30 @@ def test_calendar_error_after_the_review_rolls_the_review_back(two_markets_db, t
         assert plan_repo.plan(conn, plan["id"])["status"] == "expired"
 
 
+def test_calendar_error_from_brief_rendering_gives_the_error_run(two_markets_db, tmp_path, monkeypatch):
+    _seed_cn_market()
+
+    def boom(view, final):
+        raise data_calendar.CalendarNotCovered("calendar_not_covered: 交易日历未更新到 2027 年")
+
+    monkeypatch.setattr(facts_job, "render_brief", boom)
+    result = _run(tmp_path)
+    assert (result["status"], result["error"], result["candidates"]) == ("error", "交易日历未更新到 2027 年", 0)
+    run = _latest_run()
+    assert run["status"] == "error" and run["session"] == SESSION and run["error"] == result["error"]
+    with market.use("cn"), core_tx.read_only_tx() as conn:
+        assert facts_repo.candidates(conn, result["run_id"]) == []
+
+
+def test_coverage_notices_do_not_mutate_the_cross_check_list(two_markets_db, monkeypatch):
+    shared = ["交易日历核对：一句"]
+    monkeypatch.setattr(facts_collect, "calendar_sentences", lambda now: shared)
+    _seed_cn_market(universe_as_of=date(2026, 11, 1))
+    with market.use("cn"):
+        notices = facts_job.coverage_notices(session=SESSION, now=NOW, cfg=load_config(), collect=True)
+    assert notices[0] == "交易日历核对：一句" and len(notices) == 2 and shared == ["交易日历核对：一句"]
+
+
 def _pending_plan(ticker):
     return {
         "session": date(2026, 11, 6), "ticker": ticker, "origin": "brief", "entry_type": "zone_limit",
