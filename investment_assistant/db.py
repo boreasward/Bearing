@@ -5,6 +5,8 @@ import threading
 from pathlib import Path
 from typing import Any
 
+import investment_assistant.core.market as market
+
 _POOLS: dict[str, Any] = {}
 _POOLS_LOCK = threading.Lock()
 
@@ -123,6 +125,8 @@ _WATCHLIST_DEFAULTS = {"status": "active", "thesis": None, "tags": []}
 
 
 def _normalize_watchlist_ticker(ticker: str) -> str:
+    if market.current().code != "us":
+        return market.normalize_ticker(ticker)
     normalized = str(ticker or "").strip().upper()
     if not normalized:
         raise ValueError("ticker is required")

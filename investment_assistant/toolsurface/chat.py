@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
+import investment_assistant.core.market as market
 from investment_assistant.core.texts import quantity_value
 from investment_assistant.data import repo as data_repo
 from investment_assistant.data.identity import stock_id
@@ -377,7 +378,7 @@ def ensure_data(env: ToolEnv, *, ticker: str) -> dict:
     try:
         stock_id(ticker)
     except ValueError:
-        raise ValueError("invalid_ticker: 非美股代码") from None
+        raise ValueError("invalid_ticker: 非美股代码" if market.current().code == "us" else "invalid_ticker") from None
     now = datetime.now(UTC)
     rows = facts_collect.collect_extra(
         [ticker],

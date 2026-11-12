@@ -15,6 +15,7 @@ KEPT = (
     "investment_assistant.core.schedule",
     "investment_assistant.core.dbutil",
     "investment_assistant.core.constants",
+    "investment_assistant.core.market",
     "investment_assistant.core.redact",
     "investment_assistant.core.texts",
     "investment_assistant.core.knowledge",

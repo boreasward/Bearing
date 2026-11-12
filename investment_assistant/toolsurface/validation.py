@@ -2,22 +2,19 @@
 
 from __future__ import annotations
 
-import re
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+import investment_assistant.core.market as market
 from investment_assistant.execution.plan_levels import levels_ordered
 
-TICKER_RE = re.compile(r"^[A-Z][A-Z0-9.\-]{0,9}$")
+TICKER_RE = market.US_TICKER_RE
 
 
 def normalize_ticker(value: Any) -> str:
-    """小写、首尾空格都归一成大写；任何不合法形状（含非字符串）都是 ValueError('invalid_ticker')。"""
-    text = value.strip().upper() if isinstance(value, str) else ""
-    if not TICKER_RE.match(text):
-        raise ValueError("invalid_ticker")
-    return text
+    """按当前市场规范化：小写、首尾空格都归一；任何不合法形状（含非字符串）都是 ValueError('invalid_ticker…')。"""
+    return market.normalize_ticker(value)
 
 
 def in_scope(mode: str, ticker: str, top: list[str]) -> bool:
