@@ -20,6 +20,8 @@ from typing import Any
 import yaml
 from markdown_it import MarkdownIt
 
+import investment_assistant.core.market as market_profile
+
 KNOWLEDGE_VERSION = 'knowledge-1'
 
 # Group ids in display order, with the page titles (spec §4.1).
@@ -388,6 +390,19 @@ def _card_fields(concept: Concept) -> dict[str, Any]:
             'related': list(concept.related)}
 
 
+def market_note(concept_id: str) -> str | None:
+    """The A-share reading of a card that is worded for the US: the plain text of
+    `docs/knowledge/cn-notes/<id>.md`, trimmed; None when there is none (or the id is not a card id)."""
+    if not isinstance(concept_id, str) or not ID_RE.match(concept_id):
+        return None
+    path = Path(DEFAULT_ROOT) / 'cn-notes' / f'{concept_id}.md'
+    try:
+        text = path.read_text(encoding='utf-8').strip()
+    except OSError:
+        return None
+    return text or None
+
+
 def agent_text(cat: Catalog, concept_id: str | None) -> dict[str, Any]:
     """The `get_concept` tool result body (spec §10)."""
     if concept_id is None:
@@ -397,10 +412,15 @@ def agent_text(cat: Catalog, concept_id: str | None) -> dict[str, Any]:
         concept, _ = lookup(cat, concept_id)
     except (ValueError, LookupError) as exc:
         raise LookupError(f'未知概念 {concept_id}，不给 id 可取全部列表') from exc
-    return {'concept_ref': concept.ref, 'id': concept.id, 'title': concept.title, 'group': concept.group,
+    text = {'concept_ref': concept.ref, 'id': concept.id, 'title': concept.title, 'group': concept.group,
             'version': concept.version, 'applies_to': list(concept.applies_to), 'summary': concept.summary,
             'body': concept.body_text, 'content_sha256': concept.content_sha256,
             'knowledge_version': KNOWLEDGE_VERSION, 'point_in_time': False, 'note': AGENT_NOTE}
+    if market_profile.current().code != 'us':
+        note = market_note(concept.id)
+        if note is not None:
+            text['market_note'] = note
+    return text
 
 
 # --------------------------------------------------------------------------------------------- CLI

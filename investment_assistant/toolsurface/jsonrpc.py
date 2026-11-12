@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import sys
 
+import investment_assistant.core.market as market_profile
 from investment_assistant.toolsurface import dispatch
 from investment_assistant.toolsurface.env import ToolEnv
 
@@ -33,8 +34,9 @@ def handle(env: ToolEnv, message: dict) -> dict | None:
     if method == 'ping':
         return _result(msg_id, {})
     if method == 'tools/list':
-        tools = [{'name': tool.name, 'description': tool.description,
-                  'inputSchema': tool.input_schema} for tool in dispatch.tool_defs(env.mode)]
+        with market_profile.use(env.market):          # 说明跟着环境创建时的市场，不跟着调用线程
+            tools = [{'name': tool.name, 'description': dispatch.describe(tool.name),
+                      'inputSchema': tool.input_schema} for tool in dispatch.tool_defs(env.mode)]
         return _result(msg_id, {'tools': tools})
     if method == 'tools/call':
         if not isinstance(params, dict) or not isinstance(params.get('name'), str) \

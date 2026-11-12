@@ -20,6 +20,7 @@ from investment_assistant.runtime.base import (
     Runtime,
     RuntimeEvent,
     RuntimeSpec,
+    market_supplement,
     workspace_file,
 )
 
@@ -37,6 +38,9 @@ def _prompt(session: date) -> str:
     """The workspace files passed in explicitly (spec §9.5), plus the fixed task header."""
     instructions = workspace_file("instructions.md").read_text(encoding="utf-8").strip()
     playbook = workspace_file("playbook.md").read_text(encoding="utf-8").strip()
+    supplement = market_supplement()
+    if supplement:  # 市场补充接在操作手册之后、当天任务之前；美股为空，提示词逐字不变
+        playbook = f"{playbook}\n\n{supplement}"
     return f"{instructions}\n\n{playbook}\n\n{TASK_HEADER.format(session=session.isoformat())}"
 
 

@@ -17,6 +17,7 @@ from investment_assistant.runtime.base import (
     Runtime,
     RuntimeEvent,
     RuntimeSpec,
+    market_supplement,
     workspace_file,
 )
 
@@ -37,6 +38,15 @@ def start_chat(conn, *, spec: RuntimeSpec) -> dict:
             "model": spec.model,
         },
     )
+
+
+def first_turn_prompt(text: str) -> str:
+    """首轮提示词（spec §9.5）：操作手册正文接在用户问题前；非美股的市场补充紧跟在手册之后。"""
+    playbook = workspace_file("playbook.md").read_text(encoding="utf-8").strip()
+    supplement = market_supplement()
+    if supplement:
+        playbook = f"{playbook}\n\n{supplement}"
+    return playbook + "\n\n" + text
 
 
 def cancel(chat_id: str) -> None:
@@ -76,7 +86,7 @@ def turn(
                     market=market.current().code)
     prompt = text
     if seq == 1:  # 首轮把操作手册正文接在提示词前（spec §9.5）
-        prompt = workspace_file("playbook.md").read_text(encoding="utf-8").strip() + "\n\n" + text
+        prompt = first_turn_prompt(text)
     spec = RuntimeSpec(runtime=chat_row["runtime"], provider=chat_row["provider"], model=chat_row["model"])
     cancel_event = _cancels.setdefault(chat_id, threading.Event())
     cancel_event.clear()

@@ -350,8 +350,10 @@ def _held_quantity(conn, env: ToolEnv, ticker: str) -> Decimal | None:
 
 def confirm_stop_order(env: ToolEnv, *, plan_id, price, request_id, confirmed) -> dict:
     """确认已挂止损单（spec §7.2）：挂单价必须等于计划当前止损；v3.3 起同时记下当前持仓股数，
-    并清掉「止损单数量待改」标记（部分卖出之后，spec §6.6）。"""
+    并清掉「止损单数量待改」标记（部分卖出之后，spec §6.6）。A 股叫「条件单」，确认的股数另存
+    ``v3_plans.confirmed_stop_quantity``（两个市场都存；事件的 after 不带它）。"""
     request_id = text_arg(request_id, "request_id")
+    cn_wording = market_profile.current().stop_term != "止损单"
     if not confirmed_flag(confirmed):
 
         def _peek(conn):
@@ -360,6 +362,10 @@ def confirm_stop_order(env: ToolEnv, *, plan_id, price, request_id, confirmed) -
 
         plan, held = env.read(_peek)
         shares = f"，持仓 {quantity_value(held)} 股" if held is not None else ""
+        if cn_wording:
+            term = market_profile.current().stop_term
+            return {"write": False,
+                    "preview": f"将确认 {plan['ticker']} 的{term}价位 {price_text(plan['stop'])}{shares}。确认后写入。"}
         return {"write": False, "preview": f"将确认 {plan['ticker']} 的止损单挂单价 {plan['stop']}{shares}。确认后写入。"}
 
     def _work(conn):
@@ -374,14 +380,21 @@ def confirm_stop_order(env: ToolEnv, *, plan_id, price, request_id, confirmed) -
             raise ValueError(f"stop_mismatch: 挂单价需等于当前止损 {plan['stop']}")
         plan = plan_repo.update_plan(conn, plan_id, confirmed_stop_order=amount, stop_quantity_stale=False)
         held = _held_quantity(conn, env, plan["ticker"])
+        if held is not None:
+            plan_repo.set_confirmed_quantity(conn, plan_id, held)
         shares = f"，数量 {quantity_value(held)} 股" if held is not None else ""
+        reason = (
+            f"已确认{market_profile.current().stop_term}，价位 {amount}{shares}"
+            if cn_wording
+            else f"已确认挂单，价位 {amount}{shares}"
+        )
         event = plan_repo.insert_event(
             conn,
             {
                 "plan_id": plan_id,
                 "session": env.session,
                 "event": "stop_order_confirmed",
-                "reason": f"已确认挂单，价位 {amount}{shares}",
+                "reason": reason,
                 "before": {},
                 "after": {"confirmed_stop_order": amount, "stop_quantity_stale": False},
                 "source": "user",
