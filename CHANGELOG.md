@@ -26,10 +26,18 @@
   - `load_config()` 现在按当前市场叠加配置，跨市场缓存配置的调用方要按市场各自加载。前端对 503 没有专门的界面，沿用现有的错误展示。
   - 前端切换市场后，共享缓存的数据块在重取完成前会短暂显示上一个市场的数字（`stores/` 的缓存保留旧数据直到新结果到达）；今日页的顶栏与左栏计数在 A 股的今日数据到达前先隐藏。
 - **测试结果**：
-  - 离线 pytest：`<OFFLINE_RESULT>`
-  - 一次性库 pytest：`<DB_RESULT>`
-  - 前端（`cd web && npm test && npx svelte-check --tsconfig ./tsconfig.json && npx vite build --outDir <仓库之外的临时目录> --emptyOutDir`，不写 `web/dist`）：`<WEB_RESULT>`
-- **验收对照**（spec §17 的阶段一部分）：`<ACCEPTANCE_TABLE>`
+  - 离线 pytest：1049 通过、556 跳过（跳过的是需要库的用例）
+  - 一次性库 pytest：1605 通过、0 跳过（一次性库，端口 55433）
+  - 前端（`cd web && npm test && npx svelte-check --tsconfig ./tsconfig.json && npx vite build --outDir <仓库之外的临时目录> --emptyOutDir`，不写 `web/dist`）：`npm test` 75 个文件 598 通过；`svelte-check` 959 个文件 0 错误；`vite build` 打包成功，产物在仓库之外的临时目录
+- **验收对照**（spec §17 的阶段一部分）：逐条结果（2026-11-12，三套全量与下列测试均通过）：
+  - M1 美股不变：`tests/test_us_golden.py` 3 条（35 个工具返回逐字节、一份草稿简报，录在拆股修复 3.3.1 之后、市场重构之前）在 Task 2、3、4 结束时与最终各跑一次，逐字节相同；现有测试断言未改（只改了 import 路径、夹具接线与 `afterEach` 清理）。
+  - M2 隔离：`tests/test_market_db.py::test_writes_stay_in_their_market`、`::test_cn_connection_never_sees_us_tables`、`tests/test_api_market_switch.py::test_writes_from_the_page_land_in_the_request_market`、`::test_chats_are_listed_per_market`。
+  - M3 守护：`tests/test_market_guards.py`（纽约时区字面量、纽交所日历 import、`nyse_holidays` 调用、`SPY` / `QQQ` / `nasdaq100` 字面量；白名单逐条登记次数与原因）。
+  - M4 迁移：`tests/test_market_db.py::test_migrate_builds_an_identical_market_schema`（001–037 在 `cn` schema 里从头跑通、两套列一致）、`::test_status_reports_missing_and_lagging_market`。
+  - M5 代码：`tests/test_market_identity.py`（A 股主板补全与拒绝文案、跨市场与畸形代码拒绝）。
+  - M6 日历（日历部分）：`tests/test_calendar_markets.py`（休市表 2025-01-01 至 2026-12-31；覆盖范围外报 `calendar_not_covered`）。与 baostock 逐日比对、「距覆盖结束不足 30 天时简报带提醒」留到阶段二。
+  - M18 页面（开关部分）：`web/src/lib/markets.test.ts`、`shell/MarketSwitch.test.ts`、`shell/Shell.test.ts`、`routes/Home.test.ts`、`api.test.ts`、`router.test.ts`、`links.test.ts`、`format.test.ts`、`styles/tokens.test.ts`；`tests/test_api_market_switch.py`（请求头、`/api/markets`、503）。中文简称与 A 股专有内容留到阶段二。
+  - M20 锁与目录：`tests/test_market_db.py::test_family_locks_do_not_block_across_markets`、`tests/test_market_paths.py`（简报目录、工作目录按市场分开，`pi.lock` 全机一把）。
 - **上线状态**：代码与测试已提交到 `main`；未打 tag、未推送；真实库没有动，`web/dist` 没有重建，页面服务没有重载。上线分三步，每步需用户单独授权，第 3 步之后停下来等美股下一次定时简报照常产出、账户数字与上线前一致：备份真实库；`python -m investment_assistant.migrate --market cn` 建出 A 股的表（阶段一没有迁移 038）并用 `--status` 核对；先重载页面服务、再重建前端（或紧挨着做，不留「新前端配旧后端」的窗口，因为页面服务直接读 `web/dist`，见 [local-service.md](docs/operations/local-service.md#v34-阶段一上线步骤待用户授权未执行)）。步骤见 [local-service.md](docs/operations/local-service.md#v34-阶段一上线步骤待用户授权未执行) 与 [migrations-and-backup.md](docs/operations/migrations-and-backup.md#v34-阶段一两套表与上线第-1-2-步待用户授权未执行)。
 
 ## [3.3.1] - 2026-11-12
