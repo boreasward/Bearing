@@ -20,5 +20,13 @@
     "rotation_min_fill": 0.5,
     "rotation_fee_trades": 20,
     "rotation_horizons": [5, 10, 20]
+  },
+  "markets": {
+    "cn": {
+      "v3": {
+        "daily_hour": 19,
+        "daily_minute": 0
+      }
+    }
   }
 }

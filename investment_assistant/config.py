@@ -6,6 +6,8 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
+import investment_assistant.core.market as market
+
 from .runtime_paths import DEFAULT_CONFIG_PATH, DEFAULT_FILINGS_DIR
 
 
@@ -98,13 +100,30 @@ class AssistantConfig:
     v3: V3Config = field(default_factory=V3Config)
 
 
+# Settings the A-share market starts from; the US keeps the dataclass defaults above.
+MARKET_DEFAULTS: dict[str, dict[str, dict[str, Any]]] = {
+    "cn": {
+        "v3": {
+            "daily_weekdays": [1, 2, 3, 4, 5],
+            "daily_hour": 19,
+            "daily_minute": 0,
+            "sector_etfs": [
+                "510300.SH", "159995.SZ", "515880.SH", "159852.SZ",
+                "159819.SZ", "515030.SH", "515790.SH", "159992.SZ",
+            ],
+        },
+    },
+}
+
+
 def load_config(path: str | Path | None = None) -> AssistantConfig:
-    """Load investment assistant config with runtime-safe defaults."""
+    """The effective config of the current market: the base file settings, then (outside the US) the market's
+    defaults, then the ``markets.<code>`` sections of the file."""
     config_path = _resolve_config_path(path)
     data: dict[str, Any] = {}
     if config_path and config_path.exists():
         data = json.loads(config_path.read_text(encoding="utf-8"))
-    return _config_from_dict(data)
+    return _apply_market(_config_from_dict(data), data, market.current().code)
 
 
 def _resolve_config_path(path: str | Path | None) -> Path | None:
@@ -129,6 +148,20 @@ def _config_from_dict(data: dict[str, Any]) -> AssistantConfig:
         cfg = replace(cfg, workbench=_validate_workbench(_dataclass_from_dict(data["workbench"], cfg.workbench)))
     if "v3" in data and isinstance(data["v3"], dict):
         cfg = replace(cfg, v3=_validate_v3(_dataclass_from_dict(data["v3"], cfg.v3)))
+    return cfg
+
+
+def _apply_market(cfg: AssistantConfig, data: dict[str, Any], code: str) -> AssistantConfig:
+    """Overlay the market's defaults and then the file's ``markets.<code>`` ``workbench`` / ``v3`` sections; the
+    overlaid sections are validated again. The US is the base config and ignores the ``markets`` key."""
+    if code == "us":
+        return cfg
+    file_section = ((data.get("markets") or {}).get(code) or {}) if isinstance(data.get("markets"), dict) else {}
+    for layer in (MARKET_DEFAULTS.get(code, {}), file_section if isinstance(file_section, dict) else {}):
+        if isinstance(layer.get("workbench"), dict):
+            cfg = replace(cfg, workbench=_validate_workbench(_dataclass_from_dict(layer["workbench"], cfg.workbench)))
+        if isinstance(layer.get("v3"), dict):
+            cfg = replace(cfg, v3=_validate_v3(_dataclass_from_dict(layer["v3"], cfg.v3)))
     return cfg
 
 
