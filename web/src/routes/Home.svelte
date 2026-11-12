@@ -28,6 +28,10 @@
   let switching = $state(false)
   $effect(() => { if (switching && chats.state !== 'loading') switching = false })
   const chatRows = $derived(switching ? [] : chats.data?.chats ?? [])
+  // Same for the today numbers (top bar 「数据截至」, left-rail badges): after a market change they stay hidden until the
+  // new market's answer is ready, and for good if it fails, rather than showing the other market's data.
+  let todaySettled = $state(true)
+  $effect(() => { if (!todaySettled && today.state !== 'loading') todaySettled = today.state === 'ready' })
   const chatId = $derived(route.kind === 'chat' ? route.chatId ?? chatRows[0]?.chat_id ?? null : recentChatId ?? chatRows[0]?.chat_id ?? null)
   const session = $derived(new URLSearchParams(hash.split('?')[1] ?? '').get('session'))
   const titles: Record<ViewName, string> = { today:'今日', account:'账户', market:'行情', plans:'计划与持仓', research:'研究', retrospect:'复盘', jobs:'定时任务' }
@@ -55,7 +59,7 @@
   // `?session`; a conversation goes to that market's most recent one (or a new one). The old market's data is
   // refetched; the chat panel is rebuilt under `{#key}`, whose teardown aborts a stream that is still running.
   function enterMarket() {
-    invalidateAll(); recentChatId = null; switching = true
+    invalidateAll(); recentChatId = null; switching = true; todaySettled = false
     if (route.kind === 'gallery') return
     navigate(hrefOf(route.kind === 'view' ? { kind: 'view', view: route.view, id: null } : { kind: 'chat', chatId: null }, activeMarket.code))
   }
@@ -63,13 +67,13 @@
     if (code === activeMarket.code) return
     setMarket(code); enterMarket()
   }
-  // A link without a prefix is an old (US) link, except the bare `#`, which names no market.
-  const linkedMarket = (value: string): MarketCode | null => marketOfHash(value) ?? (value === '' || value === '#' ? null : 'us')
+  // A link without a prefix is an old (US) link, except the bare `#` and the dev gallery `#_ui`, which name no market.
+  const linkedMarket = (value: string): MarketCode | null => marketOfHash(value) ?? (value === '' || value === '#' || parseHash(value).kind === 'gallery' ? null : 'us')
   onMount(() => {
     const hashChanged = () => {
       hash = location.hash
       const linked = linkedMarket(hash)
-      if (linked && linked !== activeMarket.code) { setMarket(linked); invalidateAll(); recentChatId = null; switching = true }
+      if (linked && linked !== activeMarket.code) { setMarket(linked); invalidateAll(); recentChatId = null; switching = true; todaySettled = false }
     }
     const brought = (event: Event) => bring((event as BringEvent).detail)
     const action = (event: Event) => panel?.appendFeedback((event as ActionEvent).detail.text)
@@ -90,7 +94,7 @@
     }
   })
 </script>
-<Shell bind:this={shell} {title} session={today.data?.session ?? null} counts={today.data?.counts ?? null} chats={chatRows} currentChatId={chatId}
+<Shell bind:this={shell} {title} session={todaySettled ? today.data?.session ?? null : null} counts={todaySettled ? today.data?.counts ?? null : null} chats={chatRows} currentChatId={chatId}
   onNewChat={() => { void newChat() }} onOpenSettings={() => { settingsOpen = true }} onMarketChange={changeMarket}>
   {#snippet center()}
     {#key activeMarket.code}

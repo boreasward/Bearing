@@ -93,3 +93,13 @@ it('市场温度块的基准名跟着市场', async () => {
   expect(await screen.findByText(/沪深 300 20 日/)).toBeInTheDocument(); expect(screen.queryByText(/SPY/)).toBeNull()
  } finally { setMarket('us') }
 })
+
+it('今日操作标题的条数只在 today 就绪时显示', async () => {
+ await loadWorkbench(); render(DashboardPane, { onBring:vi.fn() })
+ expect(await screen.findByRole('heading', { name:'今日操作（1）' })).toBeInTheDocument()
+ const original = vi.mocked(fetch).getMockImplementation()!
+ vi.mocked(fetch).mockImplementation(async (input, init) => String(input) === '/api/today' ? new Promise<Response>(() => {}) : original(input, init))
+ const stores = await import('$lib/stores'); stores.today.invalidate()
+ await waitFor(() => expect(screen.getByRole('heading', { name:'今日操作' })).toBeInTheDocument())
+ expect(screen.queryByRole('heading', { name:/今日操作（/ })).toBeNull()
+})

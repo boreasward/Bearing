@@ -55,7 +55,7 @@
   }
 </script>
 <div class="grid gap-5 text-sm">
-  <Section title={`今日操作（${todayActions.length}）`}>
+  <Section title={today.state === 'ready' ? `今日操作（${todayActions.length}）` : '今日操作'}>
     {#snippet actions()}<a href={hrefOf({ kind: 'view', view: 'today', id: null }, activeMarket.code)} aria-label="打开今日">›</a>{/snippet}
     <ResourceBlock resource={today} emptyMessage="今日无操作">
       <DataBlock state={todayActions.length ? 'ready' : 'empty'} message="今日无操作">

@@ -160,7 +160,7 @@
           <Input {id} inputmode="decimal" class="text-right tabular-nums" bind:value={draft.price} />
         {/snippet}
       </Field>
-      <Field label={`日期（${zoneLabel}）`} id="trade-date" required hint={`成交发生在${activeMarket.profile.label}交易所，按${zoneLabel}日期`}>
+      <Field label={`日期（${zoneLabel}）`} id="trade-date" required hint={`成交发生在${/^[A-Za-z0-9]/.test(activeMarket.profile.label) ? ' ' : ''}${activeMarket.profile.label}交易所，按${zoneLabel}日期`}>
         {#snippet children({ id })}
           <Input {id} type="date" bind:value={draft.date} />
         {/snippet}

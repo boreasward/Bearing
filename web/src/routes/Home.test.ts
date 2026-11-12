@@ -252,3 +252,47 @@ it('切换后不会拿旧市场的对话去请求新市场', async () => {
   expect(callsTo('/api/chats/c1').some(([, init]) => marketOf(init) === 'cn')).toBe(false)
   expect(screen.queryByText('最近一段对话')).not.toBeInTheDocument()
 })
+
+it('切到 A 股后 today 还没回来（或出错）时，顶栏与左栏不显示美股的数据', async () => {
+  const original = fetcher.getMockImplementation()!
+  let settle!: (response: Response) => void
+  const cnToday = new Promise<Response>(resolve => { settle = resolve })
+  fetcher.mockImplementation(async (url: RequestInfo | URL, init?: RequestInit) =>
+    String(url) === '/api/today' && marketOf(init) === 'cn' ? cnToday.then(response => response.clone()) : original(url, init))
+  location.hash = '#account'; render(Home)
+  expect(await screen.findByText('数据截至 2026-11-06')).toBeVisible()
+  expect(screen.getByLabelText('今日 1 项')).toBeInTheDocument()
+  await fireEvent.click(topButton('A 股'))
+  await waitFor(() => expect(callsTo('/api/today').some(([, init]) => marketOf(init) === 'cn')).toBe(true))
+  expect(screen.queryByText('数据截至 2026-11-06')).toBeNull()
+  expect(screen.queryByLabelText('今日 1 项')).toBeNull()
+  expect(screen.getAllByText('还没有运行记录').some(node => node.closest('header'))).toBe(true)
+  settle(json({ ...todayData, session: '2026-11-05', counts: { ...todayData.counts, actions: 3 } }))
+  expect(await screen.findByText('数据截至 2026-11-05')).toBeVisible()
+  expect(screen.getByLabelText('今日 3 项')).toBeInTheDocument()
+})
+it('A 股的 today 接口出错时一直不显示美股的数据截至', async () => {
+  const original = fetcher.getMockImplementation()!
+  fetcher.mockImplementation(async (url: RequestInfo | URL, init?: RequestInit) =>
+    String(url) === '/api/today' && marketOf(init) === 'cn' ? json({ error: 'market_not_ready' }, 503) : original(url, init))
+  location.hash = '#account'; render(Home)
+  expect(await screen.findByText('数据截至 2026-11-06')).toBeVisible()
+  await fireEvent.click(topButton('A 股'))
+  await waitFor(() => expect(callsTo('/api/today').some(([, init]) => marketOf(init) === 'cn')).toBe(true))
+  await new Promise(resolve => setTimeout(resolve, 50))
+  expect(screen.queryByText('数据截至 2026-11-06')).toBeNull()
+  expect(screen.queryByLabelText('今日 1 项')).toBeNull()
+})
+it('美股下 today 重取时顶栏照常显示（只有跨市场才先隐藏）', async () => {
+  location.hash = '#account'; render(Home)
+  expect(await screen.findByText('数据截至 2026-11-06')).toBeVisible()
+  stores.invalidateAll()
+  expect(screen.getByText('数据截至 2026-11-06')).toBeVisible()
+})
+it('开发画廊 #_ui 不会把 A 股切回美股', async () => {
+  location.hash = '#cn/account'; render(Home)
+  await waitFor(() => expect(topButton('A 股')).toHaveAttribute('aria-pressed', 'true'))
+  location.hash = '#_ui'; window.dispatchEvent(new Event('hashchange'))
+  await tick()
+  expect(activeMarket.code).toBe('cn'); expect(topButton('A 股')).toHaveAttribute('aria-pressed', 'true')
+})

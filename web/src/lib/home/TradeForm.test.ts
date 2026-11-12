@@ -130,7 +130,7 @@ describe('TradeForm by market', () => {
     const date = screen.getByLabelText('日期（北京）') as HTMLInputElement
     const time = screen.getByLabelText('时间（北京）') as HTMLInputElement
     expect(screen.queryByLabelText('日期（美东）')).toBeNull()
-    expect(screen.getByText('成交发生在A 股交易所，按北京日期')).toBeInTheDocument()
+    expect(screen.getByText('成交发生在 A 股交易所，按北京日期')).toBeInTheDocument()
     expect(screen.getByText('按北京时间')).toBeInTheDocument()
     await fireEvent.input(date, { target: { value: '2026-07-15' } })
     await fireEvent.input(time, { target: { value: '10:30' } })
