@@ -183,10 +183,13 @@ def actions_by_ticker(conn, *, session: date, cutoff_at: datetime, cfg: Assistan
     }
 
 
-def tomorrow_view(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConfig) -> dict | None:
+def tomorrow_view(
+    conn, *, session: date, cutoff_at: datetime, cfg: AssistantConfig, actions: list[dict] | None = None
+) -> dict | None:
     """A 股「明天开盘前」：待入场的买入、要卖出的、条件单的新设 / 上调 / 改数量、没有变化的条件单张数（v3.4）。
     美股没有这一段，返回 ``None``。输入全取当前状态：待入场计划（有股数的）、每日操作表里的三种卖出、
-    未平仓计划里有止损价且不在卖出名单里的条件单。下一个交易日超出日历覆盖范围时 ``CalendarNotCovered`` 原样抛出。"""
+    未平仓计划里有止损价且不在卖出名单里的条件单。下一个交易日超出日历覆盖范围时 ``CalendarNotCovered`` 原样抛出。
+    ``actions`` 是调用方已算好的 :func:`plan_actions` 全表（页面一次请求只算一次）；不传就在这里算。"""
     if market_profile.current().code == "us":
         return None
     pending = [
@@ -201,7 +204,8 @@ def tomorrow_view(conn, *, session: date, cutoff_at: datetime, cfg: AssistantCon
         for plan in plan_repo.plans_by_status(conn, ("pending",))
         if plan["shares"] is not None
     ]
-    actions = plan_actions(conn, session=session, cutoff_at=cutoff_at, cfg=cfg)
+    if actions is None:
+        actions = plan_actions(conn, session=session, cutoff_at=cutoff_at, cfg=cfg)
     open_by_id = {plan["id"]: plan for plan in plan_repo.plans_by_status(conn, ("open",))}
     sells: list[dict] = []
     for row in actions:

@@ -52,6 +52,42 @@ describe('TomorrowCard', () => {
     expect(screen.getByText('没有变化的条件单：3 张')).toBeInTheDocument()
     expect(screen.queryAllByRole('button')).toHaveLength(0)
   })
+  it('说明按位置取：lines 里 rows 之后的才是说明，与文字是否相同无关', () => {
+    // 两行文字相同：按文字去重会少显示一行说明，按位置不会
+    const twin = { ...STOP_SET, plan_id: 10 }
+    render(TomorrowCard, { tomorrow: { rows: [STOP_SET, twin], lines: [STOP_SET.text, twin.text, '没有变化的条件单：1 张'], unchanged_stops: 1 } })
+    expect(screen.getAllByRole('listitem')).toHaveLength(2)
+    expect(screen.getAllByText('没有变化的条件单：1 张')).toHaveLength(1)
+    cleanup()
+    // 前缀（与 rows 同序）无论写成什么都不再当说明显示；其后的每一句都显示
+    render(TomorrowCard, { tomorrow: { rows: [BUY], lines: ['（前缀不按文字比较）', '没有变化的条件单：2 张', '第二句说明'], unchanged_stops: 2 } })
+    expect(screen.queryByText('（前缀不按文字比较）')).toBeNull()
+    expect(screen.getByText('没有变化的条件单：2 张')).toBeInTheDocument(); expect(screen.getByText('第二句说明')).toBeInTheDocument()
+  })
+  it('没有行时 lines 里的那一句（没有运行记录 / 日历覆盖不到）原样显示，不换成空日说明', () => {
+    render(TomorrowCard, { tomorrow: { rows: [], lines: ['还没有运行记录，没有开盘前清单。'], unchanged_stops: 0 } })
+    expect(screen.getByText('还没有运行记录，没有开盘前清单。')).toBeInTheDocument()
+    expect(screen.queryByText('没有需要在开盘前处理的事项。')).toBeNull()
+    expect(screen.queryAllByRole('button')).toHaveLength(0)
+  })
+  it('没有行也没有 lines 时回到空日说明', () => {
+    render(TomorrowCard, { tomorrow: { rows: [], lines: [], unchanged_stops: 0 } })
+    expect(screen.getByText('没有需要在开盘前处理的事项。')).toBeInTheDocument()
+  })
+  it('取预览期间「确认已设」按钮禁用，避免重复请求', async () => {
+    let release: (value: Response) => void = () => {}
+    const fetchMock = vi.fn(() => new Promise<Response>(resolve => { release = resolve }))
+    vi.stubGlobal('fetch', fetchMock)
+    render(TomorrowCard, { tomorrow: FULL })
+    const button = within(screen.getAllByRole('listitem')[2]).getByRole('button', { name: '确认已设' })
+    await fireEvent.click(button)
+    await waitFor(() => expect(button).toBeDisabled())
+    await fireEvent.click(button)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    release(json({ write: false, preview: '预览' }))
+    await screen.findByRole('dialog')
+    await waitFor(() => expect(button).not.toBeDisabled())
+  })
   it('每行按种类给按钮：条件单行「确认已设」，买卖行「记成交」', () => {
     render(TomorrowCard, { tomorrow: FULL })
     const items = screen.getAllByRole('listitem')

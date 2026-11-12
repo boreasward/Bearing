@@ -213,9 +213,29 @@ def test_plan_levels_across_calendar_end_reports_not_covered(two_markets_db):   
 
 # ---------------------------------------------------------------- every tool
 
+# The only error envelopes ``call_all`` may produce, tool -> error code (the part before ``:``). Anything else, or a
+# tool of this list answering with another code or without an error, fails the test: a new failure (no_run,
+# stop_mismatch, invalid_argument…) cannot hide behind "the call returned an envelope".
+EXPECTED_ERRORS = {
+    # the seeded pending plan has no confirm verdict of its own (save_verdict is called for another ticker): the
+    # plan write tools refuse it, which is the A-share path of the same rule as in the US market
+    "continue_plan": "no_confirm_verdict",
+    "revise_plan": "no_confirm_verdict",
+    # the seed holds one position and the portfolio has room, so there is nothing to rotate; the check itself
+    # answering (not a market or ticker error) is what proves the tool is callable in A-share
+    "get_rotation_table": "room_enough",
+    "save_rotation": "room_enough",
+    # no rotation instruction was ever saved (save_rotation above was refused with room_enough), so there is
+    # nothing to withdraw
+    "withdraw_rotation": "no_rotation_instruction",
+}
+
+
 def test_all_38_tools_are_callable_in_cn_without_ticker_errors_or_us_wording(two_markets_db):   # M17
     results = support.call_all()
     assert len(results) == 38
+    errors = {name: result["error"].split(":", 1)[0] for name, result in results.items() if "error" in result}
+    assert errors == EXPECTED_ERRORS, {name: results[name]["error"] for name in errors}
     text = {name: support.dumps(result) for name, result in results.items()}
     assert not [n for n, t in text.items() if "invalid_ticker" in t]
     assert not [n for n, t in text.items() if n != "get_concept" and US_TOKENS.search(t)]

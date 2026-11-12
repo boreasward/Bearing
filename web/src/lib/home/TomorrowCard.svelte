@@ -12,12 +12,14 @@
 
   // 「明天开盘前」（v3.4，A 股）：宿主算好的清单，取代今日操作。买入 / 卖出行有「记成交」（打开预填的 TradeForm），
   // 条件单行（新设 / 上调 / 改数量）有「确认已设」，两步确认后写入，写法与 TodayActions 的「确认已挂单」相同。
-  // `lines` 里除各行文字外只剩「没有变化的条件单」与「没有需要在开盘前处理的事项。」，原样显示一次。
+  // 宿主的契约（facts/tomorrow.py）：`lines` 先是各行 `rows[i].text`（同序），其后至多一句「没有变化的条件单：N 张」；
+  // 没有行也没有条件单时 `lines` 只有一句（空日说明，或没有运行记录 / 日历覆盖不到的说明）。所以按位置取：
+  // `lines.slice(rows.length)` 就是要另外显示的说明，不按文字去重。
   let { tomorrow, onChanged }: { tomorrow: TomorrowData; onChanged?: () => void } = $props()
 
   const EMPTY_LINE = '没有需要在开盘前处理的事项。'
   const rows = $derived(tomorrow.rows ?? [])
-  const rest = $derived((tomorrow.lines ?? []).filter(line => !rows.some(row => row.text === line)))
+  const rest = $derived((tomorrow.lines ?? []).slice(rows.length))
   const notes = $derived(rows.length === 0 && rest.length === 0 ? [EMPTY_LINE] : rest)
   const isStop = (row: TomorrowRow) => row.kind === 'stop_set' || row.kind === 'stop_raise' || row.kind === 'stop_qty'
   const isTrade = (row: TomorrowRow) => row.kind === 'buy' || row.kind === 'sell'
@@ -34,8 +36,8 @@
     try {
       const requestId = crypto.randomUUID()
       const send = (confirmed: boolean) =>
-        post<unknown>(`/api/plans/${row.plan_id}/stop-order`, { price: Number(row.stop), request_id: requestId, confirmed })
-      const first = await post<WritePreview>(`/api/plans/${row.plan_id}/stop-order`, { price: Number(row.stop), request_id: requestId, confirmed: false })
+        post<WritePreview>(`/api/plans/${row.plan_id}/stop-order`, { price: Number(row.stop), request_id: requestId, confirmed })
+      const first = await send(false)
       pending = { preview: first.preview ?? '', write: () => send(true) }
       confirmOpen = true
     } catch (cause) {
@@ -76,7 +78,7 @@
           <p class="text-sm">{shown(row)}</p>
           {#if isStop(row) && row.plan_id != null && row.stop != null}
             <div class="flex flex-wrap gap-2">
-              <Button size="sm" onclick={() => confirmPlaced(row)}>确认已设</Button>
+              <Button size="sm" disabled={busy} onclick={() => confirmPlaced(row)}>确认已设</Button>
             </div>
           {:else if isTrade(row)}
             <div class="flex flex-wrap gap-2">

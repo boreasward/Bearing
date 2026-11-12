@@ -16,7 +16,7 @@ from investment_assistant.data.calendar import CalendarNotCovered
 from investment_assistant.facts import plan_repo, research_repo
 from investment_assistant.facts.account import account_view
 from investment_assistant.facts.rotation import exposure_row
-from investment_assistant.facts.view import today_actions, tomorrow_view
+from investment_assistant.facts.view import plan_actions, tomorrow_view
 
 router = APIRouter(prefix="/api")
 
@@ -54,10 +54,15 @@ def _counts(conn, actions: list) -> dict:
     }
 
 
-def _tomorrow(conn, env) -> dict:
-    """A 股的「明天开盘前」：日历覆盖不到明天时页面照常打开，只给一句说明。"""
+NO_RUN_LINE = "还没有运行记录，没有开盘前清单。"  # 不能用「没有需要在开盘前处理的事项」：可能有待入场计划，只是没有运行记录
+
+
+def _tomorrow(conn, env, actions: list[dict]) -> dict:
+    """A 股的「明天开盘前」：日历覆盖不到明天时页面照常打开，只给一句说明。``actions`` 是本次请求已算好的操作全表。"""
     try:
-        return tomorrow_view(conn, session=env.session, cutoff_at=env.cutoff_at, cfg=env.cfg)  # type: ignore[return-value]
+        return tomorrow_view(  # type: ignore[return-value]
+            conn, session=env.session, cutoff_at=env.cutoff_at, cfg=env.cfg, actions=actions
+        )
     except CalendarNotCovered as exc:
         return {"lines": [f"明天开盘前的事项没有列出：{exc}"], "rows": [], "unchanged_stops": 0}
 
@@ -78,13 +83,14 @@ def get_today():
                 "account": _account_row(conn, session=None, cutoff_at=now, cfg=load_config()),
             }
             if cn:
-                payload["tomorrow"] = {"lines": [], "rows": [], "unchanged_stops": 0}
+                payload["tomorrow"] = {"lines": [NO_RUN_LINE], "rows": [], "unchanged_stops": 0}
             return payload
 
         return deps.ok(deps.read_tx(_empty))
 
     def _read(conn):
-        actions = today_actions(conn, session=env.session, cutoff_at=env.cutoff_at, cfg=env.cfg)
+        table = plan_actions(conn, session=env.session, cutoff_at=env.cutoff_at, cfg=env.cfg)  # 一次请求只算一次
+        actions = [row for row in table if row["kind"] != "hold"]  # 与 today_actions 同一过滤：继续持有不进今日操作
         payload = {
             "session": env.session,
             "cutoff_at": env.cutoff_at,
@@ -93,7 +99,7 @@ def get_today():
             "account": _account_row(conn, session=env.session, cutoff_at=env.cutoff_at, cfg=env.cfg),
         }
         if cn:
-            payload["tomorrow"] = _tomorrow(conn, env)
+            payload["tomorrow"] = _tomorrow(conn, env, table)
         return payload
 
     return deps.ok(env.read(_read))

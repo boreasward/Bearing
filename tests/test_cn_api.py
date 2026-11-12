@@ -80,7 +80,8 @@ def test_today_has_tomorrow_only_in_cn(client, two_markets_db):
 
 def test_today_without_a_run_has_an_empty_tomorrow_in_cn_only(client, two_markets_db):
     cn = client.get("/api/today", headers=CN).json()
-    assert cn["session"] is None and cn["tomorrow"] == {"lines": [], "rows": [], "unchanged_stops": 0}
+    assert cn["session"] is None and cn["tomorrow"] == {
+        "lines": ["还没有运行记录，没有开盘前清单。"], "rows": [], "unchanged_stops": 0}
     assert "tomorrow" not in client.get("/api/today").json()
 
 

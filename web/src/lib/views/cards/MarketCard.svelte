@@ -64,7 +64,7 @@
       <div>广度<p>50 日 <MetricValue value={data.breadth?.pct_50} percent />（{data.breadth?.above_50 ?? '没算'}/{data.breadth?.eligible_50 ?? '没算'}）</p><p>200 日 <MetricValue value={data.breadth?.pct_200} percent />（{data.breadth?.above_200 ?? '没算'}/{data.breadth?.eligible_200 ?? '没算'}）</p></div>
       <div>{activeMarket.profile.benchmark_label} 20 日<p><MetricValue value={benchmarkRet20} percent tone="updown" /></p></div>
       <div>52 周新高 / 新低<p>{data.breadth?.new_highs ?? '没算'} / {data.breadth?.new_lows ?? '没算'}（样本 {data.breadth?.eligible_52w ?? '没算'}）</p></div>
-      <div>领涨<p>{etfs.slice(0, 2).map(row => row.etf).join('、') || '没算'}</p></div>
+      <div>领涨<p>{etfs.slice(0, 2).map(row => tickerLabel(row.etf)).join('、') || '没算'}</p></div>
     </div>
   {/if}
   <Section title="板块 ETF" level={4}>

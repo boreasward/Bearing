@@ -67,6 +67,9 @@
   let preview = $state('')
   let writing = $state(false)
 
+  const tickerText = $derived(draft.ticker.trim())
+  const tickerName = $derived(tickerLabel(tickerText))
+
   // 手续费可空（默认 0）；填了就必须是数字且不为负——NaN / 负数不进请求体，提交按钮先拦下
   const feeNumber = $derived((draft.fee.trim() === '' ? 0 : Number(draft.fee)))
   const ready = $derived(
@@ -138,7 +141,7 @@
       <Dialog.Description>{withStopTerm('记录一笔买入或卖出；买入会关联或补录计划并给出止损单指令。')}</Dialog.Description>
     </Dialog.Header>
     <form class="grid gap-3" onsubmit={submit}>
-      <Field label="股票" id="trade-ticker" required hint={tickerLabel(draft.ticker.trim()) === draft.ticker.trim() ? undefined : tickerLabel(draft.ticker.trim())}>
+      <Field label="股票" id="trade-ticker" required hint={tickerName === tickerText ? undefined : tickerName}>
         {#snippet children({ id })}
           <Input {id} bind:value={draft.ticker} />
         {/snippet}

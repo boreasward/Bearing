@@ -102,6 +102,16 @@ describe('A 股行情卡', () => {
   const us = render(MarketCard, { data, meta, full: true })
   expect(us.container).toHaveTextContent('DGS10'); expect(us.container).not.toHaveTextContent('信用利差：无数据源')
  })
+ it('领涨一行的 ETF 代码与 ETF 列一样带中文简称', async () => {
+  const names = await import('$lib/names.svelte')
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ names: { '512480.SH': '半导体ETF', '512880.SH': '证券ETF' } }))))
+  setMarket('cn'); await names.loadNames()
+  try {
+   const etf_table = [{ ...data.etf_table[0], etf: '512480.SH', rs20: 0.05 }, { ...data.etf_table[0], etf: '512880.SH', rs20: 0.04 }]
+   const { container } = render(MarketCard, { data: cnData({ etf_table }), meta })
+   expect(container).toHaveTextContent('领涨512480.SH 半导体ETF、512880.SH 证券ETF')
+  } finally { names.resetNames(); vi.unstubAllGlobals() }
+ })
  it('关注的标的在 A 股带中文简称', async () => {
   const names = await import('$lib/names.svelte')
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ names: { '600089.SH': '特变电工' } }))))
