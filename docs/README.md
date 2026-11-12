@@ -21,7 +21,8 @@ v3 重做进行中。旧系统（v2）已在 2026-11-06 移除，仓库里是 v3
 | [specs/2026-11-11-v3.3-account-cap-and-rotation-design.md](specs/2026-11-11-v3.3-account-cap-and-rotation-design.md) | v3.3 设计：总仓位上限 60%、钱不够才比较、换仓三选一与三道闸、部分卖出、换仓记录与复盘、迁移 037 与上线五步 |
 | [plans/2026-11-11-v3.3-account-cap-and-rotation.md](plans/2026-11-11-v3.3-account-cap-and-rotation.md) | v3.3 实施 plan：迁移与仓储、纯函数层、编排与 API、前端与收尾；代码与测试已落地，2026-11-11 已上线 |
 | [specs/2026-11-12-v3.4-multi-market-a-share-design.md](specs/2026-11-12-v3.4-multi-market-a-share-design.md) | v3.4 设计（2026-11-12 用户批准；阶段一代码与测试已落地、待上线，阶段二未开始）：市场档案、每个市场一套同构的表、A 股的数据来源与交易制度差异（T+1、条件单、涨跌停、每手 100 股）、人民币钱袋、「明天开盘前」、市场开关与上线七步 |
-| [plans/2026-11-12-v3.4-phase1-market-profile-and-switch.md](plans/2026-11-12-v3.4-phase1-market-profile-and-switch.md) | v3.4 阶段一实施 plan（代码与测试已落地，待上线）：美股金样、市场档案、按市场分套的表与命令行入口、页面接口按请求定市场、前端市场开关与收尾；阶段二（A 股的数据、规则差异、每日任务）等阶段一落地后再写 |
+| [plans/2026-11-12-v3.4-phase1-market-profile-and-switch.md](plans/2026-11-12-v3.4-phase1-market-profile-and-switch.md) | v3.4 阶段一实施 plan（代码与测试已落地，待上线）：美股金样、市场档案、按市场分套的表与命令行入口、页面接口按请求定市场、前端市场开关与收尾；阶段二的 plan 见下一行 |
+| [plans/2026-11-12-v3.4-phase2-a-share-data-and-rules.md](plans/2026-11-12-v3.4-phase2-a-share-data-and-rules.md) | v3.4 阶段二实施 plan（已写成，待实施）：A 股的数据来源与日线口径（腾讯、baostock、东方财富、巨潮）、沪深 300 主板股票池与偏科技成长排序、每手 100 股 / 涨跌停 / T+1 / 条件单、停牌、人民币钱袋、每日任务与「明天开盘前」简报、迁移 038、前端简称与缓存、上线步骤 R0–R6 |
 | [operations/](operations/) | 运维文档：本机服务（外壳与页面接口）、每日任务、迁移与备份、v3 事实任务与工具面、Pi 无人值守 |
 | [design-system.md](design-system.md) | 设计标准：原则、令牌（浅 / 深取值，含 A 股红涨绿跌的 `data-up`）、布局、状态词汇与语气、数据块五态、组件清单与 API（含市场开关、币种与时区的来源）、交互、图标与图表、文案；组件画廊在 `npm run dev` → `#_ui`（v3 保留的组件层仍以它为标准，spec §15.1） |
 | [getting-started.md](getting-started.md) | v3 的上手指南：安装、配置（`.env` 与配置文件，含 `markets` 一节）、建库（含 `migrate --market cn` 与 `--status`）、运行（`facts`、`toolsurface`、`daily`、外壳服务与页面，命令带 `--market`）、三套测试 |
