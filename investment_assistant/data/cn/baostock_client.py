@@ -3,7 +3,7 @@
 baostock keeps its connection in module globals and is not thread-safe, so every call takes ``_LOCK`` in the
 the thread that runs the call, inside ``hard_deadline`` (which binds the caller's market into that thread). A call
 that times out keeps the lock until its abandoned thread ends, so a later call never shares the connection with it
-(it queues inside its own deadline). A timeout or a connection error drops the login: the next call logs in again.
+(it waits for it inside its own deadline). Callers queue on ``_QUEUE`` first, and that wait is outside any deadline. A timeout or a connection error drops the login: the next call logs in again.
 """
 from __future__ import annotations
 
@@ -22,6 +22,7 @@ _BREAKER_LOCK = threading.Lock()
 _consecutive_failures = 0
 _open_until = 0.0
 _LOCK = threading.Lock()
+_QUEUE = threading.Lock()   # callers take turns here; waiting for one's turn is not part of a call's deadline
 _logged_in = False
 _registered = False
 _bs = None      # the baostock module, imported on first use; tests replace it
@@ -136,13 +137,14 @@ def _query(name: str, **kwargs) -> list[dict]:
                 if abandoned.is_set():
                     _logged_in = False  # whatever happened while nobody watched, start from a fresh login
 
-    try:
-        return fetch_policy.hard_deadline(locked, seconds=DEADLINE_S)
-    except FetchError as exc:
-        if exc.kind == 'timeout':
-            abandoned.set()
+    with _QUEUE:        # the real run showed why: with many worker threads the 35 s deadline was spent waiting for
+        try:            # the lock, queued calls timed out and three of them opened the breaker for 47 tickers
+            return fetch_policy.hard_deadline(locked, seconds=DEADLINE_S)
+        except FetchError as exc:
+            if exc.kind == 'timeout':
+                abandoned.set()
+                _logged_in = False
+            raise
+        except (OSError, EOFError) as exc:          # socket errors, resets, broken pipes
             _logged_in = False
-        raise
-    except (OSError, EOFError) as exc:          # socket errors, resets, broken pipes
-        _logged_in = False
-        raise FetchError(f'baostock {name}: {type(exc).__name__}', kind='network') from None
+            raise FetchError(f'baostock {name}: {type(exc).__name__}', kind='network') from None

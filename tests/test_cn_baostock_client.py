@@ -170,6 +170,25 @@ def test_a_queued_call_whose_caller_gave_up_does_not_run_later(bs, monkeypatch):
     assert bs.calls == 1 and bs.peak == 1
 
 
+def test_waiting_for_a_turn_is_not_counted_against_the_deadline(bs, monkeypatch):
+    bs.delays = [0.15] * 6                          # six callers, 0.15 s each: the last one waits 0.75 s for its turn
+    monkeypatch.setattr(client, "DEADLINE_S", 0.4)  # longer than one call, shorter than the whole queue
+    results, errors = [], []
+
+    def call():
+        try:
+            results.append(client.query("query_trade_dates"))
+        except FetchError as exc:
+            errors.append(exc)
+
+    threads = [threading.Thread(target=call) for _ in range(6)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert errors == [] and len(results) == 6 and bs.peak == 1
+
+
 # ---------------------------------------------------------------- circuit breaker
 
 class Clock:
