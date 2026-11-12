@@ -1,0 +1,11 @@
+{
+  "plan": null,
+  "void": {
+    "created_at": "<volatile>",
+    "id": 1,
+    "kind": "cash_flow",
+    "reason": "录错入金",
+    "request_id": "fixture-void",
+    "target_id": 2
+  }
+}
