@@ -20,6 +20,7 @@ v3 重做进行中。旧系统（v2）已在 2026-11-06 移除，仓库里是 v3
 | [plans/2026-11-10-v3.2.2-page-cards-and-tool-list.md](plans/2026-11-10-v3.2.2-page-cards-and-tool-list.md) | v3.2.2 实施 plan：简报接口、今日与账户页、工具面板及收尾；2026-11-10 已发布 |
 | [specs/2026-11-11-v3.3-account-cap-and-rotation-design.md](specs/2026-11-11-v3.3-account-cap-and-rotation-design.md) | v3.3 设计：总仓位上限 60%、钱不够才比较、换仓三选一与三道闸、部分卖出、换仓记录与复盘、迁移 037 与上线五步 |
 | [plans/2026-11-11-v3.3-account-cap-and-rotation.md](plans/2026-11-11-v3.3-account-cap-and-rotation.md) | v3.3 实施 plan：迁移与仓储、纯函数层、编排与 API、前端与收尾；代码与测试已落地，2026-11-11 已上线 |
+| [specs/2026-11-12-v3.4-multi-market-a-share-design.md](specs/2026-11-12-v3.4-multi-market-a-share-design.md) | v3.4 设计（2026-11-12 用户批准，未实施）：市场档案、每个市场一套同构的表、A 股的数据来源与交易制度差异（T+1、条件单、涨跌停、每手 100 股）、人民币钱袋、「明天开盘前」、市场开关与上线七步 |
 | [operations/](operations/) | 运维文档：本机服务（外壳与页面接口）、每日任务、迁移与备份、v3 事实任务与工具面、Pi 无人值守 |
 | [design-system.md](design-system.md) | 设计标准：原则、令牌（浅 / 深取值）、布局、状态词汇与语气、数据块五态、组件清单与 API、交互、图标与图表、文案；组件画廊在 `npm run dev` → `#_ui`（v3 保留的组件层仍以它为标准，spec §15.1） |
 | [getting-started.md](getting-started.md) | v3 的上手指南：安装、配置（`.env` 与配置文件）、建库、运行（`facts`、`toolsurface`、`daily`、外壳服务与页面）、三套测试 |
