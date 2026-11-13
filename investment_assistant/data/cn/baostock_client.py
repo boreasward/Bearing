@@ -15,6 +15,7 @@ from investment_assistant.data import fetch_policy
 from investment_assistant.data.fetch_policy import FetchError
 
 DEADLINE_S = 35
+SOCKET_TIMEOUT_S = 25       # shorter than the deadline: a stalled call ends its own thread, so the lock is released
 BREAKER_FAILURES = 3        # consecutive network / timeout failures that open the breaker
 BREAKER_OPEN_S = 120        # how long an open breaker refuses calls without touching baostock
 _clock = time.monotonic     # tests replace it
@@ -28,10 +29,44 @@ _registered = False
 _bs = None      # the baostock module, imported on first use; tests replace it
 
 
+def _hardened_send_msg(msg):
+    """baostock's ``socketutil.send_msg`` with the two things it lacks: a socket timeout, and a stop when the server
+    closes the connection (its ``while True: recv`` spins forever on the empty bytes of a closed socket, holding the
+    lock for good, so every later call times out). Both raise ``OSError``; the decoding is the library's own."""
+    from baostock.util import socketutil as lib
+
+    connection = getattr(lib.context, 'default_socket', None)
+    if connection is None:
+        raise ConnectionError('baostock: not logged in')
+    connection.settimeout(SOCKET_TIMEOUT_S)
+    connection.sendall(bytes(msg + '\n', encoding='utf-8'))
+    received = b''
+    while True:
+        chunk = connection.recv(8192)
+        if not chunk:
+            raise ConnectionError('baostock: the server closed the connection')
+        received += chunk
+        if received[-13:] == b'<![CDATA[]]>\n':
+            break
+    head = bytes.decode(received[0:lib.cons.MESSAGE_HEADER_LENGTH])
+    parts = head.split(lib.cons.MESSAGE_SPLIT)
+    if parts[1] in lib.cons.COMPRESSED_MESSAGE_TYPE_TUPLE:
+        inner = int(parts[2])
+        start = lib.cons.MESSAGE_HEADER_LENGTH
+        return head + bytes.decode(lib.zlib.decompress(received[start:start + inner]))
+    return bytes.decode(received)
+
+
+def _harden(module) -> None:
+    from baostock.util import socketutil
+    socketutil.send_msg = _hardened_send_msg
+
+
 def _module():
     global _bs
     if _bs is None:
         import baostock
+        _harden(baostock)
         _bs = baostock
     return _bs
 

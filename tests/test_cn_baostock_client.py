@@ -276,3 +276,65 @@ def test_timeouts_count_towards_the_breaker(bs, clock, monkeypatch):
     with pytest.raises(FetchError) as opened:
         client.query("query_trade_dates")
     assert "熔断" in str(opened.value)
+
+
+# ---------------------------------------------------------------- the library's socket loop (hardened send)
+
+class _Socket:
+    def __init__(self, chunks):
+        self.chunks, self.sent, self.timeout = list(chunks), [], None
+
+    def settimeout(self, value):
+        self.timeout = value
+
+    def sendall(self, data):
+        self.sent.append(data)
+
+    def recv(self, size):
+        item = self.chunks.pop(0) if self.chunks else b""
+        if isinstance(item, BaseException):
+            raise item
+        return item
+
+
+@pytest.fixture
+def lib_socket(monkeypatch):
+    from baostock.util import socketutil
+    holder = {}
+
+    def install(chunks):
+        holder["socket"] = _Socket(chunks)
+        monkeypatch.setattr(socketutil.context, "default_socket", holder["socket"], raising=False)
+        return holder["socket"]
+
+    return install
+
+
+def test_hardened_send_returns_the_message_and_sets_a_timeout(lib_socket):
+    from baostock.util import socketutil
+    body = b"00.9.40\x0100\x0100000000000000000000000000000012\x01payload<![CDATA[]]>\n"
+    sock = lib_socket([body[:20], body[20:]])
+    assert client._hardened_send_msg("login") == bytes.decode(body)
+    assert sock.timeout == client.SOCKET_TIMEOUT_S and sock.sent == [b"login\n"]
+    assert socketutil is not None
+
+
+def test_hardened_send_stops_when_the_server_closes_the_connection(lib_socket):
+    lib_socket([b"partial"])                     # then b"": the library would spin on this forever
+    with pytest.raises(ConnectionError):
+        client._hardened_send_msg("query")
+
+
+def test_hardened_send_lets_a_socket_timeout_through_as_an_oserror(lib_socket):
+    import socket
+    lib_socket([socket.timeout("timed out")])
+    with pytest.raises(OSError):
+        client._hardened_send_msg("query")
+
+
+def test_importing_baostock_through_the_client_installs_the_hardened_send(monkeypatch):
+    from baostock.util import socketutil
+    monkeypatch.setattr(client, "_bs", None)
+    monkeypatch.setattr(socketutil, "send_msg", lambda msg: None)
+    client._module()
+    assert socketutil.send_msg is client._hardened_send_msg
