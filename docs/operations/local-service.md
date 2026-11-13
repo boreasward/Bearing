@@ -75,23 +75,33 @@ cd web && npm test && npx svelte-check --tsconfig ./tsconfig.json && npx vite bu
 
 `npm run build` 就是 `svelte-check` 加 `vite build`，所以上面三条把类型检查与打包都验证到了，只是产物不进线上目录。
 
-## v3.4 阶段二上线步骤 R0 到 R6（需用户逐步授权，未执行）
+## v3.4 阶段二上线步骤 R0 到 R6（R0–R3 已执行，R4 起待执行）
 
 依据 [v3.4 设计 spec](../specs/2026-11-12-v3.4-multi-market-a-share-design.md) §16 第 4–7 步与[阶段二 plan](../plans/2026-11-12-v3.4-phase2-a-share-data-and-rules.md) 的 Task 12。**每一步都需要用户单独授权，每一步等用户说可以再做下一步，截至写本节时一步都没有执行。** 阶段二与阶段一不同的是它要改两套表的结构（迁移 038）并引入 A 股的真实数据源，所以第 1 步的备份不能沿用阶段一的备份。
 
 | 步 | 内容 | 状态 | 详细步骤 |
 | --- | --- | --- | --- |
-| R0 | `pg_dump -Fc` 备份真实库（阶段一第 1 步的备份不能代替：本次要改两套表的结构） | 需用户授权，未执行 | [migrations-and-backup.md](migrations-and-backup.md#038-与-v34-阶段二上线-r0-与-r1需用户授权未执行) |
-| R1 | 对真实库两套表各执行迁移 038：`migrate --market us`、`migrate --market cn`，再 `--status` 确认两套都到 `038_v3_4_a_share.sql`；038 对美股只放宽约束、加列、加表，不改任何一行 | 需用户授权，未执行 | 同上 |
-| R2 | 在 `.venv` 里装新依赖，重载页面服务，再重建 `web/dist`（先后端后前端）；**在这一步停下，等美股下一次定时简报照常产出、账户数字与上线前一致，再往下走** | 需用户授权，未执行 | 本节下文 |
-| R3 | （spec §16 第 4 步）`INVESTMENT_ASSISTANT_LIVE_CN=1 pytest tests/test_cn_live.py` 核对日历与比亚迪送转的真数据形状；逐项核对其余数据源的字段与单位；手动 `facts --market cn run` 补齐历史日线，记耗时与各族成功数，核对覆盖率与草稿名单，按耗时决定 19:00 是否后移 | 需用户授权，未执行 | [daily-run.md](daily-run.md#a-股上线步骤-r0-到-r6需用户逐步授权未执行)、[cn-data-sources.md](cn-data-sources.md#r3-核对清单手写夹具里所有假设的厂商形状) |
+| R0 | `pg_dump -Fc` 备份真实库（阶段一第 1 步的备份不能代替：本次要改两套表的结构） | 2026-11-12 已执行 | [migrations-and-backup.md](migrations-and-backup.md#038-与-v34-阶段二上线-r0-与-r1需用户授权未执行) |
+| R1 | 对真实库两套表各执行迁移 038：`migrate --market us`、`migrate --market cn`，再 `--status` 确认两套都到 `038_v3_4_a_share.sql`；038 对美股只放宽约束、加列、加表，不改任何一行 | 2026-11-12 已执行 | 同上 |
+| R2 | 在 `.venv` 里装新依赖，重载页面服务，再重建 `web/dist`（先后端后前端）；**在这一步停下，等美股下一次定时简报照常产出、账户数字与上线前一致，再往下走** | 2026-11-12 已执行（未等美股定时简报，见下） | 本节下文 |
+| R3 | （spec §16 第 4 步）`INVESTMENT_ASSISTANT_LIVE_CN=1 pytest tests/test_cn_live.py` 核对日历与比亚迪送转的真数据形状；逐项核对其余数据源的字段与单位；手动 `facts --market cn run` 补齐历史日线，记耗时与各族成功数，核对覆盖率与草稿名单，按耗时决定 19:00 是否后移 | 2026-11-13 已执行，见下 | [daily-run.md](daily-run.md#a-股上线步骤-r0-到-r6需用户逐步授权未执行)、[cn-data-sources.md](cn-data-sources.md#r3-核对清单手写夹具里所有假设的厂商形状) |
 | R4 | （spec §16 第 5 步）在 A 股账户页录入期初现金，补录特变电工（股数、成本、止损价），确认条件单（记下数量）；核对账户页与券商一致 | 需用户授权，未执行 | [daily-run.md](daily-run.md#a-股上线步骤-r0-到-r6需用户逐步授权未执行) |
 | R5 | （spec §16 第 6 步）安装 A 股的定时任务：复制 `scripts/launchd/local.investment-assistant.daily.cn.plist.example`，替换 `__REPO__` / `__HOME__`，`launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.investment-assistant.daily.cn.plist` | 需用户授权，未执行 | [daily-run.md](daily-run.md#a-股-launchagent-的安装r5需用户授权未执行) |
 | R6 | （spec §16 第 7 步）连续 3 个交易日按时产出 A 股简报、中间无人工干预之后，更新 roadmap 与 CHANGELOG；打 tag 与 push 仍需单独授权 | 待真实运行 | 同上 |
 
 之后第一件要跟的事：2027 年休市安排公布后补 `config/calendars/sse.json`（2026-12-02 起简报每天提醒），见 [cn-data-sources.md](cn-data-sources.md#日历每年更新休市表)。
 
-### R2：装依赖、先后端后前端（需授权，未执行）
+### R0–R3 执行记录（2026-11-12 至 11-13）
+
+用户授权「开始 R0」「开始 R1 以及后续的所有发布步骤」后依次执行；**R2 之后没有停下来等美股的定时简报**（用户授权了后续全部步骤），改为：R2 前后各取一份 `/api/account`，逐字相同；美股 2026-11-13 11:30 的定时简报要在产出后再核对账户数字。
+
+- **R0 / R1**：见 [migrations-and-backup.md](migrations-and-backup.md#038-与-v34-阶段二上线-r0-与-r1-2026-11-12-已执行)。
+- **R2**（22:23）：`.venv` 装 `baostock`（0.9.40）、`xlrd`、`openpyxl`；`launchctl kickstart -k` 后 pid 78903、`state = running`，`GET /api/markets` 两个市场就绪；随后 `npm run build`，`web/dist/index.html` 22:23 重建；`GET /api/account` 与上线前快照（`.local/v3/before-r2-account.json`）逐字相同，美股 `/api/today` 没有 `tomorrow` 键，`X-Market: cn` 的 `/api/names` 是空对象，首页 200。
+- **R3 联网核对**：详见 [cn-data-sources.md](cn-data-sources.md#r3-核对结果2026-11-13)；改了 baostock 送股字段、中证成分文件、中证指数成交量单位、申万行业表、东方财富停牌表、巨潮预约披露六处解析，以及 baostock 客户端的排队与 socket 超时两处。
+- **R3 手动采集**：`facts --market cn run` 共跑五次（前四次暴露问题，见 cn-data-sources），第五次（2026-11-13 10:28 到 10:44，15 分 52 秒）全部成功：日线 255/255、财报日 246/246、行业 246/246、宏观 1/1、股票池 1/1、新上榜五只的资讯 / 公告 / 基本面 5/5；库里 255 只标的 70,265 行日线（2025-09-18 至 2026-11-12），无多余修订行，`prev_close` 无空值。草稿名单 20 只（银行、公用事业居多），市场环境为中性，广度 38%（50 日线）。**19:00 不后移**：全程不到 16 分钟，19:00 开跑约 19:16 完成。
+- **复权口径抽查**：605499.SH 在 2026-05-18 送转（比例 1.3）：送转前的收盘价除以 1.3、成交量乘以 1.3，除息日每股现金分红折算为 1.923，前收盘 141.22 与交易所参考价一致。比亚迪 2025-07-29 的送转在采集窗口（420 天）之外，由 `test_cn_live` 用真实响应验证（比例 3.0）。
+
+### R2：装依赖、先后端后前端（已执行，以下为步骤原文）
 
 R1 之后做。新依赖是 `baostock`、`xlrd`、`openpyxl`（`requirements.txt`），页面服务读 A 股简称、「明天开盘前」与新的接口形状，所以后端必须先于前端：
 

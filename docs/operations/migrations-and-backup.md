@@ -550,7 +550,9 @@ pg_restore --clean --if-exists -n public -d "$INVESTMENT_ASSISTANT_DATABASE_URL"
 
 此时页面服务（还是旧代码）并不认 A 股，美股照常；表建好后要等第 3 步重载页面服务与重建前端，开关才出现。回滚：A 股的 `cn` 是新建的 schema、美股的表没有动，需要时按上文 `DROP SCHEMA cn CASCADE`（另行授权）；整库回滚用第 1 步的备份。
 
-## 038 与 v3.4 阶段二上线 R0 与 R1（需用户授权，未执行）
+## 038 与 v3.4 阶段二上线 R0 与 R1（2026-11-12 已执行）
+
+**执行记录（用户授权「开始 R0」「开始 R1」）**：R0 在 22:17:29 备份到 `.local/us-workbench/backups/investment_assistant-before-038-20261112-221729.dump`（15,192,606 字节，权限 600，sha256 `53989731fd6286e90d182f237f17d684834dbc10b78d96ea9fa524a9b05e9659`，`pg_restore --list` 可读，62 张表，`public` 与 `cn` 各 31；备份含 Agent 明文令牌，不上传、不共享）。R1 在备份之后依次执行 `migrate --market us`、`--market cn`，各输出 `{"applied": ["038_v3_4_a_share.sql"], "count": 1}`，`--status` 两套都是 `applied` 38、`latest` 为 `038_v3_4_a_share.sql`、`ready` 为真；两套表都有 `announcements`、`suspensions`、`price_bars.prev_close`、`price_bars.cash_dividend`、`v3_plans.confirmed_stop_quantity`；美股 `price_bars` 39,450 行、`v3_plans` 7 行与执行前一致。回滚：`pg_restore --clean --if-exists -d "$INVESTMENT_ASSISTANT_DATABASE_URL" <上面的 dump>`（会丢掉备份之后的所有写入，包括 A 股已采集的数据）。以下是执行前的步骤原文，保留备查。
 
 **状态：迁移文件与测试已落地；以下步骤依据 [阶段二 plan](../plans/2026-11-12-v3.4-phase2-a-share-data-and-rules.md) 的 Task 12（spec §16 第 4 步之前），每一步都需要用户单独授权，每一步等用户说可以再做下一步，截至写本节时一步都没有执行，真实库没有动。**之后的 R2（装依赖、先后端后前端）见 [local-service.md](local-service.md#v34-阶段二上线步骤-r0-到-r6需用户逐步授权未执行)，R3–R6 见 [daily-run.md](daily-run.md#a-股上线步骤-r0-到-r6需用户逐步授权未执行)。
 
