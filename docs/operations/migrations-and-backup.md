@@ -577,6 +577,8 @@ find "$HOME/Library/Application Support/investment-assistant" -maxdepth 2 -name 
 
 **迁移 040 执行之前，`main` 上的代码与真实库的表结构对不上**（缺 `v3_checkups`、`v3_signals` 与 `v3_plans` 的新列）：不要在迁移之前把页面服务重载到这份代码，也不要让定时任务从这个工作树运行；数据库测试同样只能指向一次性测试库。
 
+**迁移之前会怎样（大声失败）：** 每日任务与事实任务一开头先查 `schema_migrations` 里有没有 `040_v3_5_watch_checkup.sql`；没有就不采集、不算体检，写一份错误简报（原因「数据库还没有执行迁移 040，今天不出简报」，有持仓时第一行是「今天无法检查止损」加这句原因）并像其他错误日一样推送一次，退出码 1。所以万一定时任务先于迁移跑了，用户会在 Discord 收到这条通知，而不是一份算在旧表上的静默错误；迁移（第 2 步用 `migrate` 入口，会写 `schema_migrations`）执行后，下一次运行恢复正常。
+
 **对真实库现状的核对（2026-11-19，只读查询，没有写任何东西）：**
 
 - 有效计划 3 份（GILD、FER、REGN），都是 `open`，没有一份在移动止损（`trailing` 都为假），都有 `initial_stop`。所以转换（1）会给这 3 份补 `target2`、`target3`（3 倍、4 倍风险处），`stage` 都不动（保持 0）；只要取整后仍满足目标位递增，三份都会转换。
@@ -589,7 +591,7 @@ find "$HOME/Library/Application Support/investment-assistant" -maxdepth 2 -name 
 
 **第 1 步：整库备份。** `pg_dump -Fc "$INVESTMENT_ASSISTANT_DATABASE_URL" -f .local/v3/backup-before-040.dump`，记大小与 sha256，`pg_restore --list` 可读。
 
-**第 2 步：执行迁移 040。** 前后各查一次 `v3_plans`、`v3_trades`、`v3_plan_events`、`v3_cash_flows`、`watchlist_items`、`v3_research` 的行数：成交与出入金不变；计划行数不变；事件只多出换仓撤回的那几条（没有挂着的换仓指令就不多）；名单行数增加数等于并入的研究数。执行 `.venv/bin/python -m investment_assistant.migrate`，预期只有 `040_v3_5_watch_checkup.sql`。执行后逐份看有效计划的 `target1..3`、`stage`、`stop`。
+**第 2 步：执行迁移 040。** 迁移里有改表（加列、改约束），会等表上的其他会话：执行前先停页面服务，或者给迁移进程加锁等待上限（`PGOPTIONS='-c lock_timeout=10s'`，等不到锁就失败、不会把页面卡住，失败后重试）。前后各查一次 `v3_plans`、`v3_trades`、`v3_plan_events`、`v3_cash_flows`、`watchlist_items`、`v3_research` 的行数：成交与出入金不变；计划行数不变；事件只多出换仓撤回的那几条（没有挂着的换仓指令就不多）；名单行数增加数等于并入的研究数。执行 `.venv/bin/python -m investment_assistant.migrate`，预期只有 `040_v3_5_watch_checkup.sql`。执行后逐份看有效计划的 `target1..3`、`stage`、`stop`。
 
 **第 3 步：重建前端并重载页面服务。** `cd web && npm run build`，`launchctl kickstart -k gui/$(id -u)/local.investment-assistant`。核对：首页 200；有「关注」页，没有「研究」页；账户数字与快照一致（总仓位上限显示 80%）；对话里 `get_watchlist` 能调到。
 
@@ -599,7 +601,12 @@ find "$HOME/Library/Application Support/investment-assistant" -maxdepth 2 -name 
 
 **回滚。** 数据库：停服务后 `pg_restore --single-transaction --clean --if-exists -d "$INVESTMENT_ASSISTANT_DATABASE_URL" .local/v3/backup-before-040.dump`（会丢掉备份之后的写入）。代码：`git restore --source=<Task 2 开始之前的提交> --staged --worktree -- .` 后作为新提交提交，重建前端、重载服务。
 
-**时段。** 第 1–3 步在同一个时段内做完，避开定时简报的运行时段（北京时间周二至周六 11:15–12:30）；plan 原写「第 1–3 步必须在下周二 11:15 之前做完」，具体时点由用户在授权时定。
+**时段与期限。** 第 1–3 步在同一个时段内做完，避开定时简报的运行时段（北京时间周二至周六 11:15–12:30）。**期限：第 1–3 步必须在下一个交易日的北京时间 11:15 之前做完。** 做不完就走退路：北京时间 10:45 时先记下 `git branch v3.5-wip`（把 v3.5 的全部提交留在这个分支上），再把工作树恢复到 v3.5 之前的 `fa31301` 并作为新提交提交（`git restore --source=fa31301 --staged --worktree -- .` 后提交，不重置历史），这样 11:30 的定时任务跑的是旧代码、与还没迁移的库一致；之后再从 `v3.5-wip` 继续上线。
+
+**上线期间的注意：**
+
+- **第 3 步做完之前，不要用页面对话，也不要通过它记成交。** 对话的 MCP 工具进程每次从工作树启动，跑的是新代码：迁移之前是「新代码对 039 的库」（缺表缺列，工具会出错），迁移之后到重载之前，页面服务本身还是旧代码对新表。需要记成交，等第 3 步做完再记。
+- 第 4 步的手动事实任务如果在下一次定时任务之前跑，那天的买入信号会留着空结果（只有每日任务的收尾会把没处理完的信号标成「未处理」），可以接受：定时任务当天重跑时同一交易日的信号不会重复，结果由那次会话与收尾补上。
 
 **上线之后与旧数据的关系**：三份有效计划的第二、第三目标位是转换补出来的（来源写「风险的 3 倍」「风险的 4 倍」），第一目标位沿用原目标；止损不动，之后按新规则逐日走。用户说过可能先清仓，那样这条用不上。
 

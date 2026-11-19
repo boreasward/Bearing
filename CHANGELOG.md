@@ -23,11 +23,22 @@
 
 - **筛选与前 5**：纳指 100 的两条触发规则（`trend_reclaim` 趋势回收、`volume_breakout` 放量突破）与每日名单（`get_candidates`）、前 5 只的二次确认范围、「再次上榜」的延续、形态因子回放（`setup_followthrough`）与行业排名；**待入场名额与替换**（`pending_cap`、`free_slots`、`plan_line.replacement`）；**换仓比较**（`get_rotation_table`、`save_rotation`、`withdraw_rotation`、`v3.rotation_*`、换仓指令、换仓复盘、`POST /api/plans/{id}/rotation/withdraw`）；**研究**（`start_research`、`conclude_research`、`drop_research`、`get_research`、研究复看、`/api/research*` 三条路由、「研究」页与卡片）；**「持有满 N 天卖出」**（`max_hold` 卖出指令不再产生，spec §7 第 2 条：最后三分之一要拿到趋势破坏，和按天数卖出冲突）。共去掉 10 个工具（上面的 6 个加研究 4 个）。
 - 对应的代码、测试与页面组件一并删除（`toolsurface/rotation.py`、`research.py`，`api/routes/research.py`，`execution/rotation.py`、`research.py`，`facts/rotation_repo.py`、`research_repo.py`、`research_review.py`、`ranking.py`、`continuity.py`，`analysis/screen_rules.py`，前端的研究页与换仓复盘块等）；`tests/test_no_v3_4_flow_residue.py` 守着被去掉的工具名、参数与规则名不再出现在代码里、被删的路径不再存在。
-- **v1 规则代码 `analysis/rules.py`** 里的旧规则（含 `trend_reclaim`、`volume_breakout`）已不在任何产品路径上，仍留在文件里，`BenchmarkMissing` 与 `BENCHMARK` 现在也放在这个文件；清理留给后续。
+- **v1 规则代码 `analysis/rules.py`** 里已退役的买入规则（`trend_reclaim` 趋势回收、`volume_breakout` 放量突破）在 `b0ea3e0` 一并删除，文件里只留 v1 引擎仍在用的部分与 `BenchmarkMissing`、`BENCHMARK`；v1 引擎本身的清理留给后续。
 
 ### 迁移 040
 
 `migrations/040_v3_5_watch_checkup.sql`（可重跑，只增列、放宽约束、新建两张表，旧数据转换都是条件更新）：`watchlist_items` 加 `industry`、`chain_note`；`v3_plans` 加 `target2`、`target3`、`target_sources`、`stage`、`tranche_shares`、`signal_kinds`；`sell_instruction` 约束放开到 `trend_broken`、`target`；新增目标位递增与阶段范围约束；`v3_plan_events` 的事件约束加 `target2_hit`、`target3_hit`、`weakening`（事件名各有各的，绕开「宿主事件每天每种一条」的唯一索引）；新表 `v3_checkups`、`v3_signals`。三项旧数据转换：有效计划补第二、第三目标位（3 倍、4 倍风险，按分取整，取整后不递增的不转换）并把移动止损中的计划记为阶段 1；还挂着换仓指令的 `open` 计划先记 `rotation_withdrawn` 事件再清指令；观察中的研究并入关注名单、研究改成已放弃。成交、出入金与账户记录不动。**未在真实库执行**；2026-11-19 对真实库只读核对：3 份有效计划（GILD、FER、REGN）都是 `open`、没有移动止损、都有 `initial_stop`，没有挂着的换仓指令，观察中的研究只有 SNDK 且已在名单上——所以转换只会给三份计划补第二、第三目标位，并把 SNDK 的研究标成已放弃。`v3_plans.max_hold_sessions` 在迁移 032 里是 `NOT NULL`，040 不改它，新计划写占位值 20，工具与接口都不再返回它。
+
+### 终审后的修复
+
+整支分支终审后的一轮修复（行为变化都有测试）：
+
+- **事先挂的限价卖单会冲抵目标位的卖出**：每档的基数是第一次到目标位那天**开盘**的持仓（前一个交易日之后的持仓加当天的买入，当天的卖出不从基数里减）；这一档要卖的股数减去「交易日在那天或之后、复查前已记录」的卖出，不会出负数，扣到 0 就不给指令。例：持有 9 股，限价单在第一目标位当天卖出 3 股并在复查前记下，基数 9、每档 3 股、不给指令；第二目标位那天再给一条 3 股的新指令（再减去那天及之后记录的卖出）。此前的做法用目标位那天收盘后的持仓当基数、也不冲抵，会把已经卖掉的股数再卖一遍。
+- **对话里不能再为不在名单、也不是持仓的股票出计划**：`compute_plan_levels` 与 `save_plan` 要求当天 `v3_signals` 里有这只股票记在案的买入信号（`no_signal: 当天没有记录在案的买入信号（只认关注名单与持仓上、每日任务记下的信号）`），计划只来自有计分的信号。
+- **确认之后存计划被拒，不再让议程永远做不完**：被拒的原因是已有计划、财报在有效期内、买不起 1 股或 `plan_blocked` 时，这条信号的去向记 `unknown`（原因写拒绝的代码与说明），待办算做完；之后再存成功仍记 `planned`。此前会话会一直重试到 20 分钟预算用完。
+- **持仓的趋势破坏不再被买入之前的那一次吞掉**：「同一种信号 10 个交易日内不重复」对持仓的趋势破坏只数计划起算日（买入当天）及之后的出现；关注名单体检仍按原规则（实施决定 5）。
+- 账本对不上、建不出目标位那天的持仓时，每档股数留空（不写 0）、不给卖出指令，复查结果的 `unchecked` 里带上这只股票，之后哪天能算了再定；趋势破坏顶掉一条目标位卖出指令时，事件的 `before` 记下被顶掉的指令与股数；删除没有调用方的 `validate_levels`、`levels_ordered`。
+- **迁移 040 没执行就大声失败**：每日任务与事实任务一开头查 `schema_migrations` 有没有 `040_v3_5_watch_checkup.sql`，没有就写错误简报（原因「数据库还没有执行迁移 040，今天不出简报」）、像其他错误日一样推送一次并退出码 1，不采集、不拿旧表硬算。上线期限、退路与注意事项见 [migrations-and-backup.md](docs/operations/migrations-and-backup.md) 的 040 一节。
 
 ### 配置变化
 
@@ -47,7 +58,7 @@
 2. **（与 spec §5.4 字面不同）补录的持仓从 `max(成本, 当天收盘)` 量目标位。** spec 写「风险取成交均价到自动止损的距离」；成本远低于收盘时（例：成本 80、收盘 100、止损 96）第一目标位会落在止损以下，第二天复查就会触发。改为：基准 = `max(成本, 当天收盘)`，风险 = 基准 − 自动止损（基准就是收盘时自动止损是收盘下方 2 ATR），所以目标位总在现价之上；补录时入场区间的上沿也夹住，保证入场区间上沿低于第一目标位。
 3. **同一天先后的做法以 spec §5.5 为准，不以 plan 的单底线说法为准**：止损的候选是累计的（阶段 ≥ 1 取成本，阶段 ≥ 2 取第一目标位，阶段 3 取第二目标位与最近的波段低点下方 0.25 ATR），只保留在当天收盘之下的，取最大的那个，高于当前止损才抬。
 4. **用户在对话里确认、晚于简报里的否决时，以确认为准**：同一只股票同一个交易日，后来的 `planned` 覆盖先前的 `vetoed` / `unknown`，信号计分与现有的计划一致。
-5. **「不重复」对五个信号都适用**：spec §5.3 写的是「同一只股票的同一种信号」，plan 只说怎么算、没说算哪些；五个都算，代价是一条持仓预警在 10 个交易日内不会重复出现（第一次趋势破坏给出的卖出指令仍然有效）。
+5. **「不重复」对五个信号都适用**：spec §5.3 写的是「同一只股票的同一种信号」，plan 只说怎么算、没说算哪些；五个都算，代价是一条持仓预警在 10 个交易日内不会重复出现（第一次趋势破坏给出的卖出指令仍然有效）。持仓的趋势破坏只数买入当天及之后的出现（见「终审后的修复」）。
 6. **回调结束的低点 P 取 `t−5..t−1` 这 5 个交易日**（今天之前）：P 不可能是今天，字面读法只剩 4 个候选日；其它「最近 N 个交易日」的窗口仍包含今天。比字面宽一点。
 7. **形态走弱要求两个波段高点之间有一个已确认的波段低点**，否则「最近一段上涨」会把前一段吞进去；代价是没有回落的顶部会漏掉几次预警。
 8. **波段高点与波段低点分别合并**（不跨种类合并相距不到 0.5 ATR 的点）；`pe_range` 按报告期末配对，不按披露日，所以有 1–2 个月的前视（只用于背景，不触发任何买卖）。
@@ -70,7 +81,7 @@
 ### 测试
 
 - 新增 `tests/test_no_v3_4_flow_residue.py`（残余守卫）及各 Task 的测试（体检与信号的纯函数、目标位与阶段、迁移 040、每日流程、工具面与接口、前端的关注页与计划卡）。
-- **三套全量结果收尾时填写**（离线 pytest、一次性库 pytest、前端 `npm test` + `svelte-check` + `vite build`；尚未跑）。
+- **三套全量结果**（在 `b0ea3e0` / `7086389`，终审修复之前）：离线 pytest 995 passed / 499 skipped / 1 warning（已有的 starlette DeprecationWarning）；一次性库 pytest 1494 passed / 0 skipped / 1 warning；前端 73 个文件 / 539 个测试通过，`svelte-check` 0 errors 0 warnings，`vite build` 构建到临时目录通过。终审修复（下一节）之后三套已重新运行，数字有变化时由收尾处更新。
 - 前端没有在真实浏览器里打开过：版面由测试、`svelte-check` 与构建验证。
 
 ## [3.3.2] - 未发布
