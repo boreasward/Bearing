@@ -14,12 +14,12 @@ from investment_assistant.facts import checkup_repo, plan_repo
 from investment_assistant.facts import watchlist as watchlist_view
 from investment_assistant.facts import repo as facts_repo
 from investment_assistant.facts.agenda import agenda
-from investment_assistant.facts.checkups import checkup_for
+from investment_assistant.facts.checkups import checkup_for, targets
 from investment_assistant.facts.coverage import coverage_lines
 from investment_assistant.facts.holdings import holdings_view
 from investment_assistant.facts.view import actions_by_ticker
 from investment_assistant.toolsurface.env import ToolEnv
-from investment_assistant.toolsurface.validation import normalize_ticker
+from investment_assistant.toolsurface.validation import normalize_ticker, plan_view
 
 NEWS_LIMIT = 20
 FILINGS_LIMIT = 20
@@ -115,8 +115,9 @@ def get_checkup(env: ToolEnv, *, ticker: str) -> dict:
             if row is not None:
                 return row["body"]
         industry = ((run or {}).get("factors") or {}).get("industry") or None
+        role = targets(conn).get(ticker, "watch")  # 今天运行之后才买入的持仓也是 holding（与 /api/watchlist 同一口径）
         return checkup_for(
-            conn, ticker, "watch", session=env.session, cutoff_at=env.cutoff_at, cfg=env.cfg, industry=industry
+            conn, ticker, role, session=env.session, cutoff_at=env.cutoff_at, cfg=env.cfg, industry=industry
         )
 
     return env.read(_read)
@@ -230,7 +231,26 @@ def get_fundamentals(env: ToolEnv, *, ticker: str) -> dict:
 
 
 def get_positions(env: ToolEnv) -> list[dict]:
-    return env.read(lambda conn: holdings_rows(conn, env))
+    """持仓行，另带所处阶段（已到第几个目标位）与下一个目标位（第三目标位之后为 None）及离最新收盘的距离。"""
+
+    def _read(conn):
+        rows = holdings_rows(conn, env)
+        for row in rows:
+            plan = plan_repo.plan(conn, row["plan_id"]) if row.get("plan_id") is not None else None
+            if plan is None:
+                continue
+            stage = plan["stage"] or 0
+            price = plan.get(f"target{stage + 1}") if stage < 3 else None
+            last_close = row.get("last_close")
+            row["stage"] = stage
+            row["next_target"] = (
+                None
+                if price is None
+                else {"number": stage + 1, "price": price, "pct": float(price) / last_close - 1 if last_close else None}
+            )
+        return rows
+
+    return env.read(_read)
 
 
 def get_plans(
@@ -257,7 +277,7 @@ def get_plans(
             plans = [row for row in plan_repo.plans_by_status(conn, (status or "pending",)) if row["ticker"] == ticker]
         else:
             plans = plan_repo.plans_by_status(conn, (status,) if status is not None else ("pending", "open"))
-        return {"plans": [{**row, "events": plan_repo.events(conn, row["id"])} for row in plans]}
+        return {"plans": [{**plan_view(row), "events": plan_repo.events(conn, row["id"])} for row in plans]}
 
     return env.read(_read)
 

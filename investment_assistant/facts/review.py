@@ -275,7 +275,7 @@ def _fill_adopted_levels(
     conn, plan: dict, day: date, bars: list[dict], avg_cost: Decimal, params, changes: list
 ) -> dict:
     """补录计划缺价位：到这天为止的日线够算 ATR 就补止损（最新收盘下方 2 ATR）与入场区间，并按同一套规则补三个
-    目标位，「风险」取成交均价到这个止损的距离，之后不随止损重算（spec §5.4）。"""
+    目标位，「风险」取成交均价与收盘中较高者到这个止损的距离（目标位都在现价之上），之后不随止损重算（spec §5.4）。"""
     history = [row for row in bars if row["price_date"] <= day]
     atr = price_indicators.atr14(history)
     if atr is None or atr <= 0:
@@ -284,6 +284,7 @@ def _fill_adopted_levels(
     levels = rule_levels(close, atr)
     targets = adopted_targets(
         cost=avg_cost if avg_cost > 0 else close,
+        close=close,
         stop=levels["stop"],
         atr=atr,
         levels=checkup(history, params=params)["levels"],

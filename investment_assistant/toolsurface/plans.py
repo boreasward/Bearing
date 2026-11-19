@@ -16,6 +16,7 @@ from investment_assistant.toolsurface.validation import (
     confirmed_flag,
     note_text,
     number_arg,
+    plan_view,
     text_arg,
 )
 
@@ -97,7 +98,7 @@ def save_holding_review(
                     "refs": checked,
                 },
             )
-        return {"review": review, "plan": plan}
+        return {"review": review, "plan": plan_view(plan)}
 
     return env.write(_work)
 
@@ -145,7 +146,7 @@ def confirm_stop_order(env: ToolEnv, *, plan_id, price, request_id, confirmed) -
             raise ValueError("not_open")
         replay = _replayed_event(conn, plan_id, request_id, "stop_order_confirmed")
         if replay is not None:
-            return {"plan": plan_repo.plan(conn, plan_id), "event": replay, "replay": True}
+            return {"plan": plan_view(plan_repo.plan(conn, plan_id)), "event": replay, "replay": True}
         amount = number_arg(price, "price")
         if plan["stop"] is None or amount != plan["stop"]:
             raise ValueError(f"stop_mismatch: 挂单价需等于当前止损 {plan['stop']}")
@@ -165,7 +166,7 @@ def confirm_stop_order(env: ToolEnv, *, plan_id, price, request_id, confirmed) -
                 "refs": [request_id],
             },
         )
-        return {"plan": plan, "event": event}
+        return {"plan": plan_view(plan), "event": event}
 
     return env.write(_work)
 
@@ -189,7 +190,7 @@ def raise_stop(env: ToolEnv, *, plan_id, stop, request_id, confirmed) -> dict:
             raise ValueError("not_open")
         replay = _replayed_event(conn, plan_id, request_id, "stop_raised")
         if replay is not None:
-            return {"plan": plan_repo.plan(conn, plan_id), "event": replay, "replay": True}
+            return {"plan": plan_view(plan_repo.plan(conn, plan_id)), "event": replay, "replay": True}
         bars = data_repo.read_bars(conn, plan["ticker"], env.session, cutoff_at=env.cutoff_at)
         if not bars:
             raise ValueError("no_bars")
@@ -213,7 +214,7 @@ def raise_stop(env: ToolEnv, *, plan_id, stop, request_id, confirmed) -> dict:
                 "refs": [request_id],
             },
         )
-        return {"plan": plan, "event": event}
+        return {"plan": plan_view(plan), "event": event}
 
     return env.write(_work)
 
@@ -230,7 +231,7 @@ def cancel_plan(env: ToolEnv, *, plan_id, request_id, confirmed, reason: str = "
         plan = _plan_or_error(conn, plan_id)
         replay = _replayed_event(conn, plan_id, request_id, "cancelled")
         if replay is not None:
-            return {"plan": plan_repo.plan(conn, plan_id), "event": replay, "replay": True}
+            return {"plan": plan_view(plan_repo.plan(conn, plan_id)), "event": replay, "replay": True}
         if plan["status"] != "pending":
             raise ValueError("not_pending")
         text = reason_text or "用户取消"
@@ -248,6 +249,6 @@ def cancel_plan(env: ToolEnv, *, plan_id, request_id, confirmed, reason: str = "
                 "refs": [request_id],
             },
         )
-        return {"plan": plan, "event": event}
+        return {"plan": plan_view(plan), "event": event}
 
     return env.write(_work)

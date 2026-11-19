@@ -31,6 +31,7 @@ from investment_assistant.toolsurface.validation import (
     normalize_ticker,
     note_text,
     number_arg,
+    plan_view,
     text_arg,
 )
 
@@ -227,7 +228,7 @@ def _respond(conn, env: ToolEnv, trade: dict, *, transition: bool) -> dict:
         stop_order = {"price": plan["stop"], "quantity": built["position"]["quantity"]}
     return {
         "trade": trade,
-        "plan": plan,
+        "plan": plan_view(plan),
         "stop_order": stop_order,
         "outcome": outcome,
         "over_cap": over_cap,
@@ -322,7 +323,7 @@ def _adopt(
     conn, env: ToolEnv, ticker: str, opening_request_id: str | None = None, avg_cost: Decimal | None = None
 ) -> dict:
     """没有有效计划的买入：宿主补录一份已买入计划（v3.5 spec §5.4），止损取最新收盘下方 2 ATR，三个目标位按
-    信号计划的同一套规则定在补录这一天，「风险」取成交均价到这个止损的距离，之后不随止损重算。
+    信号计划的同一套规则定在补录这一天，「风险」取成交均价与收盘中较高者到这个止损的距离，之后不随止损重算。
     ``opening_request_id`` 是触发补录的那笔买入：成交表只增不改（更正走作废），把它写进
     adopted 事件的 refs，复盘按事件归属时这笔开仓成交才对得上号（F1）。"""
     bars = data_repo.read_bars(conn, ticker, env.session, cutoff_at=env.cutoff_at)
@@ -335,6 +336,7 @@ def _adopt(
         levels = rule_levels(close, atr)
         targets = adopted_targets(
             cost=avg_cost if avg_cost is not None and avg_cost > 0 else close,
+            close=close,
             stop=levels["stop"],
             atr=atr,
             levels=checkup(bars, params=signal_params(env.cfg))["levels"],

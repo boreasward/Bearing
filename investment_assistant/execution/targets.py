@@ -106,14 +106,15 @@ def signal_levels(
 
 
 def adopted_targets(
-    *, cost: Decimal, stop: Decimal, atr: Decimal, levels: list[dict], level_text: dict[str, str]
+    *, cost: Decimal, close: Decimal, stop: Decimal, atr: Decimal, levels: list[dict], level_text: dict[str, str]
 ) -> dict:
-    """The three targets of an adopted position (spec §5.4): same rules as a signal plan, with the
-    risk taken from the average cost to the automatic stop. A cost at or below the stop has no
-    positive risk; the fallback is risk = 2 ATR (the distance the automatic stop uses), still
-    measured up from the cost."""
-    risk = _cent(cost) - _cent(stop)
+    """The three targets of an adopted position (spec §5.4, with the controller's ruling of 2026-11-19): same rules
+    as a signal plan, measured from ``base = max(cost, close)`` with ``risk = base - stop`` (the automatic stop is
+    2 ATR under the close), so every target sits above the current price; a cost at or above the close changes
+    nothing. A base at or below the stop has no positive risk; the fallback is risk = 2 ATR."""
+    base = max(_cent(cost), _cent(close))
+    risk = base - _cent(stop)
     if risk <= 0:
         risk = _cent(ADOPTED_STOP_ATR * atr)
-    prices, sources, _ = _pick_targets(base=_cent(cost), risk=risk, atr=atr, levels=levels, level_text=level_text)
+    prices, sources, _ = _pick_targets(base=base, risk=risk, atr=atr, levels=levels, level_text=level_text)
     return {"target1": prices[0], "target2": prices[1], "target3": prices[2], "target_sources": sources}

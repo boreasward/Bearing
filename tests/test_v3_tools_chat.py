@@ -240,7 +240,7 @@ def test_buy_without_plan_creates_adopted_plan(chat_env, v3_tx):
     assert plan["kind"] == "adopted" and plan["status"] == "open" and plan["origin"] == "host"
     assert D(str(plan["stop"])) == D(96) and D(str(plan["entry_low"])) == D(99)
     assert plan["thesis"] == "补录持仓，没有入场论点" and plan["start_session"] == SESSION.isoformat()
-    assert plan["max_hold_sessions"] == 20
+    assert "max_hold_sessions" not in plan
     assert _events(v3_tx, plan["id"]) == ["adopted"]
     assert D(done["stop_order"]["price"]) == D(96)
     bare = call(
@@ -605,14 +605,16 @@ def test_adopt_sets_stop_and_three_targets(chat_env, v3_tx):
     assert D(str(plan["entry_high"])) < D(str(plan["target1"]))
 
 
-def test_adopt_with_a_cost_far_below_the_close_keeps_the_plan_valid(chat_env, v3_tx):
-    """成交价远低于收盘：目标位落在入场带之下也不能撞库约束（入场带需在第一目标位之下），买入照常记下。"""
+def test_adopt_with_a_cost_far_below_the_close_measures_targets_from_the_close(chat_env, v3_tx):
+    """成交价（80）远低于收盘（100）：目标位从收盘量起（风险 = 收盘到自动止损 96 的 4），三个目标位都在现价之上，
+    第一目标位也高于止损；入场带原样，库约束成立，买入照常记下。"""
     done = call(chat_env, "record_trade", {**TRADE, "price": 80, "confirmed": True})["data"]
 
     plan = done["plan"]
-    # 成本 80 → 风险回退为 2 ATR = 4，第一目标位取 84 之上最近的关键价位（20 日线 100），在原入场带上沿 101 之下
-    assert D(str(plan["target1"])) == D(100) and D(str(plan["entry_high"])) == D("99.99")
-    assert D(str(plan["entry_low"])) <= D(str(plan["entry_high"])) and D(str(plan["stop"])) == D(96)
+    assert D(str(plan["stop"])) == D(96)
+    assert [D(str(plan[key])) for key in ("target1", "target2", "target3")] == [D(108), D(112), D(116)]
+    assert D(str(plan["target1"])) > D(100) and D(str(plan["target1"])) > D(str(plan["stop"]))
+    assert (D(str(plan["entry_low"])), D(str(plan["entry_high"]))) == (D(99), D(101))
 
 
 def test_partial_sell_marks_stop_quantity_stale(v3_tx):

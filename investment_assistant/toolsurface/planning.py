@@ -16,7 +16,7 @@ from investment_assistant.facts.checkups import signal_plan
 from investment_assistant.facts.exposure import exposure_row
 from investment_assistant.toolsurface.env import ToolEnv
 from investment_assistant.toolsurface.reads import scope_tickers
-from investment_assistant.toolsurface.validation import ToolError, in_scope, normalize_ticker
+from investment_assistant.toolsurface.validation import ToolError, in_scope, normalize_ticker, plan_view
 
 VERDICTS = ("confirm", "veto", "unknown")
 INCOMPLETE_WARNING = "有持仓缺日线，仓位占比偏低"  # 钱够而有持仓缺收盘时计划照常保存，只加这一条警告
@@ -179,7 +179,7 @@ def save_plan(
         plan = signal_plan(conn, ticker=ticker, session=env.session, cutoff_at=env.cutoff_at, cfg=env.cfg)
         existing = plan_repo.active_plan(conn, ticker)
         if existing is not None:
-            raise ToolError("active_plan_exists: 该股票已有有效计划", detail=existing)
+            raise ToolError("active_plan_exists: 该股票已有有效计划", detail=plan_view(existing))
         if "earnings_in_validity" in plan["invalid"]:
             raise ValueError("earnings_in_validity")
         if "no_room" in plan["invalid"]:
@@ -235,6 +235,6 @@ def save_plan(
         checkup_repo.set_outcome(
             conn, ticker=ticker, session=env.session, outcome="planned", reason=thesis, plan_id=saved["id"]
         )
-        return saved
+        return plan_view(saved)
 
     return env.write(_work)

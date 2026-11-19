@@ -12,10 +12,16 @@
       "stop": "96.00",
       "text": "未确认止损单"
     },
+    "next_target": {
+      "number": 1,
+      "pct": 0.08000000000000007,
+      "price": "108.000000"
+    },
     "plan_id": 1,
     "pnl_pct": 0.0,
     "quantity": "10.000000",
     "review": null,
+    "stage": 0,
     "stop": "96.000000",
     "stop_order_status": "none",
     "ticker": "AAPL",

@@ -123,7 +123,7 @@ _DEFS: tuple[ToolDef, ...] = (
         "get_positions",
         reads.get_positions,
         BOTH,
-        "读取当前持仓：每只的数量、成本、最新收盘、浮动盈亏、当前止损与移动止损状态、"
+        "读取当前持仓：每只的数量、成本、最新收盘、浮动盈亏、当前止损、所处阶段（已到第几个目标位）与下一个目标位、"
         "止损单状态、已持有交易日数与下一个交易日的操作。",
         _schema({}),
     ),
@@ -132,7 +132,7 @@ _DEFS: tuple[ToolDef, ...] = (
         reads.get_plans,
         BOTH,
         "读取计划：缺省返回全部有效计划；可按状态（pending/open/closed/expired/invalidated/"
-        "replaced/cancelled）、股票或计划编号过滤，每份带它的变化记录时间线。",
+        "cancelled，replaced 是旧计划的状态）、股票或计划编号过滤，每份带它的变化记录时间线与三个目标位、所处阶段。",
         _schema({"status": _STRING, "ticker": _STRING, "plan_id": {"type": "integer"}}),
     ),
     ToolDef(

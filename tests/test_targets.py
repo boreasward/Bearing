@@ -43,14 +43,22 @@ def test_tranche_shares():
     assert [tranche_shares(n) for n in (1, 2, 3, 9, 10)] == [0, 1, 1, 3, 3]
 
 
-def test_adopted_targets_measure_risk_from_cost_to_stop():
-    out = adopted_targets(cost=D("100"), stop=D("96"), atr=D("2"),
+def test_adopted_targets_measure_risk_from_cost_to_stop_when_cost_is_not_below_close():
+    out = adopted_targets(cost=D("100"), close=D("100"), stop=D("96"), atr=D("2"),
                           levels=[lv("103", "swing_high"), lv("112", "gap_top")], level_text=TEXT)
     assert [out["target1"], out["target2"], out["target3"]] == [D("112.00"), D("116.00"), D("120.00")]
     assert out["target_sources"] == ["缺口上沿", "风险的 4 倍", "风险的 5 倍"]
 
 
 def test_adopted_targets_cost_at_or_below_stop_falls_back_to_two_atr_risk():
-    out = adopted_targets(cost=D("100"), stop=D("101"), atr=D("2"), levels=[], level_text=TEXT)
+    out = adopted_targets(cost=D("100"), close=D("100"), stop=D("101"), atr=D("2"), levels=[], level_text=TEXT)
     assert [out["target1"], out["target2"], out["target3"]] == [D("108.00"), D("112.00"), D("116.00")]
     assert out["target_sources"] == ["风险的 2 倍", "风险的 3 倍", "风险的 4 倍"]
+
+
+def test_adopted_targets_with_cost_below_close_sit_above_the_close():
+    # 成本 80、收盘 100、自动止损 96：从收盘（较高者）量，风险 4；20 日线 100 不当目标（不到 1 倍风险以上）
+    out = adopted_targets(cost=D("80"), close=D("100"), stop=D("96"), atr=D("2"),
+                          levels=[lv("100", "ma20"), lv("108", "swing_high")], level_text=TEXT)
+    assert [out["target1"], out["target2"], out["target3"]] == [D("108.00"), D("112.00"), D("116.00")]
+    assert out["target1"] > D("100") and out["target1"] > D("96")

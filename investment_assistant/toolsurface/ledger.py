@@ -21,6 +21,7 @@ from investment_assistant.toolsurface.validation import (
     datetime_arg,
     note_text,
     number_arg,
+    plan_view,
     signed_number_arg,
     text_arg,
 )
@@ -135,7 +136,7 @@ def void_record(env: ToolEnv, *, kind, target_id, request_id, confirmed, reason:
             if kind == "trade":
                 target = facts_repo.trade(conn, replayed["target_id"])
                 plan = plan_repo.active_plan(conn, target["ticker"]) if target is not None else None
-            return {"void": replayed, "plan": plan, "replay": True}
+            return {"void": replayed, "plan": plan_view(plan), "replay": True}
         if any(void["kind"] == kind and void["target_id"] == target_id for void in plan_repo.voids(conn)):
             raise ValueError("already_voided: 这条记录已被另一个请求作废")
         if kind == "trade":
@@ -208,4 +209,4 @@ def _void_trade(conn, env: ToolEnv, target_id: int, request_id: str, reason_valu
                     "refs": [request_id],
                 },
             )
-    return {"void": void, "plan": plan}
+    return {"void": void, "plan": plan_view(plan)}

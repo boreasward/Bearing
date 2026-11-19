@@ -4,7 +4,7 @@ title: 计划目标
 group: rule
 version: 1
 applies_to: [rules-1]
-summary: "卖出候选，仅限有计划的持仓：最高价触及目标位，按分批出场卖出三分之一（第三目标位不卖）。"
+summary: "卖出指令，仅限有计划的持仓：最高价触及目标位，按分批出场卖出三分之一（第三目标位不卖）。"
 related: [plan.targets, rule.plan_stop, rule.position_drawdown]
 sources: [investment_assistant/analysis/rules.py, docs/archive/v2/features/daily-plan.md]
 ---

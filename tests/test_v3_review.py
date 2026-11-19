@@ -282,7 +282,7 @@ def test_adopted_plan_gets_levels_when_bars_arrive(v3_tx):
 
 
 def test_adopted_position_gets_three_targets(v3_tx):
-    """补录持仓补齐止损之后有 target1..3：风险取成交均价 100 到自动止损 96 的 4，没有够远的关键价位，
+    """补录持仓补齐止损之后有 target1..3：成本 100 不低于收盘，风险取成交均价 100 到自动止损 96 的 4，没有够远的关键价位，
     所以是风险的 2、3、4 倍（108、112、116；彼此至少隔 0.5 ATR = 1）。之后不重算。"""
     data_repo.store_bars(v3_tx, "AAA", bars(20), now=NOW)
     plan = plan_repo.insert_plan(v3_tx, plan_row("AAA", **ADOPTED))
@@ -691,17 +691,20 @@ def test_back_filled_review_uses_the_holding_of_the_review_day(v3_tx):
     assert events_of(v3_tx, plan["id"], "target_hit")[0]["after"] == {"stage": 1, "sell_shares": 10}
 
 
-def test_adopted_fill_keeps_the_entry_band_below_target_one(v3_tx):
-    """补录持仓的成本远低于收盘：第一目标位（成本 + 1 倍风险以上）压在收盘附近，原来的入场带（收盘 ± 0.5 ATR）
-    会顶到目标位之上，违反库约束 entry_high < target1。入场带截到目标位下一分；与补录工具同一做法。"""
+def test_adopted_targets_of_a_cheap_position_sit_above_the_close(v3_tx):
+    """补录持仓的成本（80）远低于收盘（100）：目标位从成本与收盘中较高者（收盘）量起，「风险」是收盘到自动止损 96 的 4，
+    所以三个目标位都在现价之上（108、112、116，20 日线 100 不到 1 倍风险以上，不当目标位），入场带 99–101 原样
+    （库约束 entry_high < target1 自然成立，截带的保护仍在）。"""
     data_repo.store_bars(v3_tx, "AAA", bars(20), now=NOW)
     plan = plan_repo.insert_plan(v3_tx, plan_row("AAA", **ADOPTED))
-    buy(v3_tx, "AAA", "a-buy", price=D(60))  # 成本 60，收盘 100：风险 60 − 96 < 0，退到 2 ATR = 4；20 日线 100 是第一个够远的价位
+    buy(v3_tx, "AAA", "a-buy", price=D(80))
     v3_tx.commit()
 
     review(v3_tx)
 
     saved = saved_plan(v3_tx, plan["id"])
-    assert saved["stop"] == D(96) and saved["target1"] == D(100)
-    assert saved["entry_high"] == D("99.99") and saved["entry_low"] == D(99)  # 原来的入场带 99–101，截到第一目标位下一分
+    assert saved["stop"] == D(96)
+    assert (saved["target1"], saved["target2"], saved["target3"]) == (D(108), D(112), D(116))
+    assert saved["target1"] > D(100) and saved["target1"] > saved["stop"]
+    assert (saved["entry_low"], saved["entry_high"]) == (D(99), D(101))
     assert saved["entry_low"] <= saved["entry_high"] < saved["target1"] < saved["target2"] < saved["target3"]

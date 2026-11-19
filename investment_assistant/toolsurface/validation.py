@@ -23,6 +23,17 @@ def in_scope(mode: str, ticker: str, scope: list[str]) -> bool:
     return True if mode == "chat" else ticker in scope
 
 
+# 退役的计划列：换仓与研究的关联、持有天数占位（v3_plans.max_hold_sessions 仍是 NOT NULL）。库里还在，agent 看不到。
+RETIRED_PLAN_KEYS = ("rotation_id", "funded_by_rotation_id", "research_id", "max_hold_sessions")
+
+
+def plan_view(row: dict | None) -> dict | None:
+    """The plan row as the agent and the page forms see it: without the retired columns."""
+    if row is None:
+        return None
+    return {key: value for key, value in row.items() if key not in RETIRED_PLAN_KEYS}
+
+
 class ToolError(ValueError):
     """A coded rejection whose envelope carries `detail` (e.g. the plan that blocks a save)."""
 

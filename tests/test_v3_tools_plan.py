@@ -315,3 +315,65 @@ def test_plan_tools_are_in_both_modes(mode):
     names = {tool.name for tool in tool_defs(mode)}
     assert {"compute_plan_levels", "save_verdict", "save_plan", "get_checkup", "get_watchlist"} <= names
     assert not {"continue_plan", "revise_plan", "get_candidates"} & names
+
+
+RETIRED = {"rotation_id", "funded_by_rotation_id", "research_id", "max_hold_sessions"}
+
+
+def test_tool_results_do_not_hand_the_agent_retired_plan_fields(v3_tx):
+    """换仓与研究的关联、持有天数占位是库里的旧列：get_plans、save_plan、record_trade、cancel_plan 等的结果都不带。"""
+    seed_day(v3_tx, signal=("AAAA",), quiet=("BBBB",))
+    store(v3_tx, "ZZZZ", quiet_shape())
+    plan_repo.insert_plan(v3_tx, plan_row("BBBB"))
+    v3_tx.commit()
+    env = tool_env("chat", agent="t-retired")
+    confirm(env, "AAAA")
+
+    saved = call(env, "save_plan", {"ticker": "AAAA", **TEXTS})["data"]
+    refused = call(env, "save_plan", {"ticker": "AAAA", **TEXTS})
+    plans = call(env, "get_plans", {"status": "pending"})["data"]["plans"]
+    cancelled = call(env, "cancel_plan", {"plan_id": plans[0]["id"], "request_id": "c-1", "confirmed": True})["data"]
+    trade = call(
+        env,
+        "record_trade",
+        {"ticker": "ZZZZ", "side": "buy", "quantity": 3, "price": 100, "executed_at": "2026-11-05T14:00:00+00:00",
+         "request_id": "rt-1", "confirmed": True},
+    )["data"]  # fmt: skip
+
+    assert trade["plan"]["kind"] == "adopted"
+    for name, row in (
+        ("save_plan", saved),
+        ("active_plan_exists detail", refused["detail"]),
+        ("get_plans", plans[0]),
+        ("cancel_plan", cancelled["plan"]),
+        ("record_trade", trade["plan"]),
+    ):
+        assert not RETIRED & set(row), (name, RETIRED & set(row))
+    assert len(plans) == 2 and not any(RETIRED & set(plan) for plan in plans)
+    assert v3_tx.execute("SELECT max_hold_sessions FROM v3_plans WHERE id = %s", (saved["id"],)).fetchone()[0] == 20
+
+
+def test_get_checkup_role_follows_a_holding_bought_after_the_run(v3_tx):
+    seed_day(v3_tx, signal=(), quiet=("BBBB",))
+    _holding(v3_tx, "HOLD")  # 今天运行之后才买入：没有存下来的体检行
+    env = tool_env("chat", agent="t-role")
+
+    assert call(env, "get_checkup", {"ticker": "HOLD"})["data"]["role"] == "holding"
+    assert call(env, "get_checkup", {"ticker": "BBBB"})["data"]["role"] == "watch"  # 存下来的行
+    store(v3_tx, "OTHR", quiet_shape())
+    v3_tx.commit()
+    assert call(env, "get_checkup", {"ticker": "OTHR"})["data"]["role"] == "watch"  # 名单与持仓之外
+
+
+def test_get_positions_carries_stage_and_next_target(v3_tx):
+    seed_day(v3_tx, signal=(), quiet=("BBBB",))
+    held = _holding(v3_tx, "HOLD", target2=D(112), target3=D(118), stage=0)
+    v3_tx.commit()
+    env = tool_env("chat", agent="t-pos")
+
+    row = call(env, "get_positions", {})["data"][0]
+    assert row["stage"] == 0 and row["next_target"]["number"] == 1 and D(str(row["next_target"]["price"])) == D(108)
+    plan_repo.update_plan(v3_tx, held["id"], stage=3)
+    v3_tx.commit()
+    row = call(env, "get_positions", {})["data"][0]
+    assert row["stage"] == 3 and row["next_target"] is None
