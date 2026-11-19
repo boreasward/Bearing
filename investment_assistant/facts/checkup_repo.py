@@ -98,13 +98,16 @@ def set_outcome(conn, *, ticker: str, session: date, outcome: str, reason: str |
     """Settle the day's buy signals of one ticker; only those still open (no outcome, or ``unprocessed``) change.
 
     A later confirmation in chat can therefore still settle a signal the daily run left ``unprocessed``, while
-    a ``vetoed`` or ``active_plan`` one, and the holding signals, stay as they are. Returns the rows changed."""
+    an ``active_plan`` or ``earnings`` one, and the holding signals, stay as they are. The one exception: a
+    ``planned`` outcome also replaces ``vetoed`` and ``unknown`` (a confirm in chat after the brief's veto wins, so
+    the score matches the plan that exists). Returns the rows changed."""
+    replaceable = ("vetoed", "unknown") if outcome == "planned" else ()
     with conn.cursor() as cur:
         cur.execute(
             "UPDATE v3_signals SET outcome = %s, outcome_reason = %s, plan_id = %s "
             "WHERE ticker = %s AND session = %s AND kind = ANY(%s) "
-            "AND (outcome IS NULL OR outcome = 'unprocessed')",
-            [outcome, reason, plan_id, ticker, session, list(BUY_KINDS)],
+            "AND (outcome IS NULL OR outcome = 'unprocessed' OR outcome = ANY(%s))",
+            [outcome, reason, plan_id, ticker, session, list(BUY_KINDS), list(replaceable)],
         )
         return cur.rowcount
 

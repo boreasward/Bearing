@@ -24,7 +24,7 @@ from investment_assistant.data.calendar import add_trading_days, trading_days_be
 from investment_assistant.derivation.indicators import price as price_indicators
 import investment_assistant.execution.plan_line as plan_line
 from investment_assistant.execution.basis import bars_as_of, factor_after, price_as_of
-from investment_assistant.execution.plan_levels import rule_levels
+from investment_assistant.execution.plan_levels import cent, rule_levels
 from investment_assistant.execution.positions import PositionError, build
 from investment_assistant.execution.targets import adopted_targets
 from investment_assistant.facts import plan_repo
@@ -289,10 +289,13 @@ def _fill_adopted_levels(
         levels=checkup(history, params=params)["levels"],
         level_text=LEVEL_TEXT,
     )
+    # 库约束：入场带在第一目标位之下（成本远低于收盘时目标位可能压在收盘附近）；与 toolsurface 的补录同一做法
+    entry_high = min(levels["entry_high"], cent(targets["target1"] - Decimal("0.01")))
+    entry_low = min(levels["entry_low"], entry_high)
     reason = f"补录价位：最新收盘 {price_text(close)}，止损 {price_text(levels['stop'])}（2 倍 ATR {price_text(atr)}）"
     after = {
-        "entry_low": levels["entry_low"],
-        "entry_high": levels["entry_high"],
+        "entry_low": entry_low,
+        "entry_high": entry_high,
         "stop": levels["stop"],
         "atr": atr,
         **targets,
@@ -301,8 +304,8 @@ def _fill_adopted_levels(
     plan = plan_repo.update_plan(
         conn,
         plan["id"],
-        entry_low=levels["entry_low"],
-        entry_high=levels["entry_high"],
+        entry_low=entry_low,
+        entry_high=entry_high,
         stop=levels["stop"],
         atr=atr,
         **targets,

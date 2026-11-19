@@ -689,3 +689,19 @@ def test_back_filled_review_uses_the_holding_of_the_review_day(v3_tx):
     assert (saved["stage"], saved["tranche_shares"]) == (1, 10)
     assert (saved["sell_instruction"], saved["sell_quantity"]) == ("target", 10)
     assert events_of(v3_tx, plan["id"], "target_hit")[0]["after"] == {"stage": 1, "sell_shares": 10}
+
+
+def test_adopted_fill_keeps_the_entry_band_below_target_one(v3_tx):
+    """补录持仓的成本远低于收盘：第一目标位（成本 + 1 倍风险以上）压在收盘附近，原来的入场带（收盘 ± 0.5 ATR）
+    会顶到目标位之上，违反库约束 entry_high < target1。入场带截到目标位下一分；与补录工具同一做法。"""
+    data_repo.store_bars(v3_tx, "AAA", bars(20), now=NOW)
+    plan = plan_repo.insert_plan(v3_tx, plan_row("AAA", **ADOPTED))
+    buy(v3_tx, "AAA", "a-buy", price=D(60))  # 成本 60，收盘 100：风险 60 − 96 < 0，退到 2 ATR = 4；20 日线 100 是第一个够远的价位
+    v3_tx.commit()
+
+    review(v3_tx)
+
+    saved = saved_plan(v3_tx, plan["id"])
+    assert saved["stop"] == D(96) and saved["target1"] == D(100)
+    assert saved["entry_high"] == D("99.99") and saved["entry_low"] == D(99)  # 原来的入场带 99–101，截到第一目标位下一分
+    assert saved["entry_low"] <= saved["entry_high"] < saved["target1"] < saved["target2"] < saved["target3"]

@@ -100,21 +100,42 @@ def test_set_outcome_only_touches_open_buy_signals(v3_db):
     changed = checkup_repo.set_outcome(
         conn, ticker="AAA", session=SESSION, outcome="planned", reason="出了计划", plan_id=plan["id"]
     )
-    assert changed == 2
+    assert changed == 3  # 空的、未处理的，和被否决的（后来的确认赢，见下一个测试）
     rows = {(r["ticker"], r["kind"]): r for r in checkup_repo.signals_on(conn, SESSION)}
-    for kind in ("pullback_end", "range_breakout"):
+    for kind in ("pullback_end", "range_breakout", "oversold_base"):
         row = rows[("AAA", kind)]
         assert (row["outcome"], row["outcome_reason"], row["plan_id"]) == ("planned", "出了计划", plan["id"])
-    assert (rows[("AAA", "oversold_base")]["outcome"], rows[("AAA", "oversold_base")]["outcome_reason"]) == (
-        "vetoed",
-        "否决理由",
-    )
     assert rows[("AAA", "trend_break")]["outcome"] is None
     assert rows[("BBB", "pullback_end")]["outcome"] == "active_plan"
     assert rows[("CCC", "pullback_end")]["outcome"] is None
     # nothing left to change for the same ticker, and another day is not touched
     assert checkup_repo.set_outcome(conn, ticker="AAA", session=SESSION, outcome="unknown") == 0
     assert checkup_repo.set_outcome(conn, ticker="CCC", session=date(2026, 11, 18), outcome="unknown") == 0
+
+
+def test_a_later_planned_outcome_overrides_a_veto_or_unknown(v3_db):
+    """网页对话里的确认排在简报的否决之后：计划存在，信号结果以出了计划为准；其它结果仍只补空的和未处理的。"""
+    conn = v3_db
+    checkup_repo.insert_signals(
+        conn,
+        [
+            _signal("AAA", "pullback_end", outcome="vetoed", outcome_reason="否决理由"),
+            _signal("AAA", "range_breakout", outcome="unknown"),
+            _signal("AAA", "oversold_base", outcome="active_plan"),
+        ],
+    )
+    assert checkup_repo.set_outcome(conn, ticker="AAA", session=SESSION, outcome="vetoed") == 0
+    assert checkup_repo.set_outcome(conn, ticker="AAA", session=SESSION, outcome="unknown") == 0
+    assert checkup_repo.set_outcome(conn, ticker="AAA", session=SESSION, outcome="planned", reason="确认", plan_id=None) == 2
+    rows = {r["kind"]: (r["outcome"], r["outcome_reason"]) for r in checkup_repo.signals_on(conn, SESSION)}
+    assert rows == {
+        "pullback_end": ("planned", "确认"),
+        "range_breakout": ("planned", "确认"),
+        "oversold_base": ("active_plan", None),  # 已有计划 / 财报临近的不动
+    }
+    assert [r["kind"] for r in checkup_repo.signals_on(conn, SESSION) if r["outcome"] == "planned"] == [
+        "pullback_end", "range_breakout"
+    ]
 
 
 def test_close_unprocessed(v3_db):
