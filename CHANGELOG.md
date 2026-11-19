@@ -12,7 +12,7 @@ A 股与市场档案移除（[设计 spec](docs/specs/2026-11-19-a-share-removal
 - **`v3_plans.confirmed_stop_quantity` 随 039 删除**：美股只写不读（确认止损单时记下股数，页面与接口都不展示，唯一的读取方是 A 股的「明天开盘前」）；同样的股数从 v3.3 起就写在 `stop_order_confirmed` 事件的说明里，部分卖出后的提醒走 v3.3 已有的 `stop_quantity_stale`，所以没有可见的损失（spec §5.1）。
 - **依赖**：`requirements.txt` 回到 `eee5c8c` 的版本，去掉 `baostock`、`xlrd`、`openpyxl`。
 - **测试**：新增 `tests/test_no_a_share_residue.py`（守着代码里不再出现市场档案与 A 股的残余和已删路径）与 `tests/test_migration_039.py`（一次性库：001–039 之后美股表与只跑 001–037 时一致、重跑无变化、`cn` 被删、美股表用到 038 的东西时保护中止、美股行的其余列不变）；`tests/conftest.py` 的迁移清单加上 038 与 039。
-- **测试结果**：收尾时填写。
+- **测试结果**（2026-11-19 收尾时各跑一次）：离线 pytest 961 通过、548 跳过（跳过的是需要库的用例）、1 个警告；一次性库 pytest 1509 通过、0 跳过、1 个警告（两套的警告都是 starlette testclient 的同一条第三方 DeprecationWarning，早于本版）；前端 `npm test` 72 个文件 537 通过，`svelte-check` 0 错误 0 警告；`vite build` 成功，输出到仓库之外的临时目录，没有写 `web/dist`（只有一条单个 chunk 超过 500 kB 的提示）。验收：`git diff --quiet eee5c8c -- investment_assistant` 打印 `package-identical`，`git diff --quiet e86ecb9 -- web/src` 打印 `web-identical`。
 - **上线状态**：上线五步（整库备份、执行迁移 039、重建前端并重载页面服务、清理仓库之外的 A 股产物、观察）**一步都没有执行**，每一步需用户单独授权；真实库仍停在 038，`cn` 那套表与数据都还在；`web/dist` 没有按 v3.3.2 重建，页面服务也没有重载。步骤与回滚见 [migrations-and-backup.md](docs/operations/migrations-and-backup.md#039-与-v332-上线五步需用户逐步授权未执行)。未打 tag、未推送。
 
 ## [3.4.0] - 未发布，已在 3.3.2 撤销
