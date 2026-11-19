@@ -10,9 +10,11 @@ from investment_assistant.core.knowledge import agent_text, catalog
 from investment_assistant.data import repo as data_repo
 from investment_assistant.derivation.indicators import price as price_indicators
 from investment_assistant.execution.plan_line import ACTIVE, ENDED
-from investment_assistant.facts import plan_repo, research_repo
+from investment_assistant.facts import checkup_repo, plan_repo
+from investment_assistant.facts import watchlist as watchlist_view
 from investment_assistant.facts import repo as facts_repo
 from investment_assistant.facts.agenda import agenda
+from investment_assistant.facts.checkups import checkup_for
 from investment_assistant.facts.coverage import coverage_lines
 from investment_assistant.facts.holdings import holdings_view
 from investment_assistant.facts.view import actions_by_ticker
@@ -47,23 +49,13 @@ def need_run(conn, env: ToolEnv) -> dict:
     return run
 
 
-def top_tickers(conn, env: ToolEnv) -> list[str]:
-    """当期名单前 N 只；没有运行记录时为空（brief 模式下任何标的都不在范围内）。"""
-    run = latest_run_or_none(conn, env)
-    if run is None:
-        return []
-    return [row["ticker"] for row in facts_repo.candidates(conn, run["run_id"]) if row["rank"] <= env.cfg.v3.top_n]
-
-
 def scope_tickers(conn, env: ToolEnv) -> list[str]:
-    """简报模式的范围（spec §6.5）：名单前 N 只 ∪ 当天待办里的研究股票（观察中且条件已到）。"""
-    top = top_tickers(conn, env)
-    research = [
-        row["ticker"]
-        for row in research_repo.research_by_status(conn, ("watching",))
-        if row["triggered_session"] is not None
-    ]
-    return [*top, *(ticker for ticker in research if ticker not in top)]
+    """简报模式的范围（v3.5 spec §5.4）：持仓 ∪ 待入场计划 ∪ 当天有买入信号的股票。"""
+    scope = [plan["ticker"] for plan in plan_repo.plans_by_status(conn, ("open", "pending"))]
+    for row in checkup_repo.signals_on(conn, env.session):
+        if row["kind"] in checkup_repo.BUY_KINDS and row["ticker"] not in scope:
+            scope.append(row["ticker"])
+    return scope
 
 
 def session_bars(conn, env: ToolEnv, ticker: str) -> list[dict]:
@@ -105,40 +97,34 @@ def get_market(env: ToolEnv) -> dict:
     return env.read(_read)
 
 
-def get_candidates(env: ToolEnv) -> dict:
+def get_watchlist(env: ToolEnv) -> dict:
+    """关注名单一览：每只股票的行业、趋势、今天的信号或指令、离最近关键价位的距离与计划编号。"""
+    return env.read(
+        lambda conn: watchlist_view.overview(conn, session=env.session, cutoff_at=env.cutoff_at, cfg=env.cfg)
+    )
+
+
+def get_checkup(env: ToolEnv, *, ticker: str) -> dict:
+    """某只股票当天的体检：名单或持仓里的读当天运行存下的那一行，其余的按日线现算（不写库）。"""
+    ticker = normalize_ticker(ticker)
+
     def _read(conn):
-        run = need_run(conn, env)
-        verdicts = facts_repo.verdicts(conn, env.session)
-        active = {plan["ticker"]: plan for plan in plan_repo.plans_by_status(conn, ("pending", "open"))}
-        watching = set(research_repo.watching_tickers(conn))
-        rows = [
-            {
-                "ticker": row["ticker"],
-                "rank": row["rank"],
-                "reason": row["reason"],
-                "screen_group": row["screen_group"],
-                "trigger_rules": row["trigger_rules"],
-                "setup_tier": row["setup_tier"],
-                "industry": row["industry"],
-                "industry_tier": row["industry_tier"],
-                "rs": row["rs"],
-                "in_top_n": row["rank"] <= env.cfg.v3.top_n,
-                "verdict": verdicts[row["ticker"]]["verdict"] if row["ticker"] in verdicts else None,
-                "streak": (row.get("detail") or {}).get("streak"),
-                "has_active_plan": row["ticker"] in active,
-                "plan_id": active[row["ticker"]]["id"] if row["ticker"] in active else None,
-                "has_research": row["ticker"] in watching,
-            }
-            for row in facts_repo.candidates(conn, run["run_id"])
-        ]
-        return {
-            "run_id": run["run_id"],
-            "top_n": env.cfg.v3.top_n,
-            "candidates": rows,
-            "dropped": list(run.get("dropped") or []),
-        }
+        run = latest_run_or_none(conn, env)
+        if run is not None:
+            row = checkup_repo.checkup_of(conn, run["run_id"], ticker)
+            if row is not None:
+                return row["body"]
+        industry = ((run or {}).get("factors") or {}).get("industry") or None
+        return checkup_for(
+            conn, ticker, "watch", session=env.session, cutoff_at=env.cutoff_at, cfg=env.cfg, industry=industry
+        )
 
     return env.read(_read)
+
+
+def get_signal_stats(env: ToolEnv) -> dict:
+    """信号计分：每种信号出现过几次、5 / 10 / 20 个交易日后的上涨次数与平均涨跌；不足 10 次标样本不足。"""
+    return env.read(lambda conn: watchlist_view.signal_stats(conn, env.cfg))
 
 
 def get_coverage(env: ToolEnv) -> dict:
@@ -277,7 +263,7 @@ def get_plans(
 
 
 def get_agenda(env: ToolEnv) -> dict:
-    """当天待办：持仓复查、再次上榜、二次确认队列与名额/替换（spec §9.3）。"""
+    """当天待办：持仓复查与当天买入信号的二次确认（v3.5 spec §5.4）。"""
     return env.read(lambda conn: agenda(conn, session=env.session, cfg=env.cfg, cutoff_at=env.cutoff_at))
 
 

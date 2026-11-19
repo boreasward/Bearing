@@ -19,13 +19,21 @@ CARD_KEYS = {
     "status",
     "kind",
     "levels",
+    "target_sources",
+    "stage",
+    "tranche_shares",
+    "signal_kinds",
+    "signal_kind_texts",
+    "short",
+    "short_amount",
+    "sell_instruction",
+    "sell_quantity",
     "initial_stop",
     "trailing",
     "shares",
     "valid_from",
     "valid_until",
     "start_session",
-    "max_hold_sessions",
     "next_action",
     "position",
     "held_sessions",
@@ -38,8 +46,6 @@ CARD_KEYS = {
     "end_reason",
     "close_above_entry",
     "missing_bar",
-    "rotation",
-    "funded_by",
     "stop_quantity_stale",
     "warnings",
 }
@@ -194,7 +200,8 @@ def test_holdings_group_card_fields(client, v3_tx):
     assert [card["ticker"] for card in plans] == ["AAPL"]
     card = plans[0]
     assert set(card) == CARD_KEYS
-    assert set(card["levels"]) == {"entry_low", "entry_high", "stop", "target1"}
+    assert set(card["levels"]) == {"entry_low", "entry_high", "stop", "target1", "target2", "target3"}
+    assert card["stage"] == 0 and card["signal_kinds"] == [] and card["short"] is False and card["sell_instruction"] is None
     assert isinstance(card["levels"]["entry_low"], str) and D(card["levels"]["stop"]) == D(96)
     assert set(card["position"]) == {"quantity", "avg_cost", "last_close", "unrealized_pnl", "unrealized_pct"}
     assert D(card["position"]["quantity"]) == D(10) and D(card["position"]["last_close"]) == D(100)
@@ -313,85 +320,58 @@ def test_cancel_pending_plan(client, v3_tx):
     assert not_pending.status_code == 400 and not_pending.json()["error"] == "not_pending"
 
 
-def test_cards_carry_rotation_and_funding(client, v3_tx):
-    """A 的卡片带 rotation 三个键、next_action 为 rotation_sell；B 的卡片带 funded_by 三个键；其余计划两者为 null。"""
-    from _rotation_seed import instruct, seed_c4
+def test_cards_carry_targets_stage_signals_and_short(client, v3_tx):
+    """v3.5 的计划卡：三个目标位与来源、阶段、每档股数、信号类型（键与中文）、钱不够；持仓卡带目标位卖出指令。"""
+    import seed_support as seed
 
-    ids = seed_c4(v3_tx)
-    rotation, plan_b = instruct(v3_tx, ids["a"], candidate="BBB", quantity=150)
-    plan_repo.update_plan(v3_tx, plan_b["id"], warnings=["no_room"])
+    ids = seed.seed_c4(v3_tx)
+    plan_repo.update_plan(v3_tx, ids["a"]["id"], target2=D(52), target3=D(60), target_sources=["原目标", "波段高点", "风险的 4 倍"],
+                          stage=1, tranche_shares=100, sell_instruction="target", sell_quantity=D(100))  # fmt: skip
+    pending = plan_repo.insert_plan(
+        v3_tx,
+        seed.plan_row(
+            "BBB",
+            valid_until=date(2026, 11, 20),
+            target2=D(112),
+            target3=D(118),
+            target_sources=["波段高点", "20 日线", "风险的 4 倍"],
+            signal_kinds=["pullback_end", "oversold_base"],
+            sizing={"short": True, "short_amount": "1234.50"},
+            warnings=["钱不够，差 1234.50 美元"],
+        ),
+    )
     v3_tx.commit()
+
     holdings = {card["ticker"]: card for card in client.get("/api/plans?group=holdings").json()["plans"]}
-    a_card, c_card = holdings["AAA"], holdings["CCC"]
-    assert a_card["rotation"] == {"rotation_id": rotation["id"], "sell_quantity": "150", "counterpart": "BBB"}
-    assert a_card["funded_by"] is None and a_card["stop_quantity_stale"] is False
-    assert a_card["next_action"]["kind"] == "rotation_sell"
-    assert a_card["next_action"]["text"] == "下次开盘卖出 150 股（换仓至 BBB）"
-    assert a_card["next_action"]["sell_quantity"] == "150" and a_card["next_action"]["counterpart"] == "BBB"
-    assert c_card["rotation"] is None and c_card["funded_by"] is None
-    pending = client.get("/api/plans?group=pending").json()["plans"]
-    assert [card["ticker"] for card in pending] == ["BBB"]
-    b_card = pending[0]
-    assert b_card["funded_by"] == {"rotation_id": rotation["id"], "holding_ticker": "AAA", "sell_quantity": "150"}
-    assert b_card["rotation"] is None and b_card["warnings"] == ["no_room"]
-    detail = client.get(f"/api/plans/{plan_b['id']}").json()
-    assert detail["funded_by"] == b_card["funded_by"] and "events" in detail
-    assert client.get(f"/api/plans/{ids['a']['id']}").json()["rotation"] == a_card["rotation"]
+    a_card = holdings["AAA"]
+    assert a_card["stage"] == 1 and a_card["tranche_shares"] == 100 and a_card["sell_quantity"] == "100"
+    assert a_card["sell_instruction"] == "target" and D(a_card["levels"]["target2"]) == D(52)
+    assert a_card["target_sources"] == ["原目标", "波段高点", "风险的 4 倍"]
+    assert a_card["next_action"]["kind"] == "target_sell" and a_card["next_action"]["sell_quantity"] == "100"
+    assert a_card["next_action"]["text"] == "下次开盘卖出 100 股（第 1 目标位）"
+    b_card = client.get(f"/api/plans/{pending['id']}").json()
+    assert b_card["signal_kinds"] == ["pullback_end", "oversold_base"]
+    assert b_card["signal_kind_texts"] == ["回调结束", "超跌企稳"]
+    assert b_card["short"] is True and b_card["short_amount"] == "1234.50" and b_card["warnings"] == ["钱不够，差 1234.50 美元"]
+    assert holdings["CCC"]["sell_instruction"] is None and holdings["CCC"]["short"] is False
 
 
-def test_card_stale_stop_quantity_and_rotation_exit(client, v3_tx):
-    """止损单数量待改；换仓卖光平仓的 A：三列保留、exit_reason 为 rotation，但卡片 rotation 为 null（指令不再有效）。"""
-    from _rotation_seed import add_holding, instruct, seed_c4
+def test_card_stale_stop_quantity(client, v3_tx):
+    import seed_support as seed
 
-    ids = seed_c4(v3_tx)
-    stale = add_holding(v3_tx, "STL", 151, "40", 40.0, confirmed_stop_order=D(36))
+    seed.seed_c4(v3_tx)
+    stale = seed.add_holding(v3_tx, "STL", 151, "40", 40.0, confirmed_stop_order=D(36))
     plan_repo.update_plan(v3_tx, stale["id"], stop_quantity_stale=True)
-    instruct(v3_tx, ids["a"], candidate="BBB", quantity=150)
     v3_tx.commit()
     card = client.get(f"/api/plans/{stale['id']}").json()
     assert card["stop_quantity_stale"] is True and card["next_action"]["text"] == "止损单数量需改为 151 股"
-    assert card["rotation"] is None
-    a_url = f"/api/plans/{ids['a']['id']}"
-    assert client.get(a_url).json()["rotation"]["sell_quantity"] == "150"  # open：指令还在
-
-    # 卖光后 A 平仓：sell_instruction / sell_quantity / rotation_id 三列保留，outcome.exit_reason 为 rotation
-    plan_repo.update_plan(
-        v3_tx,
-        ids["a"]["id"],
-        status="closed",
-        ended_session=SESSION,
-        end_reason="换仓卖出",
-        outcome={"realized_pnl": D(5), "exit_reason": "rotation"},
-    )
-    v3_tx.commit()
-    ended_plan = plan_repo.plan(v3_tx, ids["a"]["id"])
-    assert ended_plan["sell_instruction"] == "rotation" and ended_plan["rotation_id"] is not None
-    ended = {row["ticker"]: row for row in client.get("/api/plans?group=ended").json()["plans"]}
-    assert ended["AAA"]["outcome"]["exit_reason"] == "rotation" and ended["AAA"]["rotation"] is None
-    assert client.get(a_url).json()["rotation"] is None
 
 
-def test_withdraw_rotation_route(client, v3_tx):
-    """confirmed=false 返回复述；true 清空指令并记一行；没有指令 → 400 与错误码 no_rotation_instruction。"""
-    from _rotation_seed import instruct, seed_c4
+def test_rotation_routes_are_gone(client, v3_tx):
+    import seed_support as seed
 
-    ids = seed_c4(v3_tx)
-    instruct(v3_tx, ids["a"], candidate="BBB", quantity=150)
+    ids = seed.seed_c4(v3_tx)
     v3_tx.commit()
     url = f"/api/plans/{ids['a']['id']}/rotation/withdraw"
-    preview = client.post(url, json={"request_id": "w-1", "confirmed": False, "reason": "不换了"})
-    assert preview.status_code == 200 and preview.json()["write"] is False
-    text = preview.json()["preview"]
-    assert "AAA" in text and "150" in text and "BBB" in text
-    assert plan_repo.plan(v3_tx, ids["a"]["id"])["sell_instruction"] == "rotation"  # 复述不写
-    done = client.post(url, json={"request_id": "w-1", "confirmed": True, "reason": "不换了"})
-    assert done.status_code == 200
-    plan = plan_repo.plan(v3_tx, ids["a"]["id"])
-    assert plan["sell_instruction"] is None and plan["sell_quantity"] is None and plan["rotation_id"] is None
-    assert done.json()["event"]["event"] == "rotation_withdrawn"
-    again = client.post(url, json={"request_id": "w-2", "confirmed": True})
-    assert again.status_code == 400 and again.json()["error"] == "no_rotation_instruction"
-    unknown = client.post("/api/plans/99999/rotation/withdraw", json={"request_id": "w-3", "confirmed": True})
-    assert unknown.status_code == 404
-    missing = client.post(url, json={"confirmed": True})
-    assert missing.status_code == 400 and missing.json()["error"] == "missing_argument"
+    resp = client.post(url, json={"request_id": "w-1", "confirmed": True})
+    assert resp.status_code == 404 and resp.json() == {"error": "not found"}

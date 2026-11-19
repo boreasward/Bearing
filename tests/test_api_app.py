@@ -33,13 +33,13 @@ def test_api_routers_mount_before_the_fallback_routes(client):
             assert all(getattr(sub, "path", "").startswith("/api/") for sub in subs.routes)
 
 
-def test_research_and_retrospect_routes_before_catch_all(client):
-    """v3.2 新增的四个页面路由（研究两组 / 单份 / 放弃、复盘）也注册在两个兜底之前，
-    且都在公开 openapi 面里。"""
+def test_watchlist_and_retrospect_routes_before_catch_all(client):
+    """复盘（v3.2）与关注名单、信号计分（v3.5）的页面路由也注册在两个兜底之前，且都在公开 openapi 面里；
+    研究的三个路由已经去掉。"""
     routes = client.app.router.routes
     fallbacks = [i for i, route in enumerate(routes) if getattr(route, "path", "") == "/{full_path:path}"]
     assert len(fallbacks) == 2
-    wanted = {"/api/research", "/api/research/{research_id}", "/api/research/{research_id}/drop", "/api/retrospect"}
+    wanted = {"/api/watchlist", "/api/watchlist/{ticker}", "/api/signals/stats", "/api/retrospect"}
     indexes = []  # 惰性 IncludedRouter 形态看子路由，展开形态看路由自身（同上面的顺序测试）
     for i, route in enumerate(routes):
         subs = getattr(route, "original_router", None)
@@ -47,7 +47,9 @@ def test_research_and_retrospect_routes_before_catch_all(client):
             if getattr(candidate, "path", "") in wanted:
                 indexes.append(i)
     assert indexes and all(i < fallbacks[0] for i in indexes)
-    assert wanted <= set(client.app.openapi()["paths"])
+    paths = set(client.app.openapi()["paths"])
+    assert wanted <= paths
+    assert not {path for path in paths if "research" in path or "rotation" in path}
 
 
 def test_page_api_paths_exist(client):
@@ -67,6 +69,9 @@ def test_page_api_paths_exist(client):
         "/api/plans/{plan_id}/stop-order",
         "/api/plans/{plan_id}/raise-stop",
         "/api/plans/{plan_id}/cancel",
+        "/api/watchlist",
+        "/api/watchlist/{ticker}",
+        "/api/signals/stats",
         "/api/trades",
         "/api/cash-flows",
         "/api/reconcile",

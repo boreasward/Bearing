@@ -11,16 +11,20 @@ from investment_assistant.core.texts import quantity_value
 from investment_assistant.data import repo as data_repo
 from investment_assistant.data.identity import stock_id
 from investment_assistant.derivation.indicators import price as price_indicators
-from investment_assistant.execution.plan_levels import rule_levels, validity
+from investment_assistant.analysis.checkup import LEVEL_TEXT, checkup
+from investment_assistant.execution.plan_levels import cent, rule_levels, validity
 from investment_assistant.execution.plan_line import close_outcome, deviations
 from investment_assistant.execution.positions import PositionError, build
-from investment_assistant.execution.rotation import exposure, over_cap_sentence
+from investment_assistant.execution.targets import adopted_targets
 from investment_assistant.facts import collect as facts_collect
 from investment_assistant.facts import plan_repo
 from investment_assistant.facts import repo as facts_repo
 from investment_assistant.facts.account import account_view
+from investment_assistant.facts.checkups import signal_params
 from investment_assistant.facts.coverage import coverage, coverage_lines
+from investment_assistant.facts.exposure import exposure, over_cap_sentence
 from investment_assistant.toolsurface.env import ToolEnv
+from investment_assistant.toolsurface.planning import LEGACY_MAX_HOLD_SESSIONS
 from investment_assistant.toolsurface.validation import (
     confirmed_flag,
     datetime_arg,
@@ -39,7 +43,7 @@ EXIT_TEXT = {
     "trailing_stop": "移动止损",
     "max_hold": "持有到期",
     "thesis_broken": "论点失效",
-    "rotation": "换仓",
+    "trend_broken": "趋势破坏",
     "manual": "用户自行卖出",
 }
 
@@ -129,7 +133,9 @@ def _respond(conn, env: ToolEnv, trade: dict, *, transition: bool) -> dict:
     built = build(trades, splits=splits)
     if transition and trade["side"] == "buy":
         if plan is None:
-            plan = _adopt(conn, env, ticker, opening_request_id=trade["request_id"])
+            plan = _adopt(
+                conn, env, ticker, opening_request_id=trade["request_id"], avg_cost=built["position"]["avg_cost"]
+            )
         elif plan["status"] == "pending":
             sentences = deviations(plan=plan, price=trade["price"], quantity=trade["quantity"])
             started = trade["executed_at"].astimezone(NY).date()
@@ -230,13 +236,13 @@ def _respond(conn, env: ToolEnv, trade: dict, *, transition: bool) -> dict:
 
 
 def _partial_sell(conn, env: ToolEnv, plan: dict, trade: dict, remaining: Decimal) -> tuple[dict, Decimal | None]:
-    """没卖完的卖出（spec §6.6）：换仓指令的待卖股数减去这笔（减到 0 或以下三列一起清空，否则只更新数量）；
-    计划确认过止损单则标「数量待改」并记一行。返回 (计划, 止损单该改成的股数 | None)。"""
+    """没卖完的卖出（v3.5 spec §5.5）：目标位卖出指令的待卖股数减去这笔（减到 0 或以下指令与数量一起清空，
+    否则只更新数量）；计划确认过止损单则标「数量待改」并记一行。返回 (计划, 止损单该改成的股数 | None)。"""
     fields: dict = {}
-    if plan["sell_instruction"] == "rotation" and plan["sell_quantity"] is not None:
+    if plan["sell_instruction"] == "target" and plan["sell_quantity"] is not None:
         left = Decimal(plan["sell_quantity"]) - Decimal(trade["quantity"])
-        if left <= 0:  # 库约束：sell_instruction / rotation_id / sell_quantity 同一条 UPDATE 一起改
-            fields.update(sell_instruction=None, sell_quantity=None, rotation_id=None)
+        if left <= 0:  # 库约束：sell_instruction 与 sell_quantity 同一条 UPDATE 一起改
+            fields.update(sell_instruction=None, sell_quantity=None)
         else:
             fields["sell_quantity"] = left
     stale = plan["confirmed_stop_order"] is not None
@@ -312,18 +318,36 @@ def _sessions_since_stop_hit(plan: dict, session) -> int | None:
     return len(trading_days_between(plan["stop_hit_session"] + timedelta(days=1), session))
 
 
-def _adopt(conn, env: ToolEnv, ticker: str, opening_request_id: str | None = None) -> dict:
-    """没有有效计划的买入：宿主补录一份已买入计划（spec §6.6），价位按最新收盘的规则价位。
+def _adopt(
+    conn, env: ToolEnv, ticker: str, opening_request_id: str | None = None, avg_cost: Decimal | None = None
+) -> dict:
+    """没有有效计划的买入：宿主补录一份已买入计划（v3.5 spec §5.4），止损取最新收盘下方 2 ATR，三个目标位按
+    信号计划的同一套规则定在补录这一天，「风险」取成交均价到这个止损的距离，之后不随止损重算。
     ``opening_request_id`` 是触发补录的那笔买入：成交表只增不改（更正走作废），把它写进
     adopted 事件的 refs，复盘按事件归属时这笔开仓成交才对得上号（F1）。"""
     bars = data_repo.read_bars(conn, ticker, env.session, cutoff_at=env.cutoff_at)
     atr = price_indicators.atr14(bars) if bars else None
+    fields: dict = {key: None for key in ("entry_low", "entry_high", "stop", "target1", "target2", "target3")}
+    fields["target_sources"] = None
+    atr_value = None
     if bars and atr is not None and atr > 0:
-        levels = rule_levels(Decimal(str(bars[-1]["close"])), atr)
+        close = Decimal(str(bars[-1]["close"]))
+        levels = rule_levels(close, atr)
+        targets = adopted_targets(
+            cost=avg_cost if avg_cost is not None and avg_cost > 0 else close,
+            stop=levels["stop"],
+            atr=atr,
+            levels=checkup(bars, params=signal_params(env.cfg))["levels"],
+            level_text=LEVEL_TEXT,
+        )
+        entry_high = min(levels["entry_high"], cent(targets["target1"] - Decimal("0.01")))  # 库约束：入场带在目标位之下
+        fields.update(
+            entry_low=min(levels["entry_low"], entry_high),
+            entry_high=entry_high,
+            stop=levels["stop"],
+            **targets,
+        )
         atr_value = atr
-    else:
-        levels = {key: None for key in ("entry_low", "entry_high", "stop", "target1")}
-        atr_value = None
     valid_from, valid_until = validity(env.session, env.cfg.v3.valid_sessions)
     plan = plan_repo.insert_plan(
         conn,
@@ -332,14 +356,11 @@ def _adopt(conn, env: ToolEnv, ticker: str, opening_request_id: str | None = Non
             "ticker": ticker,
             "origin": "host",
             "entry_type": "next_open",
-            "entry_low": levels["entry_low"],
-            "entry_high": levels["entry_high"],
-            "stop": levels["stop"],
-            "target1": levels["target1"],
-            "initial_stop": levels["stop"],
+            **fields,
+            "initial_stop": fields["stop"],
             "atr": atr_value,
             "levels_source": "host",
-            "max_hold_sessions": env.cfg.v3.max_hold_default,
+            "max_hold_sessions": LEGACY_MAX_HOLD_SESSIONS,
             "valid_from": valid_from,
             "valid_until": valid_until,
             "shares": None,

@@ -198,7 +198,7 @@ CAP = f"{D(str(load_config().workbench.total_cap)):f}"  # 不依赖本机默认�
 
 def test_account_has_exposure(client, v3_tx):
     """exposure 四个键：占比 / 上限 / 剩余额度是字符串，没有账户资金时占比与额度为空。"""
-    from _rotation_seed import add_holding, seed_opening
+    from seed_support import add_holding, seed_opening
 
     with core_tx._tx() as conn:
         seed(conn)
@@ -214,7 +214,7 @@ def test_account_has_exposure(client, v3_tx):
     assert client.get("/api/account").json()["exposure"] == {
         "pct": "0.0400",
         "cap": CAP,
-        "room": "56000.00",  # 100000 × 0.6 − 4000
+        "room": "76000.00",  # 100000 × 0.8 − 4000
         "incomplete": False,
     }
 

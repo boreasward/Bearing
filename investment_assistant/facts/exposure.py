@@ -1,8 +1,8 @@
 """Position exposure against the total cap (v3.5 spec §5.4): the share of equity in open positions, the cap and the
-room left. Moved here unchanged from the rotation module; the cap is ``cfg.workbench.total_cap``.
+room left; the cap is ``cfg.workbench.total_cap``.
 
-``exposure`` is the arithmetic, ``exposure_text`` the one line the brief and the page show, ``exposure_row`` the
-read over the database."""
+``exposure`` is the arithmetic, ``exposure_text`` the one line the brief and the page show, ``over_cap_sentence`` the
+deviation line when a buy goes past the cap, ``exposure_row`` the read over the database."""
 
 from __future__ import annotations
 
@@ -52,6 +52,11 @@ def exposure_text(row: dict) -> str:
     else:
         text = f"仓位占比 {_percent(row['pct'])}%（上限 {_cap_percent(row['cap'])}%），剩余额度 ${row['room']:f}"
     return text + _INCOMPLETE_NOTE if row.get("incomplete") else text
+
+
+def over_cap_sentence(pct: Decimal, cap: Decimal) -> str:
+    """买入之后仓位占比越过上限时记进偏差记录的那句话。"""
+    return f"买入后仓位占比 {_percent(pct)}%，高于上限 {_cap_percent(cap)}%"
 
 
 def exposure_row(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConfig) -> dict:

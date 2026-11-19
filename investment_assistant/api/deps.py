@@ -15,7 +15,7 @@ from investment_assistant.toolsurface.env import ToolEnv, make_env
 
 # 这些码表示「要读写的对象不存在」，映射 404；其余 ValueError（校验拒绝）一律 400。
 NOT_FOUND_CODES = frozenset(
-    {"no_run", "no_brief", "no_chat", "unknown_plan", "unknown_target", "unknown_research", "unknown_call"}
+    {"no_run", "no_brief", "no_chat", "unknown_plan", "unknown_target", "unknown_ticker", "unknown_call"}
 )
 
 
@@ -59,7 +59,7 @@ def forward(fn: Callable[..., Any], env: ToolEnv, kwargs: dict) -> Any:
 
 
 def exposure_payload(row: dict) -> dict:
-    """仓位占比行（facts.rotation.exposure_row）转成接口形状：pct / cap / room 是字符串（占比与额度可能为
+    """仓位占比行（facts.exposure.exposure_row）转成接口形状：pct / cap / room 是字符串（占比与额度可能为
     None），incomplete 是布尔（接口契约表 v3.3）。"""
 
     def _text(value):

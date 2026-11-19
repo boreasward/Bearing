@@ -1,5 +1,5 @@
-"""GET /api/today：今日操作与账户条（spec §12）。由当前状态直接算；没有运行记录时页面照常
-打开（session=null、actions=[]），账户条仍按已有账本显示。"""
+"""GET /api/today：今日操作、当天的买入信号与账户条（spec §12，v3.5 spec §5.9）。由当前状态直接算；没有运行记录时
+页面照常打开（session=null、actions=[]、signals=[]），账户条仍按已有账本显示。"""
 
 from __future__ import annotations
 
@@ -11,10 +11,11 @@ from fastapi import APIRouter
 from investment_assistant.api import deps
 from investment_assistant.config import AssistantConfig, load_config
 from investment_assistant.core.texts import money_value
-from investment_assistant.facts import plan_repo, research_repo
+from investment_assistant.facts import plan_repo
 from investment_assistant.facts.account import account_view
-from investment_assistant.facts.rotation import exposure_row
+from investment_assistant.facts.exposure import exposure_row
 from investment_assistant.facts.view import today_actions
+from investment_assistant.facts.watchlist import signals_today
 
 router = APIRouter(prefix="/api")
 
@@ -43,12 +44,12 @@ def _account_row(conn, *, session: date | None, cutoff_at: datetime, cfg: Assist
     }
 
 
-def _counts(conn, actions: list) -> dict:
+def _counts(conn, actions: list, signals: list) -> dict:
     return {
         "actions": len(actions),
         "holdings": len(plan_repo.plans_by_status(conn, ("open",))),
         "pending": len(plan_repo.plans_by_status(conn, ("pending",))),
-        "watching": len(research_repo.research_by_status(conn, ("watching",))),
+        "signals": len(signals),
     }
 
 
@@ -64,7 +65,8 @@ def get_today():
                     "session": None,
                     "cutoff_at": now,
                     "actions": [],
-                    "counts": _counts(conn, []),
+                    "signals": [],
+                    "counts": _counts(conn, [], []),
                     "account": _account_row(conn, session=None, cutoff_at=now, cfg=load_config()),
                 }
             )
@@ -72,11 +74,13 @@ def get_today():
 
     def _read(conn):
         actions = today_actions(conn, session=env.session, cutoff_at=env.cutoff_at, cfg=env.cfg)
+        signals = signals_today(conn, env.session)
         return {
             "session": env.session,
             "cutoff_at": env.cutoff_at,
             "actions": actions,
-            "counts": _counts(conn, actions),
+            "signals": signals,
+            "counts": _counts(conn, actions, signals),
             "account": _account_row(conn, session=env.session, cutoff_at=env.cutoff_at, cfg=env.cfg),
         }
 

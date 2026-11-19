@@ -9,7 +9,7 @@ from investment_assistant.api import deps
 from investment_assistant.facts import plan_repo
 from investment_assistant.facts import repo as facts_repo
 from investment_assistant.facts.account import account_view
-from investment_assistant.facts.rotation import exposure_row
+from investment_assistant.facts.exposure import exposure_row
 from investment_assistant.toolsurface import chat as chat_tools
 from investment_assistant.toolsurface import ledger as ledger_tools
 

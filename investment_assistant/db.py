@@ -144,8 +144,7 @@ def upsert_watchlist_item(
 ) -> dict[str, Any]:
     """Insert or partially update one watchlist row (recovered from commit d082400, spec §10).
 
-    A field left out stays as it is; ``industry`` and ``chain_note`` (v3.5, migration 040) are written to the
-    row but not part of the returned dict, whose keys stay the ones of the original watchlist columns."""
+    A field left out stays as it is; ``industry`` and ``chain_note`` are the v3.5 columns (migration 040)."""
     payload: dict[str, Any] = {"ticker": _normalize_watchlist_ticker(ticker)}
     for field in _WATCHLIST_FIELDS:
         value = locals()[field]
@@ -178,7 +177,7 @@ def upsert_watchlist_item(
             cur.execute(
                 f"""UPDATE watchlist_items SET {assignments}, updated_at=clock_timestamp()
                 WHERE ticker=%(ticker)s AND updated_at=%(expected_updated_at)s
-                RETURNING ticker,status,thesis,tags,created_at,updated_at""",
+                RETURNING ticker,status,thesis,tags,created_at,updated_at,industry,chain_note""",
                 payload,
             )
         else:
@@ -187,13 +186,13 @@ def upsert_watchlist_item(
                 f"""INSERT INTO watchlist_items(ticker,status,thesis,tags,industry,chain_note)
                 VALUES (%(ticker)s,%(status)s,%(thesis)s,%(tags)s,%(industry)s,%(chain_note)s)
                 ON CONFLICT(ticker) DO UPDATE SET {assignments}, updated_at=clock_timestamp()
-                RETURNING ticker,status,thesis,tags,created_at,updated_at""",
+                RETURNING ticker,status,thesis,tags,created_at,updated_at,industry,chain_note""",
                 payload,
             )
         row = cur.fetchone()
     if row is None:
         raise WatchlistConflict("关注记录已修改或删除，请重新读取后再编辑")
-    return dict(zip(["ticker", "status", "thesis", "tags", "created_at", "updated_at"], row))
+    return dict(zip(["ticker", "status", "thesis", "tags", "created_at", "updated_at", "industry", "chain_note"], row))
 
 
 def count_watchlist_items(conn) -> int:

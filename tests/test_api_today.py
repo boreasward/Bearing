@@ -1,4 +1,4 @@
-"""GET /api/today：今日操作与账户条；没有运行记录时页面照常打开（接口契约表第一行）。"""
+"""GET /api/today：今日操作、当天的买入信号与账户条；没有运行记录时页面照常打开（接口契约表第一行）。"""
 
 import re
 from datetime import UTC, date, datetime, timedelta
@@ -7,7 +7,7 @@ from decimal import Decimal as D
 import investment_assistant.core.tx as core_tx
 from investment_assistant.config import load_config
 from investment_assistant.data import repo as data_repo
-from investment_assistant.facts import plan_repo
+from investment_assistant.facts import checkup_repo, plan_repo
 from investment_assistant.facts import repo as facts_repo
 
 SESSION = date(2026, 11, 4)
@@ -120,10 +120,10 @@ def test_today_returns_actions_and_account(client, v3_tx):
         "quantity",
         "reason",
         "sell_quantity",
-        "counterpart",
         "stale_quantity",
     }
-    assert action["sell_quantity"] is None and action["counterpart"] is None and action["stale_quantity"] is False
+    assert action["sell_quantity"] is None and action["stale_quantity"] is False
+    assert body["signals"] == [] and body["counts"]["signals"] == 0
     assert action["ticker"] == "AAPL" and action["stop"] is not None
     account = body["account"]
     assert set(account) == {"cash", "equity", "unrealized_pnl", "realized_pnl", "cash_negative", "notes", "exposure"}
@@ -141,61 +141,79 @@ def test_today_without_run_is_empty_but_account_present(client, v3_tx):
     body = resp.json()
     assert body["session"] is None and body["actions"] == []
     assert body["account"]["cash"] is None and body["account"]["notes"] == []
-    assert body["counts"] == {"actions": 0, "holdings": 0, "pending": 0, "watching": 0}
+    assert body["signals"] == [] and body["counts"] == {"actions": 0, "holdings": 0, "pending": 0, "signals": 0}
 
 
-def test_counts_reflect_actions_plans_and_research(client, v3_tx):
-    from investment_assistant.facts import research_repo
-
+def test_counts_reflect_actions_plans_and_signals(client, v3_tx):
     seed(v3_tx)
     holding = plan_repo.active_plan(v3_tx, "AAPL")
     assert holding is not None
     for ticker in ("MSFT", "NVDA"):
         plan_repo.insert_plan(v3_tx, {**holding, "ticker": ticker, "status": "pending"})
-    research_repo.insert_research(
+    checkup_repo.insert_signals(
         v3_tx,
-        {
-            "ticker": "MU",
-            "thesis": "观察",
-            "origin": "chat",
-            "created_session": SESSION,
-            "valid_until": SESSION + timedelta(days=7),
-        },
+        [{"ticker": "MU", "session": SESSION, "kind": "pullback_end", "close": D(100), "stop": D(96)}],
     )
     v3_tx.commit()
     body = client.get("/api/today").json()
-    assert body["counts"] == {"actions": 1, "holdings": 1, "pending": 2, "watching": 1}
+    assert body["counts"] == {"actions": 1, "holdings": 1, "pending": 2, "signals": 1}
     assert len(body["actions"]) == body["counts"]["actions"]
 
 
-def test_today_has_exposure_and_rotation_action(client, v3_tx):
-    """C18：account.exposure 的四个键（字符串）；换仓卖出行带 sell_quantity / counterpart。"""
-    from _rotation_seed import instruct, seed_c4
+def test_today_lists_the_days_signals_with_their_outcomes(client, v3_tx):
+    seed(v3_tx)
+    checkup_repo.insert_signals(
+        v3_tx,
+        [
+            {"ticker": "MU", "session": SESSION, "kind": "pullback_end", "close": D(100), "stop": D(96)},
+            {"ticker": "MU", "session": SESSION, "kind": "oversold_base", "close": D(100), "stop": D(95)},
+            {"ticker": "AMD", "session": SESSION, "kind": "range_breakout", "close": D(50), "stop": D(47),
+             "outcome": "vetoed", "outcome_reason": "财报前后风险大"},
+            {"ticker": "AAPL", "session": SESSION, "kind": "weakening", "close": D(100)},
+            {"ticker": "MU", "session": date(2026, 11, 3), "kind": "pullback_end", "close": D(99), "stop": D(95)},
+        ],
+    )  # fmt: skip
+    v3_tx.commit()
 
-    ids = seed_c4(v3_tx)
-    instruct(v3_tx, ids["a"], candidate="BBB", quantity=150)
+    signals = client.get("/api/today").json()["signals"]
+
+    assert [row["ticker"] for row in signals] == ["AMD", "MU"]  # 只列当天的买入信号，持仓信号与往日的不列
+    amd, mu = signals
+    assert amd["kinds"] == ["range_breakout"] and amd["kind_texts"] == ["整理突破"]
+    assert amd["outcome"] == "vetoed" and amd["outcome_text"] == "已否决" and amd["reason"] == "财报前后风险大"
+    assert mu["kinds"] == ["pullback_end", "oversold_base"] and mu["outcome"] is None and mu["plan_id"] is None
+    assert mu["stop"] == "96.00" and mu["close"] == "100.00"
+
+
+def test_today_has_exposure_and_a_target_sell_action(client, v3_tx):
+    """account.exposure 的四个键（字符串）；目标位卖出行带 sell_quantity。"""
+    import seed_support as seed
+
+    seed.seed_c4(v3_tx)
+    plan_repo.update_plan(v3_tx, plan_repo.active_plan(v3_tx, "AAA")["id"], sell_instruction="target",
+                          sell_quantity=D(100), stage=1)  # fmt: skip
     v3_tx.commit()
     body = client.get("/api/today").json()
     exposure = body["account"]["exposure"]
     assert set(exposure) == {"pct", "cap", "room", "incomplete"}
-    # 总资产 100160.50，持仓市值 301×40 + 1000×42.98 = 55020.00：占比 0.5493，上限 0.6，剩余 100160.50×0.6 − 55020
+    # 总资产 100160.50，持仓市值 301×40 + 1000×42.98 = 55020.00：占比 0.5493，上限 0.8，剩余 100160.50×0.8 − 55020
     cap = f"{D(str(load_config().workbench.total_cap)):f}"  # 不依赖本机默认配置
-    assert exposure == {"pct": "0.5493", "cap": cap, "room": "5076.30", "incomplete": False}
-    rotation = next(row for row in body["actions"] if row["kind"] == "rotation_sell")
-    assert rotation["ticker"] == "AAA" and rotation["sell_quantity"] == "150" and rotation["counterpart"] == "BBB"
-    assert rotation["text"] == "下次开盘卖出 150 股（换仓至 BBB）" and rotation["stale_quantity"] is False
+    assert exposure == {"pct": "0.5493", "cap": cap, "room": "25108.40", "incomplete": False}
+    target = next(row for row in body["actions"] if row["kind"] == "target_sell")
+    assert target["ticker"] == "AAA" and target["sell_quantity"] == "100"
+    assert target["text"] == "下次开盘卖出 100 股（第 1 目标位）" and target["stale_quantity"] is False
     plain = [row for row in body["actions"] if row["ticker"] == "CCC"]
-    assert plain and plain[0]["sell_quantity"] is None and plain[0]["counterpart"] is None
+    assert plain and plain[0]["sell_quantity"] is None
 
 
 def test_today_stale_stop_quantity_row(client, v3_tx):
-    """C10：止损单数量待改的持仓行 stale_quantity 为真，文字写明新数量。"""
-    from _rotation_seed import add_holding, holding_review, seed_c4
+    """止损单数量待改的持仓行 stale_quantity 为真，文字写明新数量。"""
+    import seed_support as seed
 
-    seed_c4(v3_tx)
-    stale = add_holding(v3_tx, "STL", 151, "40", 40.0, confirmed_stop_order=D(36))
+    seed.seed_c4(v3_tx)
+    stale = seed.add_holding(v3_tx, "STL", 151, "40", 40.0, confirmed_stop_order=D(36))
     plan_repo.update_plan(v3_tx, stale["id"], stop_quantity_stale=True)
-    holding_review(v3_tx, stale["id"], "holds")
+    seed.holding_review(v3_tx, stale["id"], "holds")
     v3_tx.commit()
     row = next(row for row in client.get("/api/today").json()["actions"] if row["ticker"] == "STL")
     assert row["kind"] == "stop_order" and row["stale_quantity"] is True

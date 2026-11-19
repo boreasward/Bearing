@@ -130,7 +130,7 @@ def test_retrospect_empty_and_with_records(client, v3_tx):
     assert empty_body["empty"] is True and empty_body["records"] == []
     assert date.fromisoformat(empty_body["weekly"]["week_start"]).weekday() == 0  # 周边界在（ISO 周一）
     assert empty_body["weekly"]["week_start"] <= empty_body["weekly"]["week_end"]
-    assert empty_body["rules"]["realized"] == {"trigger_rules": [], "setup_tier": [], "industry": []}
+    assert empty_body["rules"]["realized"] == {"signal_kinds": [], "industry": []}
 
     with core_tx._tx() as conn:
         _run(conn, "run-0", D0)
@@ -140,7 +140,7 @@ def test_retrospect_empty_and_with_records(client, v3_tx):
     body = empty.json()
     assert body["empty"] is True and body["records"] == []
     assert body["weekly"]["week_start"] == D1.isoformat() and body["weekly"]["week_end"] == SESSION.isoformat()
-    assert body["rules"]["realized"] == {"trigger_rules": [], "setup_tier": [], "industry": []}
+    assert body["rules"]["realized"] == {"signal_kinds": [], "industry": []}
 
     with core_tx._tx() as conn:
         _seed_one_expired(conn)
@@ -150,7 +150,7 @@ def test_retrospect_empty_and_with_records(client, v3_tx):
     assert record["ticker"] == "AAPL" and record["status"] == "expired"
     assert record["hypothetical"]["status"] == "exited"
     # 样本 1 < min_sample 10：假设表该组 insufficient、三项为 None（spec §5.5）
-    assert filled["rules"]["hypothetical"]["trigger_rules"] == [
+    assert filled["rules"]["hypothetical"]["signal_kinds"] == [
         {"group": "pullback", "sample": 1, "win_rate": None, "avg_r": None, "total_r": None, "insufficient": True}
     ]
     assert filled["weekly"]["ended"] == 1  # 结束日 11/3 落在本周
@@ -196,60 +196,9 @@ def test_bad_week_400(client, v3_tx):
     assert client.get("/api/retrospect?limit=101").status_code == 400
 
 
-ROTATION_RECORD_KEYS = {
-    "rotation_id",
-    "session",
-    "origin",
-    "candidate",
-    "verdict",
-    "verdict_text",
-    "holding_ticker",
-    "reasons",
-    "weakness",
-    "sell_quantity",
-    "buy_shares",
-    "fee_estimate",
-    "execution",
-    "compare",
-}
-ROTATION_GROUP_KEYS = {"sample", "enough", "b_win_rate", "mean_diff"}
-
-
-def test_retrospect_has_rotations_block(client, v3_tx):
-    """rotations 的键与接口契约一致；空库 records 为 []；weekly.rotations 逐行带五个键。"""
-    empty = client.get("/api/retrospect").json()
-    assert set(empty["rotations"]) == {"records", "summary", "min_sample"}
-    assert empty["rotations"]["records"] == [] and empty["rotations"]["min_sample"] == 10
-    assert empty["weekly"]["rotations"] == []
-
-    import _rotation_seed as rot
-
-    ids = rot.seed_c4(v3_tx)
-    half = rot.add_rotation(
-        v3_tx, session=D2, verdict="half", origin="brief", holding=(ids["a"]["id"], "AAA"), request_id="r-1"
-    )
-    hold = rot.add_rotation(v3_tx, session=SESSION, verdict="hold", origin="chat", candidate="FFF", request_id="r-2")
-    v3_tx.commit()
+def test_retrospect_has_no_rotation_block(client, v3_tx):
+    """v3.5：换仓复盘去掉；周报带当周信号汇总（signals.total 与按信号类型的出现次数、出计划次数）。"""
     body = client.get("/api/retrospect").json()
-    block = body["rotations"]
-    assert [row["rotation_id"] for row in block["records"]] == [hold["id"], half["id"]]
-    for row in block["records"]:
-        assert set(row) == ROTATION_RECORD_KEYS
-    held, switched = block["records"]
-    assert held["verdict"] == "hold" and held["verdict_text"] == "继续持有"
-    assert held["execution"] is None and held["compare"] is None and held["holding_ticker"] is None
-    assert held["fee_estimate"] == "0.00" and held["sell_quantity"] is None and held["buy_shares"] is None
-    assert switched["verdict_text"] == "半仓换" and switched["sell_quantity"] == "150"
-    assert switched["execution"]["state"] == "pending" and switched["execution"]["bought"] is False
-    assert set(switched["execution"]) == {"state", "sold_quantity", "sold_session", "bought"}
-    assert switched["fee_estimate"] == "2.00" and switched["buy_shares"] == "217"  # 股数去尾零、手续费取到分
-    assert {item["horizon"] for item in switched["compare"]} == {5, 10, 20}
-    assert set(switched["compare"][0]) == {"horizon", "status", "a_pct", "b_pct", "diff"}
-    summary = block["summary"]
-    assert set(summary) == {"counts", "executed", "fee_total", "switched", "held"}
-    assert summary["fee_total"] == "0.00"  # 还没执行的换仓不计手续费
-    assert summary["counts"] == {"hold": 1, "half": 1, "full": 0} and summary["executed"] == 0
-    assert set(summary["switched"]) == ROTATION_GROUP_KEYS and set(summary["held"]) == ROTATION_GROUP_KEYS
-    assert summary["switched"]["enough"] is False and summary["switched"]["b_win_rate"] is None
-    week = body["weekly"]["rotations"]
-    assert week and set(week[0]) == {"session", "candidate", "verdict", "verdict_text", "holding_ticker"}
+    assert "rotations" not in body and "rotations" not in body["weekly"]
+    assert body["weekly"]["signals"] == {"total": 0, "kinds": []}
+    assert {"realized", "hypothetical"} <= set(body["rules"])

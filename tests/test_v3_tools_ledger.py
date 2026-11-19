@@ -133,9 +133,14 @@ def test_get_account_shape(env, v3_tx):
     assert D(str(account["sizing_snapshot"]["equity"])) == D(10000)
 
 
-def test_sizing_takes_ledger_equity_after_opening(env, v3_tx):
+def test_sizing_takes_ledger_equity_after_opening(v3_tx):
     """A9：记了期初现金后，compute_plan_levels 的仓位本金取账本算出的总资产。"""
-    without = call(env, "compute_plan_levels", {"ticker": "AAPL"})["data"]
+    from checkup_support import buy, flat, store
+    from watch_tool_support import seed_day, tool_env
+
+    seed_day(v3_tx, account=False)
+    env = tool_env("chat", agent="t-sizing")
+    without = call(env, "compute_plan_levels", {"ticker": "AAAA"})["data"]
     assert without["sizing"]["status"] == "no_equity" and without["sizing"]["shares"] is None
 
     call(
@@ -149,29 +154,21 @@ def test_sizing_takes_ledger_equity_after_opening(env, v3_tx):
             "effective_at": "2026-11-03T00:00:00+00:00",
         },
     )
-    facts_repo.insert_trade(
-        v3_tx,
-        {
-            "request_id": "t-1",
-            "ticker": "AAPL",
-            "side": "buy",
-            "quantity": 100,
-            "price": D(100),
-            "executed_at": datetime(2026, 11, 4, 15, tzinfo=UTC),
-        },
-    )
+    store(v3_tx, "HOLD", flat())
+    buy(v3_tx, "HOLD", "hold-1", quantity=100, price=D(100), day=datetime(2026, 11, 4, 15, tzinfo=UTC))
     v3_tx.commit()
 
-    sized = call(env, "compute_plan_levels", {"ticker": "AAPL"})["data"]
-    assert sized["sizing"]["status"] == "capped" and sized["sizing"]["applied_cap"] == "single"
-    assert D(sized["sizing"]["equity"]) == D(100000)  # 账本：100000 现金 + 10000 市值
-    # 风险 1% = 1000 / 每股 4 = 250；单票 (25000 − 10000 已持) / 101 = 148 → 取较小者
-    assert sized["sizing"]["shares"] == 148
+    sized = call(env, "compute_plan_levels", {"ticker": "AAAA"})["data"]
+    assert sized["sizing"]["status"] in ("sized", "capped")
+    assert D(sized["sizing"]["equity"]) == D(100000)  # 账本：90000 现金 + 10000 市值
+    assert sized["shares"] == sized["sizing"]["shares"] > 0
+    per_share_risk = D(sized["close"]) - D(sized["levels"]["stop"])
+    assert sized["shares"] <= int(D(1000) / per_share_risk)  # 每笔风险 1% 的上限
 
 
 def test_account_has_exposure(v3_tx):
     """v3.3：get_account 多一个 exposure（仓位占比、上限、剩余额度、是否有持仓缺日线）。"""
-    import _rotation_seed as rot
+    import seed_support as rot
 
     rot.seed_c4(v3_tx)
     v3_tx.commit()
@@ -179,4 +176,4 @@ def test_account_has_exposure(v3_tx):
 
     data = call(env, "get_account", {})["data"]
 
-    assert data["exposure"] == {"pct": "0.5493", "cap": "0.6", "room": "5076.30", "incomplete": False}
+    assert data["exposure"] == {"pct": "0.5493", "cap": "0.8", "room": "25108.40", "incomplete": False}

@@ -15,8 +15,6 @@ from investment_assistant.toolsurface import chat as chat_tools
 from investment_assistant.toolsurface import ledger as ledger_tools
 from investment_assistant.toolsurface import planning, reads
 from investment_assistant.toolsurface import plans as plan_tools
-from investment_assistant.toolsurface import rotation as rotation_tools
-from investment_assistant.toolsurface import research as research_tools
 from investment_assistant.toolsurface import watchlist as watchlist_tools
 from investment_assistant.toolsurface.env import ToolEnv
 
@@ -50,11 +48,26 @@ _DEFS: tuple[ToolDef, ...] = (
         _schema({}),
     ),
     ToolDef(
-        "get_candidates",
-        reads.get_candidates,
+        "get_watchlist",
+        reads.get_watchlist,
         BOTH,
-        "读取当日规则名单：每只的排名、理由行、形态与行业档位、相对强度、连续上榜天数、"
-        "是否前 N 只、已有结论与是否有有效计划；末尾列当天掉出名单的股票及原因。",
+        "读取关注名单一览：每只股票（含持仓）的行业、链条位置、趋势、今天的信号或指令、离最近上下关键价位的距离与计划编号；"
+        "有信号的在前，持仓其次。",
+        _schema({}),
+    ),
+    ToolDef(
+        "get_checkup",
+        reads.get_checkup,
+        BOTH,
+        "读取某只股票当天的体检：趋势与理由、上下关键价位、当天的买入与持仓信号、估值、财报与行业背景；"
+        "名单或持仓里的读当天存下的那一行，名单外的按日线现算（不入库）。",
+        _schema({"ticker": _STRING}, ("ticker",)),
+    ),
+    ToolDef(
+        "get_signal_stats",
+        reads.get_signal_stats,
+        BOTH,
+        "读取信号计分：每种信号出现过几次，5 / 10 / 20 个交易日后的上涨次数与平均涨跌；不足 10 次标样本不足，不能当结论。",
         _schema({}),
     ),
     ToolDef(
@@ -133,7 +146,7 @@ _DEFS: tuple[ToolDef, ...] = (
         "get_agenda",
         reads.get_agenda,
         BOTH,
-        "读取当天待办：持仓复查、再次上榜的待入场计划、新的二次确认队列、剩余名额与替换候选；"
+        "读取当天待办：持仓复查与当天买入信号的二次确认队列、一句话总结是否已写；"
         "会话开始时先调它，按它逐项做。",
         _schema({}),
     ),
@@ -145,64 +158,11 @@ _DEFS: tuple[ToolDef, ...] = (
         _schema({"concept_id": _STRING}),
     ),
     ToolDef(
-        "get_research",
-        research_tools.get_research,
-        BOTH,
-        "读取研究：缺省返回全部观察中的研究；可按状态、股票或编号过滤，每份带变化记录时间线。",
-        _schema({"status": _STRING, "ticker": _STRING, "research_id": {"type": "integer"}}),
-    ),
-    ToolDef(
-        "start_research",
-        research_tools.start_research,
-        CHAT_ONLY,
-        "用户点名发起研究（仅对话模式）：股票与论点建一份观察中的研究并记 created，"
-        "有效期为配置的交易日数；该股票已有有效计划或观察中的研究时拒绝并返回那份；"
-        "先复述，confirmed 为真才写，按 request_id 幂等。",
-        _schema(
-            {"ticker": _STRING, "thesis": _STRING, "request_id": _STRING, "confirmed": {"type": "boolean"}},
-            ("ticker", "thesis", "request_id", "confirmed"),
-        ),
-    ),
-    ToolDef(
-        "conclude_research",
-        research_tools.conclude_research,
-        BOTH,
-        "保存研究结论三选一（ready 可以出计划 / watch 值得盯 / reject 否决），附理由、反证与引用；"
-        "watch 带新条件是用户写入（先复述条件，confirmed 为真才写），简报模式不能改条件，有效期从当天重算。",
-        _schema(
-            {
-                "research_id": {"type": "integer"},
-                "verdict": _STRING,
-                "reasons": _STRING,
-                "counter": _STRING,
-                "refs": _STRINGS,
-                "condition": {"type": "object"},
-                "request_id": _STRING,
-                "confirmed": {"type": "boolean"},
-            },
-            ("research_id", "verdict", "reasons"),
-        ),
-    ),
-    ToolDef(
-        "drop_research",
-        research_tools.drop_research,
-        CHAT_ONLY,
-        "放弃一份观察中的研究（仅对话模式，页面也转发它）；先复述，confirmed 为真才写，按 request_id 幂等。",
-        _schema(
-            {
-                "research_id": {"type": "integer"},
-                "request_id": _STRING,
-                "confirmed": {"type": "boolean"},
-                "reason": _STRING,
-            },
-            ("research_id", "request_id", "confirmed"),
-        ),
-    ),
-    ToolDef(
         "compute_plan_levels",
         planning.compute_plan_levels,
         BOTH,
-        "按宿主算术计算某只股票的计划价位、有效期与按风险预算的股数；出计划前先调它。",
+        "按宿主算术读出某只股票当天买入信号对应的计划：入场区间、止损、三个目标位及来源、有效期、按风险预算的股数、"
+        "钱够不够（short）与警告；当天没有买入信号时报 no_signal。出计划前先调它。",
         _schema({"ticker": _STRING}, ("ticker",)),
     ),
     ToolDef(
@@ -210,7 +170,7 @@ _DEFS: tuple[ToolDef, ...] = (
         planning.save_verdict,
         BOTH,
         "保存对某只股票的二次确认结论（confirm / veto / unknown），需给出理由；confirm 与 veto 要引用看过的工具调用；"
-        "对有待入场计划的股票保存 veto 会把该计划作废。",
+        "veto 与 unknown 把当天的买入信号记成已否决、无法判断，不出计划；对有待入场计划的股票保存 veto 会把该计划作废。",
         _schema(
             {"ticker": _STRING, "verdict": _STRING, "reasons": _STRING, "counter": _STRING, "refs": _STRINGS},
             ("ticker", "verdict", "reasons"),
@@ -220,99 +180,19 @@ _DEFS: tuple[ToolDef, ...] = (
         "save_plan",
         planning.save_plan,
         BOTH,
-        "保存某只已确认股票的交易计划；价位缺省取宿主规则价位，也可自带（须过宿主校验）；股数永远由宿主计算；"
-        "该股票已有有效计划、或名额已满且不满足替换规则时拒绝。",
+        "保存某只已确认股票的交易计划；只给论点、作废条件、反证与引用，价位、三个目标位、股数与有效期全由宿主按当天买入信号算，"
+        "带 levels / stop / target1–3 / shares / quantity / max_hold_sessions 一律拒绝；当天没有买入信号、"
+        "该股票已有有效计划、财报在有效期内、买不起 1 股时拒绝；钱不够时照常保存并在警告里写差额。",
         _schema(
             {
                 "ticker": _STRING,
                 "thesis": _STRING,
                 "invalidation": _STRING,
                 "entry_type": _STRING,
-                "max_hold_sessions": {"type": "integer"},
-                "levels": {"type": "object"},
                 "counter": _STRING,
                 "refs": _STRINGS,
             },
             ("ticker", "thesis", "invalidation"),
-        ),
-    ),
-    ToolDef(
-        "get_rotation_table",
-        rotation_tools.get_rotation_table,
-        BOTH,
-        "读取换仓比较表：仅当某只已确认的候选被待办标明「仓位已到上限、需要比较」时调用；列出候选的名次、规则价位、"
-        "计划风险与各持仓的占比、盈亏、止损距离、相对强度、当天复查结论，以及半仓 / 全仓换仓后候选能买多少股、"
-        "手续费估计与最近的换仓频率；额度足够时拒绝。",
-        _schema({"ticker": _STRING}, ("ticker",)),
-    ),
-    ToolDef(
-        "save_rotation",
-        rotation_tools.save_rotation,
-        BOTH,
-        "保存换仓结论（hold 继续持有 / half 半仓换 / full 全仓换）：缺省继续持有；半仓或全仓必须选定一只可比持仓"
-        "（holding_plan_id）、写明它哪里没按预期走（weakness）、回应表里的手续费（cost_response），引用里要有一次"
-        "对它的单只读取，并同一次调用里带候选的论点与作废条件；卖出股数、买入股数与价位全由宿主算，入参里没有任何"
-        "数字字段；对话模式先复述（含最近换仓次数），confirmed 为真才写，必须带 request_id。",
-        _schema(
-            {
-                "ticker": _STRING,
-                "verdict": _STRING,
-                "reasons": _STRING,
-                "holding_plan_id": {"type": "integer"},
-                "weakness": _STRING,
-                "counter": _STRING,
-                "cost_response": _STRING,
-                "refs": _STRINGS,
-                "thesis": _STRING,
-                "invalidation": _STRING,
-                "entry_type": _STRING,
-                "max_hold_sessions": {"type": "integer"},
-                "request_id": _STRING,
-                "confirmed": {"type": "boolean"},
-            },
-            ("ticker", "verdict", "reasons"),
-        ),
-    ),
-    ToolDef(
-        "withdraw_rotation",
-        rotation_tools.withdraw_rotation,
-        CHAT_ONLY,
-        "撤回一只持仓上还没执行完的换仓卖出指令（仅对话模式，页面也转发它）；先复述，confirmed 为真才写，"
-        "按 request_id 幂等；候选的计划不动。",
-        _schema(
-            {
-                "plan_id": {"type": "integer"},
-                "request_id": _STRING,
-                "confirmed": {"type": "boolean"},
-                "reason": _STRING,
-            },
-            ("plan_id", "request_id", "confirmed"),
-        ),
-    ),
-    ToolDef(
-        "continue_plan",
-        plan_tools.continue_plan,
-        BOTH,
-        "延续一份再次上榜且当天重新确认的待入场计划：数字不变，有效期从今天重算，股数按当天总资产重算。",
-        _schema({"plan_id": {"type": "integer"}, "refs": _STRINGS}, ("plan_id",)),
-    ),
-    ToolDef(
-        "revise_plan",
-        plan_tools.revise_plan,
-        BOTH,
-        "修订一份再次上榜且当天重新确认的待入场计划：改价位 / 论点 / 作废条件 / 最长持有，"
-        "必须写明改了什么和原因；价位照样过宿主校验。",
-        _schema(
-            {
-                "plan_id": {"type": "integer"},
-                "reason": _STRING,
-                "levels": {"type": "object"},
-                "thesis": _STRING,
-                "invalidation": _STRING,
-                "max_hold_sessions": {"type": "integer"},
-                "refs": _STRINGS,
-            },
-            ("plan_id", "reason"),
         ),
     ),
     ToolDef(
@@ -335,7 +215,7 @@ _DEFS: tuple[ToolDef, ...] = (
         "save_summary",
         plan_tools.save_summary,
         BOTH,
-        "保存当天的一句话总结（1–300 字）：概括名单、计划和持仓的变化，不引入名单外的股票。",
+        "保存当天的一句话总结（1–300 字）：概括信号、计划和持仓的变化，不引入名单与持仓之外的股票。",
         _schema({"text": _STRING}, ("text",)),
     ),
     ToolDef(
@@ -422,9 +302,17 @@ _DEFS: tuple[ToolDef, ...] = (
         "watchlist_add",
         watchlist_tools.watchlist_add,
         CHAT_ONLY,
-        "把一只股票加进关注列表，可带论点（仅对话模式）；先复述，confirmed 为真才写。",
+        "把一只股票加进关注名单，可带行业、在供应链上的位置（chain_note）与关注理由（仅对话模式）；名单上限 30 只，"
+        "满了拒绝；先复述，confirmed 为真才写。",
         _schema(
-            {"ticker": _STRING, "request_id": _STRING, "confirmed": {"type": "boolean"}, "thesis": _STRING},
+            {
+                "ticker": _STRING,
+                "request_id": _STRING,
+                "confirmed": {"type": "boolean"},
+                "thesis": _STRING,
+                "industry": _STRING,
+                "chain_note": _STRING,
+            },
             ("ticker", "request_id", "confirmed"),
         ),
     ),
@@ -432,7 +320,7 @@ _DEFS: tuple[ToolDef, ...] = (
         "watchlist_remove",
         watchlist_tools.watchlist_remove,
         CHAT_ONLY,
-        "把一只股票移出关注列表（仅对话模式）；先复述，confirmed 为真才写。",
+        "把一只股票移出关注名单（仅对话模式）：有持仓拒绝，有待入场计划则一并作废；先复述，confirmed 为真才写。",
         _schema(
             {"ticker": _STRING, "request_id": _STRING, "confirmed": {"type": "boolean"}},
             ("ticker", "request_id", "confirmed"),
@@ -481,7 +369,7 @@ _DEFS: tuple[ToolDef, ...] = (
         "ensure_data",
         chat_tools.ensure_data,
         CHAT_ONLY,
-        "给名单外的股票补日线、资讯、申报、财报日与基本面五族数据（仅对话模式），返回各族覆盖率。",
+        "给名单外的股票补日线、资讯、申报、财报日与基本面五族数据（仅对话模式），返回各族覆盖率；补完后可调 get_checkup 看体检。",
         _schema({"ticker": _STRING}, ("ticker",)),
     ),
 )
@@ -514,13 +402,26 @@ def call(env: ToolEnv, name: str, args: dict) -> dict:
         return _finish(env, name, args, None, f"invalid_argument: {str(exc)[:200]}")
 
 
+# save_plan 不接受的价格、股数与持有天数：这些全由宿主算，agent 带上任何一个都按 invalid_argument 拒绝
+HOST_ONLY_PLAN_ARGS = (
+    "levels",
+    "stop",
+    "target1",
+    "target2",
+    "target3",
+    "shares",
+    "quantity",
+    "max_hold_sessions",
+)
+
+
 def _check_args(defn: ToolDef, args: dict) -> None:
-    """按 input_schema 查多余与缺失参数；save_plan 里的 shares / quantity 直接拒（仓位归宿主）。"""
+    """按 input_schema 查多余与缺失参数；save_plan 里的价位、股数、持有天数直接拒（归宿主）。"""
     properties = defn.input_schema.get("properties", {})
     for key in args:
         if key not in properties:
-            if defn.name == "save_plan" and key in ("shares", "quantity"):
-                raise ValueError("shares_not_allowed: 股数由宿主计算，agent 不能指定")
+            if defn.name == "save_plan" and key in HOST_ONLY_PLAN_ARGS:
+                raise ValueError(f"invalid_argument: {key} 由宿主计算，agent 不能指定")
             raise ValueError(f"unknown_argument: {key}")
     for key in defn.input_schema.get("required", []):
         if key not in args:
