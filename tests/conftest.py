@@ -57,6 +57,7 @@ WORKBENCH_MIGRATIONS = (
     "036_v3_2_1_tool_results.sql",
     "037_v3_3_rotation.sql",
     "038_v3_4_a_share.sql",
+    "039_drop_a_share.sql",
 )
 
 
@@ -92,13 +93,17 @@ def _workbench_schema(migrations):
 
 @pytest.fixture
 def workbench_db():
-    """The schema through migration 037: the fact tables and the v3_ tables, the v2 tables dropped."""
+    """The schema through migration 039 (038 and 039 cancel out: the shape is as after 037).
+
+    The fact tables and the v3_ tables, the v2 tables dropped."""
     yield from _workbench_schema(WORKBENCH_MIGRATIONS)
 
 
 @pytest.fixture
 def v3_db():
-    """The schema after migration 037: v3.3 rotation records on top of v3.2 research/weekly briefs and tool results."""
+    """The schema after migration 039 (038 and 039 cancel out: the shape is as after 037).
+
+    v3.3 rotation records on top of v3.2 research/weekly briefs and tool results."""
     yield from _workbench_schema(WORKBENCH_MIGRATIONS)
 
 
