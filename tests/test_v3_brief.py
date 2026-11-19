@@ -1,10 +1,10 @@
-"""v3.1 brief rendering (spec §11): ten sections, draft vs final, error brief, Discord lines."""
+"""v3.5 brief rendering (v3.5 spec §5.8): ten sections, draft vs final, error brief, Discord lines, the weekly report."""
 
 from datetime import UTC, date, datetime
 from decimal import Decimal as D
 
-from investment_assistant.execution import rotation
-from investment_assistant.facts import brief
+from investment_assistant.config import AssistantConfig
+from investment_assistant.facts import brief, checkup_repo, plan_repo
 from investment_assistant.facts.brief import (
     discord_lines,
     render_brief,
@@ -12,28 +12,32 @@ from investment_assistant.facts.brief import (
     render_weekly,
     split_brief,
 )
+from investment_assistant.facts.exposure import exposure, exposure_text
+from investment_assistant.facts.view import brief_view
 
 NOW = datetime(2026, 11, 5, 3, 30, tzinfo=UTC)
 
 SESSION = date(2026, 11, 4)
 AS_OF = datetime(2026, 11, 5, 8, 30)
 FOOTER_BASE = "数据截至 2026-11-04 收盘（采集于北京时间 2026-11-05 08:30）。规则未经验证，不构成投资建议。"
+TITLES = (
+    "今日操作", "一句话", "和昨天比变了什么", "市场环境", "持仓体检", "新信号与待入场计划", "关注名单一览",
+    "信号计分", "账户", "今天下不了结论的",
+)  # fmt: skip
 
 
 def view(**overrides):
     row = {
         "session": SESSION,
         "as_of": AS_OF,
-        "top_n": 5,
         "first_run": False,
         "today_actions": [{"ticker": "AAPL", "text": "止损已触及，未见卖出记录"}],
         "summary": "一句话总结。",
         "changes": {
-            "new_plans": ["新计划 MSFT：放量突破"],
+            "new_plans": ["新计划 MSFT：回调结束"],
             "ended_plans": ["结束 TSLA：5 个交易日未买入"],
             "holding_changes": ["AAPL 止损上调至 130"],
-            "new_count": 2,
-            "dropped_count": 1,
+            "trends": ["NVDA 趋势：上升 → 横盘"],
         },
         "market": {"label": "neutral", "regime_tier": "neutral", "breadth": {}, "spy_ret20": -0.013, "etf_table": []},
         "holdings": [
@@ -47,14 +51,49 @@ def view(**overrides):
                 "to_stop_pct": 0.08,
                 "plan_id": 8,
                 "kind": "planned",
-                "trailing": True,
                 "unrealized_pnl": 150.0,
                 "held_sessions": 3,
                 "next_action": {"kind": "hold", "text": "继续持有", "stop": D(130), "reason": None},
                 "stop_order_status": "confirmed",
+                "stage": 1,
+                "next_target": {"number": 2, "price": D(140), "pct": 0.1667},
+                "trend_text": "上升",
+                "warning": "形态走弱",
                 "review": {"verdict": "holds", "reasons": "论点仍成立"},
                 "earnings_note": "财报日 12-02",
             }
+        ],
+        "signals": [
+            {
+                "ticker": "MSFT",
+                "kinds": ["pullback_end"],
+                "kind_texts": ["回调结束"],
+                "close": D("305.00"),
+                "stop": D("290.00"),
+                "outcome": "planned",
+                "outcome_text": "已出计划",
+                "reason": None,
+            },
+            {
+                "ticker": "NVDA",
+                "kinds": ["range_breakout"],
+                "kind_texts": ["整理突破"],
+                "close": D("120.00"),
+                "stop": D("110.00"),
+                "outcome": None,
+                "outcome_text": None,
+                "reason": None,
+            },
+            {
+                "ticker": "AMD",
+                "kinds": ["oversold_base"],
+                "kind_texts": ["超跌企稳"],
+                "close": D("90.00"),
+                "stop": D("80.00"),
+                "outcome": "earnings",
+                "outcome_text": "财报临近，不出计划",
+                "reason": "财报临近，不出计划",
+            },
         ],
         "pending_plans": [
             {
@@ -64,53 +103,56 @@ def view(**overrides):
                 "entry_high": D(310),
                 "stop": D(290),
                 "target1": D(340),
+                "target2": D(350),
+                "target3": D(365),
                 "shares": 20,
                 "valid_until": date(2026, 11, 10),
+                "signal_kinds": ["回调结束"],
+                "short_amount": None,
             }
         ],
-        "candidates": [
+        "watchlist": [
             {
                 "ticker": "MSFT",
-                "rank": 1,
-                "reason": "理由 1",
-                "streak": 2,
-                "new": False,
-                "verdict": "confirm",
-                "skip_reason": None,
-                "held": False,
+                "role": "watch",
+                "industry": "软件",
+                "status": "ok",
+                "trend_text": "上升",
+                "signals": ["回调结束"],
+                "above": {"price": "340.00", "text": "波段高点", "pct": D("0.1148")},
+                "below": {"price": "290.00", "text": "20 日线", "pct": D("-0.0492")},
             },
             {
-                "ticker": "NVDA",
-                "rank": 2,
-                "reason": "理由 2",
-                "streak": 1,
-                "new": True,
-                "verdict": None,
-                "skip_reason": "名额已满",
-                "held": False,
-            },
-            {
-                "ticker": "AAPL",
-                "rank": 3,
-                "reason": "理由 3",
-                "streak": 5,
-                "new": False,
-                "verdict": None,
-                "skip_reason": None,
-                "held": True,
-            },
-            {
-                "ticker": "ORCL",
-                "rank": 7,
-                "reason": "理由 7",
-                "streak": 1,
-                "new": True,
-                "verdict": None,
-                "skip_reason": None,
-                "held": False,
+                "ticker": "IBM",
+                "role": "watch",
+                "industry": None,
+                "status": "no_bar",
+                "trend_text": "数据不足",
+                "signals": [],
+                "above": None,
+                "below": None,
             },
         ],
-        "dropped": [{"ticker": "TSLA", "reasons": ["rank_cut"]}],
+        "stats": [
+            {
+                "kind": "pullback_end",
+                "text": "回调结束",
+                "count": 12,
+                "sufficient": True,
+                "horizons": {
+                    "5": {"n": 10, "wins": 6, "mean": D("0.0123")},
+                    "10": {"n": 8, "wins": 5, "mean": D("0.0210")},
+                    "20": {"n": 0, "wins": 0, "mean": None},
+                },
+            },
+            {
+                "kind": "range_breakout",
+                "text": "整理突破",
+                "count": 3,
+                "sufficient": False,
+                "horizons": {"5": {"n": 1, "wins": 1, "mean": D("0.02")}},
+            },
+        ],
         "account": {"cash": D(9398), "equity": D(12698), "unrealized_pnl": D("299.4"), "realized_pnl": D("398.6")},
         "coverage": {
             "families": {
@@ -118,7 +160,7 @@ def view(**overrides):
             },
             "missing_bars": ["IBM"],
         },
-        "unresolved": {"missing_bars": ["IBM"], "agenda": ["AAPL 持仓复查"]},
+        "unresolved": {"missing_bars": ["IBM"], "agenda": ["AAPL 持仓复查"], "signals": []},
         "footer": {
             "runtime": "rt-1",
             "provider": "prov",
@@ -130,6 +172,20 @@ def view(**overrides):
     }
     row.update(overrides)
     return row
+
+
+def _section(text, title):
+    return next(s["markdown"] for s in split_brief(text)["sections"] if s["title"] == title)
+
+
+def test_ten_section_titles_are_exact_and_in_order():
+    assert tuple(title for _, title in brief.SECTION_TITLES) == TITLES
+    assert [key for key, _ in brief.SECTION_TITLES] == [
+        "actions", "summary", "changes", "market", "holdings", "signals", "watchlist", "stats", "account",
+        "unresolved",
+    ]  # fmt: skip
+    headings = [line[3:] for line in render_brief(view(), final=True).splitlines() if line.startswith("## ")]
+    assert tuple(headings) == TITLES
 
 
 def test_today_actions_section_first_or_absent():
@@ -148,21 +204,26 @@ def test_no_changes_says_so():
     first_run = render_brief(view(first_run=True, changes=None), final=True)
     assert "首次运行" in first_run and "没有变化" not in first_run
     changed = render_brief(view(), final=True)
-    assert "新计划 MSFT：放量突破" in changed and "名单新上榜 2 只、掉出 1 只" in changed
+    assert "新计划 MSFT：回调结束" in changed and "NVDA 趋势：上升 → 横盘" in changed
+    assert "名单新上榜" not in changed
+    only_trend = render_brief(view(changes={"trends": ["NVDA 趋势：上升 → 横盘"]}), final=True)
+    assert "没有变化" not in only_trend
 
 
 def test_draft_marks_unfinished_and_hides_agent_parts():
     draft = render_brief(view(), final=False)
     assert draft.splitlines()[1] == "二次确认未完成"
     assert "## 一句话" not in draft and "一句话总结。" not in draft
-    assert "复查：" not in draft  # 第 4 段的复查结论不出现
-    assert " → 确认" not in draft  # 第 6 段的结论不出现
-    assert "名额已满" in draft  # 名单里没有结论的写明原因
+    assert "复查：" not in draft  # 持仓体检段的复查结论不出现
+    assert "已出计划" not in draft  # agent 给的信号结果不出现
+    assert "- MSFT：回调结束，收盘 305.00，信号止损 290.00 → 待二次确认" in draft
+    assert "财报临近，不出计划" in draft  # 宿主预置的结果照写
     final = render_brief(view(), final=True)
     assert "二次确认未完成" not in final
     assert "## 一句话" in final and "一句话总结。" in final
     assert "复查：成立——论点仍成立" in final
-    assert " → 确认" in final
+    assert "- MSFT：回调结束，收盘 305.00，信号止损 290.00 → 已出计划" in final
+    assert "- NVDA：整理突破，收盘 120.00，信号止损 110.00 → 待二次确认" in final
 
 
 def test_footer_has_disclaimer_and_model():
@@ -196,8 +257,8 @@ def test_no_downgrade_word():
                 "today_actions": [],
                 "changes": None,
                 "pending_plans": [],
-                "dropped": [],
-                "unresolved": {"missing_bars": [], "agenda": []},
+                "signals": [],
+                "unresolved": {"missing_bars": [], "agenda": [], "signals": []},
             },
             True,
         ),
@@ -208,55 +269,109 @@ def test_no_downgrade_word():
 
 def test_discord_lines_order():
     lines = discord_lines(view(), brief_path="/tmp/briefs/2026-11-04.md")
-    # 顺序（spec §11）：今日操作 → 一句话 → 持仓操作各一行 → 新计划 / 结束的计划 → 文件位置
+    # 顺序：今日操作 → 一句话 → 持仓操作各一行 → 新信号各一行 → 新计划 / 结束的计划 → 文件位置
     assert lines[0] == "AAPL：止损已触及，未见卖出记录"
     assert lines[1] == "一句话总结。"
     assert lines[2] == "AAPL：继续持有"
-    assert lines[3] == "新计划：新计划 MSFT：放量突破"
-    assert lines[4] == "结束的计划：结束 TSLA：5 个交易日未买入"
+    assert lines[3] == "新信号 MSFT：回调结束 → 已出计划"
+    assert lines[4] == "新信号 NVDA：整理突破"
+    assert lines[5] == "新信号 AMD：超跌企稳 → 财报临近，不出计划"
+    assert lines[6] == "新计划：新计划 MSFT：回调结束"
+    assert lines[7] == "结束的计划：结束 TSLA：5 个交易日未买入"
     assert lines[-1] == "简报文件：/tmp/briefs/2026-11-04.md"
-    assert len(lines) == 6
+    assert len(lines) == 9
 
 
-def test_draft_sends_unconcluded_top_n_into_confirmation():
-    """草稿里没有结论、没有原因、未持有的前 N 只标「进入二次确认」（§11 第 6 段）。"""
-    draft = render_brief(
-        view(
-            candidates=[
-                {
-                    "ticker": "AMD",
-                    "rank": 2,
-                    "reason": "理由 2",
-                    "streak": 1,
-                    "new": True,
-                    "verdict": None,
-                    "skip_reason": None,
-                    "held": False,
-                }
-            ]
-        ),
-        final=False,
+def test_signal_section_without_signals_and_pending_plans_says_so():
+    text = render_brief(view(signals=[], pending_plans=[]), final=True)
+    lines = _section(text, "新信号与待入场计划").splitlines()
+    assert lines == ["今天没有新的买入信号。", "今天没有待入场计划。"]
+
+
+def test_unprocessed_signal_line_and_reason():
+    row = {**view()["signals"][1], "outcome": "unprocessed", "outcome_text": "未处理"}
+    final = render_brief(view(signals=[row]), final=True)
+    assert "- NVDA：整理突破，收盘 120.00，信号止损 110.00 → 未处理" in final
+    vetoed = {**row, "outcome": "vetoed", "outcome_text": "已否决", "reason": "消息面有反证"}
+    assert "→ 已否决（消息面有反证）" in render_brief(view(signals=[vetoed]), final=True)
+    assert "已否决" not in render_brief(view(signals=[vetoed]), final=False)
+
+
+def test_short_of_room_is_spelled_out():
+    plan = {**view()["pending_plans"][0], "short_amount": D("1234.5")}
+    text = render_brief(view(pending_plans=[plan]), final=True)
+    line = next(row for row in text.splitlines() if row.startswith("- MSFT（第"))
+    assert line.endswith("，钱不够，差 1234.50 美元")
+    assert "钱不够" not in render_brief(view(), final=True)
+
+
+def test_pending_line_names_the_three_targets_and_the_signal():
+    line = next(row for row in render_brief(view(), final=True).splitlines() if row.startswith("- MSFT（第"))
+    assert line == (
+        "- MSFT（第 2 天，回调结束）：入场 300.00–310.00，止损 290.00，目标 340.00/350.00/365.00，20 股，有效至 2026-11-10"
     )
-    line = next(l for l in draft.splitlines() if l.startswith("2. AMD"))
-    assert line.endswith("→ 进入二次确认")
-    final = render_brief(
-        view(
-            candidates=[
-                {
-                    "ticker": "AMD",
-                    "rank": 2,
-                    "reason": "理由 2",
-                    "streak": 1,
-                    "new": True,
-                    "verdict": None,
-                    "skip_reason": None,
-                    "held": False,
-                }
-            ]
-        ),
-        final=True,
+
+
+def test_holding_line_has_stop_stage_next_target_trend_and_warning():
+    text = render_brief(view(), final=True)
+    line = next(row for row in text.splitlines() if row.startswith("- AAPL：继续持有"))
+    assert "止损 130.00" in line and "已到第 1 目标位" in line
+    assert "下一目标位 140.00（距 +16.7%）" in line and "趋势 上升" in line and "预警：形态走弱" in line
+    assert "已持有" not in line  # 持有满 N 天的说法不再有
+    done = {**view()["holdings"][0], "stage": 3, "next_target": None, "warning": None, "trend_text": None}
+    line = next(
+        r for r in render_brief(view(holdings=[done]), final=True).splitlines() if r.startswith("- AAPL：继续持有")
     )
-    assert "进入二次确认" not in final  # 最终简报不写这句
+    assert "已到第 3 目标位" in line and "下一目标位" not in line and "趋势" not in line and "预警" not in line
+
+
+def test_watchlist_lines_one_per_stock():
+    lines = _section(render_brief(view(), final=True), "关注名单一览").splitlines()
+    assert lines == [
+        "- MSFT（软件）：上升；信号 回调结束；上方 340.00 波段高点（+11.5%）；下方 290.00 20 日线（-4.9%）",
+        "- IBM：缺日线",
+    ]
+    assert _section(render_brief(view(watchlist=[]), final=True), "关注名单一览") == "关注名单是空的。"
+
+
+def test_stats_lines_show_small_samples_as_insufficient():
+    lines = _section(render_brief(view(), final=True), "信号计分").splitlines()
+    assert lines[0] == "- 回调结束：出现 12 次；5 日 10 次、6 涨、平均 +1.2%；10 日 8 次、5 涨、平均 +2.1%；20 日 0 次、0 涨、平均 —"
+    assert lines[1] == "- 整理突破：样本不足（出现 3 次）"
+    assert len(lines) == 2
+
+
+def test_unresolved_lists_unprocessed_signals():
+    unresolved = {
+        "missing_bars": [],
+        "agenda": [],
+        "signals": ["未处理：NVDA（整理突破），当天没有结论，不出计划"],
+    }
+    text = render_brief(view(unresolved=unresolved), final=True)
+    assert "- 未处理：NVDA（整理突破），当天没有结论，不出计划" in _section(text, "今天下不了结论的").splitlines()
+
+
+def test_unprocessed_signals_are_listed(v3_tx):
+    """定稿时还空着的信号：在「今天下不了结论的」里，结果记成 unprocessed；草稿里它还是一条未完成的二次确认。"""
+    checkup_repo.insert_signals(
+        v3_tx,
+        [{"ticker": "NVDA", "session": SESSION, "kind": "range_breakout", "close": D("120"), "stop": D("110")}],
+    )
+    plan_repo.upsert_brief(v3_tx, {"session": SESSION, "status": "draft", "summary": "无。"})
+    v3_tx.commit()
+    run = {"run_id": "run-1", "session": SESSION, "market": {}, "coverage": {"families": {}, "missing_bars": []},
+           "checkups": []}  # fmt: skip
+    kw = {"session": SESSION, "cutoff_at": NOW, "cfg": AssistantConfig(), "run": run}
+
+    draft = render_brief(brief_view(v3_tx, **kw), final=False)
+    assert "- 未完成：二次确认 NVDA" in _section(draft, "今天下不了结论的").splitlines()
+
+    assert checkup_repo.close_unprocessed(v3_tx, SESSION) == 1
+    v3_tx.commit()
+    assert checkup_repo.signals_on(v3_tx, SESSION)[0]["outcome"] == "unprocessed"
+    final = render_brief(brief_view(v3_tx, **kw), final=True)
+    assert "- 未处理：NVDA（整理突破），当天没有结论，不出计划" in _section(final, "今天下不了结论的").splitlines()
+    assert "- NVDA：整理突破，收盘 120.00，信号止损 110.00 → 未处理" in _section(final, "新信号与待入场计划")
 
 
 def test_price_text_trims_storage_zeros_without_rounding():
@@ -277,7 +392,9 @@ def test_split_brief_final_sections_follow_the_title_table():
     parts = brief.split_brief(render_brief(view(), final=True))
     order = [key for key, _ in brief.SECTION_TITLES]
     assert _keys(parts) == [key for key in order if key in _keys(parts)]
-    assert {"changes", "market", "holdings", "pending", "candidates", "account", "unresolved"} <= set(_keys(parts))
+    assert {"changes", "market", "holdings", "signals", "watchlist", "stats", "account", "unresolved"} <= set(
+        _keys(parts)
+    )
     titles = dict(brief.SECTION_TITLES)
     assert all(section["title"] == titles[section["key"]] for section in parts["sections"])
     assert not any(section["markdown"].startswith("## ") for section in parts["sections"])
@@ -300,18 +417,18 @@ def test_split_brief_error_brief_is_lead_and_footer():
 def test_split_brief_ignores_unknown_and_repeated_headings():
     md = (
         "# 简报 · 2026-11-04\n\n## 一句话\n第一行\n## 我的小标题\n第二行\n\n"
-        "## 持仓\n- A\n\n## 持仓\n- 重复的标题留在正文\n\n数据截至 2026-11-04 收盘。\n"
+        "## 持仓体检\n- A\n\n## 持仓体检\n- 重复的标题留在正文\n\n数据截至 2026-11-04 收盘。\n"
     )
     parts = brief.split_brief(md)
     assert _keys(parts) == ["summary", "holdings"]
     assert parts["sections"][0]["markdown"] == "第一行\n## 我的小标题\n第二行"
-    assert parts["sections"][1]["markdown"] == "- A\n\n## 持仓\n- 重复的标题留在正文"
+    assert parts["sections"][1]["markdown"] == "- A\n\n## 持仓体检\n- 重复的标题留在正文"
     assert parts["footer"] == "数据截至 2026-11-04 收盘。"
 
 
 def test_split_brief_extracts_footer_after_blank_separators():
     for separator in ("\n\n\n", "\n \n\t\n"):
-        md = f"# 标题\n\n## 持仓\n- A{separator}数据截至 2026-11-04 收盘。\n"
+        md = f"# 标题\n\n## 持仓体检\n- A{separator}数据截至 2026-11-04 收盘。\n"
         parts = brief.split_brief(md)
         assert parts["footer"] == "数据截至 2026-11-04 收盘。"
         assert parts["sections"][0]["markdown"] == "- A"
@@ -321,7 +438,7 @@ def test_split_brief_without_footer_or_body():
     assert brief.split_brief("") == {"lead": None, "sections": [], "footer": None}
     assert brief.split_brief("# 旧草稿") == {"lead": None, "sections": [], "footer": None}
     assert brief.split_brief("# 标题\r\n\r\n一段说明\r\n") == {"lead": "一段说明", "sections": [], "footer": None}
-    parts = brief.split_brief("# 标题\n\n## 持仓\n- A\n")
+    parts = brief.split_brief("# 标题\n\n## 持仓体检\n- A\n")
     assert parts["footer"] is None and parts["sections"][0]["markdown"] == "- A"
 
 
@@ -339,13 +456,15 @@ def test_pending_line_formats_prices_and_unsized_shares():
         "entry_high": D("169.650000"),
         "stop": D("155.850000"),
         "target1": D("188.980000"),
+        "target2": D("200.500000"),
+        "target3": None,
         "shares": None,
         "valid_until": date(2026, 11, 13),
     }
     text = render_brief(view(pending_plans=[plan]), final=True)
     line = next(row for row in text.splitlines() if row.startswith("- GILD"))
     assert line == (
-        "- GILD（第 1 天）：入场 164.13–169.65，止损 155.85，目标 188.98，未提供账户资金，未算股数，有效至 2026-11-13"
+        "- GILD（第 1 天）：入场 164.13–169.65，止损 155.85，目标 188.98/200.50，未提供账户资金，未算股数，有效至 2026-11-13"
     )
     assert "None" not in text
 
@@ -383,99 +502,10 @@ def test_holding_line_shows_money_to_the_cent():
     assert "止损 44.28" in line and "浮动盈亏 -2736.00（-30.0%）" in line
 
 
-def _research_rows():
-    return [
-        {
-            "ticker": "SNDK",
-            "day": 3,
-            "thesis": "近期大幅下跌，我认为是入场的时间",
-            "condition_text": "收盘站上 38.00",
-            "last_close": D("38.50"),
-            "state": "triggered",
-            "conclusion": "可以出计划",
-        },
-        {
-            "ticker": "MU",
-            "day": 2,
-            "thesis": "内存涨价周期",
-            "condition_text": "最低价触及 35.00 或以下",
-            "last_close": D("36.10"),
-            "state": "watching",
-            "conclusion": None,
-        },
-        {
-            "ticker": "WDC",
-            "day": 5,
-            "thesis": "同板块联动",
-            "condition_text": "收盘跌破 30.00",
-            "last_close": None,
-            "state": "missing_bar",
-            "conclusion": None,
-        },
-        {
-            "ticker": "STX",
-            "day": 1,
-            "thesis": "论点未定",
-            "condition_text": None,
-            "last_close": D("30.00"),
-            "state": "no_condition",
-            "conclusion": None,
-        },
-    ]
-
-
-def test_research_section_states_and_absent_when_empty():
-    """第 5a 段「研究」：排在待入场计划之后；四种状态文案；最终稿多一句结论；没有研究时整段不出现。"""
-    final = render_brief(view(research=_research_rows()), final=True)
-    lines = final.splitlines()
-    assert "## 研究" in lines
-    assert lines.index("## 研究") > lines.index("## 待入场计划")
-    assert lines.index("## 研究") < lines.index("## 适合交易什么（规则名单）")
-    assert (
-        "- SNDK（第 3 天）：近期大幅下跌，我认为是入场的时间；条件：收盘站上 38.00；"
-        "最新收盘 38.50；条件已到，待复看；结论：可以出计划" in lines
-    )
-    assert "- MU（第 2 天）：内存涨价周期；条件：最低价触及 35.00 或以下；最新收盘 36.10；观察中" in lines
-    assert "- WDC（第 5 天）：同板块联动；条件：收盘跌破 30.00；最新收盘 —；缺日线，未复查" in lines
-    assert "- STX（第 1 天）：论点未定；条件：尚无条件；最新收盘 30.00；尚无条件" in lines
-    # 草稿没有结论句，研究段照常
-    draft = render_brief(view(research=_research_rows()), final=False)
-    assert "## 研究" in draft.splitlines() and "结论：" not in draft
-    # 论点截到 40 字
-    long_thesis = "长" * 60
-    rows = [{**_research_rows()[1], "thesis": long_thesis}]
-    text = render_brief(view(research=rows), final=True)
-    assert f"：{'长' * 40}；条件：" in text and f"{'长' * 41}" not in text
-    # research 为空 → 整段不出现
-    assert "## 研究" not in render_brief(view(research=[]), final=True).splitlines()
-
-
-def test_changes_include_research_lines():
-    changes = {
-        "new_plans": [],
-        "ended_plans": [],
-        "holding_changes": [],
-        "research": ["新研究 SNDK：论点待补", "研究 SNDK 条件已到：收盘站上 38.00"],
-        "new_count": 0,
-        "dropped_count": 0,
-    }
-    text = render_brief(view(changes=changes), final=True)
-    assert "新研究 SNDK：论点待补" in text and "研究 SNDK 条件已到：收盘站上 38.00" in text
-    assert "没有变化" not in text
-
-
 def test_footer_says_usd():
     assert "金额单位美元" in render_brief(view(), final=True)
     assert "金额单位美元" in render_brief(view(), final=False)
     assert render_brief(view(), final=True).strip().endswith("金额单位美元。")
-
-
-def test_discord_research_triggered_line_after_new_plans():
-    lines = discord_lines(view(research=_research_rows()), brief_path="/tmp/briefs/2026-11-04.md")
-    assert lines[3] == "新计划：新计划 MSFT：放量突破"  # 新计划行之后
-    assert lines[4] == "研究 SNDK：条件已到（收盘站上 38.00）"
-    assert lines[5] == "结束的计划：结束 TSLA：5 个交易日未买入"
-    assert lines[-1] == "简报文件：/tmp/briefs/2026-11-04.md"
 
 
 def _weekly(**over):
@@ -492,7 +522,7 @@ def _weekly(**over):
         "equity_start": None,
         "equity_end": None,
         "realized_pnl": D("0.00"),
-        "listing": {"new": [], "dropped": [], "most_relisted": None},
+        "signals": {"total": 0, "kinds": []},
     }
     row.update(over)
     return row
@@ -551,7 +581,13 @@ def test_weekly_lists_closed_and_not_bought():
         equity_start=D("12000.00"),
         equity_end=D("12500.50"),
         realized_pnl=D("300.00"),
-        listing={"new": ["MSFT"], "dropped": ["NVDA"], "most_relisted": "ORCL"},
+        signals={
+            "total": 4,
+            "kinds": [
+                {"kind": "pullback_end", "text": "回调结束", "count": 3, "planned": 1},
+                {"kind": "range_breakout", "text": "整理突破", "count": 1, "planned": 0},
+            ],
+        },
     )
     md = render_weekly(weekly, as_of=AS_OF)
     assert "本周结束 2 份：照做 1 份、有偏差 1 份。" in md
@@ -563,21 +599,29 @@ def test_weekly_lists_closed_and_not_bought():
     assert "- NVDA：被替换，如果照做：2026-11-05 以 32.45 离场（移动止损），R 0.56。" in md
     assert "- ORCL：收盘跌破止损，未买入，如果照做：进行中（2026-11-06 收盘 33.00，R 1.25）。" in md
     assert "- 周初总资产 12000.00，周末总资产 12500.50，本周已实现盈亏 300.00。" in md
-    assert "- 新上榜：MSFT；掉出：NVDA；再次上榜最多：ORCL。" in md
+    assert "## 本周信号" in md
+    assert "- 回调结束 3 次，出计划 1 次" in md and "- 整理突破 1 次" in md.splitlines()
+    assert "换仓" not in md and "名单" not in md
     assert md.strip().endswith("金额单位美元。")
 
 
-# ---- v3.3：仓位占比与换仓（spec §5、§6、§8、§9） ----
+def test_weekly_without_signals_says_so():
+    md = render_weekly(_weekly(), as_of=AS_OF)
+    assert "## 本周信号\n本周没有出现信号。" in md
+
+
+def test_weekly_names_the_new_exit_reasons():
+    assert brief.WEEKLY_EXIT_TEXT["trend_broken"] == "趋势破坏"
+    assert brief.WEEKLY_EXIT_TEXT["trailing_stop"] == "移动止损"
+
+
+# ---- 仓位占比 ----
 
 
 def _exposure_row(**over):
-    row = rotation.exposure(equity=D(100000), market_value=D(55000), cap=D("0.6"))
+    row = exposure(equity=D(100000), market_value=D(55000), cap=D("0.8"))
     row.update(over)
     return row
-
-
-def _section(text, title):
-    return next(s["markdown"] for s in split_brief(text)["sections"] if s["title"] == title)
 
 
 def test_account_section_shows_exposure():
@@ -586,8 +630,8 @@ def test_account_section_shows_exposure():
     text = render_brief(view(account={**account, "exposure": row}), final=True)
     lines = _section(text, "账户").splitlines()
     assert lines[0].startswith("- 现金 9398")
-    assert lines[1] == "- 仓位占比 55.0%（上限 60%），剩余额度 $5000.00"
-    assert lines[1] == f"- {rotation.exposure_text(row)}"
+    assert lines[1] == "- 仓位占比 55.0%（上限 80%），剩余额度 $25000.00"
+    assert lines[1] == f"- {exposure_text(row)}"
     assert len(lines) == 2
     # 占比偏低的提示进同一行；没有 exposure 键时账户段保持原样
     incomplete = render_brief(view(account={**account, "exposure": _exposure_row(incomplete=True)}), final=True)
@@ -595,96 +639,7 @@ def test_account_section_shows_exposure():
     assert len(_section(render_brief(view(), final=True), "账户").splitlines()) == 1
 
 
-def _candidate_rows(**over):
-    row = {
-        "ticker": "BBB",
-        "rank": 1,
-        "reason": "理由 1",
-        "streak": 2,
-        "new": False,
-        "verdict": "confirm",
-        "skip_reason": None,
-        "held": False,
-    }
-    row.update(over)
-    return [row]
-
-
-def test_candidate_line_carries_rotation_text():
-    final = render_brief(view(candidates=_candidate_rows(rotation_text="换仓比较：半仓换（AAA）")), final=True)
-    assert "1. BBB · 理由 1 · 连续第 2 天 → 确认 · 换仓比较：半仓换（AAA）" in final.splitlines()
-    draft = render_brief(
-        view(candidates=_candidate_rows(verdict=None, rotation_text="仓位已到上限，换仓比较未做")), final=False
-    )
-    assert any(line.startswith("1. BBB") and line.endswith(" · 仓位已到上限，换仓比较未做") for line in draft.splitlines())
-    # 已持有的行、前 N 之外的行不带换仓文案
-    held = render_brief(view(candidates=_candidate_rows(held=True, rotation_text="换仓比较：半仓换（AAA）")), final=True)
-    assert "换仓比较" not in held
-    beyond = render_brief(
-        view(candidates=_candidate_rows(rank=7, rotation_text="换仓比较：半仓换（AAA）")), final=True
-    )
-    assert "换仓比较" not in beyond
-    # 没有值时与原来一致
-    assert "换仓" not in render_brief(view(), final=True)
-
-
-def test_changes_and_unresolved_show_rotation():
-    changes = {
-        "new_plans": ["新计划 MSFT：放量突破"],
-        "ended_plans": [],
-        "holding_changes": ["AAPL 止损上调至 130"],
-        "rotations": ["换仓指令：AAA 卖出 150 股，换至 BBB"],
-        "research": ["研究 SNDK：条件已到"],
-        "new_count": 0,
-        "dropped_count": 0,
-    }
-    unresolved = {"missing_bars": [], "agenda": [], "rotation": ["换仓比较未完成：BBB"]}
-    text = render_brief(view(changes=changes, unresolved=unresolved), final=True)
-    lines = _section(text, "和昨天比变了什么").splitlines()
-    assert lines == ["新计划 MSFT：放量突破", "AAPL 止损上调至 130", "换仓指令：AAA 卖出 150 股，换至 BBB", "研究 SNDK：条件已到"]
-    assert "- 换仓比较未完成：BBB" in _section(text, "今天下不了结论的").splitlines()
-    # 只有换仓变化时也不写「没有变化」
-    only = render_brief(view(changes={"rotations": ["换仓指令：AAA 卖出 150 股，换至 BBB"]}), final=True)
-    assert "没有变化" not in only
-
-
-def _rotation_rows():
-    return [
-        {"session": date(2026, 11, 3), "candidate": "BBB", "verdict": "half", "holding_ticker": "AAA"},
-        {"session": date(2026, 11, 5), "candidate": "CCC", "verdict": "hold", "holding_ticker": "DDD"},
-        {"session": date(2026, 11, 6), "candidate": "EEE", "verdict": "hold", "holding_ticker": None},
-    ]
-
-
-def test_weekly_rotation_section():
-    md = render_weekly(_weekly(rotations=_rotation_rows()), as_of=AS_OF)
-    assert "## 本周换仓" in md
-    assert "- 2026-11-03 BBB：半仓换（AAA）" in md
-    assert "- 2026-11-05 CCC：继续持有（DDD）" in md
-    assert "- 2026-11-06 EEE：继续持有" in md.splitlines()
-    # 位置：在「没买的计划」之后、「账户」之前
-    not_bought = _weekly(
-        ended=1,
-        not_bought=[{"ticker": "TSLA", "end_reason": "5 个交易日未买入", "hypothetical": {"status": "not_filled"}}],
-        rotations=_rotation_rows(),
-    )
-    ordered = [line for line in render_weekly(not_bought, as_of=AS_OF).splitlines() if line.startswith("## ")]
-    assert ordered.index("## 本周换仓") == ordered.index("## 没买的计划") + 1
-    assert ordered.index("## 本周换仓") < ordered.index("## 账户")
-    # 没有记录（或没有这个键）时整段不出现
-    assert "本周换仓" not in render_weekly(_weekly(rotations=[]), as_of=AS_OF)
-    assert "本周换仓" not in render_weekly(_weekly(), as_of=AS_OF)
-    assert brief.WEEKLY_EXIT_TEXT["rotation"] == "换仓"
-
-
-def test_discord_has_rotation_line():
-    rows = _rotation_rows()[:2]
-    lines = discord_lines(view(rotations=rows), brief_path="/tmp/briefs/2026-11-04.md")
-    # 持仓操作之后、新计划之前：当天的换仓结论各一行
-    assert lines[2] == "AAPL：继续持有"
-    assert lines[3] == "换仓 BBB：半仓换（AAA）"
-    assert lines[4] == "换仓 CCC：继续持有（DDD）"
-    assert lines[5] == "新计划：新计划 MSFT：放量突破"
-    assert lines[-1] == "简报文件：/tmp/briefs/2026-11-04.md"
-    assert len(lines) == 8
-    assert len(discord_lines(view(), brief_path="/tmp/x.md")) == 6  # 没有换仓结论时不多一行
+def test_brief_has_no_slots_rotation_research_or_old_rule_words():
+    text = render_brief(view(), final=True) + render_brief(view(), final=False)
+    for word in ("名额", "换仓", "研究", "再次上榜", "规则名单", "适合交易什么", "放量突破", "趋势回踩修复"):
+        assert word not in text

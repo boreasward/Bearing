@@ -1,33 +1,25 @@
-"""v3.1 brief rendering (spec §11): the ten-section Markdown for draft and final, the
-error brief and the Discord summary lines. String assembly only — no database, no config
-reads; everything comes in through the `view` dict that facts.view.brief_view produces.
+"""v3.5 brief rendering (v3.5 spec §5.8): the ten-section Markdown for draft and final, the error brief and the
+Discord summary lines. String assembly only — no database, no config reads; everything comes in through the
+`view` dict that facts.view.brief_view produces.
 
 view keys consumed here:
-- session, as_of (北京时间), top_n, first_run
+- session, as_of (北京时间), first_run
 - today_actions: [{'ticker', 'text'}] in §7.4 order; empty -> section 0 absent
 - summary: str | None — the agent's one-liner (final only)
-- changes: {'new_plans': [str], 'ended_plans': [str], 'holding_changes': [str],
-            'research': [str], 'new_count': int, 'dropped_count': int} — lines are pre-assembled sentences
-- market: the market-view dict the old draft rendered
-- holdings: holdings_view rows, plus optional 'earnings_note' and
-  'review': {'verdict': 'holds'|'broken'|'unknown', 'reasons': str} (final only)
-- pending_plans: [{'ticker', 'day', 'entry_low', 'entry_high', 'stop', 'target1', 'shares',
-                   'valid_until', 'missing_bar'}] — one line each (当天没变的不展开)；missing_bar
-  时行尾加「缺日线，未复查」（spec §6.3 末段）
-- research: [{'ticker', 'day', 'thesis', 'condition_text', 'last_close', 'state', 'conclusion'}] —
-  one line each in section 5a (spec §8)；state ∈ triggered/watching/missing_bar/no_condition/insufficient_history，
-  conclusion 只进最终稿；空列表 -> 整段不出现
-- candidates: [{'ticker', 'rank', 'reason', 'streak', 'new', 'verdict', 'skip_reason', 'held'}]
-- dropped: [{'ticker', 'reasons': [code|str]}]
-- account: {'cash', 'equity', 'unrealized_pnl', 'realized_pnl', 'exposure'?} | None — v3.3：'exposure' 是
-  execution.rotation.exposure 的结果，存在时账户段多一行仓位占比
-- coverage: the facts.coverage dict; unresolved: {'missing_bars': [ticker], 'agenda': [str], 'rotation'?: [str]}
-  （v3.3：'rotation' 是已拼好的句子「换仓比较未完成：{股票}」，各占一行）
-- v3.3：changes 多 'rotations': [str]（已拼好的句子，接在 holding_changes 之后）；candidates 的行可带
-  'rotation_text'（前 N 只、未持有的行接在结论之后）；view['rotations']: [{'session', 'candidate', 'verdict',
-  'holding_ticker'}] 是当天的换仓结论（Discord 各一行）
-- footer: {'runtime', 'provider', 'model', 'usage': {'input','output'} | None,
-           'elapsed_seconds', 'note'} — model empty -> 「未选定模型，二次确认未做」
+- changes: {'new_plans': [str], 'ended_plans': [str], 'holding_changes': [str], 'trends': [str]} — pre-assembled sentences
+- market: the market-view dict
+- holdings: holdings_view rows, plus optional 'stage', 'next_target' ({'number','price','pct'} | None), 'trend_text',
+  'warning', 'earnings_note' and 'review': {'verdict': 'holds'|'broken'|'unknown', 'reasons': str} (final only)
+- signals: [{'ticker', 'kind_texts', 'close', 'stop', 'outcome', 'outcome_text', 'reason'}] — today's buy signals;
+  pending_plans: [{'ticker', 'day', 'entry_low', 'entry_high', 'stop', 'target1', 'target2', 'target3', 'shares',
+  'valid_until', 'missing_bar', 'signal_kinds', 'short_amount'}] — one line each; missing_bar adds 「缺日线，未复查」,
+  short_amount 「钱不够，差 X 美元」
+- watchlist: [{'ticker', 'role', 'industry', 'status', 'trend_text', 'signals', 'above', 'below'}] — one line each
+- stats: [{'kind', 'text', 'count', 'sufficient', 'horizons': {'5': {'n', 'wins', 'mean'}}}]
+- account: {'cash', 'equity', 'unrealized_pnl', 'realized_pnl', 'exposure'?} | None
+- coverage: the facts.coverage dict; unresolved: {'missing_bars': [ticker], 'agenda': [str], 'signals': [str]}
+- footer: {'runtime', 'provider', 'model', 'usage': {'input','output'} | None, 'elapsed_seconds', 'note'} — model
+  empty -> 「未选定模型，二次确认未做」
 """
 
 from __future__ import annotations
@@ -36,32 +28,22 @@ import re
 from datetime import date, datetime
 
 from investment_assistant.core.texts import NO_EQUITY_TEXT, REGIME_LABEL_TEXT, money_value, price_text, quantity_value
-from investment_assistant.execution.rotation import VERDICT_TEXT, exposure_text
 from investment_assistant.facts.coverage import coverage_lines
-from investment_assistant.facts.ranking import TIER_TEXT
+from investment_assistant.facts.exposure import exposure_text
 
 STATE_TEXT = {"strong": "强", "weak": "弱", "mixed": "混合"}
+TIER_TEXT = {"favorable": "有利", "neutral": "中性", "unfavorable": "不利", "insufficient": "样本不足"}
 REVIEW_VERDICT_TEXT = {"holds": "成立", "broken": "不成立", "unknown": "无法判断"}
-CANDIDATE_VERDICT_TEXT = {"confirm": " → 确认", "veto": " → 否决", "unknown": " → 无法判断"}
-DROPPED_REASON_TEXT = {
-    "rank_cut": "名次被截断",
-    "illiquid": "流动性不足",
-    "no_setup": "形态不满足",
-    "earnings_soon": "财报临近",
-}
-RESEARCH_STATE_TEXT = {
-    "triggered": "条件已到，待复看",
-    "watching": "观察中",
-    "missing_bar": "缺日线，未复查",
-    "no_condition": "尚无条件",
-    "insufficient_history": "日线不足，未检查",
-}
+AGENT_OUTCOMES = ("planned", "vetoed", "unknown")  # 草稿里 agent 的结论不出现
+STAGE_TEXT = {0: "未到目标位", 1: "已到第 1 目标位", 2: "已到第 2 目标位", 3: "已到第 3 目标位"}
+SENTINEL_NO_SIGNAL = "今天没有新的买入信号。"
 WEEKLY_EXIT_TEXT = {
     "initial_stop": "初始止损",
     "trailing_stop": "移动止损",
-    "max_hold": "持有到期",
     "thesis_broken": "论点失效",
+    "trend_broken": "趋势破坏",
     "manual": "用户自行卖出",
+    "max_hold": "持有到期",  # 旧计划的离场原因，只在复盘旧记录时出现
     "rotation": "换仓",
 }
 
@@ -112,16 +94,13 @@ def _change_lines(view: dict) -> list[str]:
         *(changes.get("new_plans") or []),
         *(changes.get("ended_plans") or []),
         *(changes.get("holding_changes") or []),
-        *(changes.get("rotations") or []),
-        *(changes.get("research") or []),
+        *(changes.get("trends") or []),
     ]
-    new_count = changes.get("new_count") or 0
-    dropped_count = changes.get("dropped_count") or 0
-    if not lines and not new_count and not dropped_count:
-        return ["没有变化"]
-    if new_count or dropped_count:
-        lines.append(f"名单新上榜 {new_count} 只、掉出 {dropped_count} 只")
-    return lines
+    return lines or ["没有变化"]
+
+
+def _pct(value) -> str:
+    return "—" if value is None else f"{value:+.1%}"
 
 
 def _holding_lines(holdings: list[dict], *, final: bool) -> list[str]:
@@ -138,13 +117,20 @@ def _holding_lines(holdings: list[dict], *, final: bool) -> list[str]:
             parts.append(action["text"])
         if row.get("stop") is not None:
             parts.append(f"止损 {price_text(row['stop'])}")
+        if row.get("stage") is not None:
+            parts.append(STAGE_TEXT.get(row["stage"], f"阶段 {row['stage']}"))
+            target = row.get("next_target")
+            if target is not None:
+                parts.append(f"下一目标位 {price_text(target['price'])}（距 {_pct(target.get('pct'))}）")
+        if row.get("trend_text"):
+            parts.append(f"趋势 {row['trend_text']}")
+        if row.get("warning"):
+            parts.append(f"预警：{row['warning']}")
         pnl, pct = money_value(row.get("unrealized_pnl")), row.get("pnl_pct")
         if pnl is not None:
             parts.append(f"浮动盈亏 {pnl}（{pct:+.1%}）" if pct is not None else f"浮动盈亏 {pnl}")
         elif pct is not None:
             parts.append(f"盈亏 {pct:+.1%}")
-        if row.get("held_sessions") is not None:
-            parts.append(f"已持有 {row['held_sessions']} 个交易日")
         if row.get("earnings_note"):
             parts.append(row["earnings_note"])
         review = row.get("review")
@@ -164,60 +150,81 @@ def _shares_text(shares) -> str:
 def _pending_plan_lines(plans: list[dict]) -> list[str]:
     if not plans:
         return ["今天没有待入场计划。"]
-    return [
-        f"- {row['ticker']}（第 {row.get('day', 1)} 天）："
-        f"入场 {price_text(row['entry_low'])}–{price_text(row['entry_high'])}，止损 {price_text(row['stop'])}，"
-        f"目标 {price_text(row['target1'])}，{_shares_text(row['shares'])}，有效至 {row['valid_until']:%Y-%m-%d}"
-        + ("，缺日线，未复查" if row.get("missing_bar") else "")
-        for row in plans
-    ]
-
-
-def _research_lines(research: list[dict], *, final: bool) -> list[str]:
-    """第 5a 段「研究」每行（spec §8）：论点截到 40 字，条件缺省「尚无条件」；
-    结论一句只进最终稿。"""
     lines = []
-    for row in research:
-        line = (
-            f"- {row['ticker']}（第 {row.get('day', 1)} 天）：{(row.get('thesis') or '')[:40]}；"
-            f"条件：{row.get('condition_text') or '尚无条件'}；最新收盘 {price_text(row.get('last_close'))}；"
-            f"{RESEARCH_STATE_TEXT.get(row.get('state') or '', row.get('state') or '—')}"
+    for row in plans:
+        kinds = "、".join(row.get("signal_kinds") or [])
+        targets = "/".join(price_text(row.get(key)) for key in ("target1", "target2", "target3") if row.get(key))
+        lines.append(
+            f"- {row['ticker']}（第 {row.get('day', 1)} 天{'，' + kinds if kinds else ''}）："
+            f"入场 {price_text(row['entry_low'])}–{price_text(row['entry_high'])}，止损 {price_text(row['stop'])}，"
+            f"目标 {targets or price_text(row['target1'])}，{_shares_text(row['shares'])}，有效至 {row['valid_until']:%Y-%m-%d}"
+            + (f"，钱不够，差 {money_value(row['short_amount'])} 美元" if row.get("short_amount") else "")
+            + ("，缺日线，未复查" if row.get("missing_bar") else "")
         )
-        if final and row.get("conclusion"):
-            line += f"；结论：{row['conclusion']}"
+    return lines
+
+
+def _signal_lines(signals: list[dict], *, final: bool) -> list[str]:
+    if not signals:
+        return [SENTINEL_NO_SIGNAL]
+    lines = []
+    for row in signals:
+        line = f"- {row['ticker']}：{'、'.join(row['kind_texts'])}，收盘 {price_text(row['close'])}"
+        if row.get("stop") is not None:
+            line += f"，信号止损 {price_text(row['stop'])}"
+        outcome = row.get("outcome")
+        if outcome in AGENT_OUTCOMES and not final:
+            outcome = None  # 草稿里 agent 的结论还不存在
+        if outcome is None:
+            line += " → 待二次确认"
+        else:
+            line += f" → {row.get('outcome_text') or outcome}"
+            reason = row.get("reason")
+            if reason and reason != row.get("outcome_text"):
+                line += f"（{reason}）"
         lines.append(line)
     return lines
 
 
-def _candidate_lines(candidates: list[dict], *, top_n: int, final: bool) -> list[str]:
-    if not candidates:
-        return ["今天没有入选的股票。"]
-    lines: list[str] = []
-    for row in candidates:
-        line = f"{row['rank']}. {row['ticker']} · {row['reason']}"
-        if row.get("streak") is not None:
-            line += " · " + ("新上榜" if row.get("new") else f"连续第 {row['streak']} 天")
-        if row["rank"] <= top_n:
-            if row.get("held"):
-                line += " · 已持有"
-            elif final and row.get("verdict") in CANDIDATE_VERDICT_TEXT:
-                line += CANDIDATE_VERDICT_TEXT[row["verdict"]]
-            elif row.get("skip_reason"):
-                line += f" · {row['skip_reason']}"
-            elif not final:
-                line += " → 进入二次确认"
-            if row.get("rotation_text") and not row.get("held"):
-                line += f" · {row['rotation_text']}"
-        lines.append(line)
+def _watch_side(label: str, side: dict | None) -> str | None:
+    if side is None:
+        return None
+    return f"{label} {side['price']} {side['text']}（{_pct(side.get('pct'))}）"
+
+
+def _watchlist_lines(rows: list[dict]) -> list[str]:
+    if not rows:
+        return ["关注名单是空的。"]
+    lines = []
+    for row in rows:
+        name = row["ticker"] + (f"（{row['industry']}）" if row.get("industry") else "")
+        parts = [row["trend_text"]] if row["status"] == "ok" else ["缺日线" if row["status"] == "no_bar" else "数据不足"]
+        if row.get("role") == "holding":
+            parts.append("持仓")
+        if row.get("signals"):
+            parts.append("信号 " + "、".join(row["signals"]))
+        parts += [text for text in (_watch_side("上方", row.get("above")), _watch_side("下方", row.get("below"))) if text]
+        lines.append(f"- {name}：" + "；".join(parts))
     return lines
 
 
-def _dropped_lines(dropped: list[dict]) -> list[str]:
-    lines: list[str] = []
-    for row in dropped:
-        reasons = [str(reason) for reason in row.get("reasons") or []]
-        text = "、".join(DROPPED_REASON_TEXT.get(reason, reason) for reason in reasons)
-        lines.append(f"- 掉出：{row['ticker']}" + (f"（{text}）" if text else ""))
+def _mean(value) -> str:
+    return "—" if value is None else f"{value:+.1%}"
+
+
+def _stats_lines(stats: list[dict]) -> list[str]:
+    if not stats:
+        return ["还没有信号记录。"]
+    lines = []
+    for row in stats:
+        if not row.get("sufficient"):
+            lines.append(f"- {row['text']}：样本不足（出现 {row['count']} 次）")
+            continue
+        cells = [
+            f"{days} 日 {cell['n']} 次、{cell['wins']} 涨、平均 {_mean(cell['mean'])}"
+            for days, cell in row["horizons"].items()
+        ]
+        lines.append(f"- {row['text']}：出现 {row['count']} 次；" + "；".join(cells))
     return lines
 
 
@@ -250,7 +257,7 @@ def _unresolved_lines(view: dict) -> list[str]:
         lines.append(f"- {ticker}：缺日线")
     for item in unresolved.get("agenda") or []:
         lines.append(f"- 未完成：{item}")
-    for sentence in unresolved.get("rotation") or []:
+    for sentence in unresolved.get("signals") or []:
         lines.append(f"- {sentence}")
     return lines
 
@@ -284,10 +291,10 @@ SECTION_TITLES: tuple[tuple[str, str], ...] = (
     ("summary", "一句话"),
     ("changes", "和昨天比变了什么"),
     ("market", "市场环境"),
-    ("holdings", "持仓"),
-    ("pending", "待入场计划"),
-    ("research", "研究"),
-    ("candidates", "适合交易什么（规则名单）"),
+    ("holdings", "持仓体检"),
+    ("signals", "新信号与待入场计划"),
+    ("watchlist", "关注名单一览"),
+    ("stats", "信号计分"),
     ("account", "账户"),
     ("unresolved", "今天下不了结论的"),
 )
@@ -349,9 +356,8 @@ def split_brief(markdown: str) -> dict:
 
 
 def render_brief(view: dict, *, final: bool) -> str:
-    """The ten-section brief of spec §11. `final=False` is the draft: the agent parts are
-    gone (section 1, the §4 review conclusions, the §6 verdicts) and the title is followed
-    by 「二次确认未完成」."""
+    """The ten-section brief (v3.5 spec §5.8). `final=False` is the draft: the agent parts are gone (the summary,
+    the holding review conclusions, the signal confirmations) and the title is followed by 「二次确认未完成」."""
     head = [f"# 简报 · {view['session']:%Y-%m-%d}"]
     if not final:
         head.append("二次确认未完成")
@@ -364,17 +370,15 @@ def render_brief(view: dict, *, final: bool) -> str:
     sections.append([_heading("changes"), *_change_lines(view)])
     sections.append([_heading("market"), *_market_lines(view.get("market") or {})])
     sections.append([_heading("holdings"), *_holding_lines(view.get("holdings") or [], final=final)])
-    sections.append([_heading("pending"), *_pending_plan_lines(view.get("pending_plans") or [])])
-    research = view.get("research") or []
-    if research:
-        sections.append([_heading("research"), *_research_lines(research, final=final)])
     sections.append(
         [
-            _heading("candidates"),
-            *_candidate_lines(view.get("candidates") or [], top_n=view.get("top_n", 5), final=final),
-            *_dropped_lines(view.get("dropped") or []),
+            _heading("signals"),
+            *_signal_lines(view.get("signals") or [], final=final),
+            *_pending_plan_lines(view.get("pending_plans") or []),
         ]
     )
+    sections.append([_heading("watchlist"), *_watchlist_lines(view.get("watchlist") or [])])
+    sections.append([_heading("stats"), *_stats_lines(view.get("stats") or [])])
     sections.append([_heading("account"), *_account_lines(view.get("account"))])
     sections.append([_heading("unresolved"), *_unresolved_lines(view)])
     sections.append([_footer_text(view, final=final)])
@@ -391,15 +395,8 @@ def render_error_brief(*, session: date, as_of: datetime, error: str, has_holdin
     return f"# 简报 · {session:%Y-%m-%d}\n\n{lead}\n\n{footer}\n"
 
 
-def _rotation_sentence(row: dict) -> str:
-    """「{B}：{结论}（{A}）」；继续持有没有指明 A 时不带括号。"""
-    text = f"{row['candidate']}：{VERDICT_TEXT.get(row['verdict'], row['verdict'])}"
-    return text + f"（{row['holding_ticker']}）" if row.get("holding_ticker") else text
-
-
 def discord_lines(view: dict, *, brief_path: str) -> list[str]:
-    """The Discord summary (spec §11)：今日操作、一句话、持仓操作、当天的换仓结论各一行（v3.3）、
-    新计划、条件已到的研究各一行、结束的计划，最后是简报文件。"""
+    """The Discord summary：今日操作、一句话、持仓操作、新信号各一行、新计划、结束的计划，最后是简报文件。"""
     lines: list[str] = []
     for row in view.get("today_actions") or []:
         lines.append(f"{row['ticker']}：{row['text']}")
@@ -409,14 +406,12 @@ def discord_lines(view: dict, *, brief_path: str) -> list[str]:
         action = row.get("next_action")
         if action and action.get("text"):
             lines.append(f"{row['ticker']}：{action['text']}")
-    for row in view.get("rotations") or []:
-        lines.append(f"换仓 {_rotation_sentence(row)}")
+    for row in view.get("signals") or []:
+        outcome = f" → {row['outcome_text']}" if row.get("outcome_text") else ""
+        lines.append(f"新信号 {row['ticker']}：{'、'.join(row['kind_texts'])}{outcome}")
     changes = view.get("changes") or {}
     if changes.get("new_plans"):
         lines.append("新计划：" + "；".join(changes["new_plans"]))
-    for row in view.get("research") or []:
-        if row.get("state") == "triggered":
-            lines.append(f"研究 {row['ticker']}：条件已到（{row['condition_text']}）")
     if changes.get("ended_plans"):
         lines.append("结束的计划：" + "；".join(changes["ended_plans"]))
     lines.append(f"简报文件：{brief_path}")
@@ -444,7 +439,7 @@ def _hypothetical_sentence(simulation: dict | None) -> str:
 
 
 def render_weekly(weekly: dict, *, as_of: datetime) -> str:
-    """周报（spec §5.4）：结束的计划、已平仓、没买的、账户、名单，页脚与简报同句加「金额单位美元」；
+    """周报（spec §5.4）：结束的计划、已平仓、没买的、账户、本周信号，页脚与简报同句加「金额单位美元」；
     没有记录的周写「本周没有结束的计划」。"""
     sections = [[f"# 周报 · {weekly['week_start']:%Y-%m-%d}–{weekly['week_end']:%Y-%m-%d}"]]
     ended = ["## 结束的计划"]
@@ -482,21 +477,16 @@ def render_weekly(weekly: dict, *, as_of: datetime) -> str:
         f"- 周初总资产 {show(weekly.get('equity_start'))}，周末总资产 {show(weekly.get('equity_end'))}，"
         f"本周已实现盈亏 {show(weekly.get('realized_pnl'))}。"
     )
-    rotations = weekly.get("rotations") or []
-    if rotations:
-        sections.append(
-            ["## 本周换仓", *[f"- {row['session']:%Y-%m-%d} {_rotation_sentence(row)}" for row in rotations]]
-        )
     sections.append(["## 账户", account_line])
-    listing = weekly.get("listing") or {}
-    parts = []
-    if listing.get("new"):
-        parts.append("新上榜：" + "、".join(listing["new"]))
-    if listing.get("dropped"):
-        parts.append("掉出：" + "、".join(listing["dropped"]))
-    if listing.get("most_relisted"):
-        parts.append(f"再次上榜最多：{listing['most_relisted']}")
-    sections.append(["## 名单", ("- " + "；".join(parts) + "。") if parts else "本周名单没有变化。"])
+    signals = weekly.get("signals") or {}
+    rows = ["## 本周信号"]
+    kinds = signals.get("kinds") or []
+    if not kinds:
+        rows.append("本周没有出现信号。")
+    for item in kinds:
+        planned = f"，出计划 {item['planned']} 次" if item.get("planned") else ""
+        rows.append(f"- {item['text']} {item['count']} 次{planned}")
+    sections.append(rows)
     footer = (
         f"数据截至 {weekly['week_end']:%Y-%m-%d} 收盘（采集于北京时间 {as_of:%Y-%m-%d %H:%M}）。"
         "规则未经验证，不构成投资建议。金额单位美元。"

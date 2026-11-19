@@ -192,8 +192,8 @@ def test_collect_extra_uses_explicit_targets(v3_tx, monkeypatch):
     assert seen == []
 
 
-def test_target_facts_include_watching_research_not_watchlist(v3_tx):
-    """B15：观察中研究的股票进采集目标（与有效计划同一处）；关注列表与已结束研究不进。"""
+def test_target_facts_ignore_research(v3_tx):
+    """v3.5：研究不再是采集目标（观察中的研究已并入关注名单）；关注名单进池，不因研究而变。"""
     cfg = AssistantConfig()
     v3_tx.execute(
         "INSERT INTO watchlist_items (ticker, status, thesis, tags) VALUES ('AAPL', 'active', '', %s)",
@@ -210,21 +210,9 @@ def test_target_facts_include_watching_research_not_watchlist(v3_tx):
             "agent_session": "collect-test",
         },
     )
-    research_repo.insert_research(
-        v3_tx,
-        {
-            "ticker": "OLD",
-            "thesis": "论点",
-            "origin": "chat",
-            "status": "dropped",
-            "created_session": SESSION,
-            "valid_until": SESSION,
-            "agent_session": "collect-test",
-        },
-    )
     v3_tx.commit()
 
     facts = facts_collect.target_facts(v3_tx, cfg)
 
-    assert facts.pool == ("AAPL",)  # 关注列表不因研究而变（R1）
-    assert "SNDK" in facts.holdings and "OLD" not in facts.holdings
+    assert facts.pool == ("AAPL",)
+    assert "SNDK" not in facts.holdings and "SNDK" not in facts.pool

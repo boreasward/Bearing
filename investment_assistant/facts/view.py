@@ -1,11 +1,10 @@
-"""Everything the brief needs, assembled from the database (spec §11): the ``view`` dict that
-``facts.brief.render_brief`` consumes, plus ``today_actions`` shared by the brief, the page
-and the stop-order discipline. Host facts plus whatever the agent already saved today — no
-model, no rendering here.
+"""Everything the brief needs, assembled from the database (spec §11; v3.5 spec §5.8): the ``view`` dict that
+``facts.brief.render_brief`` consumes, plus ``today_actions`` shared by the brief, the page and the stop-order
+discipline. Host facts plus whatever the agent already saved today — no model, no rendering here.
 
-``run`` is the day's run row (or the dict the job passes before inserting it): it must carry
-``market``, ``coverage`` and ``dropped``, and may carry ``candidates`` (the job does; later
-callers' rows don't, in which case they are read from the run persisted for the session)."""
+``run`` is the day's run row (or the dict the job passes before inserting it): it must carry ``market`` and
+``coverage``, and may carry ``checkups`` (the job does; later callers' rows don't, in which case they are read from
+the run persisted for the session)."""
 
 from __future__ import annotations
 
@@ -13,48 +12,46 @@ from datetime import date, datetime
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
+from investment_assistant.analysis.checkup import TREND_TEXT
+from investment_assistant.analysis.signals import HOLD_KINDS, SIGNAL_TEXT
 from investment_assistant.config import AssistantConfig
 from investment_assistant.core.texts import quantity_value
 from investment_assistant.data import repo as data_repo
 from investment_assistant.data.calendar import trading_days_between
 from investment_assistant.execution.plan_levels import _cent
-from investment_assistant.execution.plan_line import held_sessions, next_action
+from investment_assistant.execution.plan_line import next_action
 from investment_assistant.execution.positions import PositionError, build
-from investment_assistant.execution.research import validate_condition
-from investment_assistant.execution.rotation import DRAFT_TEXT, UNFINISHED_TEXT, VERDICT_TEXT
-from investment_assistant.facts import plan_repo, research_repo, rotation_repo
+from investment_assistant.facts import checkup_repo, plan_repo
 from investment_assistant.facts import repo as facts_repo
-from investment_assistant.facts import rotation as facts_rotation
 from investment_assistant.facts.account import account_view
 from investment_assistant.facts.agenda import agenda
-from investment_assistant.facts.continuity import continuity
+from investment_assistant.facts.checkups import OUTCOME_TEXT, watch_items
+from investment_assistant.facts.exposure import exposure_row
 from investment_assistant.facts.holdings import holdings_view
 
 _BEIJING = ZoneInfo("Asia/Shanghai")
 
-# spec §7.4 的次序：第 1–4 条进「今日操作」，第 5 条（继续持有）不进
-# v3.3：换仓卖出排在另两种卖出指令之后、缺日线之前（spec §8）
-ACTION_ORDER = {"stop_hit_unresolved": 0, "sell_next_open": 1, "rotation_sell": 2, "unchecked": 3, "stop_order": 4}
+# spec §7.4 的次序：第 1–4 条进「今日操作」，第 5 条（继续持有）不进；v3.5：目标位卖出排在全部卖出指令之后、缺日线之前
+ACTION_ORDER = {"stop_hit_unresolved": 0, "sell_next_open": 1, "target_sell": 2, "unchecked": 3, "stop_order": 4}
 ENDED_EVENTS = ("expired", "invalidated", "replaced", "cancelled", "closed")
 HOLDING_EVENTS = (
     "stop_hit",
     "target_hit",
+    "target2_hit",
+    "target3_hit",
     "stop_raised",
     "sell_instruction",
-    "rotation_instruction",
-    "rotation_withdrawn",
-    "rotation_superseded",
     "stop_quantity_stale",
+    "weakening",
 )
-RESEARCH_CONCLUSION_EVENTS = ("concluded", "rejected", "planned")  # 当天结论句取它们的 reason（spec §8 第 5a 段）
 NO_STOP_TEXT = "缺日线，未能给出止损"  # 补录计划还没算出止损（spec §6.6）
+WEAKENING_TEXT = SIGNAL_TEXT["weakening"]
 
 
 def plan_actions(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConfig) -> list[dict]:
-    """每只未平仓持仓「下一个交易日的操作」全表（spec §7.4 五条，含第 5 条「继续持有」）。
+    """每只未平仓持仓「下一个交易日的操作」全表（spec §7.4 五条，含第 5 条「继续持有」，v3.5 起多一条目标位卖出）。
 
-    简报第 4 段、Discord 推送与 get_positions 的持仓行都取这张全表；「今日操作」（第 0 段）
-    用 :func:`today_actions` 的过滤视图。"""
+    简报持仓段、Discord 推送与 get_positions 的持仓行都取这张全表；「今日操作」用 :func:`today_actions` 的过滤视图。"""
     del cfg  # 目前无需配置；签名留给页面与简报共用
     by_ticker: dict[str, list[dict]] = {}
     for trade in facts_repo.list_trades(conn):
@@ -81,11 +78,7 @@ def plan_actions(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConf
             shown["stop"] = _cent(plan["stop"])
             if shown.get("confirmed_stop_order") is not None:
                 shown["confirmed_stop_order"] = _cent(shown["confirmed_stop_order"])
-            counterpart = None
-            if plan["sell_instruction"] == "rotation" and plan["rotation_id"] is not None:
-                record = rotation_repo.rotation(conn, plan["rotation_id"])
-                counterpart = record["candidate"] if record is not None else None
-            action = next_action(plan=shown, position=position, unchecked=unchecked, counterpart=counterpart)
+            action = next_action(plan=shown, position=position, unchecked=unchecked)
         actions.append(
             {
                 "plan_id": plan["id"],
@@ -95,8 +88,7 @@ def plan_actions(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConf
                 "stop": action["stop"],
                 "quantity": quantity_value(position["quantity"]),
                 "reason": action["reason"],
-                "sell_quantity": quantity_value(plan["sell_quantity"]) if action["kind"] == "rotation_sell" else None,
-                "counterpart": action.get("counterpart"),
+                "sell_quantity": quantity_value(plan["sell_quantity"]) if action["kind"] == "target_sell" else None,
                 "stale_quantity": bool(plan["stop_quantity_stale"]),
             }
         )
@@ -107,12 +99,12 @@ def plan_actions(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConf
 def today_actions(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConfig) -> list[dict]:
     """每只未平仓持仓「下一个交易日的操作」（spec §7.4 第 1–4 条），按规则次序排序。
 
-    第 5 条（继续持有）不进「今日操作」（spec §11 第 0 段），但持仓行仍带它（第 4 段）。"""
+    第 5 条（继续持有）不进「今日操作」，但持仓行仍带它。"""
     return [row for row in plan_actions(conn, session=session, cutoff_at=cutoff_at, cfg=cfg) if row["kind"] != "hold"]
 
 
 def actions_by_ticker(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConfig) -> dict[str, dict]:
-    """持仓行的操作表（含「继续持有」）：ticker -> {kind, text, stop, reason, sell_quantity, counterpart, stale_quantity}。"""
+    """持仓行的操作表（含「继续持有」）：ticker -> {kind, text, stop, reason, sell_quantity, stale_quantity}。"""
     return {
         row["ticker"]: {
             "kind": row["kind"],
@@ -120,7 +112,6 @@ def actions_by_ticker(conn, *, session: date, cutoff_at: datetime, cfg: Assistan
             "stop": row["stop"],
             "reason": row["reason"],
             "sell_quantity": row["sell_quantity"],
-            "counterpart": row["counterpart"],
             "stale_quantity": row["stale_quantity"],
         }
         for row in plan_actions(conn, session=session, cutoff_at=cutoff_at, cfg=cfg)
@@ -128,7 +119,7 @@ def actions_by_ticker(conn, *, session: date, cutoff_at: datetime, cfg: Assistan
 
 
 def _changes(conn, session: date) -> dict:
-    """当天事件拼成「和昨天比变了什么」的三组句子（spec §11 第 2 段）。"""
+    """当天事件拼成「和昨天比变了什么」的几组句子（spec §11 第 2 段）。"""
     plan_tickers: dict[int, str] = {}
 
     def ticker_of(plan_id: int) -> str:
@@ -138,11 +129,6 @@ def _changes(conn, session: date) -> dict:
         return plan_tickers[plan_id]
 
     new_plans, ended_plans, holding_changes = [], [], []
-    rotations = [
-        f"换仓比较 {row['candidate']}：{VERDICT_TEXT[row['verdict']]}"
-        + (f"（{row['holding_ticker']}）" if row["holding_ticker"] else "")
-        for row in rotation_repo.rotations_on(conn, session)
-    ]
     for event in plan_repo.events_on(conn, session):
         ticker = ticker_of(event["plan_id"])
         if event["event"] in ("created", "adopted"):
@@ -151,123 +137,136 @@ def _changes(conn, session: date) -> dict:
             ended_plans.append(f"结束 {ticker}：{event['reason']}")
         elif event["event"] in HOLDING_EVENTS:
             holding_changes.append(f"{ticker} {event['reason']}")
-    return {
-        "new_plans": new_plans,
-        "ended_plans": ended_plans,
-        "holding_changes": holding_changes,
-        "rotations": rotations,
-    }
+    return {"new_plans": new_plans, "ended_plans": ended_plans, "holding_changes": holding_changes}
 
 
-def _candidate_rows(
-    conn,
-    *,
-    session: date,
-    cfg: AssistantConfig,
-    rows: list[dict],
-    streak: dict[str, int],
-    new: set[str],
-    active_by_ticker: dict[str, dict],
-    day: dict,
-    watching: set[str],
-) -> list[dict]:
-    verdicts = day["verdicts"]
-    replacement_candidate = (day["agenda"].get("replacement") or {}).get("candidate")
-    marks = {
-        item["ticker"]: item["rotation"]
-        for item in [*day["agenda"]["confirmations"], *(row for row in day["agenda"]["research"] if "rotation" in row)]
-    }
-    recorded = {row["candidate"]: row for row in day.get("rotations", [])}  # 同一只股票多条时取最后一条
-    out = []
-    for row in rows:
-        ticker = row["ticker"]
-        plan = active_by_ticker.get(ticker)
-        held = plan is not None and plan["status"] == "open"
-        has_research = ticker in watching
-        skip_reason = None
-        if has_research:
-            skip_reason = "研究中"  # 结论走研究那条线，优先于其他原因（spec §6.6 / R6）
-        elif plan is not None and plan["status"] == "pending":
-            skip_reason = "已有计划"
-        elif row["rank"] <= cfg.v3.top_n and day["agenda"]["free_slots"] == 0 and ticker != replacement_candidate:
-            skip_reason = "名额已满"
-        out.append(
+def _checkup_rows(conn, session: date, run: dict) -> list[dict]:
+    """The day's check-up bodies: the ones the job passes, else those stored for the session's run."""
+    rows = run.get("checkups")
+    if rows is None:
+        latest = facts_repo.latest_run(conn, session)
+        rows = [row["body"] for row in checkup_repo.checkups(conn, latest["run_id"])] if latest is not None else []
+    return list(rows)
+
+
+def _trend_changes(conn, session: date, today: list[dict]) -> tuple[list[str], bool]:
+    """「AAAA 趋势：上升 → 横盘」各一句：与上一个有成功运行记录的交易日比，两天都判得出趋势且变了的股票。"""
+    previous_run = facts_repo.previous_ok_run(conn, before=session)
+    if previous_run is None:
+        return [], True
+    before = {row["ticker"]: row["trend"] for row in checkup_repo.checkups(conn, previous_run["run_id"])}
+    lines = []
+    for row in today:
+        old = before.get(row["ticker"])
+        if row["status"] == "ok" and old not in (None, "insufficient") and old != row["trend"]:
+            lines.append(f"{row['ticker']} 趋势：{TREND_TEXT[old]} → {row['trend_text']}")
+    return lines, False
+
+
+def _nearest(levels: dict, close: Decimal, side: str) -> dict | None:
+    items = levels.get(side) or []
+    if not items:
+        return None
+    level = items[0]
+    price = Decimal(level["price"])
+    return {"price": level["price"], "text": level["text"], "pct": (price - close) / close if close else None}
+
+
+def _signal_rows(conn, session: date) -> list[dict]:
+    """The day's buy signals, one row per ticker: kinds, the outcome so far and the plan it became."""
+    by_ticker: dict[str, list[dict]] = {}
+    for row in checkup_repo.signals_on(conn, session):
+        if row["kind"] in checkup_repo.BUY_KINDS:
+            by_ticker.setdefault(row["ticker"], []).append(row)
+    order = checkup_repo.BUY_KINDS.index
+    rows = []
+    for ticker, found in sorted(by_ticker.items()):
+        found.sort(key=lambda row: order(row["kind"]))
+        first = found[0]
+        rows.append(
             {
                 "ticker": ticker,
-                "rank": row["rank"],
-                "reason": row["reason"],
-                "streak": streak.get(ticker),
-                "new": ticker in new,
-                "verdict": verdicts[ticker]["verdict"] if ticker in verdicts else None,
-                "has_active_plan": plan is not None,
-                "plan_id": plan["id"] if plan is not None else None,
-                "has_research": has_research,
-                "skip_reason": skip_reason,
-                "held": held,
-                "rotation_text": _rotation_text(
-                    recorded.get(ticker),
-                    marks.get(ticker),
-                    verdicts[ticker]["verdict"] if ticker in verdicts else None,
-                ),
+                "kinds": [row["kind"] for row in found],
+                "kind_texts": [SIGNAL_TEXT[row["kind"]] for row in found],
+                "close": first["close"],
+                "stop": first["stop"],
+                "outcome": first["outcome"],
+                "outcome_text": OUTCOME_TEXT.get(first["outcome"]) if first["outcome"] else None,
+                "reason": first["outcome_reason"],
+                "plan_id": first["plan_id"],
+            }
+        )
+    return rows
+
+
+def _watch_rows(checkups: list[dict], items: dict[str, dict]) -> list[dict]:
+    """关注名单一览，一行一只：有信号的在前，持仓其次，其余按离最近关键价位由近到远。"""
+    rows = []
+    for body in checkups:
+        close = Decimal(body["close"]) if body.get("close") else None
+        above = _nearest(body["levels"], close, "above") if close else None
+        below = _nearest(body["levels"], close, "below") if close else None
+        gaps = [abs(side["pct"]) for side in (above, below) if side is not None and side["pct"] is not None]
+        buy = [s for s in body["signals"] if s["kind"] in checkup_repo.BUY_KINDS]
+        rows.append(
+            {
+                "ticker": body["ticker"],
+                "role": body["role"],
+                "industry": (items.get(body["ticker"]) or {}).get("industry"),
+                "status": body["status"],
+                "trend": body["trend"],
+                "trend_text": body["trend_text"],
+                "signals": [s["text"] for s in buy],
+                "has_signal": bool(buy),
+                "above": above,
+                "below": below,
+                "gap": min(gaps) if gaps else None,
+            }
+        )
+    rows.sort(
+        key=lambda row: (
+            not row["has_signal"],
+            row["role"] != "holding",
+            row["gap"] is None,
+            row["gap"] if row["gap"] is not None else Decimal(0),
+            row["ticker"],
+        )
+    )
+    return rows
+
+
+def _stats_rows(conn, cfg: AssistantConfig) -> list[dict]:
+    """信号计分表：三种买入信号一直列出（不足 10 次写「样本不足」），持仓信号有记录才列。"""
+    found: dict[str, dict] = {}
+    for row in checkup_repo.signal_stats(conn):
+        item = found.setdefault(row["kind"], {"kind": row["kind"], "count": row["count"], "horizons": {}})
+        item["horizons"][str(row["horizon"])] = {"n": row["n"], "wins": row["wins"], "mean": row["mean"]}
+    out = []
+    for kind in (*checkup_repo.BUY_KINDS, *(k for k in HOLD_KINDS if k in found)):
+        item = found.get(kind, {"kind": kind, "count": 0, "horizons": {}})
+        out.append(
+            {
+                **item,
+                "text": SIGNAL_TEXT[kind],
+                "sufficient": item["count"] >= cfg.v3.signal_min_sample,
+                "horizons": {
+                    str(h): item["horizons"].get(str(h), {"n": 0, "wins": 0, "mean": None})
+                    for h in cfg.v3.signal_horizons
+                },
             }
         )
     return out
 
 
-def _rotation_text(record: dict | None, mark: dict | None, verdict: str | None = None) -> str | None:
-    """名单行的换仓文案（spec §8）：当天有记录 → 结论；待办标记为不比较 → 原因；钱不够、可比较而还没有记录 → 草稿文案。
-    草稿文案只给确认或还没有结论的候选：被否决 / 无法判断的不会进二次确认，不写「换仓比较未做」。"""
-    if record is not None:
-        text = f"换仓比较：{VERDICT_TEXT[record['verdict']]}"
-        return text + f"（{record['holding_ticker']}）" if record["holding_ticker"] else text
-    if mark is None or not mark["short"]:
-        return None
-    if not mark["compare"]:
-        return mark["blocked_text"]
-    return None if verdict in ("veto", "unknown") else DRAFT_TEXT
-
-
-def _ma_history_short(condition: dict | None, bars: list[dict], session: date) -> bool:
-    """close_above_ma 当天有日线、但到当天为止的根数不足 ma：写「日线不足，未检查」
-    （spec §6.3 条件表），不算「观察中」；均线算术本身不动。"""
-    if not bars or bars[-1]["price_date"] != session or not condition:
-        return False
-    if condition.get("kind") != "close_above_ma":
-        return False
-    try:
-        normalized = validate_condition(condition)
-    except ValueError:
-        return False
-    return len([bar for bar in bars if bar["price_date"] <= session]) < int(normalized["ma"])
-
-
 def brief_view(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConfig, run: dict) -> dict:
-    """``render_brief`` 的全部输入；agent 已保存的结论（复查、verdict、一句话）一并带入。"""
+    """``render_brief`` 的全部输入；agent 已保存的结论（复查、信号结果、一句话）一并带入。"""
     run = run or {}
     market = run.get("market") or {}
     cov = run.get("coverage") or {}
-    dropped = list(run.get("dropped") or [])
-    rows = run.get("candidates")
-    if rows is None:
-        latest = facts_repo.latest_run(conn, session)
-        rows = facts_repo.candidates(conn, latest["run_id"]) if latest is not None else []
-
-    previous_run = facts_repo.previous_ok_run(conn, before=session)
-    previous_rows = None
-    if previous_run is not None:
-        previous_rows = [
-            {"ticker": row["ticker"], "rank": row["rank"], "streak": (row.get("detail") or {}).get("streak", 1)}
-            for row in facts_repo.candidates(conn, previous_run["run_id"])
-        ]
-    cont = continuity(
-        today=[{"ticker": row["ticker"], "rank": row["rank"]} for row in rows],
-        previous=previous_rows,
-        screen_results=[],
-        skips={},
-    )
+    checkups = _checkup_rows(conn, session, run)
+    trend_lines, first_run = _trend_changes(conn, session, checkups)
 
     active = plan_repo.plans_by_status(conn, ("pending", "open"))
-    active_by_ticker = {plan["ticker"]: plan for plan in active}
     trades = facts_repo.list_trades(conn)
     closes: dict[str, float] = {}
     splits: dict[str, list] = {}
@@ -276,23 +275,34 @@ def brief_view(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConfig
         if bars:
             closes[ticker] = bars[-1]["close"]
         splits[ticker] = data_repo.split_events(conn, ticker, cutoff_at=cutoff_at)
-    plans_map = {}
-    for plan in active:
-        row = dict(plan)
-        row["held_sessions"] = (
-            held_sessions(plan["start_session"], session)
-            if plan["status"] == "open" and plan["start_session"]
-            else None
-        )
-        plans_map[plan["ticker"]] = row
+    plans_map = {plan["ticker"]: dict(plan) for plan in active}
     actions = actions_by_ticker(conn, session=session, cutoff_at=cutoff_at, cfg=cfg)
     holdings = holdings_view(trades, closes=closes, plans=plans_map, splits=splits, actions=actions)
     reviews = plan_repo.holding_reviews(conn, session)
     plans_by_id = {plan["id"]: plan for plan in active}
+    events_today = plan_repo.events_on(conn, session)
+    weakening = {event["plan_id"] for event in events_today if event["event"] == "weakening"}
+    trend_of = {body["ticker"]: body for body in checkups}
     for row in holdings:
         plan = plans_by_id.get(row.get("plan_id"))
         if plan is None:
             continue
+        stage = plan["stage"] or 0
+        target = plan.get(f"target{stage + 1}") if stage < 3 else None
+        last_close = row.get("last_close")
+        row["stage"] = stage
+        row["next_target"] = (
+            {
+                "number": stage + 1,
+                "price": target,
+                "pct": float(target) / last_close - 1 if last_close else None,
+            }
+            if target is not None
+            else None
+        )
+        body = trend_of.get(plan["ticker"])
+        row["trend_text"] = body["trend_text"] if body and body["status"] == "ok" else None
+        row["warning"] = WEAKENING_TEXT if plan["id"] in weakening else None
         if plan["id"] in reviews:
             review = reviews[plan["id"]]
             row["review"] = {"verdict": review["verdict"], "reasons": review["reasons"]}
@@ -314,39 +324,25 @@ def brief_view(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConfig
             "realized_pnl": ledger["realized_pnl"],
             "cash_negative": ledger["cash_negative"],
             "notes": ledger["notes"],
-            "exposure": facts_rotation.exposure_row(conn, session=session, cutoff_at=cutoff_at, cfg=cfg),
+            "exposure": exposure_row(conn, session=session, cutoff_at=cutoff_at, cfg=cfg),
         }
         if has_account
         else None
     )
 
     day_agenda = agenda(conn, session=session, cfg=cfg, cutoff_at=cutoff_at)
-    rotations_today = rotation_repo.rotations_on(conn, session)
-    watching_research = research_repo.research_by_status(conn, ("watching",))
-    watching = {row["ticker"] for row in watching_research}
-    research_events_today = research_repo.research_events_on(conn, session)
-    unresolved_items = []
-    unresolved_items += [f"持仓复查 {item['ticker']}" for item in day_agenda["holdings"] if not item["done"]]
-    unresolved_items += [f"再次上榜计划 {item['ticker']} 的结论" for item in day_agenda["relisted"] if not item["done"]]
-    unresolved_items += [f"二次确认 {item['ticker']}" for item in day_agenda["confirmations"] if not item["done"]]
-    unresolved_items += [f"研究 {row['ticker']} 尚无条件" for row in watching_research if not row["condition"]]
-    unresolved_items += [
-        f"研究复看 {item['ticker']}" for item in day_agenda["research"] if not item["done"] and not item.get("reviewed")
-    ]
+    signals = _signal_rows(conn, session)
+    unresolved_items = [f"持仓复查 {item['ticker']}" for item in day_agenda["holdings"] if not item["done"]]
+    unresolved_items += [f"二次确认 {item['ticker']}" for item in day_agenda["signals"] if not item["done"]]
     if not day_agenda["summary_done"]:
         unresolved_items.append("一句话总结")
-    # 换仓比较未完成：钱不够、可比较、结论已确认而这只股票当天还没有换仓记录（spec §7.1）
-    recorded_candidates = {row["candidate"] for row in rotations_today}
-    day_verdicts = facts_repo.verdicts(conn, session)
-    unresolved_rotation = [
-        f"{UNFINISHED_TEXT}：{item['ticker']}"
-        for item in [*day_agenda["confirmations"], *(row for row in day_agenda["research"] if "rotation" in row)]
-        if item["rotation"]["short"]
-        and item["rotation"]["compare"]
-        and item["ticker"] in day_verdicts
-        and day_verdicts[item["ticker"]]["verdict"] == "confirm"
-        and item["ticker"] not in recorded_candidates
+    unprocessed = [
+        f"未处理：{row['ticker']}（{'、'.join(row['kind_texts'])}），当天没有结论，不出计划"
+        for row in signals
+        if row["outcome"] == "unprocessed"
     ]
+    missing = list(cov.get("missing_bars") or [])
+    missing += [body["ticker"] for body in checkups if body["status"] == "no_bar" and body["ticker"] not in missing]
 
     brief_row = plan_repo.brief(conn, session)
     # 待入场计划的当日缺日线标志（spec §6.3 末段）：与 today_actions / 计划卡片同一判定
@@ -356,6 +352,7 @@ def brief_view(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConfig
         if plan["status"] != "pending":
             continue
         bars = data_repo.read_bars(conn, plan["ticker"], session, cutoff_at=cutoff_at)
+        sizing = plan["sizing"] or {}
         pending_plans.append(
             {
                 "ticker": plan["ticker"],
@@ -364,58 +361,17 @@ def brief_view(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConfig
                 "entry_high": plan["entry_high"],
                 "stop": plan["stop"],
                 "target1": plan["target1"],
+                "target2": plan["target2"],
+                "target3": plan["target3"],
                 "shares": plan["shares"],
                 "valid_until": plan["valid_until"],
                 "missing_bar": not bars or bars[-1]["price_date"] != session,
+                "signal_kinds": [SIGNAL_TEXT.get(kind, kind) for kind in plan["signal_kinds"] or []],
+                "short_amount": Decimal(str(sizing["short_amount"])) if sizing.get("short_amount") else None,
             }
         )
     changes = _changes(conn, session)
-    changes["new_count"] = len(cont["new"])
-    changes["dropped_count"] = len(dropped)
-
-    # 第 5a 段「研究」（spec §8）：观察中的研究各一行，状态按 triggered → 尚无条件 → 缺日线 → 观察中
-    conclusions = {
-        event["research_id"]: event["reason"]
-        for event in research_events_today
-        if event["event"] in RESEARCH_CONCLUSION_EVENTS
-    }
-    research_rows = []
-    for row in watching_research:
-        bars = data_repo.read_bars(conn, row["ticker"], session, cutoff_at=cutoff_at)
-        if row["triggered_session"] is not None:
-            state = "triggered"
-        elif not row["condition"]:
-            state = "no_condition"
-        elif not bars or bars[-1]["price_date"] != session:
-            state = "missing_bar"
-        elif _ma_history_short(row["condition"], bars, session):
-            state = "insufficient_history"
-        else:
-            state = "watching"
-        research_rows.append(
-            {
-                "research_id": row["id"],
-                "ticker": row["ticker"],
-                "day": len(trading_days_between(row["created_session"], session)),  # 两端都算：发起当天是第 1 天
-                "thesis": row["thesis"],
-                "condition_text": row["condition_text"],
-                "last_close": bars[-1]["close"] if bars else None,
-                "state": state,
-                "conclusion": conclusions.get(row["id"]),
-            }
-        )
-    research_tickers: dict[int, str] = {}
-
-    def _research_ticker(research_id: int) -> str:
-        """事件当天的研究可能已终态：按编号现查，缓存一次。"""
-        if research_id not in research_tickers:
-            found = research_repo.research(conn, research_id)
-            research_tickers[research_id] = found["ticker"] if found is not None else "?"
-        return research_tickers[research_id]
-
-    changes["research"] = [
-        f"研究 {_research_ticker(event['research_id'])}：{event['reason']}" for event in research_events_today
-    ]
+    changes["trends"] = trend_lines
     footer = (
         {
             "runtime": brief_row["runtime"],
@@ -435,38 +391,14 @@ def brief_view(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConfig
         "changes": changes,
         "market": market,
         "holdings": holdings,
+        "signals": signals,
         "pending_plans": pending_plans,
-        "research": research_rows,
-        "candidates": _candidate_rows(
-            conn,
-            session=session,
-            cfg=cfg,
-            rows=rows,
-            streak=cont["streak"],
-            new=set(cont["new"]),
-            active_by_ticker=active_by_ticker,
-            day={"verdicts": day_verdicts, "agenda": day_agenda, "rotations": rotations_today},
-            watching=watching,
-        ),
-        "dropped": dropped,
+        "watchlist": _watch_rows(checkups, {row["ticker"]: row for row in watch_items(conn)}),
+        "stats": _stats_rows(conn, cfg),
         "account": account_row,
         "coverage": cov,
-        "unresolved": {
-            "missing_bars": list(cov.get("missing_bars") or []),
-            "agenda": unresolved_items,
-            "rotation": unresolved_rotation,
-        },
-        "rotations": [
-            {
-                "session": row["session"],
-                "candidate": row["candidate"],
-                "verdict": row["verdict"],
-                "holding_ticker": row["holding_ticker"],
-            }
-            for row in rotations_today
-        ],
+        "unresolved": {"missing_bars": missing, "agenda": unresolved_items, "signals": unprocessed},
         "footer": footer,
         "summary": brief_row["summary"] if brief_row is not None else None,
-        "first_run": previous_run is None,
-        "top_n": cfg.v3.top_n,
+        "first_run": first_run,
     }

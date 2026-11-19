@@ -1,10 +1,10 @@
-"""Market watch rows from active plans and watching research, at a fixed data cutoff."""
+"""Market watch rows from active plans, at a fixed data cutoff."""
 
 from datetime import date, datetime
 from decimal import Decimal
 
 from investment_assistant.data import repo as data_repo
-from investment_assistant.facts import plan_repo, research_repo
+from investment_assistant.facts import plan_repo
 
 
 def watch_rows(conn, *, session: date, cutoff_at: datetime) -> list[dict]:
@@ -13,7 +13,6 @@ def watch_rows(conn, *, session: date, cutoff_at: datetime) -> list[dict]:
     groups = (
         ("holding", plan_repo.plans_by_status(conn, ("open",))),
         ("pending", plan_repo.plans_by_status(conn, ("pending",))),
-        ("research", research_repo.research_by_status(conn, ("watching",))),
     )
     for source, objects in groups:
         for obj in objects:
@@ -31,8 +30,7 @@ def watch_rows(conn, *, session: date, cutoff_at: datetime) -> list[dict]:
                 {
                     "ticker": ticker,
                     "source": source,
-                    "plan_id": obj["id"] if source != "research" else None,
-                    "research_id": obj["id"] if source == "research" else None,
+                    "plan_id": obj["id"],
                     "last_close": str(last) if last is not None else None,
                     "prev_close": str(prev) if prev is not None else None,
                     "change_pct": change,
