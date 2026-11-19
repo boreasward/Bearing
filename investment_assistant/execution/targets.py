@@ -110,7 +110,8 @@ def adopted_targets(
 ) -> dict:
     """The three targets of an adopted position (spec §5.4): same rules as a signal plan, with the
     risk taken from the average cost to the automatic stop. A cost at or below the stop has no
-    positive risk; it falls back to the distance the automatic stop uses (2 ATR)."""
+    positive risk; the fallback is risk = 2 ATR (the distance the automatic stop uses), still
+    measured up from the cost."""
     risk = _cent(cost) - _cent(stop)
     if risk <= 0:
         risk = _cent(ADOPTED_STOP_ATR * atr)

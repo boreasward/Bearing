@@ -153,29 +153,31 @@ def holding_check(
                     "after": {"stage": stage, "sell_shares": sold},
                 }
             )
-    # 4. 抬止损：只上不下，也不设在收盘价之上；当天抬高的止损从下一个交易日起生效
-    floor = None
-    if stage == 1:
-        floor = avg_cost
-    elif stage == 2:
-        floor = plan.get("target1")
-    elif stage >= 3:
-        floor = plan.get("target2")
+    # 4. 抬止损：只上不下，也不设在收盘价之上；当天抬高的止损从下一个交易日起生效。
+    # 台阶是累积的（成本价 / 第一目标位 / 第二目标位与波段低点下方），取低于收盘的最高一级，
+    # 这样最高一级压在收盘之上时，低一级的台阶不会丢。
+    steps: list[Decimal | None] = []
+    if stage >= 1:
+        steps.append(avg_cost)
+    if stage >= 2:
+        steps.append(plan.get("target1"))
+    if stage >= 3:
+        steps.append(plan.get("target2"))
         if swing_low is not None and atr is not None:
-            trail = swing_low - STOP_BELOW_SWING_ATR * atr
-            floor = trail if floor is None else max(floor, trail)
-    if floor is not None:
-        floor = _cent(floor)
-        if floor < bar["close"] and (stop is None or floor > stop):
+            steps.append(swing_low - STOP_BELOW_SWING_ATR * atr)
+    reachable = [_cent(step) for step in steps if step is not None and _cent(step) < bar["close"]]
+    if reachable:
+        new_stop = max(reachable)
+        if stop is None or new_stop > stop:
             events.append(
                 {
                     "event": "stop_raised",
-                    "reason": f"止损 {price_text(stop)} → {price_text(floor)}",
+                    "reason": f"止损 {price_text(stop)} → {price_text(new_stop)}",
                     "before": {"stop": stop},
-                    "after": {"stop": floor},
+                    "after": {"stop": new_stop},
                 }
             )
-            stop = floor
+            stop = new_stop
     return result()
 
 
@@ -198,9 +200,10 @@ def next_action(*, plan: dict, position: dict | None, unchecked: bool) -> dict:
             "reason": _SELL_REASON[instruction],
         }
     if instruction == "target":
+        # 第三目标位不卖，文案写最后一个产生卖出的目标位（第 1 或第 2）
         return {
             "kind": "target_sell",
-            "text": f"下次开盘卖出 {quantity_value(plan['sell_quantity'])} 股（第 {plan['stage']} 目标位）",
+            "text": f"下次开盘卖出 {quantity_value(plan['sell_quantity'])} 股（第 {min(plan['stage'], 2)} 目标位）",
             "stop": None,
             "reason": "目标位",
             "sell_quantity": plan["sell_quantity"],

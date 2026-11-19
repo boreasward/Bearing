@@ -423,7 +423,7 @@ def test_stops_are_monotone_over_a_run():
         (bar(106, 121, 120), None),
         (bar(115, 131, 129), None),
         (bar(122, 130, 126), D(121)),
-        (bar(118, 130, 127), D(110)),
+        (bar(121, 130, 127), D(110)),  # 较低的波段低点不拉低止损
     ]
     session = TODAY
     for day, swing in days:
@@ -433,6 +433,34 @@ def test_stops_are_monotone_over_a_run():
         base = carry(base, result)
         session = date(2026, 11, 11) if session == TODAY else session + timedelta(days=1)
     assert base["stage"] == 3 and stop == D("120.50")
+
+
+def test_gap_through_t1_t2_closing_between_cost_and_t1_raises_to_cost():
+    result = check(plan=plan(), bar=bar(99, 121, 105), quantity=9, avg_cost=D(100))
+    assert result["stage"] == 2
+    assert result["stop"] == D(100)
+    assert names(result).count("stop_raised") == 1
+
+
+def test_t3_day_with_trail_above_close_raises_to_t2():
+    base = plan(stage=2, stop=D(110), tranche_shares=3)
+    result = check(plan=base, bar=bar(121, 131, 129), quantity=3, swing_low=D(130), atr=D(2))
+    assert result["stage"] == 3
+    assert result["stop"] == D(120)
+    assert names(result) == ["target3_hit", "stop_raised"]
+
+
+def test_trend_break_again_on_a_trend_broken_plan_emits_nothing():
+    base = plan(sell_instruction="trend_broken")
+    result = check(plan=base, bar=bar(99, 100, 100), trend_break="仍在趋势破坏中")
+    assert result["sell_instruction"] == "trend_broken" and result["sell_quantity"] is None
+    assert result["events"] == []
+
+
+def test_next_action_text_names_the_target_that_sold_not_t3():
+    plan_row = _open_plan(sell_instruction="target", sell_quantity=6, stage=3)
+    action = plan_line.next_action(plan=plan_row, position={"quantity": D(9)}, unchecked=False)
+    assert action["text"] == "下次开盘卖出 6 股（第 2 目标位）"
 
 
 def test_next_action_target_sell_text():

@@ -1,6 +1,6 @@
 from decimal import Decimal as D
 
-from investment_assistant.execution.targets import signal_levels, tranche_shares
+from investment_assistant.execution.targets import adopted_targets, signal_levels, tranche_shares
 
 TEXT = {"swing_high": "波段高点", "gap_top": "缺口上沿", "ma20": "20 日线"}
 
@@ -41,3 +41,16 @@ def test_targets_keep_half_atr_apart():
 
 def test_tranche_shares():
     assert [tranche_shares(n) for n in (1, 2, 3, 9, 10)] == [0, 1, 1, 3, 3]
+
+
+def test_adopted_targets_measure_risk_from_cost_to_stop():
+    out = adopted_targets(cost=D("100"), stop=D("96"), atr=D("2"),
+                          levels=[lv("103", "swing_high"), lv("112", "gap_top")], level_text=TEXT)
+    assert [out["target1"], out["target2"], out["target3"]] == [D("112.00"), D("116.00"), D("120.00")]
+    assert out["target_sources"] == ["缺口上沿", "风险的 4 倍", "风险的 5 倍"]
+
+
+def test_adopted_targets_cost_at_or_below_stop_falls_back_to_two_atr_risk():
+    out = adopted_targets(cost=D("100"), stop=D("101"), atr=D("2"), levels=[], level_text=TEXT)
+    assert [out["target1"], out["target2"], out["target3"]] == [D("108.00"), D("112.00"), D("116.00")]
+    assert out["target_sources"] == ["风险的 2 倍", "风险的 3 倍", "风险的 4 倍"]
