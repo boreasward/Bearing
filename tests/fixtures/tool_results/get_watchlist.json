@@ -1,0 +1,52 @@
+{
+  "cap": 30,
+  "items": [
+    {
+      "chain_note": "办公与云平台",
+      "industry": "软件",
+      "nearest": {
+        "above": {
+          "pct": "0.0066",
+          "price": "151.50",
+          "text": "缺口下沿"
+        },
+        "below": {
+          "pct": "-0.0033",
+          "price": "150.00",
+          "text": "缺口上沿"
+        }
+      },
+      "plan_id": null,
+      "role": "watch",
+      "status": "ok",
+      "thesis": "云业务扩张",
+      "ticker": "MSFT",
+      "today": {
+        "kind": "signal",
+        "text": "回调结束"
+      },
+      "trend": "up",
+      "trend_text": "上升"
+    },
+    {
+      "chain_note": null,
+      "industry": null,
+      "nearest": {
+        "above": null,
+        "below": null
+      },
+      "plan_id": 1,
+      "role": "holding",
+      "status": "insufficient",
+      "thesis": "",
+      "ticker": "AAPL",
+      "today": {
+        "kind": "none",
+        "text": null
+      },
+      "trend": "insufficient",
+      "trend_text": "数据不足"
+    }
+  ],
+  "session": "2026-11-04"
+}

@@ -4,7 +4,7 @@
     "atr": "2.000000",
     "confirmed_stop_order": null,
     "counter": "",
-    "created_at": "2026-11-09T16:19:01.028758+08:00",
+    "created_at": "2026-11-19T16:51:41.064550+08:00",
     "end_reason": null,
     "ended_session": null,
     "entry_high": "101.000000",
@@ -27,18 +27,24 @@
     "sell_quantity": null,
     "session": "2026-11-04",
     "shares": 10,
+    "signal_kinds": null,
     "sizing": {},
+    "stage": 0,
     "start_session": "2026-11-04",
     "status": "open",
     "stop": "96.000000",
     "stop_hit_session": null,
     "stop_quantity_stale": false,
     "target1": "108.000000",
+    "target2": null,
+    "target3": null,
     "target_hit_session": null,
+    "target_sources": null,
     "thesis": "",
     "ticker": "AAPL",
     "trailing": false,
-    "updated_at": "2026-11-09T16:19:01.028758+08:00",
+    "tranche_shares": null,
+    "updated_at": "2026-11-19T16:51:41.064550+08:00",
     "valid_from": "2026-11-04",
     "valid_until": "2026-11-04",
     "warnings": []
@@ -46,7 +52,7 @@
   "review": {
     "agent_session": "fixture-export",
     "counter": "",
-    "created_at": "2026-11-09T16:19:01.140556+08:00",
+    "created_at": "2026-11-19T16:51:41.194656+08:00",
     "id": 1,
     "plan_id": 1,
     "reasons": "继续持有",
@@ -54,7 +60,7 @@
       "call:1"
     ],
     "session": "2026-11-04",
-    "updated_at": "2026-11-09T16:19:01.140556+08:00",
+    "updated_at": "2026-11-19T16:51:41.194656+08:00",
     "verdict": "holds"
   }
 }

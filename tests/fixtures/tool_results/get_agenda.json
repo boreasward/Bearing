@@ -1,21 +1,5 @@
 {
   "complete": false,
-  "confirmations": [
-    {
-      "done": false,
-      "mode": "slot",
-      "rank": 1,
-      "rotation": {
-        "blocked": null,
-        "blocked_text": null,
-        "compare": false,
-        "short": false
-      },
-      "ticker": "MSFT",
-      "victim_plan_id": null
-    }
-  ],
-  "free_slots": 2,
   "holdings": [
     {
       "done": false,
@@ -23,19 +7,14 @@
       "ticker": "AAPL"
     }
   ],
-  "relisted": [
+  "signals": [
     {
       "done": false,
-      "plan_id": 2,
-      "rank": 2,
-      "ticker": "NVDA"
+      "kinds": [
+        "pullback_end"
+      ],
+      "ticker": "MSFT"
     }
   ],
-  "replacement": null,
-  "research": [],
-  "rotation": {
-    "compared_today": false,
-    "last_session": null
-  },
   "summary_done": false
 }

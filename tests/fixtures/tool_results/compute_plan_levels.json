@@ -1,11 +1,6 @@
 {
-  "atr": "2.0",
-  "earnings": {
-    "invalid": [],
-    "warnings": [
-      "earnings_unknown"
-    ]
-  },
+  "atr": "2.35",
+  "close": "150.50",
   "entry_types": [
     "zone_limit",
     "breakout_stop",
@@ -13,40 +8,61 @@
     "pullback"
   ],
   "exposure": {
-    "cap": "0.6",
+    "cap": "0.8",
     "incomplete": false,
     "pct": "0.1000",
-    "room": "5000.00"
+    "room": "7000.00"
   },
+  "invalid": [],
   "levels": {
-    "entry_high": "101.00",
-    "entry_low": "99.00",
-    "stop": "96.00",
-    "target1": "108.00"
+    "entry_high": "151.68",
+    "entry_low": "149.33",
+    "stop": "145.91",
+    "target1": "155.50",
+    "target2": "159.68",
+    "target3": "164.27"
   },
-  "max_hold_range": [
-    3,
-    30
-  ],
-  "ref_price": "100.0",
+  "near_resistance": "151.50",
+  "risk": "4.59",
   "session": "2026-11-04",
-  "short_of_room": false,
+  "shares": 16,
+  "short": false,
+  "short_amount": null,
+  "signal_kinds": [
+    "pullback_end"
+  ],
+  "signals": [
+    {
+      "kind": "pullback_end",
+      "stop": "145.91",
+      "text": "回调结束"
+    }
+  ],
   "sizing": {
     "applied_cap": "single",
     "equity": "10000.000000000000",
-    "per_share_risk": "4.00",
+    "per_share_risk": "4.59",
     "risk_amount": "100.00000000000000",
     "risk_pct": 0.01,
-    "shares": 24,
+    "shares": 16,
+    "short": false,
+    "short_amount": null,
     "single_cap": 0.25,
     "snapshot_as_of": "2026-11-04",
     "snapshot_id": null,
     "status": "capped",
-    "total_cap": 0.6,
-    "uncapped_shares": 24
+    "total_cap": 0.8
   },
+  "target_sources": [
+    "波段高点",
+    "风险的 2 倍",
+    "风险的 3 倍"
+  ],
   "ticker": "MSFT",
-  "uncapped_shares": 24,
   "valid_from": "2026-11-05",
-  "valid_until": "2026-11-11"
+  "valid_until": "2026-11-11",
+  "warnings": [
+    "earnings_unknown",
+    "上方 151.50 处有近阻力"
+  ]
 }

@@ -1,5 +1,4 @@
-"""Export 35 successful tool payloads (the 38 chat tools minus the three hand-written rotation ones)
-from an isolated disposable PostgreSQL schema.
+"""Export the 31 chat tools' successful payloads from an isolated disposable PostgreSQL schema.
 
 Run from the repository root with ``.venv/bin/python -m scripts.dev.export_tool_fixtures``
 and INVESTMENT_ASSISTANT_TEST_DATABASE_URL set to the documented localhost:55433 DB.
@@ -33,7 +32,8 @@ from investment_assistant.core import tx as core_tx
 from investment_assistant.data import repo as data_repo
 from investment_assistant.data.adapter_types import AdapterDeps
 from investment_assistant.facts import collect as facts_collect
-from investment_assistant.facts import plan_repo, research_repo
+from investment_assistant.facts import checkup_repo, plan_repo
+from investment_assistant.facts import checkups as facts_checkups
 from investment_assistant.facts import repo as facts_repo
 from investment_assistant.toolsurface import chat as chat_tools
 from investment_assistant.toolsurface.dispatch import call, tool_defs
@@ -53,6 +53,8 @@ def _test_module(name: str):
 
 
 def seed(conn) -> dict:
+    """The holding and the account of ``test_api_today``, the market run, a watched stock (MSFT) with a pullback-end
+    signal today whose check-up and signal are stored the way the daily job stores them, and a pending plan (NVDA)."""
     _test_module("test_api_today").seed(conn)
     market = _test_module("test_api_market").MARKET
     facts_repo.insert_run(
@@ -63,30 +65,25 @@ def seed(conn) -> dict:
             "trigger": "scheduled",
             "status": "ok",
             "market": market,
+            "factors": {"industry": {}},
             "draft_md": "# 示例",
             "started_at": NOW,
             "finished_at": NOW,
         },
     )
-    plan_seed = _test_module("test_v3_tools_plan")
-    facts_repo.insert_candidates(
-        conn, "fixture-market", [plan_seed._candidate(ticker, rank) for rank, ticker in enumerate(("MSFT", "NVDA"), 1)]
-    )
-    for ticker in ("MSFT", "NVDA", "SPY"):
-        data_repo.store_bars(conn, ticker, plan_seed._bars(), now=NOW)
-    pending = plan_seed._plan(conn, "NVDA", session=SESSION - timedelta(days=1))
-    research_repo.insert_research(
+    support = _test_module("checkup_support")
+    support.watch(conn, "MSFT", industry="软件", chain_note="办公与云平台", thesis="云业务扩张")
+    support.store(conn, "MSFT", support.signal_shape())
+    support.store(conn, "SPY", support.flat())
+    cfg = AssistantConfig()
+    rows = facts_checkups.build(conn, session=SESSION, cutoff_at=NOW, cfg=cfg, industry={})
+    checkup_repo.insert_checkups(
         conn,
-        {
-            "ticker": "MU",
-            "thesis": "观察收盘突破",
-            "origin": "chat",
-            "created_session": SESSION,
-            "valid_until": SESSION + timedelta(days=7),
-            "condition": {"kind": "close_above", "level": 105},
-            "condition_text": "收盘站上 105.00",
-        },
+        "fixture-market",
+        [{"ticker": r["ticker"], "role": r["role"], "status": r["status"], "trend": r["trend"], "body": r} for r in rows],
     )
+    facts_checkups.record_signals(conn, session=SESSION, cutoff_at=NOW, cfg=cfg, rows=rows)
+    pending = plan_repo.insert_plan(conn, support.plan_row("NVDA", session=SESSION - timedelta(days=1)))
     holding = plan_repo.active_plan(conn, "AAPL")
     assert holding is not None
     return {"holding": holding["id"], "pending": pending["id"]}
@@ -189,39 +186,24 @@ def export(conn, output: Path, directory: Path) -> int:
 
     ref = capture("get_market")["ref"]
     for name in (
-        "get_candidates",
+        "get_watchlist",
+        "get_signal_stats",
         "get_coverage",
         "get_positions",
         "get_plans",
         "get_account",
         "get_agenda",
         "get_concept",
-        "get_research",
     ):
         capture(name)
+    capture("get_checkup", ticker="MSFT")
     for name in ("get_price_bars", "get_indicators", "get_news", "get_filings", "get_earnings", "get_fundamentals"):
         capture(name, ticker="AAPL")
     capture("compute_plan_levels", ticker="MSFT")
-    capture("save_verdict", ticker="NVDA", verdict="confirm", reasons="示例形态确认", refs=[ref])
-    with core_tx._tx() as tx:
-        facts_repo.upsert_verdict(
-            tx,
-            {
-                "session": SESSION,
-                "ticker": "MSFT",
-                "verdict": "confirm",
-                "reasons": "示例确认",
-                "counter": "",
-                "refs": [ref],
-                "origin": "chat",
-                "agent_session": env.agent_session,
-            },
-        )
+    capture("save_verdict", ticker="MSFT", verdict="confirm", reasons="示例形态确认", refs=[ref])
     capture("save_plan", ticker="MSFT", thesis="回调入场", invalidation="跌破止损", refs=[ref])
-    capture("continue_plan", plan_id=ids["pending"], refs=[ref])
-    capture("revise_plan", plan_id=ids["pending"], reason="更新论点", thesis="修订后的论点", refs=[ref])
     capture("save_holding_review", plan_id=ids["holding"], verdict="holds", reasons="继续持有", refs=[ref])
-    capture("save_summary", text="已有持仓与待入场计划，等待规则触发。")
+    capture("save_summary", text="一只新信号已出计划，持仓照旧。")
     flow = capture(
         "record_cash_flow",
         kind="deposit",
@@ -241,7 +223,15 @@ def export(conn, output: Path, directory: Path) -> int:
         request_id="fixture-void",
         confirmed=True,
     )
-    capture("watchlist_add", ticker="TSLA", thesis="观察", request_id="fixture-watch-add", confirmed=True)
+    capture(
+        "watchlist_add",
+        ticker="TSLA",
+        thesis="观察",
+        industry="电动车",
+        chain_note="整车",
+        request_id="fixture-watch-add",
+        confirmed=True,
+    )
     capture("watchlist_remove", ticker="TSLA", request_id="fixture-watch-remove", confirmed=True)
     capture("record_equity", equity=10000, as_of=SESSION.isoformat(), request_id="fixture-equity", confirmed=True)
     capture(
@@ -255,19 +245,6 @@ def export(conn, output: Path, directory: Path) -> int:
         request_id="fixture-trade",
         confirmed=True,
     )
-    created = capture(
-        "start_research", ticker="AMZN", thesis="等待突破", request_id="fixture-research", confirmed=True
-    )["data"]["research"]
-    capture(
-        "conclude_research",
-        research_id=created["id"],
-        verdict="watch",
-        reasons="等待站上关键价位",
-        condition={"kind": "close_above", "level": 105},
-        request_id="fixture-conclude",
-        confirmed=True,
-    )
-    capture("drop_research", research_id=created["id"], reason="结束示例", request_id="fixture-drop", confirmed=True)
 
     class Clock:
         @staticmethod
@@ -279,17 +256,13 @@ def export(conn, output: Path, directory: Path) -> int:
         patch.object(chat_tools, "datetime", Clock),
     ):
         capture("ensure_data", ticker="NFLX")
-    # v3.3 的三个换仓工具样例是手写的（脚本不布换仓场景），导出时不覆盖
-    assert set(payloads) == {tool.name for tool in tool_defs("chat")} - HAND_WRITTEN
+    assert set(payloads) == {tool.name for tool in tool_defs("chat")}
     output.mkdir(parents=True, exist_ok=True)
     for name, data in payloads.items():
         with (output / f"{name}.json").open("w", encoding="utf-8") as stream:
             json.dump(core_tx._jsonable(data), stream, ensure_ascii=False, indent=2, sort_keys=True)
             stream.write("\n")
     return len(payloads)
-
-
-HAND_WRITTEN = {"get_rotation_table", "save_rotation", "withdraw_rotation"}
 
 
 def main():

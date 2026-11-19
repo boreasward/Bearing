@@ -14,13 +14,13 @@ FIXTURES = Path(__file__).parent / "fixtures" / "tool_results"
 
 def test_every_tool_has_a_fixture_and_it_parses():
     names = {tool.name for tool in tool_defs("chat")}
-    assert len(names) == 38
+    assert len(names) == 31
     assert {path.stem for path in FIXTURES.glob("*.json")} == names
     for name in sorted(names):
         json.loads((FIXTURES / f"{name}.json").read_text(encoding="utf-8"))
 
 
-@pytest.mark.parametrize("tool", ["get_market", "get_plans", "get_account", "get_agenda", "get_research"])
+@pytest.mark.parametrize("tool", ["get_market", "get_plans", "get_account", "get_agenda", "get_watchlist"])
 def test_fixture_matches_live_shape(v3_tx, tool):
     from scripts.dev.export_tool_fixtures import NOW, SESSION, seed
 
@@ -32,7 +32,7 @@ def test_fixture_matches_live_shape(v3_tx, tool):
     snapshot = json.loads((FIXTURES / f"{tool}.json").read_text(encoding="utf-8"))
     live = envelope["data"]
     assert set(snapshot) == set(live)
-    # Nonempty row snapshots also retain all original plan/research/account columns.
+    # Nonempty row snapshots also retain all original plan/watchlist/account columns.
     for key in set(snapshot) & set(live):
         if isinstance(snapshot[key], dict) and isinstance(live[key], dict):
             assert set(snapshot[key]) == set(live[key])

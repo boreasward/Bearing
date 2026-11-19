@@ -1,0 +1,73 @@
+{
+  "kinds": [
+    {
+      "count": 1,
+      "horizons": {
+        "10": {
+          "mean": null,
+          "n": 0,
+          "wins": 0
+        },
+        "20": {
+          "mean": null,
+          "n": 0,
+          "wins": 0
+        },
+        "5": {
+          "mean": null,
+          "n": 0,
+          "wins": 0
+        }
+      },
+      "kind": "pullback_end",
+      "sufficient": false,
+      "text": "回调结束"
+    },
+    {
+      "count": 0,
+      "horizons": {
+        "10": {
+          "mean": null,
+          "n": 0,
+          "wins": 0
+        },
+        "20": {
+          "mean": null,
+          "n": 0,
+          "wins": 0
+        },
+        "5": {
+          "mean": null,
+          "n": 0,
+          "wins": 0
+        }
+      },
+      "kind": "range_breakout",
+      "sufficient": false,
+      "text": "整理突破"
+    },
+    {
+      "count": 0,
+      "horizons": {
+        "10": {
+          "mean": null,
+          "n": 0,
+          "wins": 0
+        },
+        "20": {
+          "mean": null,
+          "n": 0,
+          "wins": 0
+        },
+        "5": {
+          "mean": null,
+          "n": 0,
+          "wins": 0
+        }
+      },
+      "kind": "oversold_base",
+      "sufficient": false,
+      "text": "超跌企稳"
+    }
+  ]
+}

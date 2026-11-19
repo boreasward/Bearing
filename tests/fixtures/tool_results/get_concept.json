@@ -116,16 +116,6 @@
       "title": "跌破 MA50"
     },
     {
-      "group": "rule",
-      "id": "rule.trend_reclaim",
-      "title": "趋势回踩修复"
-    },
-    {
-      "group": "rule",
-      "id": "rule.volume_breakout",
-      "title": "放量突破"
-    },
-    {
       "group": "plan",
       "id": "plan.context_flags",
       "title": "市场环境提示"
@@ -152,11 +142,6 @@
     },
     {
       "group": "plan",
-      "id": "plan.max_hold",
-      "title": "最长持有与到期卖出"
-    },
-    {
-      "group": "plan",
       "id": "plan.open_scenarios",
       "title": "开盘三种情形"
     },
@@ -172,13 +157,13 @@
     },
     {
       "group": "plan",
-      "id": "plan.research",
-      "title": "研究与跟踪"
+      "id": "plan.retrospect",
+      "title": "检验与复盘"
     },
     {
       "group": "plan",
-      "id": "plan.retrospect",
-      "title": "检验与复盘"
+      "id": "plan.signals",
+      "title": "五个信号"
     },
     {
       "group": "plan",
@@ -197,18 +182,18 @@
     },
     {
       "group": "plan",
-      "id": "plan.target1",
-      "title": "目标 T1"
-    },
-    {
-      "group": "plan",
-      "id": "plan.trailing_stop",
-      "title": "移动止损"
+      "id": "plan.targets",
+      "title": "三个目标位与分批出场"
     },
     {
       "group": "plan",
       "id": "plan.validity",
       "title": "有效期"
+    },
+    {
+      "group": "plan",
+      "id": "plan.watchlist",
+      "title": "关注名单"
     }
   ],
   "knowledge_version": "knowledge-1",
