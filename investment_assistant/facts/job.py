@@ -22,7 +22,7 @@ from investment_assistant.data.adapter_types import AdapterDeps
 from investment_assistant.data.adapters.bars import latest_closed_session
 from investment_assistant.data.adapters.universe import load as load_universe
 from investment_assistant.data.market_constants import MACRO_SERIES
-from investment_assistant.db import list_watchlist_items
+from investment_assistant.db import list_watchlist_items, migration_recorded
 from investment_assistant.execution.positions import PositionError, build
 from investment_assistant.facts import collect as facts_collect
 from investment_assistant.facts import repo as facts_repo
@@ -36,6 +36,8 @@ from investment_assistant.facts.market import market_view
 from investment_assistant.facts.view import brief_view
 
 _BEIJING = ZoneInfo("Asia/Shanghai")  # 简报页脚的时间口径
+REQUIRED_MIGRATION = "040_v3_5_watch_checkup.sql"  # v3.5 的代码依赖它：关注名单、体检与信号表、三个目标位的列
+NO_MIGRATION_TEXT = "数据库还没有执行迁移 040，今天不出简报"
 
 
 def load_inputs(conn, *, session: date, now: datetime, cfg: AssistantConfig) -> dict:
@@ -166,13 +168,25 @@ def run_facts(
 ) -> dict:
     """One facts run: collect (unless off), the market chain, then in one transaction the plan review, the
     check-up of every target, the day's signals and the returns of earlier ones; extra collection for the stocks
-    with a buy signal still open; the draft brief and the run row with its check-ups. A missing benchmark writes the
-    error run and brief instead of raising."""
+    with a buy signal still open; the draft brief and the run row with its check-ups. A missing benchmark, or a
+    database that has not run migration 040, writes the error run and brief instead of raising."""
     cfg = cfg if cfg is not None else load_config()
     now = now if now is not None else data_collect.wall_clock()
     session = latest_closed_session(now)
     run_id = facts_collect.new_run_id(now)
     started_at = data_collect.wall_clock()
+    with core_tx.read_only_tx() as conn:
+        migrated = migration_recorded(conn, REQUIRED_MIGRATION)
+    if not migrated:  # 代码先于迁移上线：大声失败（错误简报与推送），不拿旧表硬算，也不白采一遍数据
+        return _error_run(
+            run_id=run_id,
+            session=session,
+            trigger=trigger,
+            now=now,
+            started_at=started_at,
+            error=NO_MIGRATION_TEXT,
+            cfg=cfg,
+        )
     fetch_rows: list[dict] = []
     if collect:
         fetch_rows = facts_collect.collect_daily(

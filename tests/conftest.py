@@ -79,8 +79,11 @@ def _workbench_schema(migrations):
         conn.execute(
             sql.SQL("SET search_path TO {}").format(sql.Identifier(schema))
         )  # pi-lens-ignore: python-sql-injection -- Identifier() composition
+        # the ledger the real migrate keeps (db.apply_pending_migrations): the daily job asks it for migration 040
+        conn.execute("CREATE TABLE schema_migrations (filename TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())")
         for name in migrations:
             conn.execute(Path("migrations", name).read_text(encoding="utf-8"))  # type: ignore[call-overload, arg-type]  # pi-lens-ignore: python-sql-injection -- trusted repo migration files from the constant tuples above
+            conn.execute("INSERT INTO schema_migrations (filename) VALUES (%s) ON CONFLICT DO NOTHING", (name,))
         conn.commit()
         try:
             yield conn
@@ -109,16 +112,29 @@ def v3_db():
     yield from _workbench_schema(("014_us_research.sql", *WORKBENCH_MIGRATIONS))
 
 
-@pytest.fixture
-def v3_tx(v3_db, monkeypatch):
-    """v3_db with core.tx.connection swapped to it."""
+def _swap_connection(conn, monkeypatch):
     from contextlib import contextmanager
 
     from investment_assistant.core import tx as core_tx
 
     @contextmanager
     def connection():
-        yield v3_db
+        yield conn
 
     monkeypatch.setattr(core_tx, "connection", connection)
+
+
+@pytest.fixture
+def v3_tx(v3_db, monkeypatch):
+    """v3_db with core.tx.connection swapped to it."""
+    _swap_connection(v3_db, monkeypatch)
     return v3_db
+
+
+@pytest.fixture
+def v3_tx_before_040(monkeypatch):
+    """The v3.4 shape (every migration through 039, 040 not run and not in the ledger) with core.tx.connection swapped
+    to it: the database the code meets between the deploy and the go-live of migration 040."""
+    for conn in _workbench_schema(("014_us_research.sql", *(m for m in WORKBENCH_MIGRATIONS if m < "040"))):
+        _swap_connection(conn, monkeypatch)
+        yield conn

@@ -73,6 +73,17 @@ def applied_migrations(conn) -> set[str]:
         return {row[0] for row in cur.fetchall()}
 
 
+def migration_recorded(conn, filename: str) -> bool:
+    """Whether ``filename`` is in the migration ledger. Read only: a database that never had the ledger table counts
+    as not migrated (``applied_migrations`` would create it, which a read-only transaction cannot)."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT to_regclass('schema_migrations') IS NOT NULL")
+        if not cur.fetchone()[0]:
+            return False
+        cur.execute("SELECT EXISTS (SELECT 1 FROM schema_migrations WHERE filename = %s)", (filename,))
+        return bool(cur.fetchone()[0])
+
+
 def apply_pending_migrations(conn, migrations_dir: str | Path) -> list[str]:
     """Apply every ``*.sql`` in ``migrations_dir`` not yet recorded, in order.
 

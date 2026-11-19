@@ -214,6 +214,38 @@ def test_benchmark_missing_writes_error_run(v3_tx, tmp_path):
     assert again["status"] == "error" and again["error"].startswith("基准日线缺失：QQQ")
 
 
+NO_040 = "数据库还没有执行迁移 040，今天不出简报"
+
+
+def test_without_migration_040_the_run_writes_the_error_brief_and_collects_nothing(v3_tx_before_040, tmp_path, monkeypatch):
+    """代码已部署、迁移 040 还没跑（数据库停在 039）：事实任务一开始就查迁移记录，写错误运行与错误简报，不碰
+    v3.5 才有的表，命令行退出码 1；采集也不做（先查再采）。"""
+    conn = v3_tx_before_040
+    cfg = cfg_with_briefs(tmp_path)
+    seed_bars(conn, market_tickers(cfg))
+    conn.commit()
+    monkeypatch.setattr(facts_collect, "collect_daily", lambda **kw: (_ for _ in ()).throw(AssertionError("collected")))
+
+    result = run_facts(now=NOW, collect=True, cfg=cfg)
+
+    assert result["status"] == "error" and result["error"] == NO_040 and result["checkups"] == 0
+    run_row = facts_repo.latest_run(conn, SESSION)
+    assert run_row is not None and run_row["status"] == "error" and run_row["error"] == NO_040
+    assert f"今天没有简报：{NO_040}" in draft_of(result)
+
+    monkeypatch.setattr(data_collect, "wall_clock", lambda: NOW)
+    assert main(["run", "--no-collect"]) == 1
+
+
+def test_a_missing_migration_ledger_counts_as_not_migrated(v3_tx, tmp_path):
+    v3_tx.execute("DROP TABLE schema_migrations")
+    v3_tx.commit()
+
+    result = run_facts(now=NOW, collect=False, cfg=cfg_with_briefs(tmp_path))
+
+    assert result["status"] == "error" and result["error"] == NO_040
+
+
 def test_holdings_and_coverage_reach_the_draft(v3_tx, tmp_path):
     cfg = cfg_with_briefs(tmp_path)
     seed_world(v3_tx, cfg)

@@ -163,6 +163,27 @@ def test_error_day_pushes_once_with_stop_warning_line(v3_tx, tmp_path):
     assert row is not None and row["status"] == "error" and row["pushed_error_at"] is not None
 
 
+def test_without_migration_040_the_daily_job_pushes_the_error_brief_and_exits_nonzero(v3_tx_before_040, tmp_path):
+    """迁移 040 还没跑：每日任务不进模型、不出简报，走与其他错误日相同的路——错误简报入库、推送一次、状态 error（退出码 1）。"""
+    import investment_assistant.core.tx as core_tx
+
+    cfg = cfg_at(tmp_path)
+    with core_tx._tx() as conn:
+        seed_bars(conn, market_ticklers(cfg))
+    v3_tx_before_040.commit()
+    client = Recorder()
+
+    result = run_daily_with(cfg, client)
+
+    assert result["status"] == "error" and EXIT_CODES["error"] == 1 and result["pushed"] is True
+    assert len(client.sent) == 1 and client.sent[0][0] == DiscordChannel.SIGNALS
+    assert client.sent[0][1].startswith("今天没有简报：数据库还没有执行迁移 040，今天不出简报")
+    with core_tx.read_only_tx() as conn:
+        row = plan_repo.brief(conn, SESSION)
+    assert row is not None and row["status"] == "error" and row["pushed_error_at"] is not None
+    assert row["error"] == "数据库还没有执行迁移 040，今天不出简报"
+
+
 def run_daily_with(cfg, client, **overrides):
     from investment_assistant.daily.job import run_daily
 
