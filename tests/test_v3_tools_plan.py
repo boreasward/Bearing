@@ -185,7 +185,7 @@ def test_save_plan_refuses_when_one_share_is_out_of_reach(v3_tx):
     result = call(env, "save_plan", {"ticker": "AAAA", **TEXTS})
 
     assert result["error"].startswith("no_room") and _plan_count(v3_tx) == 0
-    assert _outcomes(v3_tx, "AAAA")[0][1] is None
+    assert _outcomes(v3_tx, "AAAA")[0][1] == "unknown"  # 被拒的确认也要有结果，议程才不会一直留着它
 
 
 def test_save_plan_without_equity_still_saves(v3_tx):
@@ -198,16 +198,116 @@ def test_save_plan_without_equity_still_saves(v3_tx):
     assert saved["shares"] is None and "未提供账户资金，未算股数" in saved["warnings"]
 
 
-def test_chat_mode_plans_a_named_stock_outside_the_list(v3_tx):
+def test_chat_mode_cannot_plan_a_stock_without_a_recorded_signal(v3_tx):
+    """名单外的股票，哪怕今天的日线是信号形状，也没有每日任务记下的信号：算价位与存计划都报 no_signal，
+    不留计划（计划只来自名单与持仓上记在案的信号，信号也才有计分）。"""
     seed_day(v3_tx)
     store(v3_tx, "CCCC", signal_shape())  # 名单外，但今天的日线是信号形状
     v3_tx.commit()
     env = tool_env("chat", agent="t-chat")
     confirm(env, "CCCC")
 
-    saved = call(env, "save_plan", {"ticker": "CCCC", **TEXTS})["data"]
+    levels = call(env, "compute_plan_levels", {"ticker": "CCCC"})
+    saved = call(env, "save_plan", {"ticker": "CCCC", **TEXTS})
+
+    for result in (levels, saved):
+        assert result["error"].startswith("no_signal") and "记录在案的买入信号" in result["error"], result
+    assert _plan_count(v3_tx) == 0 and _outcomes(v3_tx, "CCCC") == []
+
+
+def test_chat_mode_plans_a_listed_stock_with_a_recorded_signal(v3_tx):
+    seed_day(v3_tx)
+    env = tool_env("chat", agent="t-chat")
+    confirm(env, "AAAA")
+
+    saved = call(env, "save_plan", {"ticker": "AAAA", **TEXTS})["data"]
 
     assert saved["origin"] == "chat" and saved["signal_kinds"] == ["pullback_end"]
+
+
+def test_signal_recorded_on_another_day_does_not_count(v3_tx):
+    seed_day(v3_tx)
+    v3_tx.execute("UPDATE v3_signals SET session = %s", (add_trading_days(SESSION, -1),))
+    v3_tx.commit()
+    env = tool_env("chat")
+    confirm(env, "AAAA")
+
+    assert call(env, "compute_plan_levels", {"ticker": "AAAA"})["error"].startswith("no_signal")
+    assert call(env, "save_plan", {"ticker": "AAAA", **TEXTS})["error"].startswith("no_signal")
+
+
+def test_refused_save_plan_settles_the_signal_as_unknown_and_completes_the_agenda(v3_tx):
+    """确认之后存计划被拒（这里是买不起 1 股）：信号结果记 unknown，原因是拒绝的代码与说明，议程里这条算做完；
+    之后哪天再存成功仍记 planned。"""
+    from investment_assistant.facts import agenda as facts_agenda
+
+    seed_day(v3_tx, account=False)
+    opening(v3_tx, 100)  # 风险预算 1 美元，不够买 1 股
+    store(v3_tx, "HOLD", flat())
+    plan_repo.insert_plan(v3_tx, plan_row("HOLD", status="open", start_session=SESSION))
+    plan_repo.upsert_brief(v3_tx, {"session": SESSION, "status": "draft", "summary": "今天没有新机会。"})
+    plan_repo.upsert_holding_review(
+        v3_tx,
+        {"plan_id": plan_repo.active_plan(v3_tx, "HOLD")["id"], "session": SESSION, "verdict": "holds",
+         "reasons": "论点仍成立", "counter": "", "refs": [], "agent_session": "t-agent"},
+    )  # fmt: skip
+    v3_tx.commit()
+    env = tool_env()
+    confirm(env, "AAAA")
+    before = facts_agenda.agenda(v3_tx, session=SESSION, cfg=CFG)
+    assert before["signals"] == [{"ticker": "AAAA", "kinds": ["pullback_end"], "done": False}]
+    assert before["complete"] is False
+
+    result = call(env, "save_plan", {"ticker": "AAAA", **TEXTS})
+
+    assert result["error"].startswith("no_room")
+    row = next(r for r in checkup_repo.signals_on(v3_tx, SESSION) if r["ticker"] == "AAAA")
+    assert row["outcome"] == "unknown" and row["outcome_reason"].startswith("no_room: ") and len(row["outcome_reason"]) > 12
+    after = facts_agenda.agenda(v3_tx, session=SESSION, cfg=CFG)
+    assert after["signals"] == [{"ticker": "AAAA", "kinds": ["pullback_end"], "done": True}]
+    assert after["complete"] is True
+    assert _plan_count(v3_tx) == 1  # 只有 HOLD 那份
+
+
+def test_refused_save_plan_for_earnings_and_existing_plan_settles_too(v3_tx):
+    seed_day(v3_tx, signal=("AAAA", "BBBB"))
+    data_repo.store_earnings(
+        v3_tx, "AAAA", {"status": "known", "earnings_date": add_trading_days(SESSION, 2)}, now=NOW
+    )
+    v3_tx.commit()
+    env = tool_env()
+    confirm(env, "AAAA")
+    confirm(env, "BBBB")
+    assert "data" in call(env, "save_plan", {"ticker": "BBBB", **TEXTS})
+    # 已出计划的 BBBB 再存一次：被拒，但结果仍是 planned，不被 unknown 盖掉
+    assert call(env, "save_plan", {"ticker": "BBBB", **TEXTS})["error"].startswith("active_plan_exists")
+    assert _outcomes(v3_tx, "BBBB")[0][1] == "planned"
+
+    assert call(env, "save_plan", {"ticker": "AAAA", **TEXTS})["error"].startswith("earnings_in_validity")
+
+    rows = {r["ticker"]: r for r in checkup_repo.signals_on(v3_tx, SESSION)}
+    assert rows["AAAA"]["outcome"] == "unknown" and rows["AAAA"]["outcome_reason"].startswith("earnings_in_validity")
+
+
+def test_a_later_successful_save_plan_overrides_the_refusal(v3_tx):
+    seed_day(v3_tx, account=False)
+    opening(v3_tx, 100)
+    v3_tx.commit()
+    env = tool_env()
+    confirm(env, "AAAA")
+    assert call(env, "save_plan", {"ticker": "AAAA", **TEXTS})["error"].startswith("no_room")
+    assert _outcomes(v3_tx, "AAAA")[0][1] == "unknown"
+    plan_repo.insert_cash_flow(
+        v3_tx,
+        {"request_id": "late-deposit", "kind": "deposit", "amount": D(100000),
+         "effective_at": datetime(2026, 10, 2, 14, tzinfo=UTC), "note": ""},
+    )  # fmt: skip  补记一笔大额入金后，买得起了
+    v3_tx.commit()
+
+    saved = call(env, "save_plan", {"ticker": "AAAA", **TEXTS})
+
+    assert "data" in saved, saved
+    assert _outcomes(v3_tx, "AAAA") == [("pullback_end", "planned", saved["data"]["id"])]
 
 
 def test_verdict_rules(v3_tx):

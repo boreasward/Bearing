@@ -76,6 +76,17 @@ def test_signals_insert_is_idempotent_per_ticker_session_kind(v3_db):
     assert checkup_repo.insert_signals(conn, []) == []
 
 
+def test_has_buy_signal_counts_recorded_buy_kinds_of_that_day_only(v3_db):
+    conn = v3_db
+    checkup_repo.insert_signals(
+        conn, [_signal("AAA", outcome="vetoed"), _signal("BBB", "trend_break"), _signal("CCC", session=date(2026, 11, 18))]
+    )
+    assert checkup_repo.has_buy_signal(conn, "AAA", SESSION) is True  # 结果是什么都算记在案
+    assert checkup_repo.has_buy_signal(conn, "BBB", SESSION) is False  # 持仓信号不是买入信号
+    assert checkup_repo.has_buy_signal(conn, "CCC", SESSION) is False  # 别的交易日
+    assert checkup_repo.has_buy_signal(conn, "ZZZ", SESSION) is False
+
+
 def test_set_outcome_only_touches_open_buy_signals(v3_db):
     conn = v3_db
     plan = plan_repo.insert_plan(

@@ -94,6 +94,16 @@ def signals_on(conn, session: date) -> list[dict]:
     )
 
 
+def has_buy_signal(conn, ticker: str, session: date) -> bool:
+    """Whether the daily job recorded a buy signal for ``ticker`` on ``session`` (whatever its outcome)."""
+    row = _one(
+        conn,
+        "SELECT 1 AS found FROM v3_signals WHERE ticker = %s AND session = %s AND kind = ANY(%s) LIMIT 1",
+        (ticker, session, list(BUY_KINDS)),
+    )
+    return row is not None
+
+
 def set_outcome(conn, *, ticker: str, session: date, outcome: str, reason: str | None = None, plan_id=None) -> int:
     """Settle the day's buy signals of one ticker; only those still open (no outcome, or ``unprocessed``) change.
 

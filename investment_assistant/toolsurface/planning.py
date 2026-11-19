@@ -25,7 +25,32 @@ NO_ROOM_TEXT = {
     "risk": "每笔风险预算不够买 1 股，不出计划",
     "single": "单只仓位上限内买不了 1 股，不出计划",
 }
+NO_RECORDED_SIGNAL = "no_signal: 当天没有记录在案的买入信号（只认关注名单与持仓上、每日任务记下的信号）"
+# 确认之后存计划被拒、而当天确有买入信号：信号结果记 unknown（议程算做完），原因写拒绝的代码与说明
+SETTLING_REFUSALS = ("active_plan_exists", "earnings_in_validity", "no_room", "plan_blocked")
+EARNINGS_REFUSAL = "earnings_in_validity: 财报日落在计划有效期内，不出计划"
 LEGACY_MAX_HOLD_SESSIONS = 20  # v3_plans.max_hold_sessions 仍是 NOT NULL（迁移 032）；v3.5 不再按持有天数卖出，只写这个占位值
+
+
+class _Refused:
+    """save_plan 的一次被拒：由 ``_work`` 带出事务，提交后再抛给调用方。"""
+
+    def __init__(self, error: ToolError):
+        self.error = error
+
+
+def _settle_refused(env: ToolEnv, ticker: str, error: ToolError) -> None:
+    """The stock has a buy signal today and the plan was refused: settle the signal as ``unknown`` with the refusal as
+    its reason, so the agenda counts it as done instead of sending the session round again. Only a signal that is
+    still open changes (a ``planned`` or ``vetoed`` one stays); a later successful ``save_plan`` still sets ``planned``."""
+    code = str(error).split(":", 1)[0]
+    if code not in SETTLING_REFUSALS:
+        return
+    env.write(
+        lambda conn: checkup_repo.set_outcome(
+            conn, ticker=ticker, session=env.session, outcome="unknown", reason=str(error)
+        )
+    )
 
 
 def _warnings(plan: dict, *, incomplete: bool) -> list[str]:
@@ -44,10 +69,13 @@ def _warnings(plan: dict, *, incomplete: bool) -> list[str]:
 
 
 def compute_plan_levels(env: ToolEnv, *, ticker: str) -> dict:
-    """宿主算术：当天买入信号给出的入场区间、止损、三个目标位、有效期与按风险预算的股数；没有买入信号时报 no_signal。"""
+    """宿主算术：当天买入信号给出的入场区间、止损、三个目标位、有效期与按风险预算的股数；当天没有记录在案的买入信号时报
+    no_signal。"""
     ticker = normalize_ticker(ticker)
 
     def _read(conn):
+        if not checkup_repo.has_buy_signal(conn, ticker, env.session):
+            raise ValueError(NO_RECORDED_SIGNAL)
         plan = signal_plan(conn, ticker=ticker, session=env.session, cutoff_at=env.cutoff_at, cfg=env.cfg)
         exposure = exposure_row(conn, session=env.session, cutoff_at=env.cutoff_at, cfg=env.cfg)
         sizing = plan["sizing"]
@@ -155,8 +183,9 @@ def save_plan(
     counter: str = "",
     refs: list | None = None,
 ) -> dict:
-    """检查顺序固定：范围 → 当天的确认结论 → 入场类型 → 当天有买入信号 → 已有有效计划 → 财报在有效期内 → 买得起 1 股。
-    价位、目标位、股数与有效期全部取自 ``signal_plan``；「钱不够」时计划照常保存，警告里写差额。"""
+    """检查顺序固定：范围 → 当天的确认结论 → 入场类型 → 当天有记录在案的买入信号（每日任务记下的，名单与持仓之外的
+    股票没有）→ 已有有效计划 → 财报在有效期内 → 买得起 1 股。价位、目标位、股数与有效期全部取自 ``signal_plan``；
+    「钱不够」时计划照常保存，警告里写差额。信号在而计划被拒时，信号结果记 ``unknown``（原因是拒绝的代码与说明）。"""
     ticker = normalize_ticker(ticker)
     refs = list(refs or [])
     if (
@@ -176,16 +205,20 @@ def save_plan(
         if entry_type not in ENTRY_TYPES:
             allowed = "、".join(ENTRY_TYPES)
             raise ValueError(f"invalid_entry_type: 需为 {allowed} 之一")
+        if not checkup_repo.has_buy_signal(conn, ticker, env.session):
+            raise ValueError(NO_RECORDED_SIGNAL)
         plan = signal_plan(conn, ticker=ticker, session=env.session, cutoff_at=env.cutoff_at, cfg=env.cfg)
         existing = plan_repo.active_plan(conn, ticker)
         if existing is not None:
-            raise ToolError("active_plan_exists: 该股票已有有效计划", detail=plan_view(existing))
+            return _Refused(ToolError("active_plan_exists: 该股票已有有效计划", detail=plan_view(existing)))
         if "earnings_in_validity" in plan["invalid"]:
-            raise ValueError("earnings_in_validity")
+            return _Refused(ToolError(EARNINGS_REFUSAL))
         if "no_room" in plan["invalid"]:
-            raise ToolError(f"no_room: {NO_ROOM_TEXT.get(plan['sizing'].get('applied_cap'), NO_ROOM_TEXT['single'])}")
+            return _Refused(
+                ToolError(f"no_room: {NO_ROOM_TEXT.get(plan['sizing'].get('applied_cap'), NO_ROOM_TEXT['single'])}")
+            )
         if plan["invalid"]:  # signal_plan 以后多出来的拒绝原因也不能写出计划
-            raise ValueError(f"plan_blocked: {', '.join(plan['invalid'])}")
+            return _Refused(ToolError(f"plan_blocked: {', '.join(plan['invalid'])}"))
         exposure = exposure_row(conn, session=env.session, cutoff_at=env.cutoff_at, cfg=env.cfg)
         levels = plan["levels"]
         saved = plan_repo.insert_plan(
@@ -237,4 +270,9 @@ def save_plan(
         )
         return plan_view(saved)
 
-    return env.write(_work)
+    result = env.write(_work)
+    if isinstance(result, _Refused):
+        # 拒绝要先落库再抛：env.write 遇到异常会整笔回滚，结果得在抛出之前的事务里提交
+        _settle_refused(env, ticker, result.error)
+        raise result.error
+    return result
