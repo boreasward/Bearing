@@ -1,12 +1,14 @@
 """Valuation and earnings growth for the check-up's background section (v3.5 spec §5.6). Pure functions.
 
-Quarterly rows are the ones ``data.repo.financial_quarters`` returns: one row per metric and period with
-``metric`` (``net_income``, ``revenue``, ``weighted_shares``, ...), ``value``, ``period`` (quarter end, ISO date) and
-``filed`` (disclosure date). A row without a value (sources disagree) is as good as missing.
+``quarters`` is the list ``derivation.indicators.fiscal.financial_series`` returns for a company's raw financial
+rows: one element per fiscal quarter, oldest first, with ``end`` (ISO date), ``metrics`` (per concept
+``{"value", ...}``; a fourth quarter is derived as the annual figure less the first nine months) and ``ttm`` (per
+concept, the sum of four contiguous quarters, ``value`` None when it cannot be formed). That series is built from
+the filing versions available today, so it is not strictly point-in-time: ``pe_range`` pairs each session with the
+latest quarter whose period ended on or before that session, not with what had been disclosed by then.
 
-PE = close / (net income of the latest four quarters / latest diluted share count). The four quarters must be
-consecutive; with a quarter missing (for example a fourth quarter that is only reported inside the annual
-report) there is no honest sum, so the answer is ``no_data`` rather than a PE built from the wrong quarters.
+PE = close / (net income of the latest four quarters / latest diluted share count). Quarterly weighted diluted shares
+cannot be derived for a fourth quarter, so the share count is that of the most recent quarter that has one.
 """
 from __future__ import annotations
 
@@ -15,65 +17,52 @@ from decimal import Decimal
 from typing import Any
 
 PE_WINDOW_SESSIONS = 252
-QUARTERS_PER_YEAR = 4
-MAX_FOUR_QUARTER_SPAN_DAYS = 300        # four consecutive quarter ends are about 273 days apart
+GROWTH_QUARTERS = 4
 YEAR_AGO_DAYS = (350, 380)              # the same quarter one year earlier
 
 
-def _date(value: Any) -> date | None:
-    if value is None:
-        return None
+def _date(value: Any) -> date:
     return value if isinstance(value, date) else date.fromisoformat(str(value)[:10])
 
 
-def _by_period(quarters: list[dict], metric: str, *, filed_by: date | None = None) -> dict[date, Decimal]:
-    out: dict[date, Decimal] = {}
-    for row in quarters:
-        if row.get("metric") != metric or row.get("value") is None or row.get("conflict"):
-            continue
-        if filed_by is not None and not ((filed := _date(row.get("filed"))) is not None and filed <= filed_by):
-            continue
-        out[_date(row["period"])] = Decimal(str(row["value"]))
-    return out
+def _value(element: dict, concept: str) -> Decimal | None:
+    raw = (element.get("metrics", {}).get(concept) or {}).get("value")
+    return None if raw is None else Decimal(str(raw))
 
 
-def _ttm(quarters: list[dict], *, filed_by: date | None = None) -> tuple[Decimal, Decimal] | None:
-    """(net income of the latest four consecutive quarters, latest diluted shares), or None when not available."""
-    income = _by_period(quarters, "net_income", filed_by=filed_by)
-    shares = _by_period(quarters, "weighted_shares", filed_by=filed_by)
-    periods = sorted(income, reverse=True)[:QUARTERS_PER_YEAR]
-    if len(periods) < QUARTERS_PER_YEAR or (periods[0] - periods[-1]).days > MAX_FOUR_QUARTER_SPAN_DAYS or not shares:
-        return None
-    latest_shares = shares[max(shares)]
-    if latest_shares <= 0:
-        return None
-    return sum(income[p] for p in periods), latest_shares
+def _ordered(quarters: list[dict]) -> list[dict]:
+    return sorted(quarters, key=lambda q: q["end"])
 
 
-def ttm_pe(quarters: list[dict], *, close: Decimal) -> dict:
-    """``{"status": "ok", "pe": Decimal}``, ``{"status": "loss", "pe": None}`` when the latest four quarters sum to
-    a loss, ``{"status": "no_data", "pe": None}`` without four quarters of reports."""
-    found = _ttm(quarters)
-    if found is None:
+def _pe_at(ordered: list[dict], index: int, close: Decimal) -> dict:
+    """PE with the quarters up to ``ordered[index]``."""
+    raw = ((ordered[index].get("ttm") or {}).get("net_income") or {}).get("value")
+    shares = next((s for q in reversed(ordered[:index + 1]) if (s := _value(q, "weighted_shares")) is not None), None)
+    if raw is None or shares is None or shares <= 0:
         return {"status": "no_data", "pe": None}
-    total, shares = found
+    total = Decimal(str(raw))
     if total <= 0:
         return {"status": "loss", "pe": None}
     return {"status": "ok", "pe": Decimal(str(close)) / (total / shares)}
 
 
+def ttm_pe(quarters: list[dict], *, close: Decimal) -> dict:
+    """``{"status": "ok", "pe": Decimal}``, ``{"status": "loss", "pe": None}`` when the latest four quarters sum to
+    a loss, ``{"status": "no_data", "pe": None}`` when no four-quarter net income or no share count is available."""
+    ordered = _ordered(quarters)
+    return _pe_at(ordered, len(ordered) - 1, close) if ordered else {"status": "no_data", "pe": None}
+
+
 def pe_range(quarters: list[dict], bars: list[dict]) -> dict | None:
-    """``{"low", "high", "position"}`` of the PE over the last 252 sessions (each session priced with the four
-    quarters disclosed by then), ``position`` in 0..1 for the last session; None when it cannot be computed
-    (no PE on the last session, or no spread)."""
+    """``{"low", "high", "position"}`` of the PE over the last 252 sessions, each priced with the latest quarter that
+    had ended by then (see the module note on point-in-time), ``position`` in 0..1 for the last session; None when
+    it cannot be computed (no PE on the last session, or no spread)."""
+    ordered = _ordered(quarters)
     pes: list[Decimal | None] = []
     for bar in bars[-PE_WINDOW_SESSIONS:]:
-        found = _ttm(quarters, filed_by=_date(bar["price_date"]))
-        if found is None or found[0] <= 0:
-            pes.append(None)
-            continue
-        total, shares = found
-        pes.append(Decimal(str(bar["close"])) / (total / shares))
+        day = _date(bar["price_date"])
+        index = max((i for i, q in enumerate(ordered) if _date(q["end"]) <= day), default=None)
+        pes.append(None if index is None else _pe_at(ordered, index, Decimal(str(bar["close"])))["pe"])
     known = [pe for pe in pes if pe is not None]
     if not pes or pes[-1] is None or max(known) == min(known):
         return None
@@ -86,19 +75,21 @@ def _quarter_label(end: date) -> str:
 
 
 def yoy_growth(quarters: list[dict]) -> list[dict]:
-    """Revenue and net income growth against the same quarter a year earlier for the newest four quarters,
-    newest first: ``{"period": "2026Q3", "revenue_yoy", "net_income_yoy"}``. A growth is None when the year-ago
-    quarter is missing or not positive (growth from a loss means nothing)."""
-    income, revenue = _by_period(quarters, "net_income"), _by_period(quarters, "revenue")
-    periods = sorted(set(income) | set(revenue), reverse=True)[:QUARTERS_PER_YEAR]
-
-    def growth(series: dict[date, Decimal], period: date) -> Decimal | None:
-        if period not in series:
-            return None
-        earlier = [q for q in series if YEAR_AGO_DAYS[0] <= (period - q).days <= YEAR_AGO_DAYS[1]]
-        if not earlier or series[(base := max(earlier))] <= 0:
-            return None
-        return series[period] / series[base] - 1
-
-    return [{"period": _quarter_label(p), "revenue_yoy": growth(revenue, p), "net_income_yoy": growth(income, p)}
-            for p in periods]
+    """Revenue and net income growth against the same quarter a year earlier for the newest four quarters, newest
+    first: ``{"period": "2026Q3", "revenue_yoy", "net_income_yoy"}``. Revenue growth is the series' own
+    ``revenue_yoy``; net income growth is computed the same way against the quarter four places earlier. A growth is
+    None when that quarter is missing, not a year earlier, or not positive (growth from a loss means nothing)."""
+    ordered = _ordered(quarters)
+    out = []
+    for i in range(len(ordered) - 1, max(len(ordered) - 1 - GROWTH_QUARTERS, -1), -1):
+        current = ordered[i]
+        revenue = _value(current, "revenue_yoy")
+        income = _value(current, "net_income")
+        earlier = ordered[i - 4] if i >= 4 else None
+        base = _value(earlier, "net_income") if earlier else None
+        comparable = earlier is not None and YEAR_AGO_DAYS[0] <= (_date(current["end"]) - _date(earlier["end"])).days \
+            <= YEAR_AGO_DAYS[1]
+        out.append({"period": _quarter_label(_date(current["end"])), "revenue_yoy": revenue,
+                    "net_income_yoy": income / base - 1 if comparable and income is not None and base is not None
+                    and base > 0 else None})
+    return out
