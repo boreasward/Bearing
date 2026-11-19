@@ -42,7 +42,7 @@ sources: [investment_assistant/derivation/indicators/registry.py, investment_ass
 | `breadth` | breadth | None | regime-2，各标的/指标独立判资格 |
 | `sector_strength` | adj_close | 61 | regime-2，相对 SPY |
 
-两套[均线](indicator.moving_average.md)不统一：Agent 用拆股调整 `close`，规则/筛选用全复权 `adj_close`。`rs20/rs60` 与 `sector_strength` 用 SPY；`screen_rs` 用 QQQ，调用者须分别供基准，不能替换成同一个。`rules-v1` 是 used_by 标签，规则版本仍为 `rules-1`。
+两套[均线](indicator.moving_average.md)不统一：Agent 用拆股调整 `close`，规则用全复权 `adj_close`。`rs20/rs60` 与 `sector_strength` 用 SPY；`screen_rs` 用 QQQ，调用者须分别供基准，不能替换成同一个。`rules-v1` 是 used_by 标签，规则版本仍为 `rules-1`。
 
 `get_indicators` 保持旧 dict 的键、顺序与数值：close 均线仍叫 `ma20/ma50/ma200`，`last_close` 是日线字段，不是第23项。单项工具 `get_indicator` 返回 id、basis、window、value、computed_through、version。独立推导重算仍用自己的常量与计算，不调用注册表 fn。
 

@@ -5,7 +5,7 @@ group: plan
 version: 2
 applies_to: [plan-1]
 summary: "计划是一条跨天的线，状态七个：pending（待入场）与 open（已买入）算有效计划，另有五个终态；一只股票同时最多一份有效计划，每次变化记一行带原因的记录。"
-related: [plan.earnings, plan.validity, plan.sizing, plan.max_hold]
+related: [plan.earnings, plan.validity, plan.sizing, plan.targets]
 sources: [investment_assistant/execution/plan_line.py]
 ---
 
@@ -19,8 +19,8 @@ v3.1 起计划不再每天一份、过期作废，而是一条跨天的线：从
 | `open` | 已买入 | 否（有效计划） |
 | `closed` | 已平仓 | 是 |
 | `expired` | 已过期（有效期内没买） | 是 |
-| `invalidated` | 已作废（收盘跌破止损 / 财报进入有效期 / agent 复查否决） | 是 |
-| `replaced` | 被替换（名额满时被更好的候选换掉） | 是 |
+| `invalidated` | 已作废（收盘跌破止损 / 财报进入有效期 / agent 复查否决 / 移出关注名单） | 是 |
+| `replaced` | 被替换（v3.5 之前的旧状态，新计划不再有） | 是 |
 | `cancelled` | 已取消（用户取消） | 是 |
 
 「有效计划」= `pending` 或 `open`。终态不再变化；同一只股票之后可以有新的计划，那是另一条线，不复用旧状态。
@@ -28,7 +28,7 @@ v3.1 起计划不再每天一份、过期作废，而是一条跨天的线：从
 ## 怎么算 / 从哪来
 
 - **一只股票同时最多一份有效计划**：由数据库部分唯一索引保证，不只靠代码检查；两条路径同时给同一只股票建计划，第二条被数据库拒绝。
-- 状态迁移：`pending` → `open`（记下买入成交）；`pending` → `expired` / `invalidated` / `replaced` / `cancelled`；`open` → `closed`（持仓卖完，记下已实现盈亏与离场原因）；没有有效计划时买入由宿主建「补录」计划直接进 `open`。
+- 状态迁移：`pending` → `open`（记下买入成交）；`pending` → `expired` / `invalidated` / `cancelled`；`open` → `closed`（持仓卖完，记下已实现盈亏与离场原因）；没有有效计划时买入由宿主建「补录」计划直接进 `open`。
 - 每天的待入场复查（`pending_check`，按顺序命中即停）：收盘跌破止损 → 作废；财报进入[有效期](plan.validity.md) → 作废；到有效期末日 → 过期；否则保持待入场。当天缺日线时只跳过「跌破止损」一条，写「缺日线，未复查」。
 - **变化记录**（`v3_plan_events`，只追加）：每次状态或数字变化记一行——计划、交易日、类型、一句给人读的原因、变化前后的值、来源（宿主 / agent / 用户）、引用的工具调用。宿主同计划同交易日同类型只记一次，重跑不产生重复行。
 

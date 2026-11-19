@@ -4,7 +4,7 @@ title: 有效期
 group: plan
 version: 3
 applies_to: [plan-1]
-summary: "保存或延续那天之后的第 1 至第 5 个交易日可以入场；到期未买入记 expired；再次上榜确认后「延续」，有效期从当天重新起算。"
+summary: "保存那天之后的第 1 至第 5 个交易日可以入场；到期未买入记 expired；有效期不延长，之后再有信号是另一份新计划。"
 related: [plan.earnings, plan.status, plan.entry_zone]
 sources: [investment_assistant/execution/plan_line.py]
 ---
@@ -15,8 +15,8 @@ sources: [investment_assistant/execution/plan_line.py]
 
 ## 怎么算 / 从哪来
 
-- 有效期从保存（或延续）那天 T 之后的第 1 个交易日（T+1）到第 5 个交易日（T+5），按美股交易日历数，周末和休市日不算。计划记 `valid_from` 与 `valid_until`。
-- **延续重新起算**：有待入场计划的股票再次上榜且 agent 确认后「延续」，数字不变，有效期从当天重新起算（新的 T+1 至 T+5），股数按当天总资产重算；「修订」只改价位 / 论点 / 最长持有，不重算有效期。
+- 有效期从保存那天 T 之后的第 1 个交易日（T+1）到第 5 个交易日（T+5），按美股交易日历数，周末和休市日不算。计划记 `valid_from` 与 `valid_until`。
+- **不延长也不修订**：待入场计划的价位、目标位与有效期保存后不再改；过期或作废之后，股票再出现买入信号时由 agent 二次确认，另存一份新计划。
 - **到期**：复查交易日已到或超过 `valid_until` 还没买入，计划记 `expired`，原因写实际交易日数（如「5 个交易日未买入」）。
 - 有效期内有财报，计划整份作废，见[财报规则](plan.earnings.md)。
 - 每天的到期与财报判定由宿主的待入场复查完成；当天缺日线时跳过「跌破止损」判定，其余照常。
@@ -24,9 +24,9 @@ sources: [investment_assistant/execution/plan_line.py]
 ## 在系统里哪里看到
 
 - 页面「计划与持仓」的待入场卡片（有效至）；简报的「待入场计划」每份一行（第几天、有效至）。
-- 对话里 `get_plans` 读到的 `valid_from` / `valid_until`；变化记录里的「延续」「过期」行。
+- 对话里 `get_plans` 读到的 `valid_from` / `valid_until`；变化记录里的「过期」行。
 
 ## 注意
 
-- 与 v2 的口径（T+1 至 T+3、每天覆盖保存）不同：v3.1 一只股票一份计划，有效期只在延续时重算，不存在「每天一份新计划」。
+- 与 v2 的口径（T+1 至 T+3、每天覆盖保存）不同：一只股票同时只有一份有效计划，不存在「每天一份新计划」。
 - 规则**未经验证**。

@@ -134,7 +134,7 @@ initial_state 冻结四项 features，续跑沿用，summary.features 留证；�
 
 ### `plan-2`：规则基线带执行字段（v2.9）
 
-自 v2.9 起每个无冲突的买入单元生成的规则计划是 `plan-2`：价位、有效期、仓位、财报与市场环境规则**逐字沿用 `plan-1`**（推导里这些步骤与 `plan-1` 一一相同），另写入两个执行字段 `entry_type = zone_limit`（区间限价，见[入场类型](../../../knowledge/concepts/plan.entry_type.md)）与 `max_hold_sessions = 10`（见[最长持有](../../../knowledge/concepts/plan.max_hold.md)），`inputs.entry_rules_version = 'entry-1'`。推导注册 `('plan-2', 'rule')`，除 `plan-1` 的步骤外多核对这两个字段等于常量。上线之前生成的 `plan-1` 行不重算、不补字段，仍按 `('plan-1', 'rule')` 推导；同一单元重跑不比较 `plan-1` 与 `plan-2`。
+自 v2.9 起每个无冲突的买入单元生成的规则计划是 `plan-2`：价位、有效期、仓位、财报与市场环境规则**逐字沿用 `plan-1`**（推导里这些步骤与 `plan-1` 一一相同），另写入两个执行字段 `entry_type = zone_limit`（区间限价，见[入场类型](../../../knowledge/concepts/plan.entry_type.md)）与 `max_hold_sessions = 10`（见最长持有），`inputs.entry_rules_version = 'entry-1'`。推导注册 `('plan-2', 'rule')`，除 `plan-1` 的步骤外多核对这两个字段等于常量。上线之前生成的 `plan-1` 行不重算、不补字段，仍按 `('plan-1', 'rule')` 推导；同一单元重跑不比较 `plan-1` 与 `plan-2`。
 
 该标的已有活跃链时，单元照常生成 `plan-2`，计划行 `inputs.active_chain = {ticker, signal_date}` 标出并入了哪条链（见下节）。
 

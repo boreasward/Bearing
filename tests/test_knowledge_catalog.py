@@ -30,9 +30,7 @@ REQUIRED_IDS = (
     "indicator.dollar_volume_20",
     "indicator.screen_rs",
     "indicator.registry",
-    # rule (10)
-    "rule.trend_reclaim",
-    "rule.volume_breakout",
+    # rule (8)
     "rule.earnings_gap_up",
     "rule.trend_break",
     "rule.earnings_gap_down",
@@ -41,12 +39,11 @@ REQUIRED_IDS = (
     "rule.abnormal_move",
     "rule.plan_stop",
     "rule.plan_target",
-    # plan (18)
+    # plan (16)
     "plan.ref_price",
     "plan.entry_zone",
     "plan.stop",
-    "plan.target1",
-    "plan.trailing_stop",
+    "plan.targets",
     "plan.validity",
     "plan.sizing",
     "plan.earnings",
@@ -56,10 +53,9 @@ REQUIRED_IDS = (
     "plan.own",
     "plan.entry_type",
     "plan.open_scenarios",
-    "plan.max_hold",
-    "plan.research",
     "plan.retrospect",
-    "plan.rotation",
+    "plan.signals",
+    "plan.watchlist",
 )
 
 
@@ -73,13 +69,14 @@ def body_of(catalog, card_id: str) -> str:
 
 
 def test_catalog_loads_and_matches_required_ids(catalog):
-    assert len(REQUIRED_IDS) == 43 and len(set(REQUIRED_IDS)) == 43
+    assert len(REQUIRED_IDS) == 39 and len(set(REQUIRED_IDS)) == 39
     assert set(catalog.concepts) == set(REQUIRED_IDS)
-    assert Counter(card.group for card in catalog.concepts.values()) == {"indicator": 15, "rule": 10, "plan": 18}
+    assert Counter(card.group for card in catalog.concepts.values()) == {"indicator": 15, "rule": 8, "plan": 16}
 
 
 def test_rules_have_cards(catalog):
-    assert set(labels.RULE_TEXT) == set(rules.PRICE_RULES) | {"new_filing"} and len(labels.RULE_TEXT) == 10
+    retired = {"trend_reclaim", "volume_breakout"}
+    assert set(labels.RULE_TEXT) == (set(rules.PRICE_RULES) - retired) | {"new_filing"} and len(labels.RULE_TEXT) == 8
     for rule_id, text in labels.RULE_TEXT.items():
         card = catalog.concepts.get(f"rule.{rule_id}")
         assert card is not None, rule_id

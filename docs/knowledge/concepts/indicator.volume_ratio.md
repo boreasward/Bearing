@@ -5,7 +5,7 @@ group: indicator
 version: 1
 applies_to: [rules-1]
 summary: "规则用「当日成交量 ≥ 前 50 日均量 × 1.5」判断放量；工具另给 20 日均量和量比，两者口径不同。"
-related: [rule.volume_breakout, indicator.high_low]
+related: [plan.signals, indicator.high_low]
 sources: [investment_assistant/analysis/rules.py]
 ---
 
@@ -15,13 +15,13 @@ sources: [investment_assistant/analysis/rules.py]
 
 ## 怎么算 / 从哪来
 
-- **规则（放量突破）**：当日成交量 ≥ 前 50 个交易日平均成交量 × 1.5。这 50 日**不含当天**，倍数 1.5 是事先固定的阈值（`volume_multiple`）。候选里冻结 `volume`、`avg_volume_50` 供核对。
+- **信号里的量比**：[五个信号](plan.signals.md)用的量比是当天成交量与前面若干个交易日的平均成交量之比（缩量回调看 0.8，当日放量看 1.2，整理突破与趋势破坏看 1.5 等，阈值是事先固定的默认值）；窗口不含当天，口径以信号的理由行为准。
 - **工具与关键数据**：`avg_volume_20` = 最近 20 根日线（**含当天**）的平均成交量；`volume_ratio` = 当天成交量 ÷ `avg_volume_20`。不足 20 根日线时为空。
-- 因为分母的窗口和是否含当天都不同，工具里的量比不能直接拿来对照规则的 1.5 倍。
+- 因为分母的窗口和是否含当天都不同，工具里的量比不能直接拿来对照信号的阈值。
 
 ## 在系统里哪里看到
 
-- [放量突破](rule.volume_breakout.md)的触发条件表；Agent 的 `get_indicators`；「标的」页关键数据。
+- 体检里信号的理由行；Agent 的 `get_indicators`；「标的」页关键数据。
 
 ## 注意
 

@@ -2,16 +2,16 @@
 id: plan.sizing
 title: 建议仓位与本金来源
 group: plan
-version: 3
+version: 4
 applies_to: [plan-1]
-summary: "股数取 min(风险, 单票上限, 总持仓剩余空间)，总持仓上限 60%；本金取期初现金算出的总资产，其次最近一次对账，都没有则不算股数。"
-related: [plan.stop, plan.ref_price, plan.status, plan.rotation]
-sources: [investment_assistant/execution/account.py, investment_assistant/execution/plan_levels.py, investment_assistant/execution/rotation.py]
+summary: "股数取 min(风险, 单只上限)，不被总仓位上限或现金压低；买超总仓位上限（80%）或现金不够时计划照出，标「钱不够」并写差额；本金取期初现金算出的总资产，其次最近一次对账，都没有则不算股数。"
+related: [plan.stop, plan.ref_price, plan.status, plan.targets]
+sources: [investment_assistant/execution/account.py, investment_assistant/execution/plan_levels.py, investment_assistant/facts/checkups.py, investment_assistant/facts/exposure.py]
 ---
 
 ## 是什么
 
-建议仓位回答「这笔交易买多少股」：先定好单笔最多愿意亏多少（占总资金的比例），用止损距离反推股数，同时不让单只股票或总持仓超过上限。v3.3 起总持仓上限是总资产的 60%（原为 100%）。v3.1 起本金不再是口述的快照，而是从账户的期初现金、出入金与成交算出来。
+建议仓位回答「这笔交易买多少股」：先定好单笔最多愿意亏多少（占总资金的比例），用止损距离反推股数，同时不让单只股票超过上限。总持仓上限是总资产的 80%，它不再压低股数，只用来提示「钱不够」。v3.1 起本金不再是口述的快照，而是从账户的期初现金、出入金与成交算出来。
 
 ## 怎么算 / 从哪来
 
@@ -21,28 +21,27 @@ sources: [investment_assistant/execution/account.py, investment_assistant/execut
 2. 没有期初现金、但有**对账记录** → 取最近一次对账报来的总资产；
 3. 两者都没有 → 不算股数，计划照常保存，写「未提供账户资金，未算股数」。
 
-取到本金后算三个上限，取最小的一个（向下取整到整股）：
+取到本金后算两个上限，取最小的一个（向下取整到整股）：
 
 | 上限 | 代码 | 算法 |
 | --- | --- | --- |
 | 风险 | `risk` | 本金 × `risk_pct` ÷ 每股风险 |
-| 单票 | `single` | （本金 × `single_cap` − 该股现有市值）÷ 入场上沿 |
-| 总持仓 | `total` | （本金 × `total_cap` − 总持仓市值）÷ 入场上沿；总持仓市值取最新收盘，待入场计划不占额度 |
+| 单只 | `single` | （本金 × `single_cap` − 该股现有市值）÷ 入场上沿 |
 
-- 每股风险 = 参考价 − [止损](plan.stop.md)（规则计划为 2 个 ATR）。
-- `risk_pct`、`single_cap`、`total_cap` 来自 `workbench` 配置，默认分别为 1%、25%、**60%**（v3.3 把 `total_cap` 由 100% 改为 60%）。
-- 结果状态：最小的是风险上限为 `sized`，是其余两项为 `capped`；没有本金时只给每股风险、不给股数，标 `no_equity`。
-- v3.3 起同时给出 `uncapped_shares`（不受总持仓限制的股数，即风险与单票两项取小）。额度内的股数不到它的一半（`v3.rotation_min_fill`，缺省 0.5）时判为「钱不够」，进入[换仓比较](plan.rotation.md)；否则照旧出计划，股数取额度内的股数。
+- 每股风险 = 信号日收盘 − [止损](plan.stop.md)。
+- `risk_pct`、`single_cap`、`total_cap` 来自 `workbench` 配置，默认分别为 1%、25%、**80%**。
+- 结果状态：最小的是风险上限为 `sized`，是单只上限为 `capped`；没有本金时只给每股风险、不给股数，标 `no_equity`。
+- **钱不够**：按这个股数买入会让总仓位超过总资产的 80%，或超过现金时，计划照常出，`sizing.short` 为真、`sizing.short_amount` 写差多少钱（总仓位的缺口与现金的缺口里较大的那个），计划警告里写「钱不够，差 X 美元」，由你决定卖哪只；你真的买超了，沿用「偏差」记录。
 - **仓位占比** = 持仓总市值 ÷ 总资产；**剩余额度** = 总资产 × `total_cap` − 持仓总市值，小于 0 记 0。
 
 ## 在系统里哪里看到
 
 - 页面「计划与持仓」的待入场卡片（股数）、「记成交」表单预填的建议股数；仓位占比、上限与剩余额度见账户页概览卡、对话里的账户卡与简报账户段（接口里是 `account.exposure`；今日页右栏的账户条只显示现金、总资产与盈亏，不带占比）。
-- 账户条的现金、总资产、浮动与已实现盈亏（同一套账本算出）；对话里 `compute_plan_levels` 逐项返回三个上限和采用了哪一个。
+- 账户条的现金、总资产、浮动与已实现盈亏（同一套账本算出）；对话里 `compute_plan_levels` 返回采用的上限与是否「钱不够」。
 
 ## 注意
 
-- 最小值不大于 0 说明没有空间：记 `no_room`，股数记 0。v3.3 起，规则判「钱够」的候选若自报价位算出 0 股，保存被拒绝，不留 0 股的计划，文案看起作用的那一项：总持仓一项写「仓位已到上限」，风险一项写「按风险预算算出 0 股，止损过宽或资金过小」，单票一项写「按单只上限算出 0 股」；仓位已高于上限时只显示占比，不产生任何卖出指令。
-- 延续计划时股数按当天的本金与持仓重算（见[有效期](plan.validity.md)）。
+- 最小值不大于 0 说明没有空间：记 `no_room`，不出计划：风险一项写「每笔风险预算不够买 1 股」，单只一项写「单只仓位上限内买不了 1 股」。仓位已高于上限时只显示占比，不产生任何卖出指令。
+- 计划的股数在出计划那天定下，之后不重算；有效期见[有效期](plan.validity.md)。
 - 现金算出来为负时如实显示，并注明「现金为负，可能漏记入金」；不模拟融资。
 - 这是风险预算的算术结果，不是投资建议，也**未经验证**。

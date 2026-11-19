@@ -4,21 +4,20 @@ title: 计划目标
 group: rule
 version: 1
 applies_to: [rules-1]
-summary: "卖出候选，仅限有计划的持仓：开仓以来第一次最高价触及 T1，建议卖出一半，只触发一次。"
-related: [plan.target1, plan.trailing_stop, rule.plan_stop, rule.position_drawdown]
+summary: "卖出候选，仅限有计划的持仓：最高价触及目标位，按分批出场卖出三分之一（第三目标位不卖）。"
+related: [plan.targets, rule.plan_stop, rule.position_drawdown]
 sources: [investment_assistant/analysis/rules.py, docs/archive/v2/features/daily-plan.md]
 ---
 
 ## 是什么
 
-计划里的第一个目标价（T1）到了，按计划先落袋一部分：这条规则在持仓第一次碰到 T1 的那天产生**卖出一半**的候选，剩下的仓位改由移动止损保护。
+计划里的目标位到了，按计划落袋一部分：持仓第一次碰到第一、第二目标位的那天各产生**卖出三分之一**的指令，同时抬高剩余部分的止损；第三目标位不卖，止损改为跟着波段低点走。
 
 ## 怎么算 / 从哪来
 
 - 只对**有计划的持仓**生效，计划的选取同[计划止损](rule.plan_stop.md)。
-- 条件：信号日最高价 ≥ [目标 T1](plan.target1.md)，且在此之前开仓以来的交易日里最高价从未触及过 T1。
-- 候选里冻结 `high`、`target1` 和建议卖出比例 `sell_fraction` = 0.5。
-- 因为判断「此前是否触及」用的是信号日之前的日线，所以每个持仓只会触发一次；触及后止损改为[移动止损](plan.trailing_stop.md)。
+- 条件：当天最高价 ≥ 下一个还没到过的[目标位](plan.targets.md)（买入当天不认目标位）。
+- 每个目标位只触发一次；股数的算法（三分之一、向下取整、不够分时的规则）见[三个目标位与分批出场](plan.targets.md)。
 
 ## 在系统里哪里看到
 
@@ -26,5 +25,5 @@ sources: [investment_assistant/analysis/rules.py, docs/archive/v2/features/daily
 
 ## 注意
 
-- 同一天可能既触及 T1 又触及止损，这时两条卖出候选会同时出现；候选如何合成建议动作见决策单元。
-- 一半是建议比例，实际卖多少由你决定；规则**未经验证**（Phase 0 Gate HOLD）。
+- 同一天既触及目标位又触及止损时，只按止损处理；同一天跨过两个目标位，卖出合并成一条指令。
+- 实际卖多少、什么价卖由你决定并录入成交，记录的卖出会冲抵指令；规则**未经验证**。

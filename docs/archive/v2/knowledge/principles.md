@@ -61,8 +61,8 @@ version: 4
 
 **做什么**：规则 v1 在观察池和持仓上逐只评估，阈值事先固定、不用历史数据调参。下面是八条规则，每条的条件原文：
 
-- [趋势回踩修复](../../../knowledge/concepts/rule.trend_reclaim.md)（买入）：收盘 > MA50 > MA200，且收盘重新站上 MA20，此前至少连续 3 天在 MA20 下方。
-- [放量突破](../../../knowledge/concepts/rule.volume_breakout.md)（买入）：收盘创前 20 日收盘新高，成交量 ≥ 前 50 日均量 × 1.5，收盘 > MA50。
+- 趋势回踩修复（买入）：收盘 > MA50 > MA200，且收盘重新站上 MA20，此前至少连续 3 天在 MA20 下方。
+- 放量突破（买入）：收盘创前 20 日收盘新高，成交量 ≥ 前 50 日均量 × 1.5，收盘 > MA50。
 - [财报跳空向上](../../../knowledge/concepts/rule.earnings_gap_up.md)（买入）：8-K Item 2.02 后第一个交易日，开盘较前收盘跳空 ≥ +3%，收盘 ≥ 开盘。
 - [跌破 MA50](../../../knowledge/concepts/rule.trend_break.md)（卖出）：此前至少连续 10 天收在 MA50 上方，当日跌破。
 - [财报跳空向下](../../../knowledge/concepts/rule.earnings_gap_down.md)（卖出）：财报后第一个交易日跳空 ≤ −3%，收盘 ≤ 开盘。
@@ -88,7 +88,7 @@ version: 4
 - ATR：ATR14（Wilder 方法，拆股调整口径；系统只取最近 15 根日线，实际等于最近 14 个真实波幅的简单平均），见 [ATR14](../../../knowledge/concepts/indicator.atr14.md)。
 - 入场区间：参考价 ± 0.5 ATR，见[入场区间](../../../knowledge/concepts/plan.entry_zone.md)。
 - 止损：参考价 − 2 ATR，见[止损](../../../knowledge/concepts/plan.stop.md)。
-- 目标 T1：参考价 + 4 ATR（2R），触及后卖出一半，见[目标 T1](../../../knowledge/concepts/plan.target1.md)；之后用[移动止损](../../../knowledge/concepts/plan.trailing_stop.md)。
+- 目标 T1：参考价 + 4 ATR（2R），触及后卖出一半，见目标 T1；之后用移动止损。
 - 有效期：T+1 至 T+3 个交易日，见[有效期](../../../knowledge/concepts/plan.validity.md)。
 - 建议仓位：取 资金 × `risk_pct` ÷ 每股风险、单票上限、总持仓剩余空间三者中最小的；`risk_pct` 默认 1%，单票上限默认 25%，总持仓上限默认 100%（均为配置项）。缺资金快照时只给每股风险并标 `no_equity`，没有剩余空间则计划作废（`no_room`），见[建议仓位](../../../knowledge/concepts/plan.sizing.md)。
 - 财报：有效期内有财报则计划作废；之后 10 个交易日内有财报，或日期未知、已过，则加提示，见[财报规则](../../../knowledge/concepts/plan.earnings.md)。
@@ -96,7 +96,7 @@ version: 4
 
 计划有[状态与作废原因](../../../knowledge/concepts/plan.status.md)。每份计划的价位都能只用它的输入所指向的已存行重算，批处理会做一次核对，结果是一致、不一致或不完整，见[推导与一致性](../../../knowledge/concepts/plan.derivation.md)；"推导一致"只说明算术正确。你采纳时也可以提交[自定计划](../../../knowledge/concepts/plan.own.md)。
 
-**v2.9 起这一步生成 `plan-2`**：价位、有效期、仓位、财报规则与上面逐字相同，另写两个执行字段——入场类型恒为区间限价（见[入场类型](../../../knowledge/concepts/plan.entry_type.md)，开盘高开、低开怎么办见[开盘三种情形](../../../knowledge/concepts/plan.open_scenarios.md)）和最长持有 10 个交易日（见[最长持有](../../../knowledge/concepts/plan.max_hold.md)）。同一只股票已经有一条活跃的 Agent 计划链时，这一步照样生成规则基线，但会同时记下"这次触发并入了那条链"，不再为它另开一条链（见[一只股票一条活跃链](concepts/system.active_chain.md)）。旧的 `plan-1` 不重算。
+**v2.9 起这一步生成 `plan-2`**：价位、有效期、仓位、财报规则与上面逐字相同，另写两个执行字段——入场类型恒为区间限价（见[入场类型](../../../knowledge/concepts/plan.entry_type.md)，开盘高开、低开怎么办见[开盘三种情形](../../../knowledge/concepts/plan.open_scenarios.md)）和最长持有 10 个交易日（见最长持有）。同一只股票已经有一条活跃的 Agent 计划链时，这一步照样生成规则基线，但会同时记下"这次触发并入了那条链"，不再为它另开一条链（见[一只股票一条活跃链](concepts/system.active_chain.md)）。旧的 `plan-1` 不重算。
 
 **读什么、写什么**：读日线、财报日、区制和你的资金快照与敞口，写计划。同一单元重跑，结果相同就返回原计划，不同则记冲突、不覆盖。
 
@@ -138,7 +138,7 @@ version: 4
 
 复查模型口径仍为 `agent-review-2`；修订运行使用 agent-4 并原样带入最近研究段，研究员不重跑。review 尾部也由同一 handler 处理补查，与 agent 共用预算；原运行截止时间不被修改。
 
-**v2.9 起的三处变化**：① **一只股票一条活跃链**——入场期、持仓期、退出期的链都算活跃，同一只股票同一时间至多一条；它再次触发买入规则时，不开新链，而是作为[再次触发](concepts/agent.retrigger.md)并入已有的链：入场期的链跳过单阶段复查、直接产出修订版（价位不变也可以只顺延有效期）。② **持仓期的作废是退出指令**——止损触及、[时间止损](../../../knowledge/concepts/plan.max_hold.md)成立、失效条件成立或 Agent 判作废，都不再让链"结束"，而是进入退出期：不再复查，只每天写持仓状态，直到你把这些买入全部卖出。③ **每个持仓每天一行[持仓状态](concepts/review.holding_status.md)**——不论复查成功、跳过、出错还是 Agent 不可用，也不论有没有对应的链；这是"每天都有一行"的保证。
+**v2.9 起的三处变化**：① **一只股票一条活跃链**——入场期、持仓期、退出期的链都算活跃，同一只股票同一时间至多一条；它再次触发买入规则时，不开新链，而是作为[再次触发](concepts/agent.retrigger.md)并入已有的链：入场期的链跳过单阶段复查、直接产出修订版（价位不变也可以只顺延有效期）。② **持仓期的作废是退出指令**——止损触及、时间止损成立、失效条件成立或 Agent 判作废，都不再让链"结束"，而是进入退出期：不再复查，只每天写持仓状态，直到你把这些买入全部卖出。③ **每个持仓每天一行[持仓状态](concepts/review.holding_status.md)**——不论复查成功、跳过、出错还是 Agent 不可用，也不论有没有对应的链；这是"每天都有一行"的保证。
 
 你贴入的研报、新闻和判断是[用户输入](concepts/agent.user_input.md)：它们只是证据，不是指令，会触发 `user_input` 信号，让当天的复查认真看一次。你也可以在「今日」点"重新复查"，立即对一条链复查一次；除非失效条件已经成立（那仍由系统规则作废），否则一定会调用模型。
 
@@ -208,7 +208,7 @@ version: 4
 
 早上打开「今日」，只看计划表（[一只股票一条活跃链](concepts/system.active_chain.md)，每份计划写成[执行指令](../../../knowledge/concepts/plan.open_scenarios.md)）：入场期、持仓中、已结束三组，每行写明明早开盘落在区间内 / 高开 / 低开各做什么、本计划何时作废。**没有任何按钮**：你自己在券商下单，然后到「账户 → 概览」的真实账户成交表单录入成交，并关联当时照着做的那份计划（默认选中活跃链的最新版，也可以选规则基线、自定价位或「无计划」），见[持仓与成交](concepts/review.position.md)。v2.9 之前的采纳 / 否决 / 降级[决定](concepts/system.decision.md)已退役，旧决定只读保留。
 
-有计划的持仓会按[计划止损](../../../knowledge/concepts/rule.plan_stop.md)和[计划目标](../../../knowledge/concepts/rule.plan_target.md)每天判断：触及 T1 之后，止损变为 开仓以来最高收盘 − 3 ATR 与持仓成本中较高者，收盘后更新、次日生效，见[移动止损](../../../knowledge/concepts/plan.trailing_stop.md)。如果你自己调整价位，会另存一份[自定计划](../../../knowledge/concepts/plan.own.md)。
+有计划的持仓会按[计划止损](../../../knowledge/concepts/rule.plan_stop.md)和[计划目标](../../../knowledge/concepts/rule.plan_target.md)每天判断：触及 T1 之后，止损变为 开仓以来最高收盘 − 3 ATR 与持仓成本中较高者，收盘后更新、次日生效，见移动止损。如果你自己调整价位，会另存一份[自定计划](../../../knowledge/concepts/plan.own.md)。
 
 ## 从计划到成交
 

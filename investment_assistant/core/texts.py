@@ -5,8 +5,6 @@ Names here are unambiguous across the whole backend; the regime labels are ``REG
 from __future__ import annotations
 
 RULE_TEXT: dict[str, str] = {
-    "trend_reclaim": "趋势回踩修复",
-    "volume_breakout": "放量突破",
     "earnings_gap_up": "财报跳空向上",
     "trend_break": "跌破 MA50",
     "earnings_gap_down": "财报跳空向下",

@@ -4,7 +4,7 @@ title: 入场区间
 group: plan
 version: 1
 applies_to: [plan-1]
-summary: "参考价上下各 0.5 个 ATR14，价位四舍五入到分；成交价高出上沿会被复盘记为「追高进场」。"
+summary: "信号日收盘上下各 0.5 个 ATR14，价位四舍五入到分；成交价高出上沿会被复盘记为「追高进场」。"
 related: [plan.ref_price, indicator.atr14]
 sources: [investment_assistant/execution/plan_levels.py, docs/archive/v2/features/daily-plan.md]
 ---
@@ -17,7 +17,7 @@ sources: [investment_assistant/execution/plan_levels.py, docs/archive/v2/feature
 
 - 入场下沿 = 参考价 − 0.5 × ATR14；入场上沿 = 参考价 + 0.5 × ATR14。
 - 价位四舍五入到分（0.01）。
-- 四个价位必须满足 止损 < 入场下沿 ≤ 入场上沿 < 目标 T1，否则这份计划不生成，记跳过原因 `atr_unavailable`。
+- 止损、入场区间与三个目标位必须有序（止损 < 入场下沿 ≤ 入场上沿 < 第一目标位 < 第二 < 第三），止损与目标位的算法见[止损](plan.stop.md)、[目标位](plan.targets.md)。
 
 ## 在系统里哪里看到
 

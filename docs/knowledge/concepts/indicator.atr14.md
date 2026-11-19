@@ -3,9 +3,9 @@ id: indicator.atr14
 title: ATR14
 group: indicator
 version: 2
-applies_to: [indicator-1, plan-2, plan-1, screen-1]
-summary: "最近 14 个真实波幅的平均，衡量一只股票一天通常波动多少；止损、目标、入场区间和移动止损都以它为尺。"
-related: [indicator.registry, plan.stop, plan.target1, plan.entry_zone, plan.trailing_stop]
+applies_to: [indicator-1, plan-2, plan-1]
+summary: "最近 14 个真实波幅的平均，衡量一只股票一天通常波动多少；止损、目标位、入场区间都以它为尺。"
+related: [indicator.registry, plan.stop, plan.targets, plan.entry_zone, plan.signals]
 sources: [investment_assistant/derivation/indicators/registry.py, investment_assistant/derivation/indicators/_price_math.py, investment_assistant/derivation/indicators/price.py]
 ---
 
@@ -25,8 +25,8 @@ ATR14 是「14 日平均真实波幅」。它告诉你这只股票一天的典�
 
 ## 在系统里哪里看到
 
-- 规则计划的各价位都以它为尺：[入场区间](plan.entry_zone.md)（参考价 ± 0.5 ATR）、[止损](plan.stop.md)（参考价 − 2 ATR）、[目标 T1](plan.target1.md)（参考价 + 4 ATR）、[移动止损](plan.trailing_stop.md)（最高收盘 − 3 ATR）。
-- 每日筛选要求 ATR14 ÷ 收盘价落在 2%–6% 之间才进入形态组。
+- 规则计划的各价位都以它为尺：[入场区间](plan.entry_zone.md)（信号日收盘 ± 0.5 ATR）、[止损](plan.stop.md)（信号止损，离入场下沿至少 0.5 ATR）、[目标位](plan.targets.md)（至少 1 倍风险，关键价位之间至少相距 0.5 ATR）。
+- 体检里的关键价位去重（相距不到 0.5 ATR 只留较新的）、放量大 K 线的振幅门槛（不小于 1.5 ATR）也以它为尺，见[五个信号](plan.signals.md)。
 - Agent 的 `get_indicators` 仍返回原 `atr14`；「标的」页关键数据与「数据 → 指标」中的 ATR 注册项也可核对。
 
 ## 注意

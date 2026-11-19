@@ -4,8 +4,8 @@ title: 计划止损
 group: rule
 version: 1
 applies_to: [rules-1]
-summary: "卖出候选，仅限有计划的持仓：信号日最低价触及或跌破当前止损（初始止损，或触及 T1 后的移动止损）。"
-related: [plan.stop, plan.trailing_stop, rule.plan_target, rule.position_drawdown]
+summary: "卖出候选，仅限有计划的持仓：信号日最低价触及或跌破当前止损（初始止损，或到目标位后抬高的止损）。"
+related: [plan.stop, plan.targets, rule.plan_target, rule.position_drawdown]
 sources: [investment_assistant/analysis/rules.py, docs/archive/v2/features/daily-plan.md]
 ---
 
@@ -17,7 +17,7 @@ sources: [investment_assistant/analysis/rules.py, docs/archive/v2/features/daily
 
 - 只对**有计划的持仓**生效：取当前未平仓批次里最近一笔、且其决定关联了计划的买入所对应的计划。没有计划的持仓用[持仓回撤](rule.position_drawdown.md)。
 - 条件：信号日最低价 ≤ 当前止损。
-- 当前止损有两种：触及 T1 之前是计划的初始[止损](plan.stop.md)；触及 T1 之后是[移动止损](plan.trailing_stop.md)。如果开仓后发生过拆股，计划的价位按拆股比例换算。
+- 当前止损随阶段抬高：到第一目标位之前是计划的初始[止损](plan.stop.md)，之后按[分批出场](plan.targets.md)的台阶上移，只上不下。如果开仓后发生过拆股，计划的价位按拆股比例换算。
 - 候选里冻结 `low`、`stop` 和当前处于哪种模式（`mode`：`initial` 或 `trailing`）。
 
 ## 在系统里哪里看到

@@ -7,7 +7,7 @@ import pytest
 
 from investment_assistant.config import AssistantConfig
 from investment_assistant.data import repo as data_repo
-from investment_assistant.facts import plan_repo, research_repo
+from investment_assistant.facts import plan_repo
 from investment_assistant.facts import repo as facts_repo
 from investment_assistant.toolsurface.dispatch import call, tool_defs
 from investment_assistant.toolsurface.env import make_env
@@ -54,34 +54,14 @@ def _run_row(run_id="run-1"):
         "coverage": {"families": {"bars": {"total": 5, "ok": 5, "missing": [], "skipped": None}}, "missing_bars": []},
         "holdings": [],
         "draft_md": "# 草稿",
-        "dropped": [{"ticker": "INTC", "reasons": ["rank_cut"]}],
         "started_at": NOW - timedelta(minutes=5),
         "finished_at": NOW,
-    }
-
-
-def _candidate(ticker, rank, *, streak=2):
-    return {
-        "ticker": ticker,
-        "rank": rank,
-        "screen_group": "trigger",
-        "trigger_rules": ["pullback"],
-        "rs": 1.5,
-        "atr_pct": 2.0,
-        "setup_tier": "favorable",
-        "industry": "半导体",
-        "industry_tier": "favorable",
-        "reason": f"{ticker} 的理由行",
-        "detail": {"streak": streak},
     }
 
 
 @pytest.fixture
 def env(v3_tx):
     facts_repo.insert_run(v3_tx, _run_row())
-    facts_repo.insert_candidates(
-        v3_tx, "run-1", [_candidate(t, i + 1) for i, t in enumerate(TOP5)] + [_candidate("AMD", 6)]
-    )  # 第 6 只不在前 N
     for ticker in TOP5:
         data_repo.store_bars(v3_tx, ticker, _bars(), now=NOW)
     data_repo.store_news(
@@ -132,15 +112,13 @@ def test_get_market_carries_calc_version(v3_tx):
 def test_read_tools_return_stored_facts(env, v3_tx):
     out = [
         call(env, "get_market", {}),
-        call(env, "get_candidates", {}),
+        call(env, "get_watchlist", {}),
         call(env, "get_price_bars", {"ticker": "aapl", "lookback": 3}),
     ]
     assert [o["ref"] for o in out] == ["call:1", "call:2", "call:3"]  # ref 递增
     assert out[0]["data"]["label"] == "neutral"
     assert out[0]["data"]["session"] == SESSION.isoformat()
-    cands = out[1]["data"]
-    assert [c["ticker"] for c in cands["candidates"] if c["in_top_n"]] == TOP5 and cands["top_n"] == 5
-    assert cands["candidates"][0]["verdict"] is None  # 还没有结论
+    assert out[1]["data"] == {"session": SESSION.isoformat(), "cap": 30, "items": []}  # 名单是空的
     assert len(out[2]["data"]) == 3
     assert out[2]["data"][-1] == {
         "date": SESSION.isoformat(),
@@ -215,7 +193,6 @@ def test_chat_only_tools_hidden_in_brief(env):
 def test_no_run_for_session(v3_tx):
     env = make_env(session=SESSION, mode="brief", agent_session="t-none", cfg=AssistantConfig(), now=NOW)
     assert call(env, "get_market", {})["error"].startswith("no_run")
-    assert call(env, "get_candidates", {})["error"].startswith("no_run")
     assert call(env, "get_coverage", {})["error"].startswith("no_run")
 
 
@@ -253,13 +230,13 @@ class _NoEnv:
         raise AssertionError(f"get_concept must not use env.{name}")
 
 
-def test_get_concept_without_id_lists_the_43_kept_cards():
+def test_get_concept_without_id_lists_the_39_kept_cards():
     from investment_assistant.toolsurface.reads import get_concept
 
     out = get_concept(_NoEnv())  # type: ignore[arg-type]  # 离线测试替身：get_concept 不读 env 的任何字段
     assert out["knowledge_version"] == "knowledge-1" and out["point_in_time"] is False
     ids = [item["id"] for item in out["concepts"]]
-    assert len(ids) == 43 and len(set(ids)) == 43
+    assert len(ids) == 39 and len(set(ids)) == 39
     assert {item["group"] for item in out["concepts"]} == {"indicator", "rule", "plan"}
     assert "plan.stop" in ids and set(out["concepts"][0]) == {"id", "title", "group"}
 
@@ -268,7 +245,7 @@ def test_get_concept_returns_the_card_body():
     from investment_assistant.toolsurface.reads import get_concept
 
     out = get_concept(_NoEnv(), concept_id="plan.stop")  # type: ignore[arg-type]  # 离线测试替身
-    assert out["id"] == "plan.stop" and out["group"] == "plan" and out["concept_ref"] == "concept:plan.stop@1"
+    assert out["id"] == "plan.stop" and out["group"] == "plan" and out["concept_ref"] == "concept:plan.stop@2"
     assert out["title"] and out["summary"] and out["body"].strip()
     assert len(out["content_sha256"]) == 64
     assert out["knowledge_version"] == "knowledge-1" and out["point_in_time"] is False and out["note"]
@@ -303,74 +280,36 @@ CHAT_ONLY = {
     "watchlist_add",
     "watchlist_remove",
     "ensure_data",
-    "start_research",
-    "drop_research",
-    "withdraw_rotation",
 }
+REMOVED = {
+    "get_candidates",
+    "continue_plan",
+    "revise_plan",
+    "get_rotation_table",
+    "save_rotation",
+    "withdraw_rotation",
+    "get_research",
+    "start_research",
+    "conclude_research",
+    "drop_research",
+}
+ADDED = {"get_watchlist", "get_checkup", "get_signal_stats"}
 
 
-def test_tool_surface_has_38_tools_with_13_chat_only():
+def test_tool_surface_has_31_tools_with_10_chat_only():
     brief_tools = {tool.name for tool in tool_defs("brief")}
     chat_tools = {tool.name for tool in tool_defs("chat")}
-    assert len(chat_tools) == 38
+    assert len(chat_tools) == 31
     assert chat_tools - brief_tools == CHAT_ONLY
-    assert len(brief_tools) == 25  # v3.3 加 get_rotation_table、save_rotation
+    assert len(brief_tools) == 21
+    assert not REMOVED & chat_tools and ADDED <= brief_tools
 
 
-def test_get_candidates_carries_streak_plan_and_dropped(env, v3_tx):
-    plan = plan_repo.insert_plan(
-        v3_tx,
-        {
-            "session": SESSION,
-            "ticker": "NVDA",
-            "origin": "brief",
-            "entry_type": "zone_limit",
-            "entry_low": None,
-            "entry_high": None,
-            "stop": None,
-            "target1": None,
-            "levels_source": "host",
-            "max_hold_sessions": 20,
-            "valid_from": SESSION,
-            "valid_until": SESSION,
-            "shares": None,
-            "sizing": {},
-            "warnings": [],
-            "thesis": "",
-            "invalidation": "",
-            "counter": "",
-            "refs": [],
-            "agent_session": "seed",
-            "status": "pending",
-            "kind": "planned",
-        },
-    )
-    v3_tx.commit()
-    data = call(env, "get_candidates", {})["data"]
-    by_ticker = {row["ticker"]: row for row in data["candidates"]}
-    assert by_ticker["AAPL"]["streak"] == 2 and by_ticker["NVDA"]["has_active_plan"] is True
-    assert by_ticker["NVDA"]["plan_id"] == plan["id"] and by_ticker["AAPL"]["plan_id"] is None
-    assert data["dropped"] == [{"ticker": "INTC", "reasons": ["rank_cut"]}]
-
-
-def test_get_candidates_has_research(env, v3_tx):
-    """R6：有观察中研究的名单行带 has_research（页面与简报据此标「研究中」）。"""
-    research_repo.insert_research(
-        v3_tx,
-        {
-            "ticker": "AAPL",
-            "thesis": "论点",
-            "origin": "chat",
-            "created_session": SESSION,
-            "valid_until": SESSION,
-            "agent_session": "seed",
-        },
-    )
-    v3_tx.commit()
-    data = call(env, "get_candidates", {})["data"]
-    by_ticker = {row["ticker"]: row for row in data["candidates"]}
-    assert by_ticker["AAPL"]["has_research"] is True
-    assert by_ticker["MSFT"]["has_research"] is False
+def test_save_plan_schema_has_no_price_or_share_field():
+    schema = next(tool for tool in tool_defs("brief") if tool.name == "save_plan").input_schema
+    assert set(schema["properties"]) == {"ticker", "thesis", "invalidation", "entry_type", "counter", "refs"}
+    watch_add = next(tool for tool in tool_defs("chat") if tool.name == "watchlist_add").input_schema
+    assert {"industry", "chain_note"} <= set(watch_add["properties"])
 
 
 def test_get_plans_filters_and_carries_events(env, v3_tx):
@@ -476,21 +415,14 @@ def test_get_positions_carries_hold_action(v3_tx):
     assert rows[0]["next_action"]["text"] == "继续持有"
 
 
-def test_get_agenda_reads_the_day(env, v3_tx):
+def test_get_agenda_reads_the_day(v3_tx):
+    from watch_tool_support import seed_day, tool_env
+
+    seed_day(v3_tx, signal=("AAAA",), quiet=("BBBB",))
+    env = tool_env("brief", agent="t-agenda")
+
     data = call(env, "get_agenda", {})["data"]
-    assert set(data) == {
-        "holdings",
-        "relisted",
-        "confirmations",
-        "research",
-        "summary_done",
-        "free_slots",
-        "replacement",
-        "rotation",
-        "complete",
-    }
-    assert data["free_slots"] == 3 and data["replacement"] is None
-    assert [item["ticker"] for item in data["confirmations"]] == TOP5
-    assert data["complete"] is False
-    assert data["rotation"] == {"compared_today": False, "last_session": None}
-    assert all(item["rotation"]["short"] is False for item in data["confirmations"])  # 没有资金记录：从不判钱不够
+
+    assert set(data) == {"holdings", "signals", "summary_done", "complete"}
+    assert data["holdings"] == [] and data["summary_done"] is False and data["complete"] is False
+    assert data["signals"] == [{"ticker": "AAAA", "kinds": ["pullback_end"], "done": False}]

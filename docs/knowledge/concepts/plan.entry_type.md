@@ -5,7 +5,7 @@ group: plan
 version: 2
 applies_to: [entry-1, plan-2, agent-3]
 summary: "计划写明怎么挂单：区间限价、突破买入、次日开盘或回调买入四选一；规则基线恒用区间限价，Agent 只选类型，开盘情形的做法由系统按类型生成。"
-related: [plan.open_scenarios, plan.entry_zone, plan.max_hold, plan.own]
+related: [plan.open_scenarios, plan.entry_zone, plan.signals, plan.own]
 sources: [investment_assistant/execution/entry_rules.py, investment_assistant/execution/plan_levels.py, docs/archive/v2/features/daily-plan.md]
 ---
 
@@ -17,7 +17,7 @@ sources: [investment_assistant/execution/entry_rules.py, investment_assistant/ex
 | 区间限价 | `zone_limit` | 在入场区间内按限价买；规则基线恒用这一种 |
 | 突破买入 | `breakout_stop` | 用买入止损限价单，价格升破入场下沿才成交，限价是上沿 |
 | 次日开盘 | `next_open` | 只看第一个有效日，开盘价落在区间内才买，否则本计划作废 |
-| 回调买入 | `pullback` | 回调到入场区间内再买；v3.2 加的第四种，研究计划与规则名单的计划都可用 |
+| 回调买入 | `pullback` | 回调到入场区间内再买；v3.2 加的第四种，信号计划与自定计划都可用 |
 
 ## 怎么算 / 从哪来
 - **Agent 只选类型，不写情形文字**：开盘高开、低开时怎么办，是系统按类型从固定模板生成的（见[开盘三种情形](plan.open_scenarios.md)），模板和影子模拟用同一张表，所以页面上写"作废"的格子，影子一定记作废。
