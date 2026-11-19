@@ -17,14 +17,22 @@ const PENDING: PlanCardData = {
   ticker: 'MU',
   status: 'pending',
   kind: 'planned',
-  levels: { entry_low: '95.10', entry_high: '97.30', stop: '91.40', target1: '104.70' },
+  levels: { entry_low: '95.10', entry_high: '97.30', stop: '91.40', target1: '104.70', target2: '110.20', target3: '118.00' },
+  target_sources: ['前一个波段高点', '缺口上沿', '52 周高点'],
+  stage: 0,
+  tranche_shares: null,
+  signal_kinds: ['pullback_end'],
+  signal_kind_texts: ['回调结束'],
+  short: false,
+  short_amount: null,
+  sell_instruction: null,
+  sell_quantity: null,
   initial_stop: '91.40',
   trailing: false,
   shares: 120,
   valid_from: '2026-11-05',
   valid_until: '2026-11-12',
   start_session: null,
-  max_hold_sessions: 20,
   next_action: null,
   position: null,
   held_sessions: null,
@@ -37,8 +45,6 @@ const PENDING: PlanCardData = {
   end_reason: null,
   close_above_entry: true,
   missing_bar: false,
-  rotation: null,
-  funded_by: null,
   stop_quantity_stale: false,
   warnings: [],
 }
@@ -78,7 +84,7 @@ describe('PlanCard', () => {
     expect(container.textContent).toContain('有效至 2026-11-12')
     expect(screen.getByText('最新收盘高于入场区间')).toBeInTheDocument()
     expect(screen.queryByText('缺日线，未复查')).toBeNull() // 当天有日线时不提示
-    // 根节点带锚点 id：研究卡「已转计划 #41」链接指向它（审查 P2-5）
+    // 根节点带锚点 id：计划链接（#plans/41）指向它（审查 P2-5）
     expect(container.querySelector('[data-slot="card"]#plan-41')).not.toBeNull()
   })
 
@@ -112,32 +118,56 @@ describe('PlanCard', () => {
     expect(container.textContent).toContain('离场原因：移动止损')
   })
 
-  it('持仓卡片显示换仓指令', () => {
+  it('shows stage and next target', () => {
+    const card: PlanCardData = { ...OPEN, stage: 1, tranche_shares: 20, levels: { ...OPEN.levels, target1: '104.70', target2: '110.20', target3: '118.00' } }
+    const { container } = render(PlanCard, { card })
+    expect(container.textContent).toContain('已到第一目标位')
+    expect(container.textContent).toContain('下一个：第二目标位 $110.20')
+    expect(container.textContent).toContain('每档卖出 20 股')
+    const targets = screen.getByRole('list', { name: '目标位' })
+    expect(targets).toHaveTextContent('第一目标位 $104.70 前一个波段高点')
+    expect(targets).toHaveTextContent('第二目标位 $110.20 缺口上沿')
+    expect(targets).toHaveTextContent('第三目标位 $118.00 52 周高点')
+  })
+
+  it('shows the three targets with their sources before any target is reached', () => {
+    const { container } = render(PlanCard, { card: PENDING })
+    expect(screen.getByRole('list', { name: '目标位' })).toHaveTextContent('第三目标位 $118.00 52 周高点')
+    expect(container.textContent).not.toContain('已到第')
+    expect(container.textContent).toContain('信号：回调结束')
+  })
+
+  it('stage 3 says all targets are reached', () => {
+    const { container } = render(PlanCard, { card: { ...OPEN, stage: 3 } })
+    expect(container.textContent).toContain('已到第三目标位')
+    expect(container.textContent).not.toContain('下一个：')
+  })
+
+  it('a target sell on the open card shows the instruction text', () => {
     const card: PlanCardData = {
-      ...OPEN,
-      rotation: { rotation_id: 3, sell_quantity: '150', counterpart: 'BBB' },
-      next_action: { kind: 'rotation_sell', text: 'AAPL 下次开盘卖出 150 股（换仓至 BBB）', stop: '201.50', reason: null, sell_quantity: '150', counterpart: 'BBB' },
+      ...OPEN, stage: 1, sell_instruction: 'target', sell_quantity: '20',
+      next_action: { kind: 'target_sell', text: '下次开盘卖出 20 股（第 1 目标位）', stop: null, reason: '目标位', sell_quantity: '20' },
     }
-    const { container } = render(PlanCard, { card })
-    expect(container.textContent).toContain('换仓指令：卖出 150 股，换至 BBB')
-    expect(screen.getByText('AAPL 下次开盘卖出 150 股（换仓至 BBB）')).toBeInTheDocument()
+    render(PlanCard, { card })
+    expect(screen.getByText('下次开盘卖出 20 股（第 1 目标位）')).toBeInTheDocument()
   })
 
-  it('没有换仓指令的持仓卡片不显示这一行', () => {
-    const { container } = render(PlanCard, { card: OPEN })
-    expect(container.textContent).not.toContain('换仓指令')
+  it('an old plan without the two upper targets shows only the first', () => {
+    const card: PlanCardData = { ...PENDING, levels: { ...PENDING.levels, target2: null, target3: null }, target_sources: null }
+    render(PlanCard, { card })
+    expect(screen.getByRole('list', { name: '目标位' }).querySelectorAll('li')).toHaveLength(1)
   })
 
-  it('待入场卡片显示资金来源', () => {
-    const card: PlanCardData = { ...PENDING, funded_by: { rotation_id: 3, holding_ticker: 'AAA', sell_quantity: '150' } }
+  it('a pending plan that cannot afford its shares says 钱不够 with the gap', () => {
+    const card: PlanCardData = { ...PENDING, short: true, short_amount: '1234.50', warnings: ['钱不够，差 1234.50 美元'] }
     const { container } = render(PlanCard, { card })
-    expect(container.textContent).toContain('资金来自换仓 AAA（150 股）')
+    expect(container.textContent).toContain('钱不够，差 $1234.50')
   })
 
-  it('已平仓卡片的离场原因「换仓」', () => {
-    const card: PlanCardData = { ...CLOSED, outcome: { ...CLOSED.outcome, exit_reason: 'rotation' } }
+  it('已平仓卡片的离场原因「趋势破坏」', () => {
+    const card: PlanCardData = { ...CLOSED, outcome: { ...CLOSED.outcome, exit_reason: 'trend_broken' } }
     const { container } = render(PlanCard, { card })
-    expect(container.textContent).toContain('离场原因：换仓')
+    expect(container.textContent).toContain('离场原因：趋势破坏')
   })
 
   it('待入场卡片股数为 0 且带 no_room 警告时显示「仓位已到上限」', () => {

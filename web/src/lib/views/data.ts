@@ -18,7 +18,7 @@ export function text(value: unknown): string {
 export function toolError(value: unknown): string | null {
   const error = record(value).error
   if (!error) return null
-  const errors: Record<string, string> = { no_run: '还没有运行记录', invalid_argument: '参数不正确', unknown_plan: '找不到这份计划', unknown_research: '找不到这份研究', unknown_call: '找不到这次调用记录', data_missing: '数据尚未准备好' }
+  const errors: Record<string, string> = { no_run: '还没有运行记录', invalid_argument: '参数不正确', unknown_plan: '找不到这份计划', no_signal: '当天没有买入信号', unknown_ticker: '这只股票不在关注名单，也没有持仓', unknown_call: '找不到这次调用记录', data_missing: '数据尚未准备好' }
   const raw = String(error)
   return errors[raw] ?? (/[\u3400-\u9fff]/.test(raw) ? raw.replace(/^[a-z_]+: /, '') : '工具调用失败，请稍后重试')
 }

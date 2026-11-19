@@ -9,7 +9,6 @@ const domains = Object.keys(TONES) as StatusDomain[]
 describe('status vocabulary', () => {
   it('knows new request, proposal, verdict and flag states with legal tones', () => {
     const expected = {
-      research_request: ['queued', 'running', 'waiting_data', 'concluded', 'closed', 'error'],
       proposal: ['proposed', 'approved', 'rejected', 'superseded'],
       portfolio_verdict: ['ok', 'blocked', 'deferred'], data_request: ['queued', 'fetched', 'failed', 'deferred'],
       feature_flag: ['enabled', 'disabled'],
@@ -46,7 +45,7 @@ describe('status vocabulary', () => {
   it('every domain of the type is in TONES and LABELS', () => {
     expect(domains.sort()).toEqual([
       'daily_run', 'etf_state', 'regime', 'write', 'account', 'agent', 'block', 'card', 'chain', 'connection', 'consistency', 'data_request', 'execution', 'feature_flag', 'fetch', 'instruction',
-      'knowledge', 'node', 'paper_decision', 'paper_order', 'plan', 'plan_action', 'portfolio_verdict', 'proposal', 'push', 'reconcile', 'research', 'research_request', 'retro', 'retro_tag', 'roadmap_version', 'rotation', 'rotation_state', 'run', 'stop_order', 'system', 'tool_write',
+      'knowledge', 'node', 'paper_decision', 'paper_order', 'plan', 'plan_action', 'portfolio_verdict', 'proposal', 'push', 'reconcile', 'retro', 'retro_tag', 'roadmap_version', 'run', 'stop_order', 'system', 'tool_write',
     ].sort())
     expect(Object.keys(LABELS).sort()).toEqual(domains)
   })
@@ -83,26 +82,22 @@ describe('status vocabulary', () => {
     }
   })
 
-  it('plan_action: the two alert kinds warn, the three routine kinds stay regular (spec §7.4)', () => {
+  it('plan_action: the sell kinds warn, the routine kinds stay regular (spec §7.4, v3.5 target sell)', () => {
     expect(LABELS.plan_action.stop_hit_unresolved).toBe('止损已触及，未见卖出记录')
     expect(LABELS.plan_action.sell_next_open).toBe('下次开盘卖出')
     expect(LABELS.plan_action.unchecked).toBe('缺日线，无法检查止损')
     expect(LABELS.plan_action.stop_order).toBe('未确认止损单')
     expect(LABELS.plan_action.hold).toBe('继续持有')
     expect(TONES.plan_action).toEqual({
-      stop_hit_unresolved: 'danger', sell_next_open: 'warn', rotation_sell: 'warn', unchecked: 'info', stop_order: 'info', hold: 'neutral',
+      stop_hit_unresolved: 'danger', sell_next_open: 'warn', target_sell: 'warn', unchecked: 'info', stop_order: 'info', hold: 'neutral',
     })
   })
 
-  it('v3.3 rotation words: rotation_sell shares the sell_next_open tone, rotation verdicts and states', () => {
-    expect(TONES.plan_action.rotation_sell).toBe(TONES.plan_action.sell_next_open)
-    expect(LABELS.plan_action.rotation_sell).toBe('换仓卖出')
+  it('v3.5 target sell shares the sell_next_open tone; the exposure retro tag stays', () => {
+    expect(TONES.plan_action.target_sell).toBe(TONES.plan_action.sell_next_open)
+    expect(statusOf('plan_action', 'target_sell').known).toBe(true)
     expect(TONES.retro_tag.over_cap).toBe('warn')
     expect(LABELS.retro_tag.over_cap).toBe('买入后超出仓位上限')
-    expect(LABELS.rotation).toEqual({ hold: '继续持有', half: '半仓换', full: '全仓换' })
-    expect(LABELS.rotation_state).toEqual({ pending: '待执行', done: '已执行', withdrawn: '已撤回', superseded: '被取代' })
-    for (const key of Object.keys(LABELS.rotation)) expect(statusOf('rotation', key).known).toBe(true)
-    for (const key of Object.keys(LABELS.rotation_state)) expect(statusOf('rotation_state', key).known).toBe(true)
   })
 
   it('stop_order states: none neutral, needs_raise warn, confirmed success', () => {
@@ -118,15 +113,6 @@ describe('status vocabulary', () => {
     for (const domain of domains) {
       expect(Object.keys(LABELS[domain]).sort(), domain).toEqual(Object.keys(TONES[domain]).sort())
     }
-  })
-
-  it('research: watching live, every terminal state neutral, planned success (spec §6.1)', () => {
-    expect(LABELS.research).toEqual({
-      watching: '观察中', planned: '已转计划', rejected: '已否决', expired: '已过期', dropped: '已放弃',
-    })
-    expect(TONES.research).toEqual({
-      watching: 'info', planned: 'success', rejected: 'neutral', expired: 'neutral', dropped: 'neutral',
-    })
   })
 
   it('retro_tag: followed success, not_filled neutral, every deviation warn (spec §5.2)', () => {

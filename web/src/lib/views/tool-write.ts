@@ -4,9 +4,7 @@ import type { CallMeta } from './registry'
 const MUTATING_TOOLS = new Set([
   'save_plan', 'save_verdict', 'save_holding_review', 'save_summary',
   'record_trade', 'record_cash_flow', 'record_equity',
-  'start_research', 'conclude_research', 'drop_research',
-  'continue_plan', 'revise_plan', 'cancel_plan', 'raise_stop', 'confirm_stop_order',
-  'save_rotation', 'withdraw_rotation',
+  'cancel_plan', 'raise_stop', 'confirm_stop_order',
   'void_record', 'watchlist_add', 'watchlist_remove', 'ensure_data',
 ])
 

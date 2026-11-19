@@ -10,7 +10,7 @@
     { view: 'account', label: '账户', icon: 'wallet' },
     { view: 'market', label: '行情', icon: 'trending-up' },
     { view: 'plans', label: '计划与持仓', icon: 'list' },
-    { view: 'research', label: '研究', icon: 'microscope' },
+    { view: 'watch', label: '关注', icon: 'eye' },
     { view: 'retrospect', label: '复盘', icon: 'history' },
     { view: 'jobs', label: '定时任务', icon: 'clock' },
   ]
@@ -18,7 +18,7 @@
     if (!counts) return null
     if (view === 'today') return counts.actions
     if (view === 'plans') return counts.holdings + counts.pending
-    if (view === 'research') return counts.watching
+    if (view === 'watch') return counts.signals
     return null
   }
 </script>

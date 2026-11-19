@@ -49,7 +49,7 @@
   import { fixture } from '$lib/views/test-fixtures'
   import MarketCard from '$lib/views/cards/MarketCard.svelte'
   import type { MarketData } from '$lib/stores/types'
-  const galleryTools = ['get_market', 'get_plans', 'compute_plan_levels', 'get_account', 'record_trade', 'get_agenda', 'get_research', 'get_price_bars', 'get_indicators', 'save_summary', 'get_news']
+  const galleryTools = ['get_market', 'get_plans', 'compute_plan_levels', 'get_account', 'record_trade', 'get_agenda', 'get_watchlist', 'get_price_bars', 'get_indicators', 'save_summary', 'get_news']
   const shellStates = ['展开', '折叠', '窄屏']
 
   // ---- tokens ----

@@ -9,7 +9,7 @@ it('renders raw plan prices, status, shares, validity and thesis', () => {
  expect(container).toHaveTextContent('$99.00–$101.00')
  expect(container).toHaveTextContent('24 股')
  expect(container).toHaveTextContent('待入场')
- expect(container).toHaveTextContent('2026-11-11')
+ expect(container).toHaveTextContent('2026-11-09')
  expect(container).toHaveTextContent('论点')
  expect(screen.getByText('已写入')).toBeInTheDocument()
  expect(screen.getByRole('link', { name: '打开计划' })).toHaveAttribute('href', '#plans/2')

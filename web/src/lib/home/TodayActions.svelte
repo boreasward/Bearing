@@ -11,7 +11,7 @@
   import { errorText, type TodayAction, type WritePreview } from './types'
 
   // 今日操作（spec §12）：置顶块，没有内容时整块不出现。每条一行带直接可点的动作：
-  // 「确认已挂单」两步确认，「记成交」打开预填表单；换仓卖出一行另有「撤回」（v3.3 spec §8，两步确认）。
+  // 「确认已挂单」两步确认，「记成交」打开预填表单；到目标位的卖出一行预填卖出方向与本次股数（v3.5）。
   let { actions, onChanged }: { actions: TodayAction[]; onChanged?: () => void } = $props()
 
   const sorted = $derived(sortActions(actions))
@@ -39,29 +39,6 @@
         confirmed: false,
       })
       pending = { title: '确认已挂单', actionLabel: '确认已挂单', done: '已确认挂单', preview: first.preview ?? '', write: () => send(true) }
-      confirmOpen = true
-    } catch (cause) {
-      notify.error(errorText(cause))
-    } finally {
-      busy = false
-    }
-  }
-
-  // 「撤回」换仓指令：同样先 confirmed=false 取复述，对话框确认后 confirmed=true
-  async function withdrawRotation(action: TodayAction) {
-    if (busy) return
-    busy = true
-    try {
-      const requestId = crypto.randomUUID()
-      const url = `/api/plans/${action.plan_id}/rotation/withdraw`
-      const first = await post<WritePreview>(url, { request_id: requestId, confirmed: false })
-      pending = {
-        title: '撤回换仓指令',
-        actionLabel: '撤回换仓',
-        done: '已撤回换仓指令',
-        preview: first.preview ?? '',
-        write: () => post<unknown>(url, { request_id: requestId, confirmed: true }),
-      }
       confirmOpen = true
     } catch (cause) {
       notify.error(errorText(cause))
@@ -112,7 +89,7 @@
             {#if action.kind === 'stop_order' && action.stop != null}
               <Button size="sm" onclick={() => confirmPlaced(action)}>确认已挂单</Button>
             {/if}
-            {#if action.kind === 'stop_hit_unresolved' || action.kind === 'sell_next_open' || action.kind === 'rotation_sell'}
+            {#if action.kind === 'stop_hit_unresolved' || action.kind === 'sell_next_open' || action.kind === 'target_sell'}
               <Button
                 size="sm"
                 variant="outline"
@@ -121,9 +98,6 @@
                   tradeOpen = true
                 }}>记成交</Button
               >
-            {/if}
-            {#if action.kind === 'rotation_sell'}
-              <Button size="sm" variant="outline" onclick={() => withdrawRotation(action)}>撤回</Button>
             {/if}
           </div>
         </li>
@@ -150,7 +124,7 @@
   bind:open={tradeOpen}
   ticker={tradeTarget?.ticker ?? ''}
   planId={tradeTarget?.plan_id ?? null}
-  shares={tradeTarget?.kind === 'rotation_sell' ? (tradeTarget.sell_quantity ?? tradeTarget.quantity) : (tradeTarget?.quantity ?? null)}
-  side={tradeTarget?.kind === 'rotation_sell' ? 'sell' : 'buy'}
+  shares={tradeTarget?.kind === 'target_sell' ? (tradeTarget.sell_quantity ?? tradeTarget.quantity) : (tradeTarget?.quantity ?? null)}
+  side={tradeTarget?.kind === 'target_sell' ? 'sell' : 'buy'}
   onDone={onChanged}
 />

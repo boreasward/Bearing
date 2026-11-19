@@ -1,6 +1,6 @@
 import type { Brief, BriefListItem } from '$lib/home/types'
 import { createResource, type Resource } from './resource.svelte'
-import type { TodayData, MarketData, RunsData, LedgerData, AccountData, PlansData, ResearchData, RetrospectData, ChatsData } from './types'
+import type { TodayData, MarketData, RunsData, LedgerData, AccountData, PlansData, RetrospectData, ChatsData, WatchlistData, WatchDetail, SignalStatsData } from './types'
 
 export const today = createResource<TodayData>('/api/today')
 export const market = createResource<MarketData>('/api/market')
@@ -31,17 +31,20 @@ export function briefFor(session = 'latest'): Resource<Brief> {
 export const chats = createResource<ChatsData>('/api/chats')
 
 const planGroups = new Map<string, Resource<PlansData>>()
-const researchGroups = new Map<string, Resource<ResearchData>>()
+const watchDetails = new Map<string, Resource<WatchDetail>>()
 export function plans(group: 'holdings' | 'pending' | 'ended'): Resource<PlansData> {
   if (!planGroups.has(group)) planGroups.set(group, createResource<PlansData>(`/api/plans?group=${group}`))
   return planGroups.get(group)!
 }
-export function research(group: 'watching' | 'ended'): Resource<ResearchData> {
-  if (!researchGroups.has(group)) researchGroups.set(group, createResource<ResearchData>(`/api/research?group=${group}`))
-  return researchGroups.get(group)!
+export const watchlist = createResource<WatchlistData>('/api/watchlist')
+export const signalStats = createResource<SignalStatsData>('/api/signals/stats')
+export function watchDetail(ticker: string): Resource<WatchDetail> {
+  const key = ticker.toUpperCase()
+  if (!watchDetails.has(key)) watchDetails.set(key, createResource<WatchDetail>(`/api/watchlist/${encodeURIComponent(key)}`))
+  return watchDetails.get(key)!
 }
 export function invalidateAll(): void {
-  for (const resource of [today, market, runs, ...ledgerLimits.values(), account, ...retrospectSelections.values(), briefs, ...briefSessions.values(), chats, ...planGroups.values(), ...researchGroups.values()]) {
+  for (const resource of [today, market, runs, ...ledgerLimits.values(), account, ...retrospectSelections.values(), briefs, ...briefSessions.values(), chats, ...planGroups.values(), watchlist, signalStats, ...watchDetails.values()]) {
     resource.invalidate()
   }
 }

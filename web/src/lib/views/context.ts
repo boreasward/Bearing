@@ -1,4 +1,4 @@
-export type ContextChip = { kind: 'ticker' | 'plan' | 'research'; ticker: string; id: number | null }
+export type ContextChip = { kind: 'ticker' | 'plan'; ticker: string; id: number | null }
 export const BRING_EVENT = 'workbench:bring'
 export const ACTION_EVENT = 'workbench:action'
 export type BringEvent = CustomEvent<ContextChip>

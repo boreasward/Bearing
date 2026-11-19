@@ -6,13 +6,13 @@ describe('context prefixes', () => {
   const chips: ContextChip[] = [
     { kind: 'ticker', ticker: 'RKLB', id: null },
     { kind: 'plan', ticker: 'RKLB', id: 12 },
-    { kind: 'research', ticker: 'BRK.B', id: 3 },
+    { kind: 'ticker', ticker: 'BRK.B', id: null },
   ]
   it.each(chips)('round trips $kind', (chip) => {
     expect(parsePrefix(formatPrefix([chip]) + '继续问')).toEqual({ chips: [chip], rest: '继续问' })
   })
   it('uses exact prefixes and handles multiple chips', () => {
-    expect(formatPrefix(chips)).toBe('[RKLB] [RKLB · 计划 #12] [BRK.B · 研究 #3] ')
+    expect(formatPrefix(chips)).toBe('[RKLB] [RKLB · 计划 #12] [BRK.B] ')
     expect(parsePrefix(formatPrefix(chips) + '问题')).toEqual({ chips, rest: '问题' })
   })
   it('non_chip_brackets_are_left_alone', () => {

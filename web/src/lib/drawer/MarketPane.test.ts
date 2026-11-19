@@ -8,5 +8,5 @@ it('renders regime three lines, all ETFs and watch with callback', async () => {
  const onBring = vi.fn(); render(MarketPane, { onBring })
  expect(screen.getByText('中性')).toBeInTheDocument(); expect(screen.getByText(/52 周新高/)).toBeInTheDocument(); expect(screen.getByText(/50 日线上方/)).toBeInTheDocument()
  expect(screen.getByText('ETF8')).toBeInTheDocument(); expect(screen.getByText('MU')).toBeInTheDocument()
- await fireEvent.click(within(screen.getByText('MU').closest('tr')!).getByRole('button', { name:'带进对话' })); expect(onBring).toHaveBeenCalledWith({ kind:'research', ticker:'MU', id:1 })
+ await fireEvent.click(within(screen.getByText('MU').closest('tr')!).getByRole('button', { name:'带进对话' })); expect(onBring).toHaveBeenCalledWith({ kind:'plan', ticker:'MU', id:1 })
 })

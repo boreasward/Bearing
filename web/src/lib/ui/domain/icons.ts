@@ -32,7 +32,7 @@ import Loader from '@lucide/svelte/icons/loader'
 import Menu from '@lucide/svelte/icons/menu'
 import PanelLeftClose from '@lucide/svelte/icons/panel-left-close'
 import PanelLeftOpen from '@lucide/svelte/icons/panel-left-open'
-import Microscope from '@lucide/svelte/icons/microscope'
+import Eye from '@lucide/svelte/icons/eye'
 import Map from '@lucide/svelte/icons/map'
 import ToggleLeft from '@lucide/svelte/icons/toggle-left'
 import MessageSquare from '@lucide/svelte/icons/message-square'
@@ -51,7 +51,7 @@ export const ICONS = {
   'arrow-up-right': ArrowUpRight,
   'corner-down-right': CornerDownRight,
 
-  microscope: Microscope,
+  eye: Eye,
   map: Map,
   'toggle-left': ToggleLeft,
   'message-square': MessageSquare,

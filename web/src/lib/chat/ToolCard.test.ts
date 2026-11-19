@@ -30,7 +30,7 @@ it('preserves old-server compatibility for a non-null result', async () => {
   load('save_summary', fixture('save_summary'), { result_available:undefined })
   expect(await screen.findByText('已写入')).toBeInTheDocument()
 })
-it.each(['save_plan','record_trade','record_cash_flow','record_equity','start_research','save_summary'])('derives successful %s write status from the fetched payload', async tool => {
+it.each(['save_plan','record_trade','record_cash_flow','record_equity','watchlist_add','save_summary'])('derives successful %s write status from the fetched payload', async tool => {
   load(tool, fixture(tool))
   expect(await screen.findByText('已写入')).toBeInTheDocument()
 })

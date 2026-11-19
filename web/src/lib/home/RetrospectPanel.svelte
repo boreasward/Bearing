@@ -10,7 +10,6 @@
   import { bringToChat } from '$lib/views/context'
   import { retrospectFor } from '$lib/stores'
   import { moneyText } from '$lib/format'
-  import RotationRetro from './RotationRetro.svelte'
   import { type Hypothetical, type RetroRecord, type RuleKey, type RuleStatRow, type WeeklySummary } from './types'
 
   // 复盘（spec §10 复盘块）：顶部周汇总（Select 切周，本周与之前 8 周）、中间执行复盘表
@@ -24,8 +23,7 @@
 
   const resource = $derived(retrospectFor(loadedWeek, recordLimit))
   const view = $derived(resource.data)
-  // 没有已结束的计划但已有换仓比较时仍显示整页（换仓块要能看到）
-  const nothingToShow = $derived(Boolean(view?.empty) && !view?.rotations?.records.length)
+  const nothingToShow = $derived(Boolean(view?.empty))
   const blockState = $derived(resource.state === 'ready' && nothingToShow ? 'empty' : resource.state)
   const message = $derived(resource.error || (nothingToShow ? '还没有已结束的计划' : ''))
 
@@ -65,8 +63,8 @@
     initial_stop: '初始止损',
     max_hold: '持有到期',
     thesis_broken: '论点失效',
+    trend_broken: '趋势破坏',
     manual: '手动',
-    rotation: '换仓',
   }
   const NOT_FILLED_TEXT: Record<string, string> = { close_below_stop: '收盘跌破止损', never_in_zone: '价格未进入场区间' }
 
@@ -95,17 +93,13 @@
     return `照做会在 ${h.fill_session} 成交于 ${moneyText(h.fill_price)}，${h.exit_session} 以${exitKind} ${moneyText(h.exit_price)} 离场，R ${h.r_multiple ?? ''}`
   }
 
-  // 本周名单一句（spec §5.4）：新上榜 / 掉出 / 再次上榜最多，空项不写
-  function listingText(listing: WeeklySummary['listing']): string {
-    const parts: string[] = []
-    if (listing.new.length) parts.push(`新上榜 ${listing.new.join('、')}`)
-    if (listing.dropped.length) parts.push(`掉出 ${listing.dropped.join('、')}`)
-    if (listing.most_relisted) parts.push(`再次上榜最多 ${listing.most_relisted}`)
-    return parts.join(' · ')
+  // 本周信号一句（v3.5 spec §5.7）：每种信号出现几次、其中出了几次计划
+  function signalsText(signals: WeeklySummary['signals']): string {
+    return signals.kinds.map((kind) => `${kind.text} ${kind.count} 次（出计划 ${kind.planned} 次）`).join(' · ')
   }
 
   // ---- 规则检验 ----
-  const GROUP_LABELS: [RuleKey, string][] = [['trigger_rules', '触发规则'], ['setup_tier', '形态档位'], ['industry', '行业组']]
+  const GROUP_LABELS: [RuleKey, string][] = [['signal_kinds', '信号类型'], ['industry', '行业组']]
 
   function hasRows(side: Record<RuleKey, RuleStatRow[]>): boolean {
     return GROUP_LABELS.some(([key]) => side[key].length > 0)
@@ -141,7 +135,7 @@
               <span class="flex items-center gap-1">周末总资产 <MetricValue value={null} raw={view.weekly.equity_end} currency /></span>
             </div>
             <!-- 审查 P1-4：周报的 §5.4 明细——偏差计数、已平仓各份、未买各行、名单变化 -->
-            {#if Object.keys(view.weekly.tag_counts).length || view.weekly.closed.length || view.weekly.not_bought.length || listingText(view.weekly.listing) || view.weekly.rotations?.length}
+            {#if Object.keys(view.weekly.tag_counts).length || view.weekly.closed.length || view.weekly.not_bought.length || signalsText(view.weekly.signals)}
               <ul class="grid gap-1 text-xs text-muted-foreground">
                 {#if Object.keys(view.weekly.tag_counts).length}
                   <li>本周偏差：{Object.entries(view.weekly.tag_counts).map(([tag, count]) => `${tag} ×${count}`).join('；')}</li>
@@ -152,12 +146,9 @@
                 {#each view.weekly.not_bought as row (row.plan_id)}
                   <li>{row.ticker}：{row.end_reason}{row.hypothetical ? `；${hypotheticalText(row.hypothetical)}` : ''}</li>
                 {/each}
-                {#if listingText(view.weekly.listing)}
-                  <li>本周名单：{listingText(view.weekly.listing)}</li>
+                {#if signalsText(view.weekly.signals)}
+                  <li>本周信号：{signalsText(view.weekly.signals)}</li>
                 {/if}
-                {#each view.weekly.rotations ?? [] as row, index (index)}
-                  <li>本周换仓：{row.session} {row.candidate} {row.verdict_text}{row.holding_ticker ? `（${row.verdict === 'hold' ? '对照' : '卖出'} ${row.holding_ticker}）` : ''}</li>
-                {/each}
               </ul>
             {/if}
           </div>
@@ -279,7 +270,6 @@
           {@render ruleSide('假设结果', view.rules.hypothetical)}
         </section>
 
-        {#if view.rotations}<RotationRetro data={view.rotations} />{/if}
       </div>
     {/if}
   </DataBlock>

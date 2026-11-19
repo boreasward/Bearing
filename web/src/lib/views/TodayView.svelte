@@ -23,14 +23,13 @@
   const isLatest = $derived(path === 'latest' || absentBrief || (list.length > 0 && current?.session === list[0].session))
   const sections = $derived(current?.sections ?? [])
   const sectionMap = $derived(new Map(sections.map(section => [section.key, section])))
-  const orderedKeys = ['summary', 'changes', 'holdings', 'pending', 'research', 'candidates', 'unresolved']
+  const orderedKeys = ['summary', 'changes', 'holdings', 'signals', 'watchlist', 'stats', 'unresolved']
   const visibleSections = $derived([
     ...orderedKeys.flatMap(key => sectionMap.has(key) ? [sectionMap.get(key)!] : []),
     ...sections.filter(section => !orderedKeys.includes(section.key) && !['actions', 'market', 'account'].includes(section.key)),
   ])
   $effect(() => { if (current) selected = current.session })
   const actions = $derived((today.data?.actions ?? []).map(action => ({ ...action, quantity: Number(action.quantity) })))
-  const sectionTitles: Record<string, string> = { candidates: '规则名单' }
   function briefErrorText(error: unknown): string {
     const message = error instanceof Error ? error.message : String(error)
     if (message === 'no_brief') return '今天还没有简报'
@@ -101,7 +100,7 @@
             <PageCard title="简报"><Markdown source={current!.markdown!} /></PageCard>
           {:else if current}
             {#each visibleSections as section (section.key)}
-              <PageCard title={sectionTitles[section.key] ?? section.title}><Markdown source={section.markdown} /></PageCard>
+              <PageCard title={section.title}><Markdown source={section.markdown} /></PageCard>
             {/each}
           {:else if resource.state === 'error'}
             <PageCard title="简报"><p class="text-sm text-muted-foreground">{briefErrorText(resource.error)}</p></PageCard>

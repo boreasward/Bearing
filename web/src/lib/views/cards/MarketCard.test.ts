@@ -3,7 +3,7 @@ import { cleanup, render, screen } from '@testing-library/svelte'
 import MarketCard from './MarketCard.svelte'
 import { fixture, meta } from '../test-fixtures'
 import type { MarketData } from '$lib/stores/types'
-const data = { ...(fixture('get_market') as MarketData), watch: [{ ticker: 'MU', last_close: null, prev_close: null, change_pct: null, source: 'research' as const, plan_id: null, research_id: 1 }] }
+const data = { ...(fixture('get_market') as MarketData), watch: [{ ticker: 'MU', last_close: null, prev_close: null, change_pct: null, source: 'holding' as const, plan_id: 1 }] }
 afterEach(cleanup)
 it.each([['risk_on','进攻'],['neutral','中性'],['risk_off','防守'],['insufficient','样本不足']])('regime %s', (label, text) => {
  render(MarketCard, { data: { ...data, label }, meta }); expect(screen.getByText(text)).toBeInTheDocument()
@@ -15,7 +15,8 @@ it('full renders macro, watch links and missing changes', () => {
  const { container } = render(MarketCard, { data, meta, full: true })
  expect(screen.getByText('宏观')).toBeInTheDocument(); expect(screen.getByText('关注的标的')).toBeInTheDocument()
  expect(container).toHaveTextContent('DGS10'); expect(container).toHaveTextContent('没算')
- expect(screen.getByRole('link', { name: '研究 #1' })).toHaveAttribute('href', '#research/1')
+ expect(screen.getByRole('link', { name: '计划 #1' })).toHaveAttribute('href', '#plans/1')
+ expect(screen.getByRole('link', { name: '体检' })).toHaveAttribute('href', '#watch/MU')
 })
 it('defaults to six ETFs and omits absent calculation version', () => {
  const { container } = render(MarketCard, { data: { ...data, calc_version: null, etf_table: Array.from({ length: 9 }, (_, n) => ({ ...data.etf_table[0], etf: `ETF${n}` })) }, meta })

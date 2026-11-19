@@ -33,8 +33,8 @@
 {#snippet etf(row: ETF)}{row.etf}{#if pane}<Button size="sm" variant="ghost" onclick={() => onBring({ kind: 'ticker', ticker: row.etf, id: null })}>带进对话</Button>{/if}{/snippet}
 {#snippet links(row: WatchRow)}
   {#if row.plan_id != null}<a class="underline" href={`#plans/${row.plan_id}`}>计划 #{row.plan_id}</a>{/if}
-  {#if row.research_id != null}<a class="underline" href={`#research/${row.research_id}`}>研究 #{row.research_id}</a>{/if}
-  <Button size="sm" variant="ghost" onclick={() => onBring({ kind: row.plan_id != null ? 'plan' : row.research_id != null ? 'research' : 'ticker', ticker: row.ticker, id: row.plan_id ?? row.research_id } satisfies ContextChip)}>带进对话</Button>
+  <a class="underline" href={`#watch/${encodeURIComponent(row.ticker)}`}>体检</a>
+  <Button size="sm" variant="ghost" onclick={() => onBring({ kind: row.plan_id != null ? 'plan' : 'ticker', ticker: row.ticker, id: row.plan_id } satisfies ContextChip)}>带进对话</Button>
 {/snippet}
 {#snippet content()}
   <p class="text-xs text-muted-foreground">交易日 {data.session ?? '没算'}</p>

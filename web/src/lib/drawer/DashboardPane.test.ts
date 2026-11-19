@@ -5,18 +5,18 @@ import { loadWorkbench, todayData } from '$lib/views/workbench-fixtures'
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 it('renders five blocks, primary action and correct per-object chips', async () => {
  await loadWorkbench(); const onBring = vi.fn(); render(DashboardPane, { onBring })
- for (const title of ['今日操作','账户','持仓与计划','研究中','市场温度']) expect(screen.getByRole('heading', { name:new RegExp(title) })).toBeInTheDocument()
+ for (const title of ['今日操作','账户','持仓与计划','今日信号','市场温度']) expect(screen.getByRole('heading', { name:new RegExp(title) })).toBeInTheDocument()
  const actions = screen.getByRole('region', { name:/今日操作/ })
  expect(within(actions).getByRole('button', { name:'确认已挂单' })).toHaveClass('bg-primary')
  await fireEvent.click(within(actions).getByRole('button', { name:'带进对话' }))
  expect(onBring).toHaveBeenLastCalledWith({ kind:'plan', ticker:'AAPL', id:1 })
- await fireEvent.click(within(screen.getByRole('region', { name:'研究中' })).getByRole('button', { name:'带进对话' }))
- expect(onBring).toHaveBeenLastCalledWith({ kind:'research', ticker:'MU', id:1 })
+ await fireEvent.click(within(screen.getByRole('region', { name:/今日信号/ })).getByRole('button', { name:'带进对话' }))
+ expect(onBring).toHaveBeenLastCalledWith({ kind:'ticker', ticker:'MU', id:null })
 })
 it('explains empty blocks', async () => {
- await loadWorkbench({ '/api/today':{ ...todayData, session:null, actions:[], counts:{ actions:0, holdings:0, pending:0, watching:0 } }, '/api/plans?group=holdings':{ plans:[] }, '/api/research?group=watching':{ research:[] }, '/api/market':null })
+ await loadWorkbench({ '/api/today':{ ...todayData, session:null, actions:[], signals:[], counts:{ actions:0, holdings:0, pending:0, signals:0 } }, '/api/plans?group=holdings':{ plans:[] }, '/api/market':null })
  render(DashboardPane, { onBring:vi.fn() })
- for (const text of ['今日无操作','无持仓与计划','没有观察中的研究','还没有运行记录']) expect(await screen.findByText(text)).toBeInTheDocument()
+ for (const text of ['今日无操作','无持仓与计划','今天没有买入信号','还没有运行记录']) expect(await screen.findByText(text)).toBeInTheDocument()
 })
 it('confirms stop orders before writing and emitting local feedback', async () => {
  const { waitFor } = await import('@testing-library/svelte')
@@ -63,22 +63,31 @@ it('confirms the previewed stop request after another row opens its trade form',
  await waitFor(() => expect(calls).toHaveLength(2))
  expect(calls[1]).toEqual({ url:'/api/plans/1/stop-order', body:{ price:96, request_id:calls[0].body.request_id, confirmed:true } })
 })
-const rotationAction = { plan_id:11, ticker:'AAA', kind:'rotation_sell', text:'AAA 下次开盘卖出 150 股（换仓至 BBB）', stop:'36', quantity:'301', reason:null, sell_quantity:'150', counterpart:'BBB', stale_quantity:false }
-it('换仓卖出排在止损触及与下次开盘卖出之后、缺日线与继续持有之前', async () => {
+const targetAction = { plan_id:11, ticker:'AAA', kind:'target_sell', text:'下次开盘卖出 3 股（第 1 目标位）', stop:'36', quantity:'9', reason:'目标位', sell_quantity:'3', stale_quantity:false }
+it('目标位卖出排在止损触及与下次开盘卖出之后、缺日线与继续持有之前', async () => {
  const base = todayData.actions[0]
- const row = (plan_id: number, ticker: string, kind: string) => ({ ...base, plan_id, ticker, kind, text:`${ticker} ${kind}`, sell_quantity:null, counterpart:null })
- await loadWorkbench({ '/api/today':{ ...todayData, actions:[row(5,'HLD','hold'), row(6,'UNC','unchecked'), rotationAction, row(7,'SEL','sell_next_open'), row(8,'STP','stop_hit_unresolved')] } })
+ const row = (plan_id: number, ticker: string, kind: string) => ({ ...base, plan_id, ticker, kind, text:`${ticker} ${kind}`, sell_quantity:null })
+ await loadWorkbench({ '/api/today':{ ...todayData, actions:[row(5,'HLD','hold'), row(6,'UNC','unchecked'), targetAction, row(7,'SEL','sell_next_open'), row(8,'STP','stop_hit_unresolved')] } })
  render(DashboardPane, { onBring:vi.fn() })
  const items = within(screen.getByRole('region', { name:/今日操作/ })).getAllByRole('listitem').map(item => item.textContent ?? '')
  expect(items.map(text => ['STP','SEL','AAA','UNC','HLD'].findIndex(ticker => text.includes(ticker)))).toEqual([0,1,2,3,4])
 })
-it('换仓卖出一行的「记成交」预填卖出与股数，仪表里没有「撤回」', async () => {
- await loadWorkbench({ '/api/today':{ ...todayData, actions:[rotationAction] } })
+it('目标位卖出一行的「记成交」预填卖出与本次股数', async () => {
+ await loadWorkbench({ '/api/today':{ ...todayData, actions:[targetAction] } })
  render(DashboardPane, { onBring:vi.fn() })
  const actions = screen.getByRole('region', { name:/今日操作/ })
  expect(within(actions).queryByRole('button', { name:'撤回' })).toBeNull()
  await fireEvent.click(within(actions).getByRole('button', { name:'记成交' }))
  expect(await screen.findByLabelText('股票')).toHaveValue('AAA')
  expect(screen.getByLabelText('方向')).toHaveTextContent('卖出')
- expect(screen.getByLabelText('股数')).toHaveValue('150')
+ expect(screen.getByLabelText('股数')).toHaveValue('3')
+})
+it('今日信号列出当天的买入信号与处理结果，链接到关注页', async () => {
+ await loadWorkbench({ '/api/today':{ ...todayData, signals:[{ ticker:'MU', kinds:['pullback_end'], kind_texts:['回调结束'], close:'100.00', stop:'96.00', outcome:'planned', outcome_text:'已出计划', reason:null, plan_id:9 }] } })
+ const onBring = vi.fn(); render(DashboardPane, { onBring })
+ const block = screen.getByRole('region', { name:/今日信号/ })
+ expect(block).toHaveTextContent('MU · 回调结束'); expect(block).toHaveTextContent('已出计划')
+ expect(within(block).getByRole('link', { name:'MU' })).toHaveAttribute('href', '#watch/MU')
+ await fireEvent.click(within(block).getByRole('button', { name:'带进对话' }))
+ expect(onBring).toHaveBeenLastCalledWith({ kind:'plan', ticker:'MU', id:9 })
 })

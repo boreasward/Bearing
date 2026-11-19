@@ -99,24 +99,23 @@ describe('ChatPanel', () => {
     expect(screen.queryByRole('button', { name: /移除/ })).not.toBeInTheDocument()
     s.emit('done'); s.close()
   })
-  it('quick_prompts_send_fixed_sentences_except_research', async () => {
-    for (const [label, text] of [['昨天市场热度', '昨天的市场热度怎么样？'], ['今日操作', '今天我要做什么？'], ['持仓怎么样', '持仓现在什么情况？'], ['待入场名单', '待入场的计划有哪些？']]) {
+  it('quick_prompts_send_fixed_sentences', async () => {
+    for (const [label, text] of [['昨天市场热度', '昨天的市场热度怎么样？'], ['今日操作', '今天我要做什么？'], ['持仓怎么样', '持仓现在什么情况？'], ['待入场名单', '待入场的计划有哪些？'], ['关注名单今天', '关注名单里今天有什么信号？']]) {
       const s = setup()
       await waitFor(() => expect(screen.getByLabelText('提问')).toBeEnabled())
       await fireEvent.click(screen.getByRole('button', { name: label }))
       await waitFor(() => expect(s.fetcher.mock.calls.some(([u, init]) => String(u).endsWith('/messages') && JSON.parse(String(init?.body)).text === text)).toBe(true))
       s.emit('done'); s.close(); cleanup()
     }
-    const s = setup(); await fireEvent.click(screen.getByRole('button', { name: '发起研究…' }))
-    expect(screen.getByLabelText('提问')).toHaveValue('研究 ')
-    expect(s.fetcher.mock.calls.some(([u]) => String(u).endsWith('/messages'))).toBe(false)
+    const s = setup(); expect(screen.getByRole('button', { name: '关注名单今天' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '发起研究…' })).toBeNull()
     s.close()
   })
   it('write_tool_triggers_onWrote_and_invalidateAll', async () => {
     const invalidate = vi.spyOn(stores, 'invalidateAll')
     const s = setup(); const onWrote = vi.fn()
     await s.view.rerender({ chatId: 'c1', onWrote }); await send()
-    s.emit('start', { agent_session: 'chat-c1-1' }); s.emit('tool_start', { tool: 'start_research' }); s.emit('tool_end', { tool: 'start_research', ref: 'call:1' }); s.emit('done'); s.close()
+    s.emit('start', { agent_session: 'chat-c1-1' }); s.emit('tool_start', { tool: 'watchlist_add' }); s.emit('tool_end', { tool: 'watchlist_add', ref: 'call:1' }); s.emit('done'); s.close()
     await waitFor(() => expect(onWrote).toHaveBeenCalledTimes(1))
     expect(invalidate).toHaveBeenCalledTimes(1)
   })
@@ -197,15 +196,6 @@ it('error and read-only response frames keep their existing notices', async () =
   s.emit('error', { text:'chat_read_only' }); s.close()
   expect(await screen.findByText('该对话已只读')).toBeInTheDocument()
   await waitFor(() => expect(screen.queryByRole('button', { name:'取消' })).not.toBeInTheDocument())
-})
-it('prefill sequences focus the input without overwriting an edited draft', async () => {
-  const s = setup()
-  await s.view.rerender({ chatId:'c1', onWrote:vi.fn(), prefillText:{ text:'研究 RKLB：', seq:1 } })
-  await waitFor(() => expect(screen.getByLabelText('提问')).toHaveValue('研究 RKLB：'))
-  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('提问')))
-  await fireEvent.input(screen.getByLabelText('提问'), { target:{ value:'修改的草稿' } })
-  await s.view.rerender({ chatId:'c1', onWrote:vi.fn(), prefillText:{ text:'不应该覆盖', seq:1 } })
-  expect(screen.getByLabelText('提问')).toHaveValue('修改的草稿'); s.close()
 })
 it.each(['error', 'eof'])('interrupted calls leave completed cards intact on %s', async (terminal) => {
   const s = setup(); await send()
@@ -306,7 +296,7 @@ it.each(['done', 'error', 'cancelled', 'eof', 'abort', 'network'])('refreshes co
  const onWrote = vi.fn()
  const s = setup(); await s.view.rerender({ chatId:'c1', onWrote }); await send()
  s.emit('start', { agent_session:'chat-c1-1' })
- for (const [tool, ref] of [['start_research', 'call:1'], ['save_summary', 'call:2']]) {
+ for (const [tool, ref] of [['watchlist_add', 'call:1'], ['save_summary', 'call:2']]) {
   s.emit('tool_start', { tool }); s.emit('tool_end', { tool, ref })
  }
  s.emit('text', { text:'两次工具调用已结束' })

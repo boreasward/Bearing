@@ -33,7 +33,7 @@ describe('app routing', () => {
     const nav = within(screen.getByRole('navigation', { name: '快捷入口' }))
     const destinations = [
       ['今日', '#today'], ['账户', '#account'], ['行情', '#market'],
-      ['计划与持仓', '#plans'], ['研究', '#research'], ['复盘', '#retrospect'], ['定时任务', '#jobs'],
+      ['计划与持仓', '#plans'], ['关注', '#watch'], ['复盘', '#retrospect'], ['定时任务', '#jobs'],
     ]
     expect(nav.getAllByRole('link')).toHaveLength(7)
     for (const [name, href] of destinations) {

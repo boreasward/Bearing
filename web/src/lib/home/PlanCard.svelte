@@ -12,8 +12,11 @@
   import { Skeleton } from '$lib/ui/skeleton/index'
   import StatusPill from '$lib/ui/domain/StatusPill.svelte'
   import { get, post } from '$lib/api'
+  import { moneyText } from '$lib/format'
   import { notify } from '$lib/ui/toast'
+  import PlanTargets from './PlanTargets.svelte'
   import TradeForm from './TradeForm.svelte'
+  import { planNotes } from './watch-tone'
   import { errorText, type PlanCardData, type PlanDetail, type WritePreview } from './types'
 
   import { bringToChat } from '$lib/views/context'
@@ -28,13 +31,18 @@
     initial_stop: '初始止损',
     max_hold: '持有到期',
     thesis_broken: '论点失效',
+    trend_broken: '趋势破坏',
     manual: '手动',
-    rotation: '换仓',
   }
   const ENDED = new Set(['closed', 'expired', 'invalidated', 'replaced', 'cancelled'])
   const ended = $derived(ENDED.has(card.status))
   // v3.3 spec §5.3：延续后额度用完的待入场计划，股数 0 且带 no_room 警告，不显示「建议 0 股」
   const noRoom = $derived(card.status === 'pending' && !card.shares && (card.warnings ?? []).includes('no_room'))
+
+  // v3.5：三个目标位与所处阶段（已到第几个目标位，0–3）
+  const STAGE_NAMES = ['', '第一目标位', '第二目标位', '第三目标位']
+  const nextTarget = $derived(card.stage >= 1 && card.stage < 3 ? card.levels[`target${card.stage + 1}` as 'target2' | 'target3'] : null)
+  const hasTargets = $derived(Boolean(card.levels.target1 || card.levels.target2 || card.levels.target3))
 
   // 接口价位是字符串：转成数字交给 PlanLevels（design-system §6.2 的约定），转不了的按缺失
   function num(value: string | number | null | undefined): number | null {
@@ -160,6 +168,7 @@
     <Card.Description>
       计划 {card.plan_id}
       {#if card.valid_from} · 建立 {card.valid_from}{/if}
+      {#if card.signal_kind_texts?.length} · 信号：{card.signal_kind_texts.join('、')}{/if}
       {#if card.trailing} · 移动止损{/if}
     </Card.Description>
   </Card.Header>
@@ -171,13 +180,21 @@
       target1={num(card.levels.target1)}
       shares={noRoom ? null : num(card.shares)}
     />
+    {#if hasTargets}<PlanTargets levels={card.levels} sources={card.target_sources} stage={card.stage} />{/if}
+    {#if card.stage > 0}
+      <p class="text-sm">
+        已到{STAGE_NAMES[card.stage]}{#if nextTarget}{'，'}下一个：第{STAGE_NAMES[card.stage + 1].slice(1)} {moneyText(nextTarget)}{:else}，三个目标位都已到，余下等趋势破坏{/if}
+        {#if card.tranche_shares}<span class="text-xs text-muted-foreground"> · 每档卖出 {card.tranche_shares} 股</span>{/if}
+      </p>
+    {/if}
 
     {#if card.status === 'pending'}
       {#if card.valid_until}<p class="text-xs text-muted-foreground">有效至 {card.valid_until}</p>{/if}
       {#if card.close_above_entry}<p class="text-sm text-warn">最新收盘高于入场区间</p>{/if}
       {#if card.missing_bar}<p class="text-sm text-warn">缺日线，未复查</p>{/if}
       {#if noRoom}<p class="text-sm text-warn">仓位已到上限</p>{/if}
-      {#if card.funded_by}<p class="text-xs text-muted-foreground">资金来自换仓 {card.funded_by.holding_ticker}（{card.funded_by.sell_quantity} 股）</p>{/if}
+      {#if card.short}<p class="text-sm text-warn">钱不够，差 {moneyText(card.short_amount)}</p>{/if}
+      {#each planNotes(card) as note (note)}<p class="text-xs text-muted-foreground">{note}</p>{/each}
       {#if card.thesis}<p class="text-xs text-muted-foreground">{card.thesis}</p>{/if}
     {:else if card.status === 'open' && card.position}
       <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
@@ -189,13 +206,11 @@
         {#if card.held_sessions != null}已持有 {card.held_sessions} 个交易日 · {/if}
         止损单 <StatusPill domain="stop_order" value={card.stop_order_status} />
       </p>
-      {#if card.rotation}
-        <p class="text-sm">换仓指令：卖出 {card.rotation.sell_quantity} 股，换至 {card.rotation.counterpart}</p>
-      {/if}
       {#if card.next_action}
         <div class="flex flex-wrap items-center gap-2 text-sm">
           <span class="text-muted-foreground">下一个交易日</span>
           <StatusPill domain="plan_action" value={card.next_action.kind} text={card.next_action.text} />
+          {#if card.next_action.reason}<span class="text-xs text-muted-foreground">{card.next_action.reason}</span>{/if}
         </div>
       {/if}
     {:else if ended && card.outcome && Object.keys(card.outcome).length}

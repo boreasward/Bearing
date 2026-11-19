@@ -20,11 +20,11 @@ describe('TradeForm', () => {
     expect((screen.getByLabelText('股数') as HTMLInputElement).value).toBe('120')
   })
 
-  it('side and a string quantity prefill a sell (rotation_sell 「记成交」)', async () => {
-    render(TradeForm, { open: true, ticker: 'AAA', planId: 11, shares: '150', side: 'sell' })
+  it('side and a string quantity prefill a sell (target_sell 「记成交」)', async () => {
+    render(TradeForm, { open: true, ticker: 'AAA', planId: 11, shares: '3', side: 'sell' })
     await screen.findByRole('dialog')
     expect(screen.getByLabelText('方向')).toHaveTextContent('卖出')
-    expect((screen.getByLabelText('股数') as HTMLInputElement).value).toBe('150')
+    expect((screen.getByLabelText('股数') as HTMLInputElement).value).toBe('3')
   })
 
   it('submits with confirmed=false first, shows the preview, then writes with confirmed=true', async () => {

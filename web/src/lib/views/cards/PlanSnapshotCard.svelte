@@ -21,6 +21,7 @@
       <section class="grid gap-2">
         <h4 class="flex flex-wrap items-center gap-2 font-serif font-semibold">{text(row.ticker)} {#if row.status || meta.tool === 'get_positions'}<StatusPill domain="plan" value={String(row.status ?? 'open')} />{/if}</h4>
         <PlanLevels low={num(row.entry_low)} high={num(row.entry_high)} stop={num(row.stop)} target1={num(row.target1)} shares={num(row.shares)} />
+        {#if num(row.target2) !== null || num(row.target3) !== null}<p class="text-xs text-muted-foreground">T2 <MetricValue value={num(row.target2)} currency /> · T3 <MetricValue value={num(row.target3)} currency />{#if row.stage}{' · 已到第 '}{text(row.stage)}{' 个目标位'}{/if}</p>{/if}
         {#if row.quantity != null}<p class="text-sm">持仓 {text(row.quantity)} 股 · 成本 <MetricValue value={num(row.avg_cost)} currency /></p>{/if}
         <p class="text-xs text-muted-foreground">有效期 {text(row.valid_from)} 至 {text(row.valid_until)}</p>
         <p class="text-sm">{text(row.thesis)}</p>

@@ -47,8 +47,8 @@ it('each header action opens its form', async () => {
  }
 })
 it('account and ledger fail independently', async () => {
- const { marketData, todayData, runsData, ledgerData, plansData, researchData } = await import('./workbench-fixtures')
- const responses: Record<string, unknown> = { '/api/account': { error:'account unavailable' }, '/api/ledger':ledgerData, '/api/today':todayData, '/api/market':marketData, '/api/runs':runsData, '/api/plans?group=holdings':plansData, '/api/plans?group=pending':{ plans:[] }, '/api/research?group=watching':researchData }
+ const { marketData, todayData, runsData, ledgerData, plansData, watchlistData } = await import('./workbench-fixtures')
+ const responses: Record<string, unknown> = { '/api/account': { error:'account unavailable' }, '/api/ledger':ledgerData, '/api/today':todayData, '/api/market':marketData, '/api/runs':runsData, '/api/plans?group=holdings':plansData, '/api/plans?group=pending':{ plans:[] }, '/api/watchlist':watchlistData }
  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => new Response(JSON.stringify(responses[String(input)] ?? {}), { status:String(input) === '/api/account' ? 500 : 200, headers:{ 'content-type':'application/json' } })))
  const { account, ledger } = await import('$lib/stores'); await Promise.all([account, ledger].map(resource => resource.load()))
  render(AccountView)

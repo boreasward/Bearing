@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { today, plans, research, market, invalidateAll } from '$lib/stores'
+  import { today, plans, market, invalidateAll } from '$lib/stores'
   import Section from '$lib/ui/domain/Section.svelte'
   import DataBlock from '$lib/ui/domain/DataBlock.svelte'
   import MetricValue from '$lib/ui/domain/MetricValue.svelte'
@@ -19,7 +19,7 @@
   let { onBring }: { onBring(chip: ContextChip): void } = $props()
   const holdings = plans('holdings')
   const pending = plans('pending')
-  const watching = research('watching')
+  const signals = $derived(today.data?.signals ?? [])
   const planRows = $derived([...(holdings.data?.plans ?? []), ...(pending.data?.plans ?? [])])
   type Action = TodayData['actions'][number]
   const todayActions = $derived(sortActions(today.data?.actions ?? []))
@@ -61,7 +61,7 @@
           <li class="grid gap-1"><span>{action.ticker} · {action.text}</span>
             <div class="flex flex-wrap gap-1">
               {#if action.kind === 'stop_order' && action.stop != null}<Button size="sm" variant="primary" disabled={busy} onclick={() => confirmPlaced(action)}>确认已挂单</Button>{/if}
-              {#if action.kind === 'stop_hit_unresolved' || action.kind === 'sell_next_open' || action.kind === 'rotation_sell'}<Button size="sm" variant="primary" onclick={() => { tradeTarget = action; tradeOpen = true }}>记成交</Button>{/if}
+              {#if action.kind === 'stop_hit_unresolved' || action.kind === 'sell_next_open' || action.kind === 'target_sell'}<Button size="sm" variant="primary" onclick={() => { tradeTarget = action; tradeOpen = true }}>记成交</Button>{/if}
               <Button size="sm" variant="ghost" onclick={() => onBring({ kind:'plan', ticker:action.ticker, id:action.plan_id })}>带进对话</Button>
             </div>
           </li>
@@ -93,12 +93,16 @@
       </ResourceBlock>
     </ResourceBlock>
   </Section>
-  <Section title="研究中">
-    {#snippet actions()}<a href="#research" aria-label="打开研究">›</a>{/snippet}
-    <ResourceBlock resource={watching} emptyMessage="没有观察中的研究">
-      <DataBlock state={watching.data?.research.length ? 'ready' : 'empty'} message="没有观察中的研究">
-        <ul class="grid gap-3">{#each watching.data?.research ?? [] as row (row.research_id)}
-          <li class="grid gap-1"><p>{row.ticker} · 第 {row.day} 天</p><p class="text-xs text-muted-foreground">{row.condition_text ?? '尚无条件'}</p><Button size="sm" variant="ghost" onclick={() => onBring({ kind:'research', ticker:row.ticker, id:row.research_id })}>带进对话</Button></li>
+  <Section title={`今日信号（${signals.length}）`}>
+    {#snippet actions()}<a href="#watch" aria-label="打开关注">›</a>{/snippet}
+    <ResourceBlock resource={today} emptyMessage="今天没有买入信号">
+      <DataBlock state={signals.length ? 'ready' : 'empty'} message="今天没有买入信号">
+        <ul class="grid gap-3">{#each signals as signal (signal.ticker)}
+          <li class="grid gap-1">
+            <p><a class="underline" href={`#watch/${encodeURIComponent(signal.ticker)}`}>{signal.ticker}</a> · {signal.kind_texts.join('、')}</p>
+            <p class="text-xs text-muted-foreground">{signal.outcome_text ?? '待处理'}</p>
+            <Button size="sm" variant="ghost" onclick={() => onBring(signal.plan_id != null ? { kind:'plan', ticker:signal.ticker, id:signal.plan_id } : { kind:'ticker', ticker:signal.ticker, id:null })}>带进对话</Button>
+          </li>
         {/each}</ul>
       </DataBlock>
     </ResourceBlock>
@@ -110,5 +114,5 @@
     </ResourceBlock>
   </Section>
 </div>
-<TradeForm bind:open={tradeOpen} ticker={tradeTarget?.ticker ?? ''} planId={tradeTarget?.plan_id ?? null} shares={tradeTarget?.kind === 'rotation_sell' ? (tradeTarget.sell_quantity ?? num(tradeTarget.quantity)) : num(tradeTarget?.quantity)} side={tradeTarget?.kind === 'rotation_sell' ? 'sell' : 'buy'} onDone={() => completed('已记录成交')} />
+<TradeForm bind:open={tradeOpen} ticker={tradeTarget?.ticker ?? ''} planId={tradeTarget?.plan_id ?? null} shares={tradeTarget?.kind === 'target_sell' ? (tradeTarget.sell_quantity ?? num(tradeTarget.quantity)) : num(tradeTarget?.quantity)} side={tradeTarget?.kind === 'target_sell' ? 'sell' : 'buy'} onDone={() => completed('已记录成交')} />
 <ConfirmDialog bind:open={confirmOpen} title="确认已挂单" consequence={preview} actionLabel="确认已挂单" busy={writing} onConfirm={writeStop} onCancel={() => { preview = ''; stopRequest = null }} />

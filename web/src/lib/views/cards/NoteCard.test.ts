@@ -5,7 +5,7 @@ import { fixture, meta } from '../test-fixtures'
 afterEach(cleanup)
 it('renders save_summary with provenance', () => {
  const { container } = render(NoteCard, { data: fixture('save_summary'), meta })
- expect(container).toHaveTextContent('已有持仓'); expect(container).toHaveTextContent('call:7')
+ expect(container).toHaveTextContent('持仓照旧'); expect(container).toHaveTextContent('call:7')
 })
 it('explains missing values', () => {
  const { container } = render(NoteCard, { data: {}, meta })

@@ -16,8 +16,8 @@
   import QuickPrompts from './QuickPrompts.svelte'
   import ChatEmpty from './ChatEmpty.svelte'
   import { notify } from '$lib/ui/toast'
-  let { chatId, prefillChips, prefillText, onWrote }: {
-    chatId: string | null; prefillChips?: ContextChip[]; prefillText?: { text: string; seq: number }; onWrote(): void
+  let { chatId, prefillChips, onWrote }: {
+    chatId: string | null; prefillChips?: ContextChip[]; onWrote(): void
   } = $props()
   type Item = { id: number; role: 'user'; text: string } | { id: number; role: 'assistant'; turn: Turn; history: boolean }
   type Conversation = { chat: ChatRow | null; items: Item[]; loading: boolean; notice: string; error: string; feedback: string[] }
@@ -28,7 +28,6 @@
   let chips = $state<ContextChip[]>([])
   let inputEl = $state<HTMLTextAreaElement | null>(null)
   let focusPending = $state(false)
-  let prefillSeq: number | undefined
   let seenChips: ContextChip[] | undefined
   let sequence = 0
   let active = $state<{ chatId: string; controller: AbortController; turn: Turn } | null>(null)
@@ -48,11 +47,6 @@
       seenChips = prefillChips
       chips = [...chips, ...prefillChips]
       void focusInput()
-    }
-  })
-  $effect(() => {
-    if (prefillText && prefillText.seq !== prefillSeq) {
-      prefillSeq = prefillText.seq; input = prefillText.text; void focusInput()
     }
   })
   onDestroy(() => active?.controller.abort())
@@ -174,7 +168,6 @@
     try { await post(`/api/chats/${encodeURIComponent(id)}/cancel`, {}) } catch { /* cancel endpoint is best effort */ }
     finally { cancelPending = false }
   }
-  async function research() { input = '研究 '; await focusInput() }
 </script>
 <div class="flex h-full w-full flex-col">
   <div class="min-h-0 flex-1 overflow-y-auto">
@@ -196,7 +189,7 @@
   </div>
   <form class="mx-auto grid w-full max-w-[760px] shrink-0 gap-2 bg-card px-4 pt-3 pb-4" onsubmit={event => { event.preventDefault(); void send() }}>
     <ContextChips {chips} onRemove={index => { chips = chips.filter((_, i) => i !== index) }} />
-    <QuickPrompts onSend={text => { input = text; void send(text) }} onResearch={research} disabled={busy || current?.loading || current?.chat?.read_only === true} />
+    <QuickPrompts onSend={text => { input = text; void send(text) }} disabled={busy || current?.loading || current?.chat?.read_only === true} />
     <Field label="提问" id="chat-input">{#snippet children({ id })}<Textarea {id} rows={2} bind:ref={inputEl} bind:value={input} disabled={current?.loading || current?.chat?.read_only === true} placeholder="问点什么…" />{/snippet}</Field>
     <div class="flex gap-2">
       <Button type="submit" variant="primary" disabled={busy || current?.loading || current?.chat?.read_only === true || !input.trim()}>发送</Button>

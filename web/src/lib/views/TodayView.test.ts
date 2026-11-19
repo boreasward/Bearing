@@ -8,8 +8,8 @@ import type { MarketData } from '$lib/stores/types'
 const marketData = fixture('get_market') as MarketData
 const sections = [
  ['actions','今日操作','记下当天动作'], ['summary','一句话','摘要文字'], ['changes','和昨天比变了什么','变化文字'],
- ['market','市场环境','市场节文字'], ['holdings','持仓','持仓文字'], ['pending','待入场计划','计划文字'],
- ['research','研究','研究文字'], ['candidates','适合交易什么','名单文字'], ['account','账户','简报账户段'], ['unresolved','今天下不了结论的','结论文字'],
+ ['market','市场环境','市场节文字'], ['holdings','持仓体检','持仓文字'], ['signals','新信号与待入场计划','信号文字'],
+ ['watchlist','关注名单一览','名单文字'], ['stats','信号计分','计分文字'], ['account','账户','简报账户段'], ['unresolved','今天下不了结论的','结论文字'],
 ].map(([key,title,markdown]) => ({ key,title,markdown }))
 const brief = (session = '2026-11-09', extra: Record<string, unknown> = {}) => ({ session, status:'final', markdown:'旧简报文本', sections, footer:'数据截至 2026-11-09 收盘。', market:{ ...marketData, session }, lead:null, error:null, unfinished:false, ...extra })
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers:{ 'content-type':'application/json' } })
@@ -38,14 +38,14 @@ it('latest brief renders one card per section with account and market on the sid
  const operations = await screen.findByRole('region', { name:'今日操作' })
  expect(screen.getByRole('region', { name:'一句话' })).toBeInTheDocument()
  expect(screen.getByRole('region', { name:'和昨天比变了什么' })).toBeInTheDocument()
- for (const name of ['持仓','待入场计划','研究','规则名单','今天下不了结论的']) expect(screen.getByRole('region', { name })).toBeInTheDocument()
+ for (const name of ['持仓体检','新信号与待入场计划','关注名单一览','信号计分','今天下不了结论的']) expect(screen.getByRole('region', { name })).toBeInTheDocument()
  const aside = screen.getByRole('complementary', { name:'账户与行情' })
  expect(within(aside).getByRole('region', { name:'账户' })).toBeInTheDocument()
  expect(within(aside).getByRole('region', { name:'行情' })).toBeInTheDocument()
  const left = container.querySelector('.grid.min-w-0.gap-4')!
- expect(Array.from(left.querySelectorAll('[role="region"]')).map(region => region.getAttribute('aria-label'))).toEqual(['今日操作','一句话','和昨天比变了什么','持仓','待入场计划','研究','规则名单','今天下不了结论的'])
+ expect(Array.from(left.querySelectorAll('[role="region"]')).map(region => region.getAttribute('aria-label'))).toEqual(['今日操作','一句话','和昨天比变了什么','持仓体检','新信号与待入场计划','关注名单一览','信号计分','今天下不了结论的'])
  expect(container.querySelector('aside')!.compareDocumentPosition(screen.getByRole('region', { name:'一句话' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
- expect(screen.queryByRole('region', { name:'市场环境' })).toBeNull(); expect(screen.queryByRole('region', { name:'适合交易什么' })).toBeNull()
+ expect(screen.queryByRole('region', { name:'市场环境' })).toBeNull(); expect(screen.queryByRole('region', { name:'规则名单' })).toBeNull()
  expect(screen.getAllByRole('region', { name:'账户' })).toHaveLength(1)
  expect(screen.queryByText('简报账户段')).toBeNull()
  expect(within(operations).getByRole('button', { name:'记成交' })).toBeInTheDocument()
@@ -59,14 +59,13 @@ it('a historical brief shows that day\'s text, no action buttons and a latest ta
  expect(screen.getByRole('region', { name:'账户' })).toHaveTextContent('最新')
  expect(screen.getByRole('region', { name:'行情' })).toHaveTextContent('2026-11-06')
 })
-it('历史简报里的换仓行不显示写入按钮', async () => {
- const rotation = { plan_id:11, ticker:'AAA', kind:'rotation_sell', text:'AAA 下次开盘卖出 150 股（换仓至 BBB）', stop:'36', quantity:'301', reason:null, sell_quantity:'150', counterpart:'BBB', stale_quantity:false }
- install({ today:{ session:'2026-11-09', cutoff_at:'2026-11-10T00:00:00Z', actions:[rotation], account:{ cash:'1', equity:'2', unrealized_pnl:'0', realized_pnl:'0', cash_negative:false, notes:[] } }, bySession:{ '2026-11-06':brief('2026-11-06') } })
+it('历史简报里的目标位卖出行不显示写入按钮', async () => {
+ const target = { plan_id:11, ticker:'AAA', kind:'target_sell', text:'下次开盘卖出 3 股（第 1 目标位）', stop:'36', quantity:'9', reason:'目标位', sell_quantity:'3', stale_quantity:false }
+ install({ today:{ session:'2026-11-09', cutoff_at:'2026-11-10T00:00:00Z', actions:[target], account:{ cash:'1', equity:'2', unrealized_pnl:'0', realized_pnl:'0', cash_negative:false, notes:[] } }, bySession:{ '2026-11-06':brief('2026-11-06') } })
  render(TodayView, { session:'2026-11-06' })
  const actions = await screen.findByRole('region', { name:'今日操作' })
- expect(within(actions).queryByRole('button', { name:'撤回' })).toBeNull()
  expect(within(actions).queryByRole('button', { name:'记成交' })).toBeNull()
- expect(actions).not.toHaveTextContent('换仓至 BBB')
+ expect(actions).not.toHaveTextContent('第 1 目标位')
 })
 it('historical actions use the empty reason when their section is absent', async () => {
  install({ bySession:{ '2026-11-06':brief('2026-11-06',{ sections:sections.filter(section => section.key !== 'actions') }) } }); render(TodayView,{session:'2026-11-06'})

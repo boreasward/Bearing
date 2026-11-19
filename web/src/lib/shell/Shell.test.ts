@@ -16,7 +16,7 @@ const drawerPane = createRawSnippet<[DrawerPane]>((pane) => ({ render: () => `<p
 const chat = (chat_id: string, last_message_at: string, title = ''): ChatListItem => ({
   chat_id, title, last_message_at, created_at: '2026-01-01T00:00:00Z', read_only: chat_id === 'old', model: '',
 })
-const props = () => ({ title: '新对话', session: null, counts: { actions: 2, holdings: 3, pending: 4, watching: 5 },
+const props = () => ({ title: '新对话', session: null, counts: { actions: 2, holdings: 3, pending: 4, signals: 5 },
   chats: [chat('today', '2026-11-08T16:30:00Z', '今天的对话'), chat('week', '2026-11-08T16:00:00Z', '本周的对话'), chat('old', '2026-11-01T12:00:00Z')],
   currentChatId: 'today', onNewChat: vi.fn(), onOpenSettings: vi.fn(), center, drawerPane })
 beforeEach(() => {
@@ -31,11 +31,11 @@ describe('workbench Shell', () => {
     render(Shell, props())
     const nav = screen.getByRole('navigation', { name: '快捷入口' })
     expect(within(nav).getAllByRole('link')).toHaveLength(7)
-    expect(within(nav).getAllByRole('link').map(a => a.getAttribute('href'))).toEqual(['#today', '#account', '#market', '#plans', '#research', '#retrospect', '#jobs'])
+    expect(within(nav).getAllByRole('link').map(a => a.getAttribute('href'))).toEqual(['#today', '#account', '#market', '#plans', '#watch', '#retrospect', '#jobs'])
     expect(within(nav).getByRole('link', { name: /账户/ })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByLabelText('今日 2 项')).toHaveTextContent('2')
     expect(screen.getByLabelText('计划与持仓 7 项')).toHaveTextContent('7')
-    expect(screen.getByLabelText('研究 5 项')).toHaveTextContent('5')
+    expect(screen.getByLabelText('关注 5 项')).toHaveTextContent('5')
     expect(screen.getByText('中间区域')).toBeVisible()
     expect(screen.getByText('还没有运行记录')).toBeVisible()
   })

@@ -2,7 +2,7 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte'
 import { invalidateAll } from '$lib/stores'
 import RetrospectPanel from './RetrospectPanel.svelte'
-import type { Retrospect, RotationRetroData } from './types'
+import type { Retrospect } from './types'
 
 beforeEach(() => { invalidateAll() })
 
@@ -24,7 +24,7 @@ const VIEW: Retrospect = {
       ticker: 'AAPL',
       status: 'expired',
       kind: 'planned',
-      origin_kind: 'rule',
+      origin_kind: 'signal',
       session: '2026-10-30',
       ended_session: '2026-11-03',
       end_reason: '5 个交易日未买入',
@@ -36,7 +36,6 @@ const VIEW: Retrospect = {
         valid_from: '2026-11-02',
         valid_until: '2026-11-09',
         shares: null,
-        max_hold_sessions: 20,
       },
       actual: { first_buy: null, last_sell: null, quantity: '0' },
       outcome: {},
@@ -55,7 +54,7 @@ const VIEW: Retrospect = {
         sessions_held: 2,
         r_multiple: '-1.00',
       },
-      groups: { trigger_rules: ['pullback'], setup_tier: 'favorable', industry: '半导体' },
+      groups: { signal_kinds: ['回调结束'], industry: '半导体' },
     },
     {
       plan_id: 12,
@@ -74,7 +73,6 @@ const VIEW: Retrospect = {
         valid_from: '2026-10-21',
         valid_until: '2026-10-28',
         shares: null,
-        max_hold_sessions: 20,
       },
       actual: {
         first_buy: { price: '96.00', session: '2026-10-21', quantity: '120' }, // NUMERIC 字符串，后端去尾零（M2）
@@ -87,7 +85,7 @@ const VIEW: Retrospect = {
       tags: [],
       followed: true,
       hypothetical: null,
-      groups: { trigger_rules: [], setup_tier: null, industry: null },
+      groups: { signal_kinds: [], industry: null },
     },
     {
       // 审查 P2-6：假设结果没走完（日线用完还在持有）→「照做进行中」，不写「持有中」
@@ -95,7 +93,7 @@ const VIEW: Retrospect = {
       ticker: 'AMD',
       status: 'cancelled',
       kind: 'planned',
-      origin_kind: 'rule',
+      origin_kind: 'signal',
       session: '2026-10-28',
       ended_session: '2026-11-03',
       end_reason: '被替换',
@@ -107,7 +105,6 @@ const VIEW: Retrospect = {
         valid_from: '2026-10-29',
         valid_until: '2026-11-10',
         shares: null,
-        max_hold_sessions: 20,
       },
       actual: { first_buy: null, last_sell: null, quantity: '0' },
       outcome: {},
@@ -126,7 +123,7 @@ const VIEW: Retrospect = {
         sessions_held: null,
         r_multiple: '-0.50',
       },
-      groups: { trigger_rules: [], setup_tier: null, industry: null },
+      groups: { signal_kinds: [], industry: null },
     },
   ],
   weekly: {
@@ -142,15 +139,14 @@ const VIEW: Retrospect = {
     equity_start: '34000.00',
     equity_end: '34500.00',
     realized_pnl: '520.00',
-    listing: { new: ['AAPL'], dropped: [], most_relisted: null },
+    signals: { total: 3, kinds: [{ kind: 'pullback_end', text: '回调结束', count: 2, planned: 1 }, { kind: 'range_breakout', text: '整理突破', count: 1, planned: 0 }] },
   },
   rules: {
-    realized: { trigger_rules: [], setup_tier: [], industry: [] },
+    realized: { signal_kinds: [], industry: [] },
     hypothetical: {
-      trigger_rules: [
-        { group: 'pullback', sample: 1, win_rate: null, avg_r: null, total_r: null, insufficient: true },
+      signal_kinds: [
+        { group: '回调结束', sample: 1, win_rate: null, avg_r: null, total_r: null, insufficient: true },
       ],
-      setup_tier: [],
       industry: [],
     },
   },
@@ -165,81 +161,20 @@ function stubRetrospect(view: () => Retrospect = () => VIEW) {
   return router
 }
 
-const ROTATIONS: RotationRetroData = {
-  records: [
-    {
-      rotation_id: 3,
-      session: '2026-11-04',
-      origin: 'brief',
-      candidate: 'BBB',
-      verdict: 'half',
-      verdict_text: '半仓换',
-      holding_ticker: 'AAA',
-      reasons: 'BBB 的相对强度与行业都更强',
-      weakness: 'AAA 放量不足',
-      sell_quantity: '150',
-      buy_shares: '217',
-      fee_estimate: '2.00',
-      execution: { state: 'pending', sold_quantity: '0', sold_session: null, bought: false },
-      compare: [
-        { horizon: 5, status: 'unfinished', a_pct: null, b_pct: null, diff: null },
-        { horizon: 10, status: 'unfinished', a_pct: null, b_pct: null, diff: null },
-        { horizon: 20, status: 'unfinished', a_pct: null, b_pct: null, diff: null },
-      ],
-    },
-  ],
-  summary: {
-    counts: { hold: 0, half: 1, full: 0 },
-    executed: 0,
-    fee_total: '0.00',
-    switched: { sample: 0, enough: false, b_win_rate: null, mean_diff: null },
-    held: { sample: 0, enough: false, b_win_rate: null, mean_diff: null },
-  },
-  min_sample: 10,
-}
-
 describe('RetrospectPanel', () => {
-  it('有 rotations 时在规则检验之后渲染换仓块', async () => {
-    stubRetrospect(() => ({ ...VIEW, rotations: ROTATIONS }))
+  it('周汇总列出本周信号与出计划的次数，离场原因认「趋势破坏」，页面没有换仓块', async () => {
+    stubRetrospect(() => ({
+      ...VIEW,
+      weekly: { ...VIEW.weekly, closed: [{ plan_id: 20, ticker: 'AAA', r_multiple: '0.13', exit_reason: 'trend_broken', tags: [] }] },
+    }))
     render(RetrospectPanel)
-    const block = await screen.findByRole('region', { name: '换仓比较' })
-    expect(block).toHaveTextContent('BBB')
-    expect(block).toHaveTextContent('半仓换')
-    const rules = screen.getByRole('region', { name: '规则检验' })
-    expect(rules.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  })
-
-  it('没有已结束的计划但已有换仓比较时，仍显示换仓块', async () => {
-    stubRetrospect(() => ({ ...VIEW, records: [], empty: true, rotations: ROTATIONS }))
-    render(RetrospectPanel)
-    expect(await screen.findByRole('region', { name: '换仓比较' })).toBeInTheDocument()
-    // 执行复盘表为空时写一句，不留空表
-    expect(screen.getByText('还没有已结束的计划')).toBeInTheDocument()
-  })
-
-  it('缺 rotations 这个键时不报错、不渲染换仓块', async () => {
-    stubRetrospect()
-    render(RetrospectPanel)
-    expect(await screen.findByText('AAPL')).toBeInTheDocument()
+    expect(await screen.findByText(/AAA：R 0\.13（趋势破坏）/)).toBeInTheDocument()
+    expect(screen.getByText(/本周信号：回调结束 2 次（出计划 1 次） · 整理突破 1 次（出计划 0 次）/)).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: '换仓比较' })).toBeNull()
   })
 
-  it('周汇总的离场原因认「换仓」，并列出本周的换仓结论', async () => {
-    stubRetrospect(() => ({
-      ...VIEW,
-      weekly: {
-        ...VIEW.weekly,
-        closed: [{ plan_id: 20, ticker: 'AAA', r_multiple: '0.13', exit_reason: 'rotation', tags: [] }],
-        rotations: [{ session: '2026-11-04', candidate: 'BBB', verdict: 'half', verdict_text: '半仓换', holding_ticker: 'AAA' }],
-      },
-    }))
-    render(RetrospectPanel)
-    expect(await screen.findByText(/AAA：R 0\.13（换仓）/)).toBeInTheDocument()
-    expect(screen.getByText(/本周换仓：2026-11-04 BBB 半仓换（卖出 AAA）/)).toBeInTheDocument()
-  })
-
   it('shows the empty message when there is nothing to review', async () => {
-    stubRetrospect(() => ({ ...VIEW, records: [], empty: true, weekly: { ...VIEW.weekly, ended: 0, not_bought: [], tag_counts: {} }, rules: { realized: { trigger_rules: [], setup_tier: [], industry: [] }, hypothetical: { trigger_rules: [], setup_tier: [], industry: [] } } }))
+    stubRetrospect(() => ({ ...VIEW, records: [], empty: true, weekly: { ...VIEW.weekly, ended: 0, not_bought: [], tag_counts: {} }, rules: { realized: { signal_kinds: [], industry: [] }, hypothetical: { signal_kinds: [], industry: [] } } }))
     render(RetrospectPanel)
     expect(await screen.findByText('还没有已结束的计划')).toBeInTheDocument()
     expect(screen.queryByText('执行复盘')).toBeNull()
@@ -281,7 +216,7 @@ describe('RetrospectPanel', () => {
     // 审查 P1-4：响应里 §5.4 的明细要在周汇总里——偏差计数、未买各行、名单变化
     expect(within(weekly).getByText(/未买入：价格进过入场区间 ×1/)).toBeInTheDocument() // tag_counts
     expect(within(weekly).getByText(/AAPL：5 个交易日未买入/)).toBeInTheDocument() // not_bought
-    expect(within(weekly).getByText(/新上榜 AAPL/)).toBeInTheDocument() // listing.new
+    expect(within(weekly).getByText(/本周信号：回调结束 2 次/)).toBeInTheDocument() // signals
   })
 
   it('weekly lists render two same-ticker ended plans of one week as two rows (F3)', async () => {
@@ -329,7 +264,7 @@ describe('RetrospectPanel', () => {
         closed: [{ plan_id: 41, ticker: 'MU', r_multiple: '2.10', exit_reason: 'trailing_stop', tags: ['止损触及后晚卖 1 个交易日'] }],
         total_r: '2.10',
         not_bought: [{ plan_id: 42, ticker: 'WDC', end_reason: '被替换', hypothetical: null }],
-        listing: { new: [], dropped: ['STX'], most_relisted: 'PGR' },
+        signals: { total: 1, kinds: [{ kind: 'oversold_base', text: '超跌企稳', count: 1, planned: 1 }] },
       },
     }
     const router = vi.fn(async (input: RequestInfo | URL) => {
@@ -339,16 +274,15 @@ describe('RetrospectPanel', () => {
     vi.stubGlobal('fetch', router)
     render(RetrospectPanel)
     await screen.findByText('AAPL')
-    expect(screen.getByText(/新上榜 AAPL/)).toBeInTheDocument() // 本周明细先在
+    expect(screen.getByText(/本周信号：回调结束 2 次/)).toBeInTheDocument() // 本周明细先在
     await fireEvent.click(screen.getByRole('combobox', { name: '选择周' }))
     const option = await screen.findByRole('option', { name: /2026-10-19–2026-10-23/ })
     await fireEvent.pointerUp(option)
     await waitFor(() => expect(screen.getByText(/止损触及后晚卖 1 个交易日 ×1/)).toBeInTheDocument()) // 新周的 tag_counts
     expect(screen.getByText(/MU：R 2\.10（移动止损）/)).toBeInTheDocument() // 新周的 closed 各份
     expect(screen.getByText(/WDC：被替换/)).toBeInTheDocument() // 新周的 not_bought
-    expect(screen.getByText(/掉出 STX/)).toBeInTheDocument() // 新周的 listing.dropped
-    expect(screen.getByText(/再次上榜最多 PGR/)).toBeInTheDocument()
-    expect(screen.queryByText(/新上榜 AAPL/)).toBeNull() // 旧周明细不在了
+    expect(screen.getByText(/本周信号：超跌企稳 1 次（出计划 1 次）/)).toBeInTheDocument() // 新周的 signals
+    expect(screen.queryByText(/本周信号：回调结束/)).toBeNull() // 旧周明细不在了
   })
 
   it('insufficient rule groups show the sample count and 样本不足, never a rate', async () => {
@@ -356,7 +290,7 @@ describe('RetrospectPanel', () => {
     render(RetrospectPanel)
     expect(await screen.findByText('AAPL')).toBeInTheDocument()
     expect(screen.getByText(VIEW.note!)).toBeInTheDocument() // 表头上方的口径行
-    const row = screen.getByText('pullback').closest('tr')!
+    const row = screen.getByText('回调结束', { selector: 'td' }).closest('tr')!
     expect(within(row as HTMLElement).getByText('1')).toBeInTheDocument() // 样本数
     expect(within(row as HTMLElement).getByText('样本不足')).toBeInTheDocument()
     expect((row as HTMLElement).textContent).not.toMatch(/胜率|%/)

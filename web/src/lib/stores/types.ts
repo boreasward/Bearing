@@ -1,11 +1,12 @@
-import type { AccountRow, TodayAction, PlanCardData as LegacyPlanCardData, PlanPosition, ResearchCardData, Retrospect } from '$lib/home/types'
-export type { Retrospect, ResearchCardData } from '$lib/home/types'
+import type { AccountRow, TodayAction, TodaySignal, PlanCardData as LegacyPlanCardData, PlanPosition, Retrospect, SignalStatsData, WatchDetail, WatchlistData } from '$lib/home/types'
+export type { Retrospect, SignalStatsData, WatchDetail, WatchlistData } from '$lib/home/types'
 
-export interface TodayCounts { actions: number; holdings: number; pending: number; watching: number }
+export interface TodayCounts { actions: number; holdings: number; pending: number; signals: number }
 export interface TodayData {
   session: string | null
   cutoff_at: string
   actions: (Omit<TodayAction, 'quantity'> & { quantity: string })[]
+  signals: TodaySignal[]
   counts: TodayCounts
   account: Omit<AccountRow, 'cash' | 'equity'> & { cash: string | null; equity: string | null }
 }
@@ -22,9 +23,8 @@ export interface WatchRow {
   last_close: string | null
   prev_close: string | null
   change_pct: string | null
-  source: 'holding' | 'pending' | 'research'
+  source: 'holding' | 'pending'
   plan_id: number | null
-  research_id: number | null
 }
 export interface MarketData {
   session: string
@@ -92,6 +92,5 @@ export interface PlanCardData extends Omit<LegacyPlanCardData, 'position'> {
   position: (Omit<PlanPosition, 'quantity'> & { quantity: string }) | null
 }
 export interface PlansData { plans: PlanCardData[] }
-export interface ResearchData { research: ResearchCardData[] }
 export interface ChatsData { chats: ChatListItem[] }
 export type RetrospectData = Retrospect
