@@ -13,7 +13,7 @@ from investment_assistant.daily import push
 from investment_assistant.daily.session import run_brief_session
 from investment_assistant.data import collect as data_collect
 from investment_assistant.execution import retrospect
-from investment_assistant.facts import plan_repo
+from investment_assistant.facts import checkup_repo, plan_repo
 from investment_assistant.facts import repo as facts_repo
 from investment_assistant.facts import retrospect as facts_retrospect
 from investment_assistant.facts.brief import render_brief, render_weekly
@@ -151,6 +151,7 @@ def _no_model_day(*, session, result, draft_md, now, cfg, client=None) -> dict:
     no brief push — the weekly report still goes out (B19)."""
     with core_tx._tx() as conn:
         plan_repo.upsert_brief(conn, _brief_row(session, run_id=result["run_id"], status="draft", draft_md=draft_md))
+        checkup_repo.close_unprocessed(conn, session)  # 没有模型：当天的买入信号都没处理，照实标「未处理」
     path = _render_final(session, now=now, cfg=cfg)
     weekly_pushed = _weekly(session, now=now, cfg=cfg, client=client)
     return {
@@ -196,6 +197,7 @@ def _session_day(*, session, result, draft_md, now, cfg, spec, runtime, client, 
             agenda=session_result["agenda"],
             error=session_result["error"],
         )
+        checkup_repo.close_unprocessed(conn, session)  # 会话结束时还空着的买入信号：未处理（含预算用完、会话中断）
     with core_tx.read_only_tx() as conn:
         run_row = facts_repo.latest_run(conn, session)
         assert run_row is not None  # run_facts 刚写过这一天的运行记录

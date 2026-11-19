@@ -43,7 +43,7 @@ def _run(args) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog='python -m investment_assistant.facts',
-                                     description='v3 事实任务：跑一天的采集与规则名单，或查看草稿。')
+                                     description='v3 事实任务：跑一天的采集与体检，或查看草稿。')
     commands = parser.add_subparsers(dest='command', required=True)
     run = commands.add_parser('run', help='跑一次事实任务（默认先采集再计算）')
     run.add_argument('--no-collect', action='store_true', help='跳过采集，直接用库里已有的数据')

@@ -1,6 +1,6 @@
-"""Retrospect pure functions (v3.2 spec §5): the validity window, deviation tags, the
-hypothetical 「如果照做」simulation, one record per ended plan, week-end detection, the
-weekly summary and the rule statistics.
+"""Retrospect pure functions (v3.2 spec §5; v3.5 spec §5.5, §5.7): the validity window, deviation tags, the
+hypothetical 「如果照做」simulation through the staged exits, one record per ended plan, week-end detection,
+the weekly summary and the rule statistics.
 
 No SQL, no facts imports — plan/event/trade/bar/candidate rows arrive as plain dicts in
 the shapes ``facts.plan_repo`` / ``facts.repo`` / ``data.repo`` return: bars carry
@@ -11,7 +11,6 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 from decimal import Decimal
-from itertools import pairwise
 from zoneinfo import ZoneInfo
 
 from investment_assistant.core.texts import quantity_value
@@ -44,6 +43,16 @@ TAG_TEXT = {
     "over_cap": "买入后超出仓位上限",
 }
 FOLLOWED_TEXT = "照做"
+# 信号类型的文案：与 analysis.signals.SIGNAL_TEXT 同一张表（执行层不能引分析层，测试守着两边一致）
+SIGNAL_KIND_TEXT = {
+    "pullback_end": "回调结束",
+    "range_breakout": "整理突破",
+    "oversold_base": "超跌企稳",
+    "trend_break": "趋势破坏",
+    "weakening": "形态走弱",
+}
+NOMINAL_SHARES = 3  # 计划没有股数（没提供账户资金）时，假设结果按 3 股演示三分之一的分批
+TARGET_EVENTS = ("target_hit", "target2_hit", "target3_hit")
 
 
 def _tag(code: str, sessions: int | None = None) -> dict:
@@ -142,12 +151,15 @@ def deviation_tags(*, plan: dict, events: list[dict], trades: list[dict], bars: 
     return tags
 
 
-def hypothetical(*, plan: dict, bars: list[dict], trail_atr: Decimal) -> dict:
-    """「如果照做会怎样」（spec §5.3）：有效期窗口内按 ``low ≤ entry_high`` 成交（价
-    ``min(open, entry_high)``），收盘跌破止损先于成交 → 未成交；成交后逐日用
-    ``plan_line.holding_check`` 推演，``stop_hit`` 当天按 ``min(open, 当日生效止损)`` 离场，
-    ``sell_instruction`` 下一根日线开盘离场；日线用完 → 进行中，按最后一根收盘计浮动 R。
-    替换 / 取消 / 否决与财报作废一概不理——假设的意思就是这份计划没被动过。"""
+def hypothetical(*, plan: dict, bars: list[dict], context) -> dict:
+    """「如果照做会怎样」（spec §5.3）：有效期窗口内按 ``low ≤ entry_high`` 成交（价 ``min(open, entry_high)``），
+    收盘跌破止损先于成交 → 未成交；成交后逐日用 ``plan_line.holding_check`` 推演分批出场：目标位的三分之一与
+    趋势破坏的剩余全部都在下一根日线开盘卖出，``stop_hit`` 当天按 ``min(open, 当日生效止损)`` 卖出剩余；
+    日线用完 → 进行中，剩余按最后一根收盘算。R 倍数是各笔卖出的盈亏合计除以（股数 × 初始风险）。
+
+    ``context(history, since)`` 由事实层给：``{"trend_break": 原因 | None, "swing_low", "atr"}``，
+    ``since`` 是推演到第三目标位的那天（之前为 None）。替换 / 取消 / 否决与财报作废一概不理——假设的意思就是
+    这份计划没被动过。"""
     result: dict = {
         "status": None,
         "reason": None,
@@ -178,45 +190,64 @@ def hypothetical(*, plan: dict, bars: list[dict], trail_atr: Decimal) -> dict:
         result["status"], result["reason"] = "not_filled", "never_in_zone"
         return result
 
+    fill = result["fill_price"]
+    total = int(plan["shares"]) if plan.get("shares") else NOMINAL_SHARES
+    risk = fill - plan["initial_stop"]
+    held = total  # 还没卖掉的股数
+    gained = Decimal(0)  # 各笔卖出的（卖价 − 成交价）× 股数
+
+    def sell(shares: int, price: Decimal) -> None:
+        nonlocal held, gained
+        gained += (price - fill) * shares
+        held -= shares
+
     def finish(*, status, exit_session, exit_price, exit_reason, sessions) -> dict:
+        sell(held, exit_price)
         result.update(
             status=status,
             exit_session=exit_session,
             exit_price=exit_price,
             exit_reason=exit_reason,
             sessions_held=sessions,
+            r_multiple=_cent(gained / (total * risk)) if risk else None,
         )
-        risk = result["fill_price"] - plan["initial_stop"]
-        result["r_multiple"] = _cent((exit_price - result["fill_price"]) / risk) if risk else None
         return result
 
     sim = {
         "stop": plan["initial_stop"],
-        "trailing": False,
         "sell_instruction": None,
+        "sell_quantity": None,
+        "stage": 0,
+        "tranche_shares": None,
         "start_session": result["fill_session"],
         "target1": plan.get("target1"),
-        "atr": plan.get("atr"),
-        "max_hold_sessions": plan["max_hold_sessions"],
+        "target2": plan.get("target2"),
+        "target3": plan.get("target3"),
     }
-    highest_close = ordered[fill_index]["close"]
-    pending_open_exit = False
-    for bar in ordered[fill_index:]:
+    pending_sell = 0  # 昨天到目标位的卖出，今天开盘成交
+    pending_exit = False  # 昨天的趋势破坏：今天开盘卖出剩余
+    third_day = None
+    for index in range(fill_index, len(ordered)):
+        bar = ordered[index]
         day = bar["price_date"]
-        held = held_sessions(result["fill_session"], day)
-        highest_close = max(highest_close, bar["close"])  # 含当日收盘（与宿主复查同口径）
-        if pending_open_exit:  # 昨天的卖出指令：今天开盘离场
+        sessions = held_sessions(result["fill_session"], day)
+        if pending_exit:
             return finish(
-                status="exited", exit_session=day, exit_price=bar["open"], exit_reason="max_hold", sessions=held
+                status="exited", exit_session=day, exit_price=bar["open"], exit_reason="trend_broken", sessions=sessions
             )
+        if pending_sell:
+            sell(min(pending_sell, held), bar["open"])
+            pending_sell, sim["sell_instruction"], sim["sell_quantity"] = 0, None, None
+        seen = context(ordered[: index + 1], third_day)
         check = holding_check(
             plan=sim,
             bar=bar,
             session=day,
-            highest_close=highest_close,
-            avg_cost=result["fill_price"],
-            held_sessions=held,
-            trail_atr=trail_atr,
+            avg_cost=fill,
+            quantity=held,
+            trend_break=seen["trend_break"],
+            swing_low=seen["swing_low"],
+            atr=seen["atr"],
         )
         names = {event["event"] for event in check["events"]}
         if "stop_hit" in names:  # 离场价用今天生效的止损（今天的上移明天才生效）
@@ -224,16 +255,23 @@ def hypothetical(*, plan: dict, bars: list[dict], trail_atr: Decimal) -> dict:
                 status="exited",
                 exit_session=day,
                 exit_price=min(bar["open"], sim["stop"]),
-                exit_reason="trailing_stop" if sim["trailing"] else "initial_stop",
-                sessions=held,
+                exit_reason="trailing_stop" if sim["stage"] else "initial_stop",
+                sessions=sessions,
             )
-        pending_open_exit = "sell_instruction" in names
-        sim["stop"], sim["trailing"], sim["sell_instruction"] = (
-            check["stop"],
-            check["trailing"],
-            check["sell_instruction"],
+        for event in check["events"]:
+            if event["event"] in TARGET_EVENTS:
+                pending_sell += int(event["after"].get("sell_shares") or 0)
+                if event["event"] == "target3_hit":
+                    third_day = day
+        pending_exit = "sell_instruction" in names
+        sim.update(
+            stop=check["stop"],
+            stage=check["stage"],
+            tranche_shares=check["tranche_shares"],
+            sell_instruction=check["sell_instruction"],
+            sell_quantity=check["sell_quantity"],
         )
-    last = ordered[-1]  # 日线用完还没离场 → 进行中，按最后一根收盘算浮动 R
+    last = ordered[-1]  # 日线用完还没离场 → 进行中，剩余按最后一根收盘算浮动 R
     return finish(
         status="unfinished",
         exit_session=last["price_date"],
@@ -244,10 +282,18 @@ def hypothetical(*, plan: dict, bars: list[dict], trail_atr: Decimal) -> dict:
 
 
 def plan_record(
-    *, plan: dict, events: list[dict], trades: list[dict], bars: list[dict], candidate: dict | None, trail_atr: Decimal
+    *,
+    plan: dict,
+    events: list[dict],
+    trades: list[dict],
+    bars: list[dict],
+    candidate: dict | None,
+    context,
+    industry: str | None = None,
 ) -> dict:
     """复盘一行的全部纯内存组装（spec §5.1）：计划说的 / 实际做的 / 结果 / 偏差标签 /
-    假设结果（只对没买的 ``planned`` 计划）/ 分组键（规则名单取候选行，研究记「用户研究」）。"""
+    假设结果（只对没买的 ``planned`` 计划）/ 分组键。新计划（有 ``signal_kinds``）按信号类型分组，行业取传进来的
+    ``industry``；旧计划没有信号类型，沿用保存当天候选行的旧触发规则标签，研究转成的记「用户研究」。"""
     buys, sells = _ordered(trades, "buy"), _ordered(trades, "sell")
     first_buy = (
         {
@@ -266,19 +312,24 @@ def plan_record(
     outcome = plan.get("outcome") or {}
     if plan.get("kind") == "adopted":
         origin_kind = "adopted"
-        groups = {"trigger_rules": [], "setup_tier": None, "industry": None}
+        groups = {"signal_kinds": [], "industry": None}
+    elif plan.get("signal_kinds"):
+        origin_kind = "signal"
+        groups = {
+            "signal_kinds": [SIGNAL_KIND_TEXT.get(kind, kind) for kind in plan["signal_kinds"]],
+            "industry": industry,
+        }
     elif plan.get("research_id"):
         origin_kind = "research"
-        groups = {"trigger_rules": ["用户研究"], "setup_tier": "用户研究", "industry": "用户研究"}
+        groups = {"signal_kinds": ["用户研究"], "industry": "用户研究"}
     else:
         origin_kind = "rule"
         groups = {
-            "trigger_rules": list((candidate or {}).get("trigger_rules") or []),
-            "setup_tier": (candidate or {}).get("setup_tier"),
+            "signal_kinds": list((candidate or {}).get("trigger_rules") or []),
             "industry": (candidate or {}).get("industry"),
         }
     simulation = (
-        hypothetical(plan=plan, bars=bars, trail_atr=trail_atr)
+        hypothetical(plan=plan, bars=bars, context=context)
         if plan["status"] != "closed" and plan["kind"] == "planned"
         else None
     )
@@ -297,6 +348,8 @@ def plan_record(
             "entry_high": plan.get("entry_high"),
             "initial_stop": plan.get("initial_stop"),
             "target1": plan.get("target1"),
+            "target2": plan.get("target2"),
+            "target3": plan.get("target3"),
             "valid_from": window_start,
             "valid_until": window_end,
             "shares": plan.get("shares"),
@@ -326,31 +379,21 @@ def week_bounds(session: date) -> tuple[date, date]:
     return session - timedelta(days=session.weekday()), session
 
 
-def _listing(candidates_week: list[dict], *, week_start: date, week_end: date) -> dict:
-    """本周名单（spec §5.4）：新上榜 = 本周首次上榜当天 ``detail.streak`` 为 1；掉出 = 本周
-    最后一个交易日不在榜；再次上榜最多 = 周内掉出又回来的次数最多（没有则 None）。周内
-    的交易日历来自 data.calendar（而不是候选行的日期集）：整天空缺的日子也要算进出与回榜。"""
-    rows = sorted(candidates_week or [], key=lambda row: (row["session"], row["ticker"]))
-    if not rows:
-        return {"new": [], "dropped": [], "most_relisted": None}
-    sessions = trading_days_between(week_start, week_end)
-    seen: dict[str, list[date]] = {}
-    first_streak: dict[str, int] = {}
-    for row in rows:
-        ticker = row["ticker"]
-        seen.setdefault(ticker, []).append(row["session"])
-        if ticker not in first_streak:
-            first_streak[ticker] = int((row.get("detail") or {}).get("streak") or 1)
-
-    def relists(days: list[date]) -> int:
-        return sum(1 for previous, current in pairwise(days) if any(previous < day < current for day in sessions))
-
-    ranked = sorted(((relists(days), ticker) for ticker, days in seen.items()), key=lambda item: (-item[0], item[1]))
-    return {
-        "new": sorted(ticker for ticker, streak in first_streak.items() if streak == 1),
-        "dropped": sorted(ticker for ticker, days in seen.items() if days[-1] < sessions[-1]),
-        "most_relisted": ranked[0][1] if ranked and ranked[0][0] >= 1 else None,
-    }
+def _signals_summary(signals_week: list[dict]) -> dict:
+    """本周信号（v3.5 spec §5.7）：每种信号出现几次、其中出了计划几次；没出现的种类不列。"""
+    kinds = []
+    for kind, text in SIGNAL_KIND_TEXT.items():
+        found = [row for row in signals_week if row["kind"] == kind]
+        if found:
+            kinds.append(
+                {
+                    "kind": kind,
+                    "text": text,
+                    "count": len(found),
+                    "planned": sum(1 for row in found if row.get("outcome") == "planned"),
+                }
+            )
+    return {"total": len(signals_week), "kinds": kinds}
 
 
 def weekly_summary(
@@ -361,7 +404,7 @@ def weekly_summary(
     equity_start: Decimal | None,
     equity_end: Decimal | None,
     realized_pnl: Decimal,
-    candidates_week: list[dict],
+    signals_week: list[dict],
 ) -> dict:
     """一周的复盘汇总（spec §5.4）：只统计 ``ended_session`` 落在本周的复盘记录；
     ``tag_counts`` 只数偏差标签（``not_filled`` 不算），键是带 N 的标签文案。"""
@@ -410,12 +453,12 @@ def weekly_summary(
         "equity_start": equity_start,
         "equity_end": equity_end,
         "realized_pnl": realized_pnl,
-        "listing": _listing(candidates_week, week_start=week_start, week_end=week_end),
+        "signals": _signals_summary(signals_week),
     }
 
 
 def rule_stats(records: list[dict], *, key: str, realized: bool, min_sample: int) -> list[dict]:
-    """规则检验（spec §5.5）：按 ``trigger_rules`` / ``setup_tier`` / ``industry`` 分组；
+    """规则检验（spec §5.5）：按 ``signal_kinds`` / ``industry`` 分组；
     真实表用已平仓 ``planned`` 计划的 R，假设表用假设结果已离场的 R，两张表互不相加。
     样本不足门槛的组只给样本数（三项为 None、``insufficient`` 为真）。"""
     samples: dict[str, list[Decimal]] = {}

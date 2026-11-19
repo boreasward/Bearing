@@ -6,7 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "investment_assistant"
 V3_PACKAGES = ("facts", "toolsurface")
-# The lower layers v3 builds on: the core modules below, the data layer, the derivation indicators, four analysis modules,
+# The lower layers v3 builds on: the core modules below, the data layer, the derivation indicators, the analysis modules below,
 # the execution modules listed below, db and config, and each other (toolsurface may import facts; modules of one package
 # import each other). toolsurface appears in KEPT only so that imports inside the package are allowed (the target
 # must start with investment_assistant.toolsurface.); facts -> toolsurface is forbidden by the check below.
@@ -22,12 +22,17 @@ KEPT = (
     "investment_assistant.derivation",
     "investment_assistant.analysis.rules",
     "investment_assistant.analysis.screen_rules",
+    "investment_assistant.analysis.swings",
+    "investment_assistant.analysis.signals",
+    "investment_assistant.analysis.checkup",
+    "investment_assistant.analysis.background",
     "investment_assistant.analysis.regime",
     "investment_assistant.analysis.pool",
     "investment_assistant.execution.plan_levels",
     "investment_assistant.execution.entry_rules",
     "investment_assistant.execution.positions",
     "investment_assistant.execution.plan_line",
+    "investment_assistant.execution.targets",
     "investment_assistant.execution.research",
     "investment_assistant.execution.retrospect",
     "investment_assistant.execution.rotation",

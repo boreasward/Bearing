@@ -7,19 +7,24 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
+from investment_assistant.analysis.checkup import _signal_reason as signal_reason
+from investment_assistant.analysis.signals import signals_on
 from investment_assistant.config import AssistantConfig
 from investment_assistant.data import repo as data_repo
 from investment_assistant.data.calendar import add_trading_days, trading_days_between
 from investment_assistant.execution.account import ledger
 from investment_assistant.execution.basis import bars_as_of, price_as_of
 from investment_assistant.execution.plan_line import ENDED
+from investment_assistant.derivation.indicators._price_math import atr14
 from investment_assistant.execution.retrospect import NY, plan_record, rule_stats, week_bounds, weekly_summary
-from investment_assistant.facts import plan_repo
+from investment_assistant.facts import checkup_repo, plan_repo
 from investment_assistant.facts import repo as facts_repo
-from investment_assistant.facts import rotation as facts_rotation
+from investment_assistant.facts.checkups import signal_params, watch_industries
+from investment_assistant.facts.review import swing_low_since
 
-BARS_LIMIT = 400  # 单次读的日线根数上限；按计划各自窗口锚定后，窗口+持有尾巴远小于它（F6）
-RULE_KEYS = ("trigger_rules", "setup_tier", "industry")
+BARS_LIMIT = 400  # 单次读的日线根数上限；窗口+持有尾巴装得下（F6）
+HOLD_TAIL_SESSIONS = 120  # 假设结果最多往有效期之后推演这么多个交易日：老计划的复盘结果不随后续日线无限漂移
+RULE_KEYS = ("signal_kinds", "industry")
 
 
 def _attributed_trades(trades: list[dict], plan: dict, events: list[dict]) -> list[dict]:
@@ -33,11 +38,26 @@ def _attributed_trades(trades: list[dict], plan: dict, events: list[dict]) -> li
 
 
 def _bar_end(plan: dict, session: date) -> date:
-    """每份计划的日线读到它自己的有效期末尾加持有尾巴，不晚于复盘锚定的交易日：成交可
-    落在有效期最后一日，最多再持 ``max_hold_sessions`` 个交易日、卖出指令次日开盘离场，
-    再留一天余量。老计划的复盘结果不随后续日线漂移（F6）。"""
-    tail = add_trading_days(plan["valid_until"], int(plan["max_hold_sessions"] or 0) + 2)
+    """每份计划的日线读到它自己的有效期末尾加持有尾巴，不晚于复盘锚定的交易日：成交可落在有效期最后一日，
+    之后持有到趋势破坏或止损（没有天数上限），所以尾巴取 ``HOLD_TAIL_SESSIONS`` 个交易日再留余量。
+    老计划的复盘结果不随后续日线无限漂移（F6）。"""
+    tail = add_trading_days(plan["valid_until"], HOLD_TAIL_SESSIONS + 2)
     return min(tail, session)
+
+
+def _signal_context(params):
+    """The day's trend break, the swing low after the third target and the ATR for ``hypothetical``: the same
+    readings the daily review passes to ``holding_check``."""
+
+    def context(history: list[dict], since: date | None) -> dict:
+        found = {signal["kind"]: signal for signal in signals_on(history, params=params)}
+        return {
+            "trend_break": signal_reason(found["trend_break"]) if "trend_break" in found else None,
+            "swing_low": swing_low_since(history, since, params.swing_k),
+            "atr": atr14(history),
+        }
+
+    return context
 
 
 def _decimal_bars(rows: list[dict]) -> list[dict]:
@@ -55,10 +75,11 @@ def _decimal_bars(rows: list[dict]) -> list[dict]:
 
 
 def records(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConfig, limit: int | None = None) -> list[dict]:
-    """每份已结束计划一行（spec §5.1）：日线按各计划自己的窗口读到（F6）、候选行取保存
-    当天、trail_atr 取配置；成交按 F1 的归属规则取各计划自己的。日线换到计划价位所在的
+    """每份已结束计划一行（spec §5.1）：日线按各计划自己的窗口读到（F6）、旧计划的候选行取保存
+    当天；成交按 F1 的归属规则取各计划自己的。日线换到计划价位所在的
     口径（``_levels_day``）：计划结束后才发生的拆股不改它的价位，读到的日线却已是新口径。"""
-    trail_atr = Decimal(str(cfg.v3.trail_atr))
+    context = _signal_context(signal_params(cfg))
+    industries = watch_industries(conn)
     out: list[dict] = []
     trades_by_ticker: dict[str, list[dict]] = {}
     splits_by_ticker: dict[str, list] = {}
@@ -81,8 +102,9 @@ def records(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConfig, l
                 events=events,
                 trades=_attributed_trades(trades_by_ticker[ticker], plan, events),
                 bars=bars,
-                candidate=facts_repo.candidate_at(conn, plan["session"], ticker),
-                trail_atr=trail_atr,
+                candidate=None if plan["signal_kinds"] else facts_repo.candidate_at(conn, plan["session"], ticker),
+                context=context,
+                industry=industries.get(ticker.upper()),
             )
         )
     return out
@@ -127,11 +149,9 @@ def weekly_view(conn, *, week_end: date, cutoff_at: datetime, cfg: AssistantConf
         cutoff_at=cutoff_at,
     )
     end_ledger = _asof_ledger(conn, session=week_end, through=week_end, cutoff_at=cutoff_at)
-    candidates_week: list[dict] = []
+    signals_week: list[dict] = []
     for day in trading_days_between(week_start, week_end):
-        run = facts_repo.previous_ok_run(conn, before=add_trading_days(day, 1))
-        if run is not None and run["session"] == day:  # 当天有 ok 运行才取它的名单
-            candidates_week.extend(facts_repo.candidates(conn, run["run_id"]))
+        signals_week.extend(checkup_repo.signals_on(conn, day))
     summary = weekly_summary(
         records=all_records,
         week_start=week_start,
@@ -139,9 +159,8 @@ def weekly_view(conn, *, week_end: date, cutoff_at: datetime, cfg: AssistantConf
         equity_start=start_ledger["equity"],
         equity_end=end_ledger["equity"],
         realized_pnl=end_ledger["realized_pnl"] - start_ledger["realized_pnl"],
-        candidates_week=candidates_week,
+        signals_week=signals_week,
     )
-    summary["rotations"] = facts_rotation.week_rotations(conn, week_start=week_start, week_end=week_end)  # v3.3
     return summary
 
 
@@ -184,7 +203,6 @@ def retrospect_view(
                 for key in RULE_KEYS
             },
         },
-        "rotations": facts_rotation.rotation_view(conn, session=session, cutoff_at=cutoff_at, cfg=cfg, limit=limit),
         "empty": not all_records,
         "min_sample": cfg.v3.retro_min_sample,
         "note": "规则未经验证；样本不足的组不给数",

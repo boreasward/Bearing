@@ -1,5 +1,5 @@
-"""Retrospect pure functions (spec §5): validity window, deviation tags, the hypothetical
-simulation, the plan record, week bounds, weekly summary and rule statistics."""
+"""Retrospect pure functions (spec §5; v3.5 spec §5.5, §5.7): validity window, deviation tags, the hypothetical
+simulation through the staged exits, the plan record, week bounds, weekly summary and rule statistics."""
 
 from datetime import date, datetime
 from decimal import Decimal as D
@@ -21,6 +21,9 @@ def _plan(**over):
         "entry_high": D("32.10"),
         "stop": D("31.20"),
         "target1": D("34.00"),
+        "target2": None,
+        "target3": None,
+        "signal_kinds": None,
         "initial_stop": D("31.20"),
         "atr": D("1.00"),
         "trailing": False,
@@ -35,6 +38,11 @@ def _plan(**over):
     }
     row.update(over)
     return row
+
+
+def no_signals(history, since):
+    """The check-up readings of a quiet day: no trend break, no swing low after the third target."""
+    return {"trend_break": None, "swing_low": None, "atr": D("1.00")}
 
 
 def _bar(day, *, open_, high, low, close):
@@ -88,7 +96,7 @@ def _record(**over):
         "tags": [],
         "followed": True,
         "hypothetical": None,
-        "groups": {"trigger_rules": [], "setup_tier": None, "industry": None},
+        "groups": {"signal_kinds": [], "industry": None},
     }
     row.update(over)
     return row
@@ -114,7 +122,7 @@ def test_window_spans_from_first_validity_to_last_valid_until():
         trades=[],
         bars=bars[:1],
         candidate=None,
-        trail_atr=D(2),
+        context=no_signals,
     )
     assert record["planned"]["valid_from"] == date(2026, 11, 3) and record["planned"]["valid_until"] == date(
         2026, 11, 13
@@ -155,7 +163,7 @@ def test_tags_each_code_once():
         trades=[],
         bars=miss,
         candidate=None,
-        trail_atr=D(2),
+        context=no_signals,
     )
     assert record["tags"] == [{"code": "not_filled", "text": "未买入：价格未进入场区间", "sessions": None}]
     assert record["followed"] is True
@@ -300,7 +308,7 @@ def test_hypothetical_fill_then_initial_stop_gap_exit():
         _bar(date(2026, 11, 3), open_="32.00", high="32.50", low="31.90", close="32.00"),
         _bar(date(2026, 11, 4), open_="31.00", high="31.10", low="30.80", close="30.90"),
     ]
-    out = retrospect.hypothetical(plan=plan, bars=bars, trail_atr=D(2))
+    out = retrospect.hypothetical(plan=plan, bars=bars, context=no_signals)
     assert out == {
         "status": "exited",
         "reason": None,
@@ -316,7 +324,7 @@ def test_hypothetical_fill_then_initial_stop_gap_exit():
 
 def test_hypothetical_close_below_stop_before_fill():
     bars = [_bar(date(2026, 11, 3), open_="32.50", high="32.60", low="32.40", close="31.00")]
-    out = retrospect.hypothetical(plan=_plan(status="invalidated"), bars=bars, trail_atr=D(2))
+    out = retrospect.hypothetical(plan=_plan(status="invalidated"), bars=bars, context=no_signals)
     assert out["status"] == "not_filled" and out["reason"] == "close_below_stop"
     assert out["fill_session"] is None and out["r_multiple"] is None
 
@@ -326,38 +334,85 @@ def test_hypothetical_never_in_zone():
         _bar(date(2026, 11, day), open_="32.50", high="32.80", low="32.30", close="32.60")
         for day in (3, 4, 5, 6)  # 窗口到 11-09，走完没成交
     ]
-    out = retrospect.hypothetical(plan=_plan(status="expired"), bars=bars, trail_atr=D(2))
+    out = retrospect.hypothetical(plan=_plan(status="expired"), bars=bars, context=no_signals)
     assert out["status"] == "not_filled" and out["reason"] == "never_in_zone"
 
 
-def test_hypothetical_trailing_and_max_hold_next_open():
-    trail_bars = [
+def _staged_plan(**over):
+    return _plan(**{"status": "expired", "target1": D("34.00"), "target2": D("35.00"), "target3": D("36.00"),
+                    "shares": 90, **over})  # fmt: skip
+
+
+def test_hypothetical_staged_exits_sell_a_third_at_the_next_open_then_stop_at_cost():
+    """90 股：第一目标位当天最高 34.20 ≥ 34，次日开盘卖 30 股（34.30），止损抬到成本 32.00；再下一天最低
+    31.90 ≤ 32.00，剩余 60 股按 min(开盘, 止损) = 32.00 卖出。R = 30 × 2.30 / (90 × 0.80) = 0.96。"""
+    bars = [
         _bar(date(2026, 11, 3), open_="32.00", high="32.50", low="31.90", close="32.00"),
-        _bar(
-            date(2026, 11, 4), open_="32.50", high="34.50", low="32.40", close="34.50"
-        ),  # 触及目标 → 移动止损上移到 34.50 − 2×1 = 32.50
-        _bar(date(2026, 11, 5), open_="32.45", high="32.60", low="32.30", close="32.40"),  # 低点 32.30 触及 32.50
+        _bar(date(2026, 11, 4), open_="32.50", high="34.20", low="32.40", close="34.00"),
+        _bar(date(2026, 11, 5), open_="34.30", high="34.50", low="33.00", close="34.00"),
+        _bar(date(2026, 11, 6), open_="33.00", high="33.20", low="31.90", close="32.10"),
     ]
-    out = retrospect.hypothetical(plan=_plan(status="expired"), bars=trail_bars, trail_atr=D(2))
+    out = retrospect.hypothetical(plan=_staged_plan(), bars=bars, context=no_signals)
     assert out["status"] == "exited" and out["exit_reason"] == "trailing_stop"
-    assert out["exit_session"] == date(2026, 11, 5) and out["exit_price"] == D("32.45")
-    assert out["r_multiple"] == D("0.56")  # (32.45 − 32.00) / 0.80 = 0.5625 → 0.56
-    assert out["sessions_held"] == 2
-    # 持有到期 → 下一根日线的 open 离场
-    hold_bars = [
+    assert out["exit_session"] == date(2026, 11, 6) and out["exit_price"] == D("32.00")
+    assert out["r_multiple"] == D("0.96") and out["sessions_held"] == 3
+
+
+def test_hypothetical_all_three_targets_then_the_trail_follows_the_swing_low():
+    """到第三目标位那天起，止损抬到第二目标位；之后确认的波段低点（context 给）下方 0.25 ATR 再抬。"""
+    seen = []
+
+    def context(history, since):
+        seen.append(since)
+        low = D("36.50") if since is not None else None
+        return {"trend_break": None, "swing_low": low, "atr": D("1.00")}
+
+    bars = [
         _bar(date(2026, 11, 3), open_="32.00", high="32.50", low="31.90", close="32.00"),
-        _bar(date(2026, 11, 4), open_="32.20", high="32.50", low="32.10", close="32.50"),
-        _bar(date(2026, 11, 5), open_="32.40", high="32.60", low="32.30", close="32.40"),  # held_sessions=2 → 卖出指令
-        _bar(date(2026, 11, 6), open_="33.10", high="33.20", low="32.90", close="33.00"),
+        _bar(date(2026, 11, 4), open_="32.50", high="36.50", low="32.40", close="36.40"),  # 一天跨三个目标位
+        _bar(date(2026, 11, 5), open_="36.40", high="36.90", low="36.30", close="36.80"),  # 开盘卖两档；有了新低点
+        _bar(date(2026, 11, 6), open_="36.80", high="37.00", low="36.20", close="37.00"),  # 低点 36.20 ≤ 止损 36.25
     ]
-    out = retrospect.hypothetical(plan=_plan(status="expired", max_hold_sessions=2), bars=hold_bars, trail_atr=D(2))
-    assert out["status"] == "exited" and out["exit_reason"] == "max_hold"
-    assert out["exit_session"] == date(2026, 11, 6) and out["exit_price"] == D("33.10")
-    assert out["r_multiple"] == D("1.38")  # (33.10 − 32.00) / 0.80 = 1.375 → 1.38
-    assert out["sessions_held"] == 3
-    # 卖出指令落在最后一根日线上（没有下一根）→ 进行中
-    out = retrospect.hypothetical(plan=_plan(status="expired", max_hold_sessions=2), bars=hold_bars[:3], trail_atr=D(2))
-    assert out["status"] == "unfinished" and out["exit_reason"] is None
+    out = retrospect.hypothetical(plan=_staged_plan(), bars=bars, context=context)
+    assert seen[:3] == [None, None, date(2026, 11, 4)]  # 第三目标位那天之后才把 since 交给 context
+    assert out["status"] == "exited" and out["exit_reason"] == "trailing_stop"
+    # 第 2 天开盘卖 30 + 30 股（36.00 目标位当天不再卖）；第 3 天止损 36.25 = 36.50 − 0.25 × 1，按 min(开盘 36.80, 36.25)
+    assert out["exit_price"] == D("36.25")
+    gained = 60 * (D("36.40") - D("32.00")) + 30 * (D("36.25") - D("32.00"))
+    assert out["r_multiple"] == (gained / (90 * D("0.80"))).quantize(D("0.01"))
+
+
+def test_hypothetical_trend_break_sells_the_rest_at_the_next_open():
+    def context(history, since):
+        broke = history[-1]["price_date"] == date(2026, 11, 4)
+        return {"trend_break": "趋势破坏：x" if broke else None, "swing_low": None, "atr": D("1.00")}
+
+    bars = [
+        _bar(date(2026, 11, 3), open_="32.00", high="32.50", low="31.90", close="32.00"),
+        _bar(date(2026, 11, 4), open_="32.20", high="32.60", low="32.00", close="32.30"),  # 趋势破坏
+        _bar(date(2026, 11, 5), open_="32.80", high="33.00", low="32.70", close="32.90"),  # 次日开盘全卖
+    ]
+    out = retrospect.hypothetical(plan=_staged_plan(), bars=bars, context=context)
+    assert out["status"] == "exited" and out["exit_reason"] == "trend_broken"
+    assert out["exit_session"] == date(2026, 11, 5) and out["exit_price"] == D("32.80")
+    assert out["r_multiple"] == D("1.00")  # (32.80 − 32.00) / 0.80
+    # 趋势破坏落在最后一根日线上（没有下一根）→ 进行中
+    open_ended = retrospect.hypothetical(plan=_staged_plan(), bars=bars[:2], context=context)
+    assert open_ended["status"] == "unfinished" and open_ended["exit_reason"] is None
+
+
+def test_hypothetical_small_positions_are_not_split_below_one_share():
+    """1 股不分批：到第一目标位只抬止损；2 股第一目标位卖 1 股、第二目标位不卖。"""
+    bars = [
+        _bar(date(2026, 11, 3), open_="32.00", high="32.50", low="31.90", close="32.00"),
+        _bar(date(2026, 11, 4), open_="32.50", high="35.20", low="32.40", close="35.00"),  # 第一、第二目标位
+        _bar(date(2026, 11, 5), open_="35.10", high="35.30", low="34.90", close="35.20"),
+    ]
+    one = retrospect.hypothetical(plan=_staged_plan(shares=1), bars=bars, context=no_signals)
+    assert one["status"] == "unfinished" and one["r_multiple"] == D("4.00")  # 全部按最后收盘 35.20：3.20 / 0.80
+    two = retrospect.hypothetical(plan=_staged_plan(shares=2), bars=bars, context=no_signals)
+    # 第一目标位卖 1 股（次日开盘 35.10，赚 3.10），第二目标位不再卖；剩 1 股按最后收盘 35.20 算（赚 3.20）
+    assert two["r_multiple"] == D("3.94")  # 6.30 / (2 × 0.80)
 
 
 def test_hypothetical_unfinished_marks_to_last_close():
@@ -366,7 +421,7 @@ def test_hypothetical_unfinished_marks_to_last_close():
         _bar(date(2026, 11, 4), open_="32.30", high="32.80", low="32.20", close="32.80"),
         _bar(date(2026, 11, 5), open_="32.80", high="33.10", low="32.70", close="33.00"),
     ]
-    out = retrospect.hypothetical(plan=_plan(status="expired"), bars=bars, trail_atr=D(2))
+    out = retrospect.hypothetical(plan=_plan(status="expired"), bars=bars, context=no_signals)
     assert out["status"] == "unfinished" and out["reason"] is None
     assert out["exit_session"] == date(2026, 11, 5) and out["exit_price"] == D("33.00")
     assert out["sessions_held"] == 2 and out["r_multiple"] == D("1.25")
@@ -401,7 +456,7 @@ def test_plan_record_origin_kinds_and_groups():
         ],
         bars=bars,
         candidate=candidate,
-        trail_atr=D(2),
+        context=no_signals,
     )
     assert record == {
         "plan_id": 21,
@@ -417,6 +472,8 @@ def test_plan_record_origin_kinds_and_groups():
             "entry_high": D("32.10"),
             "initial_stop": D("31.20"),
             "target1": D("34.00"),
+            "target2": None,
+            "target3": None,
             "valid_from": date(2026, 11, 3),
             "valid_until": date(2026, 11, 9),
             "shares": 100,
@@ -433,25 +490,21 @@ def test_plan_record_origin_kinds_and_groups():
         "tags": [],
         "followed": True,
         "hypothetical": None,  # closed 不算假设结果
-        "groups": {
-            "trigger_rules": ["pullback", "trend_reclaim"],
-            "setup_tier": "favorable",
-            "industry": "半导体",
-        },
+        "groups": {"signal_kinds": ["pullback", "trend_reclaim"], "industry": "半导体"},  # 旧计划：沿用旧触发规则标签
     }
     # candidate 缺失 → 空分组
     no_candidate = retrospect.plan_record(
-        plan=_plan(status="expired"), events=[], trades=[], bars=bars[:1], candidate=None, trail_atr=D(2)
+        plan=_plan(status="expired"), events=[], trades=[], bars=bars[:1], candidate=None, context=no_signals
     )
     assert no_candidate["origin_kind"] == "rule"
-    assert no_candidate["groups"] == {"trigger_rules": [], "setup_tier": None, "industry": None}
+    assert no_candidate["groups"] == {"signal_kinds": [], "industry": None}
     assert no_candidate["hypothetical"] is not None  # 没买的计划算假设结果
-    # 研究转成的计划 → 三项「用户研究」
+    # 研究转成的计划 → 「用户研究」
     research = retrospect.plan_record(
-        plan=_plan(status="expired", research_id=5), events=[], trades=[], bars=bars[:1], candidate=None, trail_atr=D(2)
+        plan=_plan(status="expired", research_id=5), events=[], trades=[], bars=bars[:1], candidate=None, context=no_signals
     )
     assert research["origin_kind"] == "research"
-    assert research["groups"] == {"trigger_rules": ["用户研究"], "setup_tier": "用户研究", "industry": "用户研究"}
+    assert research["groups"] == {"signal_kinds": ["用户研究"], "industry": "用户研究"}
     # 补录 → origin_kind adopted、R 倍数「补录，不计」、无标签、无假设结果
     adopted = retrospect.plan_record(
         plan=_plan(kind="adopted", status="closed", outcome={"r_multiple": None, "r_text": "补录，不计"}),
@@ -459,10 +512,54 @@ def test_plan_record_origin_kinds_and_groups():
         trades=[_trade("buy", date(2026, 11, 3), "32.00", 100), _trade("sell", date(2026, 11, 6), "32.50", 100)],
         bars=bars,
         candidate=None,
-        trail_atr=D(2),
+        context=no_signals,
     )
     assert adopted["origin_kind"] == "adopted" and adopted["r_text"] == "补录，不计"
     assert adopted["tags"] == [] and adopted["hypothetical"] is None
+
+
+def test_new_plans_group_by_signal_kind_old_plans_keep_labels():
+    """有 signal_kinds 的新计划按信号类型（中文）分组，行业取传进来的；旧计划（没有 signal_kinds）仍按候选行的
+    旧触发规则标签分组，不会被翻成信号类型。"""
+    bars = [_bar(date(2026, 11, 3), open_="32.00", high="32.20", low="31.90", close="32.00")]
+    new = retrospect.plan_record(
+        plan=_plan(status="expired", signal_kinds=["pullback_end", "range_breakout"]),
+        events=[],
+        trades=[],
+        bars=bars,
+        candidate={"trigger_rules": ["volume_breakout"], "industry": "不该用"},  # 新计划不看候选行
+        context=no_signals,
+        industry="半导体",
+    )
+    assert new["origin_kind"] == "signal"
+    assert new["groups"] == {"signal_kinds": ["回调结束", "整理突破"], "industry": "半导体"}
+    old = retrospect.plan_record(
+        plan=_plan(status="expired"),
+        events=[],
+        trades=[],
+        bars=bars,
+        candidate={"trigger_rules": ["volume_breakout"], "industry": "软件"},
+        context=no_signals,
+        industry="半导体",  # 旧计划取候选行的行业
+    )
+    assert old["origin_kind"] == "rule"
+    assert old["groups"] == {"signal_kinds": ["volume_breakout"], "industry": "软件"}
+    stats = retrospect.rule_stats(
+        [
+            _record(r_multiple=D("1.00"), groups=new["groups"]),
+            _record(r_multiple=D("-1.00"), groups=old["groups"]),
+        ],
+        key="signal_kinds",
+        realized=True,
+        min_sample=1,
+    )
+    assert {row["group"] for row in stats} == {"回调结束", "整理突破", "volume_breakout"}
+
+
+def test_signal_kind_text_matches_the_analysis_table():
+    from investment_assistant.analysis.signals import SIGNAL_TEXT
+
+    assert retrospect.SIGNAL_KIND_TEXT == SIGNAL_TEXT
 
 
 def test_is_week_end_and_bounds():
@@ -507,17 +604,11 @@ def test_weekly_summary_counts_and_lists():
             ticker="NVDA", ended_session=date(2026, 11, 13), r_multiple=D("9.99"), outcome={"exit_reason": "manual"}
         ),  # 下周，不计
     ]
-    candidates_week = [
-        {"session": date(2026, 11, 2), "ticker": "MSFT", "detail": {"streak": 1}},
-        {"session": date(2026, 11, 3), "ticker": "MSFT", "detail": {"streak": 2}},
-        {"session": date(2026, 11, 4), "ticker": "MSFT", "detail": {"streak": 3}},
-        {"session": date(2026, 11, 5), "ticker": "MSFT", "detail": {"streak": 4}},
-        {"session": date(2026, 11, 6), "ticker": "MSFT", "detail": {"streak": 5}},
-        {"session": date(2026, 11, 2), "ticker": "NVDA", "detail": {"streak": 3}},
-        {"session": date(2026, 11, 3), "ticker": "NVDA", "detail": {"streak": 4}},
-        {"session": date(2026, 11, 2), "ticker": "ORCL", "detail": {"streak": 5}},
-        {"session": date(2026, 11, 4), "ticker": "ORCL", "detail": {"streak": 1}},  # 掉出又回来
-        {"session": date(2026, 11, 6), "ticker": "ORCL", "detail": {"streak": 1}},  # 又一次
+    signals_week = [
+        {"ticker": "MSFT", "session": date(2026, 11, 2), "kind": "pullback_end", "outcome": "planned"},
+        {"ticker": "NVDA", "session": date(2026, 11, 3), "kind": "pullback_end", "outcome": "vetoed"},
+        {"ticker": "ORCL", "session": date(2026, 11, 4), "kind": "range_breakout", "outcome": None},
+        {"ticker": "AAPL", "session": date(2026, 11, 5), "kind": "trend_break", "outcome": None},
     ]
     weekly = retrospect.weekly_summary(
         records=records,
@@ -526,7 +617,7 @@ def test_weekly_summary_counts_and_lists():
         equity_start=D("12000.00"),
         equity_end=D("12500.50"),
         realized_pnl=D("300.00"),
-        candidates_week=candidates_week,
+        signals_week=signals_week,
     )
     assert weekly["ended"] == 3 and weekly["followed"] == 2 and weekly["deviated"] == 1
     assert weekly["tag_counts"] == {"早卖": 1}  # not_filled 不算偏差标签
@@ -545,7 +636,15 @@ def test_weekly_summary_counts_and_lists():
     ]
     assert weekly["equity_start"] == D("12000.00") and weekly["equity_end"] == D("12500.50")
     assert weekly["realized_pnl"] == D("300.00")
-    assert weekly["listing"] == {"new": ["MSFT"], "dropped": ["NVDA"], "most_relisted": "ORCL"}
+    assert weekly["signals"] == {
+        "total": 4,
+        "kinds": [
+            {"kind": "pullback_end", "text": "回调结束", "count": 2, "planned": 1},
+            {"kind": "range_breakout", "text": "整理突破", "count": 1, "planned": 0},
+            {"kind": "trend_break", "text": "趋势破坏", "count": 1, "planned": 0},
+        ],
+    }
+    assert "listing" not in weekly
     assert weekly["week_start"] == date(2026, 11, 2) and weekly["week_end"] == date(2026, 11, 6)
 
 
@@ -574,7 +673,7 @@ def test_plan_record_normalizes_repo_round_tripped_r_multiple():
         ],
         bars=[],
         candidate={"trigger_rules": ["pullback"], "setup_tier": "favorable", "industry": "半导体"},
-        trail_atr=D(2),
+        context=no_signals,
     )
     assert isinstance(record["r_multiple"], D) and record["r_multiple"] == D("1.25")
     weekly = retrospect.weekly_summary(
@@ -584,10 +683,10 @@ def test_plan_record_normalizes_repo_round_tripped_r_multiple():
         equity_start=None,
         equity_end=None,
         realized_pnl=D(0),
-        candidates_week=[],
+        signals_week=[],
     )
     assert weekly["total_r"] == D("1.25")
-    stats = retrospect.rule_stats([record], key="trigger_rules", realized=True, min_sample=1)
+    stats = retrospect.rule_stats([record], key="signal_kinds", realized=True, min_sample=1)
     assert stats[0]["total_r"] == D("1.25") and stats[0]["win_rate"] == D(1)
 
 
@@ -600,7 +699,7 @@ def test_weekly_deviated_counts_only_tagged_plans():
         trades=[],
         bars=touch,
         candidate=None,
-        trail_atr=D(2),
+        context=no_signals,
     )
     assert record["tags"] == [] and record["followed"] is False  # 没标签、也不算照做
     weekly = retrospect.weekly_summary(
@@ -610,42 +709,23 @@ def test_weekly_deviated_counts_only_tagged_plans():
         equity_start=None,
         equity_end=None,
         realized_pnl=D(0),
-        candidates_week=[],
+        signals_week=[],
     )
     assert weekly["ended"] == 1 and weekly["followed"] == 0
     assert weekly["deviated"] == 0  # 有偏差 ≠ 不照做：只有打了偏差标签才算
 
 
-def test_listing_uses_trading_calendar_across_empty_sessions():
-    """名单推导用交易日本历而不是候选行的日期集：最后一个交易日整天空缺照报掉出；周中空缺算再上榜。"""
-    # 周一在榜、之后整周没有候选行 → 掉出（只看候选行日期的实现会漏）
-    final_empty = retrospect.weekly_summary(
+def test_weekly_signals_are_empty_without_signals():
+    weekly = retrospect.weekly_summary(
         records=[],
         week_start=date(2026, 11, 2),
         week_end=date(2026, 11, 6),
         equity_start=None,
         equity_end=None,
         realized_pnl=D(0),
-        candidates_week=[{"session": date(2026, 11, 2), "ticker": "AMD", "detail": {"streak": 3}}],
+        signals_week=[],
     )
-    assert final_empty["listing"]["dropped"] == ["AMD"]
-    # 周一在榜、周二空缺、周三回榜 → 周二的空缺算一次再上榜
-    middle_empty = retrospect.weekly_summary(
-        records=[],
-        week_start=date(2026, 11, 2),
-        week_end=date(2026, 11, 6),
-        equity_start=None,
-        equity_end=None,
-        realized_pnl=D(0),
-        candidates_week=[
-            {"session": date(2026, 11, 2), "ticker": "AMD", "detail": {"streak": 3}},
-            {"session": date(2026, 11, 4), "ticker": "AMD", "detail": {"streak": 1}},
-            {"session": date(2026, 11, 5), "ticker": "AMD", "detail": {"streak": 2}},
-            {"session": date(2026, 11, 6), "ticker": "AMD", "detail": {"streak": 3}},
-        ],
-    )
-    assert middle_empty["listing"]["most_relisted"] == "AMD"
-    assert middle_empty["listing"]["dropped"] == []
+    assert weekly["signals"] == {"total": 0, "kinds": []}
 
 
 def test_rule_stats_threshold_and_separation():
@@ -653,17 +733,17 @@ def test_rule_stats_threshold_and_separation():
         _record(
             ticker="A",
             r_multiple=D("1.50"),
-            groups={"trigger_rules": ["pullback"], "setup_tier": None, "industry": None},
+            groups={"signal_kinds": ["pullback"], "industry": None},
         ),
         _record(
             ticker="B",
             r_multiple=D("-0.50"),
-            groups={"trigger_rules": ["pullback"], "setup_tier": None, "industry": None},
+            groups={"signal_kinds": ["pullback"], "industry": None},
         ),
         _record(
             ticker="C",
             r_multiple=D("2.00"),
-            groups={"trigger_rules": ["trend_reclaim"], "setup_tier": None, "industry": None},
+            groups={"signal_kinds": ["trend_reclaim"], "industry": None},
         ),
         # 没买的计划只有假设结果：realized 不计、hypothetical 计
         _record(
@@ -671,29 +751,29 @@ def test_rule_stats_threshold_and_separation():
             status="expired",
             r_multiple=None,
             hypothetical={"status": "exited", "r_multiple": D("3.00")},
-            groups={"trigger_rules": ["pullback"], "setup_tier": None, "industry": None},
+            groups={"signal_kinds": ["pullback"], "industry": None},
         ),
         # 假设结果未离场 / 补录已平仓：两边都不计
         _record(
             ticker="E",
             status="expired",
             hypothetical={"status": "unfinished", "r_multiple": D("9.99")},
-            groups={"trigger_rules": ["trend_reclaim"], "setup_tier": None, "industry": None},
+            groups={"signal_kinds": ["trend_reclaim"], "industry": None},
         ),
         _record(
             ticker="F",
             kind="adopted",
             r_multiple=None,
-            groups={"trigger_rules": ["pullback"], "setup_tier": None, "industry": None},
+            groups={"signal_kinds": ["pullback"], "industry": None},
         ),
-        # 一份计划进多组（trigger_rules 两条）
+        # 一份计划进多组（signal_kinds 两条）
         _record(
             ticker="G",
             r_multiple=D("1.00"),
-            groups={"trigger_rules": ["a_rule", "b_rule"], "setup_tier": None, "industry": None},
+            groups={"signal_kinds": ["a_rule", "b_rule"], "industry": None},
         ),
     ]
-    realized = retrospect.rule_stats(records, key="trigger_rules", realized=True, min_sample=2)
+    realized = retrospect.rule_stats(records, key="signal_kinds", realized=True, min_sample=2)
     assert realized == [
         {
             "group": "pullback",
@@ -708,20 +788,20 @@ def test_rule_stats_threshold_and_separation():
         {"group": "trend_reclaim", "sample": 1, "win_rate": None, "avg_r": None, "total_r": None, "insufficient": True},
     ]
     # 假设结果表与真实表互不相加：pullback 只有 D 一份（不足门槛）
-    hypothetical = retrospect.rule_stats(records, key="trigger_rules", realized=False, min_sample=2)
+    hypothetical = retrospect.rule_stats(records, key="signal_kinds", realized=False, min_sample=2)
     assert hypothetical == [
         {"group": "pullback", "sample": 1, "win_rate": None, "avg_r": None, "total_r": None, "insufficient": True}
     ]
-    # setup_tier / industry 单值分组照常
+    # industry 单值分组照常
     tiers = retrospect.rule_stats(
-        [_record(r_multiple=D("1.00"), groups={"trigger_rules": [], "setup_tier": "favorable", "industry": None})],
-        key="setup_tier",
+        [_record(r_multiple=D("1.00"), groups={"signal_kinds": [], "industry": "半导体"})],
+        key="industry",
         realized=True,
         min_sample=1,
     )
     assert tiers == [
         {
-            "group": "favorable",
+            "group": "半导体",
             "sample": 1,
             "win_rate": D(1),
             "avg_r": D("1.00"),

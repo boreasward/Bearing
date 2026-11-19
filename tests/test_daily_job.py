@@ -1,6 +1,6 @@
 """每日任务（库测试，真实 run_facts、collect=False）：错误日推送一次且首行「今天无法检查止损」；
 同交易日重跑不重复推送（A16）；先错后成再推一次、第三次不推（A22）；未选模型不推送；busy 退出码 3；
-runtime 报错时最终简报仍含宿主部分与「未完成」（A17）。"""
+runtime 报错时最终简报仍含宿主部分与「未完成」（A17）；会话结束与无模型日把还空着的买入信号记成「未处理」。"""
 
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -22,19 +22,16 @@ NOW_FRIDAY = datetime(2026, 11, 7, 3, 30, tzinfo=UTC)
 SPEC = RuntimeSpec(runtime="fake", provider="prov-x", model="model-x")
 SEEN_AT = NOW - timedelta(hours=1)
 STOCKS = ("AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "META", "TSLA", "INTC")
-BREAKOUTS = ("AAPL", "MSFT")
 
 
 def cfg_at(tmp_path, **v3_kwargs):
     return AssistantConfig(v3=V3Config(briefs_dir=str(tmp_path / "rb" / "briefs"), **v3_kwargs))
 
 
-def seed_bars(conn, tickers, *, breakout=(), end=SESSION):
+def seed_bars(conn, tickers, *, end=SESSION):
     for ticker in tickers:
         for i in range(300):
-            close, volume = (
-                (110.0, 3_000_000) if i == 299 and ticker in breakout else (100.0 + (i % 5) * 0.05, 1_000_000)
-            )
+            close, volume = 100.0 + (i % 5) * 0.05, 1_000_000
             conn.execute(
                 "INSERT INTO price_bars (ticker, price_date, open, high, low, close, adj_close, volume, "
                 "source, revision, fetched_at) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'yfinance', 1, %s)",
@@ -65,19 +62,22 @@ class Recorder:
 
 
 def completing_runtime(session=SESSION):
-    """一轮把当天待办做完：两只候选各存 unknown 结论 + 一句话总结。"""
+    """一轮把当天待办做完：没有持仓复查、没有信号，只剩一句话总结。"""
 
     def script(prompt: str):
-        return [
-            ("call", "save_verdict", {"ticker": "AAPL", "verdict": "unknown", "reasons": "数据不足"}),
-            ("call", "save_verdict", {"ticker": "MSFT", "verdict": "unknown", "reasons": "数据不足"}),
-            ("call", "save_summary", {"text": "今天两只都无法判断，未出新计划。"}),
-            RuntimeEvent("done"),
-        ]
+        return [("call", "save_summary", {"text": "今天没有新信号，持仓不变。"}), RuntimeEvent("done")]
 
     return FakeRuntime(
         script, env=lambda: make_env(session=session, mode="brief", agent_session=f"brief-{session.isoformat()}-1")
     )
+
+
+def seed_signal_stock(conn, ticker="WATC"):
+    """一只名单股票，SESSION 当天是回调结束信号日（买入信号，结果空着等 agent）。"""
+    from checkup_support import SEEN, signal_shape, store, watch
+
+    watch(conn, ticker)
+    store(conn, ticker, signal_shape(), now=SEEN)
 
 
 def seed_holding(conn):
@@ -149,7 +149,7 @@ def test_error_day_pushes_once_with_stop_warning_line(v3_tx, tmp_path):
 
     cfg = cfg_at(tmp_path)
     with core_tx._tx() as conn:
-        seed_bars(conn, [t for t in market_ticklers(cfg) if t != "SPY"], breakout=BREAKOUTS)
+        seed_bars(conn, [t for t in market_ticklers(cfg) if t != "SPY"])
         seed_holding(conn)
     v3_tx.commit()
     client = Recorder()
@@ -176,7 +176,7 @@ def test_same_session_rerun_does_not_repush(v3_tx, tmp_path):
 
     cfg = cfg_at(tmp_path)
     with core_tx._tx() as conn:
-        seed_bars(conn, market_ticklers(cfg), breakout=BREAKOUTS)
+        seed_bars(conn, market_ticklers(cfg))
     v3_tx.commit()
     client = Recorder()
     first = run_daily_with(cfg, client, runtime=completing_runtime(), budget_seconds=60)
@@ -195,7 +195,7 @@ def test_error_then_success_pushes_again_then_stops(v3_tx, tmp_path):
 
     cfg = cfg_at(tmp_path)
     with core_tx._tx() as conn:
-        seed_bars(conn, [t for t in market_ticklers(cfg) if t != "SPY"], breakout=BREAKOUTS)
+        seed_bars(conn, [t for t in market_ticklers(cfg) if t != "SPY"])
     v3_tx.commit()
     client = Recorder()
     assert run_daily_with(cfg, client)["status"] == "error"
@@ -213,9 +213,12 @@ def test_error_then_success_pushes_again_then_stops(v3_tx, tmp_path):
 def test_no_model_keeps_draft_note_and_skips_push(v3_tx, tmp_path):
     import investment_assistant.core.tx as core_tx
 
+    from investment_assistant.facts import checkup_repo
+
     cfg = cfg_at(tmp_path)
     with core_tx._tx() as conn:
-        seed_bars(conn, market_ticklers(cfg), breakout=BREAKOUTS)
+        seed_bars(conn, market_ticklers(cfg))
+        seed_signal_stock(conn)
     v3_tx.commit()
     client = Recorder()
     result = run_daily(cfg=cfg, spec=None, client=client)
@@ -225,7 +228,14 @@ def test_no_model_keeps_draft_note_and_skips_push(v3_tx, tmp_path):
     assert "未选定模型，二次确认未做" in final_md
     with core_tx.read_only_tx() as conn:
         row = plan_repo.brief(conn, SESSION)
+        signals = checkup_repo.signals_on(conn, SESSION)
     assert row is not None and row["status"] == "draft" and row["final_md"] == final_md
+    # 无模型日也要收尾：信号照记，标「未处理」，不出计划，简报如实列出
+    assert [(s["ticker"], s["kind"], s["outcome"], s["plan_id"]) for s in signals] == [
+        ("WATC", "pullback_end", "unprocessed", None)
+    ]
+    assert "- 未处理：WATC（回调结束），当天没有结论，不出计划" in final_md.splitlines()
+    assert "- WATC：回调结束，收盘 150.50，信号止损 145.91 → 未处理" in final_md.splitlines()
 
 
 def run_daily(**kwargs):
@@ -246,13 +256,16 @@ def test_busy_returns_busy_and_exit_code_3(v3_tx, tmp_path):
 
 
 def test_runtime_error_final_brief_keeps_host_parts(v3_tx, tmp_path):
-    """A17：模型吐 error——草稿与最终简报的宿主部分齐全，未完成项写明，退出码仍为 0。"""
+    """A17：模型吐 error——草稿与最终简报的宿主部分齐全，未完成项写明，退出码仍为 0；预算内没处理的买入信号记成
+    「未处理」并列在「今天下不了结论的」里。"""
     import investment_assistant.core.tx as core_tx
+    from investment_assistant.facts import checkup_repo
 
     cfg = cfg_at(tmp_path)
     with core_tx._tx() as conn:
-        seed_bars(conn, market_ticklers(cfg), breakout=BREAKOUTS)
+        seed_bars(conn, market_ticklers(cfg))
         seed_holding(conn)
+        seed_signal_stock(conn)
     v3_tx.commit()
     client = Recorder()
     attempt = {"n": 0}
@@ -270,10 +283,15 @@ def test_runtime_error_final_brief_keeps_host_parts(v3_tx, tmp_path):
         final_md = fh.read()
     assert "## 今日操作" in final_md and "AAPL：止损已触及，未见卖出记录" in final_md
     assert "- 未完成：持仓复查 AAPL" in final_md
+    assert "- 未处理：WATC（回调结束），当天没有结论，不出计划" in final_md  # 会话结束时还空着的信号：未处理
     assert len(client.sent) == 1 and "止损已触及" in client.sent[0][1]
+    assert "新信号 WATC：回调结束 → 未处理" in client.sent[0][1]
     with core_tx.read_only_tx() as conn:
         row = plan_repo.brief(conn, SESSION)
+        outcomes = {s["ticker"]: s["outcome"] for s in checkup_repo.signals_on(conn, SESSION)}
     assert row is not None and row["error"] and row["usage"] == {"input": 0, "output": 0, "total": 0}
+    # AAPL 这天也出了整理突破（突破日 K 线），但它有持有中的计划：结果是「已有计划」，不归 agent 管
+    assert outcomes == {"AAPL": "active_plan", "WATC": "unprocessed"}
 
 
 def test_cli_argument_errors_exit_2(capsys):
@@ -305,7 +323,7 @@ def test_week_end_writes_and_pushes_weekly_once(v3_tx, tmp_path):
 
     cfg = cfg_at(tmp_path)
     with core_tx._tx() as conn:
-        seed_bars(conn, market_ticklers(cfg), breakout=BREAKOUTS, end=FRIDAY)
+        seed_bars(conn, market_ticklers(cfg), end=FRIDAY)
     v3_tx.commit()
     client = Recorder()
     first = run_daily_with(cfg, client, now=NOW_FRIDAY, runtime=completing_runtime(FRIDAY), budget_seconds=60)
@@ -341,7 +359,7 @@ def test_midweek_has_no_weekly(v3_tx, tmp_path):
     import investment_assistant.core.tx as core_tx
 
     cfg = cfg_at(tmp_path)
-    seed_bars(v3_tx, market_ticklers(cfg), breakout=BREAKOUTS)
+    seed_bars(v3_tx, market_ticklers(cfg))
     v3_tx.commit()
     client = Recorder()
     result = run_daily_with(cfg, client, runtime=completing_runtime(), budget_seconds=60)
@@ -352,17 +370,21 @@ def test_midweek_has_no_weekly(v3_tx, tmp_path):
     assert len(client.sent) == 1
 
 
-def test_weekly_includes_rotation_section(v3_tx, tmp_path):
-    """v3.3：周报多一段「本周换仓」：本周的换仓结论各一行（含继续持有），不含别的周。"""
-    import _rotation_seed as rot
+def test_weekly_includes_the_weeks_signals(v3_tx, tmp_path):
+    """周报多一段「本周信号」：本周出现的信号按类型计数、写出出了几次计划，不含别的周。"""
+    from investment_assistant.facts import checkup_repo
 
     import investment_assistant.core.tx as core_tx
 
     cfg = cfg_at(tmp_path)
     seed_bars(v3_tx, market_ticklers(cfg), end=FRIDAY)
-    rot.add_rotation(v3_tx, session=FRIDAY, verdict="hold", origin="chat", candidate="AAPL", request_id="wk-1")
-    rot.add_rotation(
-        v3_tx, session=FRIDAY - timedelta(days=7), verdict="hold", origin="chat", candidate="MSFT", request_id="wk-2"
+    checkup_repo.insert_signals(
+        v3_tx,
+        [
+            {"ticker": "AAPL", "session": FRIDAY, "kind": "pullback_end", "close": Decimal(100), "outcome": "planned"},
+            {"ticker": "MSFT", "session": FRIDAY, "kind": "range_breakout", "close": Decimal(100)},
+            {"ticker": "NVDA", "session": FRIDAY - timedelta(days=7), "kind": "oversold_base", "close": Decimal(100)},
+        ],
     )
     v3_tx.commit()
     client = Recorder()
@@ -373,5 +395,6 @@ def test_weekly_includes_rotation_section(v3_tx, tmp_path):
     with core_tx.read_only_tx() as conn:
         row = plan_repo.brief(conn, FRIDAY)
     assert row is not None
-    assert "## 本周换仓" in row["weekly_md"] and f"- {FRIDAY:%Y-%m-%d} AAPL：继续持有" in row["weekly_md"]
-    assert "MSFT：继续持有" not in row["weekly_md"]
+    assert "## 本周信号" in row["weekly_md"]
+    assert "- 回调结束 1 次，出计划 1 次" in row["weekly_md"] and "- 整理突破 1 次" in row["weekly_md"].splitlines()
+    assert "超跌企稳" not in row["weekly_md"] and "换仓" not in row["weekly_md"]
