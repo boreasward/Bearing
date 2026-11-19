@@ -1,4 +1,4 @@
-"""Plan-line pure functions: pending review, staged-exit holding checks, next action, replacement, outcomes."""
+"""Plan-line pure functions: pending review, staged-exit holding checks, next action, outcomes."""
 
 from datetime import date, datetime, timedelta
 from decimal import Decimal as D
@@ -98,45 +98,6 @@ def test_pending_missing_bar_only_checks_expiry():
     assert result is None
 
 
-def test_replacement_rules():
-    top = [{"ticker": "MSFT", "rank": 1}, {"ticker": "NVDA", "rank": 2}, {"ticker": "TSLA", "rank": 3}]
-    t1, t2 = datetime(2026, 11, 2, 10), datetime(2026, 11, 3, 10)
-    # 有空位（没有待入场计划可被替换）→ None
-    assert plan_line.replacement(top_rows=top, pending=[], active_tickers=set(), replaced_today=False) is None
-    # 已在当天替换过 → None
-    assert (
-        plan_line.replacement(
-            top_rows=top,
-            pending=[{"id": 11, "ticker": "AAPL", "created_at": t1}],
-            active_tickers={"AAPL"},
-            replaced_today=True,
-        )
-        is None
-    )
-    # 候选名次不高于名单里最差的待入场 → None
-    assert (
-        plan_line.replacement(
-            top_rows=[{"ticker": "MSFT", "rank": 1}, {"ticker": "NVDA", "rank": 2}],
-            pending=[{"id": 11, "ticker": "MSFT", "created_at": t1}],
-            active_tickers={"MSFT"},
-            replaced_today=False,
-        )
-        is None
-    )
-    # 不在名单的待入场视为最差（10**6），名次并列（都不在名单）时取最早建立的作受害者
-    pending = [{"id": 12, "ticker": "ORCL", "created_at": t2}, {"id": 11, "ticker": "AAPL", "created_at": t1}]
-    result = plan_line.replacement(top_rows=top, pending=pending, active_tickers={"AAPL", "ORCL"}, replaced_today=False)
-    assert result == {"candidate": "MSFT", "victim_plan_id": 11, "victim_rank": 10**6}
-    # 名单内的待入场作受害者时返回它的当天名次
-    in_list = plan_line.replacement(
-        top_rows=top,
-        pending=[{"id": 13, "ticker": "NVDA", "created_at": t1}],
-        active_tickers={"NVDA"},
-        replaced_today=False,
-    )
-    assert in_list == {"candidate": "MSFT", "victim_plan_id": 13, "victim_rank": 2}
-
-
 def test_split_adjust():
     plan = {
         "entry_low": D("31.80"),
@@ -163,9 +124,7 @@ def test_held_sessions():
     assert plan_line.held_sessions(date(2026, 11, 2), date(2026, 11, 6)) == 4
 
 
-def test_free_slots_and_deviations():
-    assert plan_line.free_slots(pending_count=2, cap=3) == 1
-    assert plan_line.free_slots(pending_count=3, cap=3) == 0
+def test_deviations():
     plan = _pending_plan(shares=100)
     assert plan_line.deviations(plan=plan, price=D("32.00"), quantity=D(100)) == []
     price_out = plan_line.deviations(plan=plan, price=D("33.00"), quantity=D(100))
@@ -181,7 +140,7 @@ def test_stop_order_raise_text_trims_storage_zeros():
     assert action["text"] == "止损单需上调至 100.50（当前挂单 95.00）"
 
 
-# ---- v3.3：换仓指令（spec §6.5–§6.6） ----
+# ---- 止损单数量待改与平仓结果 ----
 
 
 def test_next_action_stale_stop_quantity():
@@ -199,11 +158,11 @@ def test_next_action_stale_stop_quantity():
     assert fresh["kind"] == "hold"
 
 
-def test_close_outcome_rotation_exit_reason():
+def test_close_outcome_trend_broken_exit_reason():
     lots = [{"quantity": D(100), "entry_cost_per_share": D(50), "realized_pnl": D(800)}]
-    plan = {"kind": "planned", "initial_stop": D(46), "sell_instruction": "rotation", "stop_hit_session": None}
+    plan = {"kind": "planned", "initial_stop": D(46), "sell_instruction": "trend_broken", "stop_hit_session": None}
     outcome = plan_line.close_outcome(plan=plan, closed_lots=lots, trades=[], sessions_since_stop_hit=None)
-    assert outcome["exit_reason"] == "rotation"
+    assert outcome["exit_reason"] == "trend_broken"
     hit = plan_line.close_outcome(
         plan={**plan, "stop_hit_session": date(2026, 11, 5), "trailing": False},
         closed_lots=lots,
@@ -213,7 +172,7 @@ def test_close_outcome_rotation_exit_reason():
     assert hit["exit_reason"] == "initial_stop"
 
 
-def test_split_adjust_scales_rotation_sell_quantity():
+def test_split_adjust_scales_target_sell_quantity():
     plan = {"stop": D("30.00"), "shares": 100, "sell_quantity": D(150)}
     before, after = plan_line.split_adjust(plan, D(2))
     assert before["sell_quantity"] == D(150) and after["sell_quantity"] == D(300)

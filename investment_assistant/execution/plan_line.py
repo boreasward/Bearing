@@ -1,5 +1,5 @@
 """Plan-line pure functions (v3.1 spec §6–§8, v3.5 spec §5.5): pending review, staged-exit holding
-checks, next-session actions, slot replacement, close outcomes and split adjustment.
+checks, next-session actions, close outcomes and split adjustment.
 
 No SQL, no facts imports — this module is the arithmetic core the host orchestration calls.
 All prices are Decimal, rounded to cents via plan_levels._cent.
@@ -19,7 +19,7 @@ from investment_assistant.execution.targets import tranche_shares
 ACTIVE = ("pending", "open")
 ENDED = ("closed", "expired", "invalidated", "replaced", "cancelled")
 
-# 「下一个交易日的操作」的固定文案（spec §7.4；stop_order 的「需上调」「数量需改」与 rotation_sell 的文案另拼）
+# 「下一个交易日的操作」的固定文案（spec §7.4；stop_order 的「需上调」「数量需改」与目标位卖出的文案另拼）
 NEXT_ACTION_TEXT = {
     "stop_hit_unresolved": "止损已触及，未见卖出记录",
     "sell_next_open": "下次开盘卖出",
@@ -229,39 +229,6 @@ def next_action(*, plan: dict, position: dict | None, unchecked: bool) -> dict:
             "reason": None,
         }
     return {"kind": "hold", "text": NEXT_ACTION_TEXT["hold"], "stop": stop, "reason": None}
-
-
-def replacement(
-    *, top_rows: list[dict], pending: list[dict], active_tickers: set[str], replaced_today: bool
-) -> dict | None:
-    """The once-per-day replacement candidate (spec §6.4). Callers invoke this only when the
-    pending cap is full (free_slots == 0); with no pending plan there is no victim, so None.
-
-    The candidate is the best-ranked top-N row without an active plan; the victim is the
-    pending plan with today's worst rank (not in the list counts as 10**6), ties broken by
-    the earliest created_at. The candidate must rank strictly better than the victim.
-    """
-    if replaced_today or not pending:
-        return None
-    candidate = next(
-        (row for row in sorted(top_rows, key=lambda row: row["rank"]) if row["ticker"] not in active_tickers), None
-    )
-    if candidate is None:
-        return None
-    rank_by_ticker = {row["ticker"]: row["rank"] for row in top_rows}
-
-    def worst_first(plan_row: dict) -> tuple[int, object]:
-        return (-rank_by_ticker.get(plan_row["ticker"], 10**6), plan_row["created_at"])
-
-    victim = min(pending, key=worst_first)
-    victim_rank = rank_by_ticker.get(victim["ticker"], 10**6)
-    if candidate["rank"] >= victim_rank:
-        return None
-    return {"candidate": candidate["ticker"], "victim_plan_id": victim["id"], "victim_rank": victim_rank}
-
-
-def free_slots(*, pending_count: int, cap: int) -> int:
-    return max(0, cap - pending_count)
 
 
 def close_outcome(

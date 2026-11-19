@@ -223,13 +223,13 @@ def test_tool_calls(v3_db):
             "mode": "brief",
             "session": SESSION,
             "seq": 1,
-            "tool": "get_candidates",
-            "args": {"top_n": 5},
+            "tool": "get_checkup",
+            "args": {"ticker": "AAPL"},
             "result_sha256": "ab" * 32,
             "error": None,
         },
     )
-    assert call["seq"] == 1 and call["args"] == {"top_n": 5}
+    assert call["seq"] == 1 and call["args"] == {"ticker": "AAPL"}
     assert repo.next_seq(conn, "as-1") == 2  # 插入后变 2
     assert repo.tool_call_refs(conn, "as-1") == {"call:1"}
     assert repo.tool_call_refs(conn, "as-2") == set()

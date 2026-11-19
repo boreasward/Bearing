@@ -15,20 +15,18 @@ from decimal import Decimal as D
 from zoneinfo import ZoneInfo
 
 import pandas as pd
-import pytest
 
 from investment_assistant.config import AssistantConfig
 from investment_assistant.data import repo as data_repo
 from investment_assistant.data.adapters.bars import normalize_history
 from investment_assistant.data.calendar import add_trading_days
-from investment_assistant.facts import plan_repo, research_repo
+from investment_assistant.facts import plan_repo
 from investment_assistant.facts import repo as facts_repo
 from investment_assistant.facts import review as facts_review
-from investment_assistant.facts.research_review import SPLIT_NOTE, review_research
 from investment_assistant.facts.retrospect import records, weekly_view
 
 NY = ZoneInfo("America/New_York")
-CFG = AssistantConfig()  # v3.trail_atr = 3
+CFG = AssistantConfig()
 
 D0 = date(2026, 10, 30)  # 周五：买入日 / 起算日
 D1 = date(2026, 11, 2)  # 周一：拆股前最后一个交易日
@@ -130,20 +128,6 @@ def events_of(conn, plan_id: int, event: str) -> list[dict]:
     return [row for row in plan_repo.events(conn, plan_id) if row["event"] == event]
 
 
-@pytest.fixture
-def highest_seen(monkeypatch) -> dict:
-    """记下复查每天传给 ``holding_check`` 的 highest_close（移动止损实际用的最高收盘）。"""
-    seen: dict = {}
-    original = facts_review.plan_line.holding_check
-
-    def spy(**kwargs):
-        seen[kwargs["session"]] = kwargs["highest_close"]
-        return original(**kwargs)
-
-    monkeypatch.setattr(facts_review.plan_line, "holding_check", spy)
-    return seen
-
-
 # 2 拆 1：拆股前收盘高点 107（新口径 53.5）出现在目标价触及之前；拆股后才触及目标、进入移动止损
 FORWARD = [
     (D0, 100.0, 101.0, 99.0, 100.0),
@@ -152,13 +136,6 @@ FORWARD = [
     (D3, 52.0, 54.5, 51.5, 52.5),  # 最高 54.5 ≥ 54：进入移动止损
 ]
 
-# 1 并 10（factor 0.1）：拆股前已进入移动止损
-REVERSE = [
-    (D0, 5.00, 5.05, 4.95, 5.00),
-    (D1, 5.30, 5.45, 5.25, 5.40),  # 最高 5.45 ≥ 目标 5.40：进入移动止损，止损 4.80 → 5.10
-    (D2, 54.0, 55.0, 53.5, 54.5),  # 并股日（新口径）
-    (D3, 54.5, 55.5, 54.0, 55.0),
-]
 
 
 def test_split_day_run_rewrites_history_into_the_new_basis(v3_tx):
@@ -176,51 +153,6 @@ def test_split_day_run_rewrites_history_into_the_new_basis(v3_tx):
     assert [bar["volume"] for bar in after] == [2000, 2000, 1000]
     assert data_repo.split_events(v3_tx, "AAA", cutoff_at=run_time(D1)) == []
     assert data_repo.split_events(v3_tx, "AAA", cutoff_at=run_time(D2)) == [(D2, D(2))]
-
-
-def test_trailing_after_forward_split_uses_new_basis_highest_close(v3_tx, highest_seen):
-    """拆股前买入，拆股后进入移动止损：最高收盘是「全部在新口径下」的 53.5（拆股前的 107）。
-    修复前已回调的历史被再除一次 2，只剩 52.5，止损只到成本保底 50。"""
-    plan = plan_repo.insert_plan(v3_tx, plan_row("AAA"))
-    buy(v3_tx, "AAA", price=D(100))
-    v3_tx.commit()
-
-    for day in (D0, D1, D2, D3):
-        daily_run(v3_tx, "AAA", FORWARD, day, split_day=D2, factor=2.0)
-
-    saved = plan_repo.plan(v3_tx, plan["id"])
-    assert saved["trailing"] is True and saved["atr"] == D(1)  # 拆股折算与目标触及都如预期
-    assert highest_seen[D3] == D("53.5")
-    assert saved["stop"] == D("50.50")  # 53.5 − 3×1
-
-
-def test_reverse_split_does_not_push_trailing_stop_above_price(v3_tx, highest_seen):
-    """并股（factor < 1）：修复前多折一次是把历史收盘再放大 10 倍，移动止损被抬到 537（现价
-    的 10 倍），次日假 stop_hit；止损只上不下，之后也降不回来。"""
-    plan = plan_repo.insert_plan(
-        v3_tx,
-        plan_row(
-            "BBB",
-            entry_low=D("4.95"),
-            entry_high=D("5.05"),
-            stop=D("4.80"),
-            initial_stop=D("4.80"),
-            target1=D("5.40"),
-            atr=D("0.10"),
-        ),
-    )
-    buy(v3_tx, "BBB", price=D("5.00"))
-    v3_tx.commit()
-
-    for day in (D0, D1, D2, D3):
-        daily_run(v3_tx, "BBB", REVERSE, day, split_day=D2, factor=0.1)
-
-    saved = plan_repo.plan(v3_tx, plan["id"])
-    assert highest_seen[D1] == D("5.4")
-    assert highest_seen[D2] == D("54.5")
-    assert saved["stop"] == D("52.00")  # 并股日 54.5 − 3 = 51.5，次日 55 − 3 = 52
-    assert events_of(v3_tx, plan["id"], "stop_hit") == []
-    assert saved["stop_hit_session"] is None
 
 
 def test_catch_up_across_split_does_not_fake_stop_hit(v3_tx):
@@ -357,42 +289,3 @@ def test_ended_plan_retrospect_reads_bars_in_the_plans_own_basis(v3_tx):
     assert row["hypothetical"]["fill_price"] == D(100)
     assert row["hypothetical"]["exit_price"] == D(100)  # 拆股后的日线也在计划的口径里：序列不断开
     assert row["planned"]["entry_high"] == D(101)  # 计划说的价位原样
-
-
-def test_research_condition_compares_in_the_basis_of_the_day_it_was_set(v3_tx):
-    """研究条件的价位不随拆股改写，比较时把日线换到条件设定那天的口径：2 拆 1 之后「最低触及
-    95 或以下」不会因为读到 49.5 而假触发；「收盘站上 105」在拆股后的 53（当时口径 106）触发，
-    原因里写当时口径的价格并注明发生过拆股。"""
-    raw = [(add_trading_days(D0, -offset), 100.0, 101.0, 99.0, 100.0) for offset in range(9, -1, -1)] + [
-        (D1, 100.0, 101.0, 99.0, 100.0),
-        (D2, 50.0, 50.5, 49.5, 50.0),  # 2 拆 1
-        (D3, 52.0, 53.5, 51.5, 53.0),
-    ]
-    base = {
-        "thesis": "论点",
-        "origin": "chat",
-        "created_session": D0,
-        "valid_until": add_trading_days(D0, 20),
-        "agent_session": "split-basis-repro",
-    }
-    touch = research_repo.insert_research(
-        v3_tx, {**base, "ticker": "FFF", "condition": {"kind": "touch_below", "level": 95}}
-    )
-    above = research_repo.insert_research(
-        v3_tx, {**base, "ticker": "GGG", "condition": {"kind": "close_above", "level": 105}}
-    )
-    v3_tx.commit()
-
-    for day in (D1, D2, D3):
-        for ticker in ("FFF", "GGG"):
-            rows = yahoo_rows(raw, as_of=day, split_day=D2, factor=2.0)
-            data_repo.store_bars(v3_tx, ticker, rows, now=run_time(day))
-        result = review_research(v3_tx, session=day, cutoff_at=run_time(day), cfg=CFG)
-        assert result["errors"] == []
-
-    untouched = research_repo.research(v3_tx, touch["id"])
-    assert untouched["triggered_session"] is None and untouched["checked_through"] == D3
-    hit = research_repo.research(v3_tx, above["id"])
-    assert hit["triggered_session"] == D3
-    (event,) = [row for row in research_repo.research_events(v3_tx, above["id"]) if row["event"] == "triggered"]
-    assert "106" in event["reason"] and event["reason"].endswith(SPLIT_NOTE)

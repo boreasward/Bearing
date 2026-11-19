@@ -184,15 +184,6 @@ def plan(conn, plan_id: int) -> dict | None:
     return _one(conn, f"SELECT {_PLAN_COLUMNS} FROM v3_plans WHERE id = %s", (plan_id,))
 
 
-def plan_funded_by(conn, rotation_id: int) -> dict | None:
-    """The plan opened with the proceeds of one rotation, if any."""
-    return _one(
-        conn,
-        f"SELECT {_PLAN_COLUMNS} FROM v3_plans WHERE funded_by_rotation_id = %s ORDER BY id LIMIT 1",
-        (rotation_id,),
-    )
-
-
 def active_plan(conn, ticker: str) -> dict | None:
     """The one valid plan (pending or open) of a ticker, if any."""
     return _one(

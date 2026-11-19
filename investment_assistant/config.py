@@ -43,35 +43,20 @@ class WorkbenchConfig:
 @dataclass(frozen=True)
 class V3Config:
     """v3 agent-first phase parameters (v3 spec §15.6); the v3.1 keys follow the v3.1 design §14
-    the v3.2 keys the v3.2 design §12, the v3.3 keys the v3.3 design §12 and the v3.5 keys the v3.5 design §5.
-    Fixed values are the spec's, verbatim."""
+    the v3.2 keys the v3.2 design §12 and the v3.5 keys the v3.5 design §5. Fixed values are the spec's, verbatim.
+    A config file may still carry keys removed in v3.5: loading ignores any key this class does not have."""
 
-    top_n: int = 5
     collect_workers: int = 6
     sec_workers: int = 3
-    replay_sessions: int = 20
-    hold_sessions: int = 5
-    min_triggers: int = 10
-    win_hi: float = 0.60
-    win_lo: float = 0.40
     min_group: int = 3
-    pending_cap: int = 3
     valid_sessions: int = 5
-    max_hold_default: int = 20
-    trail_atr: float = 3.0
     brief_budget_minutes: int = 20
     chat_turn_seconds: int = 300
-    research_sessions: int = 20
-    research_entry_atr: float = 4.0
     retro_min_sample: int = 10
     daily_weekdays: tuple[int, ...] = (2, 3, 4, 5, 6)
     daily_hour: int = 11
     daily_minute: int = 30
     tool_result_max_bytes: int = 524288
-    rotation_cooldown_sessions: int = 5
-    rotation_min_fill: float = 0.5
-    rotation_fee_trades: int = 20
-    rotation_horizons: tuple[int, ...] = (5, 10, 20)
     sector_etfs: tuple[str, ...] = (
         "QQQ",
         "SMH",
@@ -181,36 +166,18 @@ def _validate_workbench(cfg: WorkbenchConfig) -> WorkbenchConfig:
 
 
 def _validate_v3(cfg: V3Config) -> V3Config:
-    if not 1 <= cfg.top_n <= 20:
-        raise ValueError("v3.top_n must be in [1, 20]")
     if not 1 <= cfg.collect_workers <= 6:
         raise ValueError("v3.collect_workers must be in [1, 6]")
     if not 1 <= cfg.sec_workers <= 4:
         raise ValueError("v3.sec_workers must be in [1, 4]")
-    if not 5 <= cfg.replay_sessions <= 60:
-        raise ValueError("v3.replay_sessions must be in [5, 60]")
-    if not 1 <= cfg.hold_sessions <= 20:
-        raise ValueError("v3.hold_sessions must be in [1, 20]")
-    if not 0 < cfg.win_lo < cfg.win_hi < 1:
-        raise ValueError("v3.win_lo / v3.win_hi must satisfy 0 < win_lo < win_hi < 1")
     if cfg.min_group < 2:
         raise ValueError("v3.min_group must be >= 2")
-    if not 1 <= cfg.pending_cap <= 10:
-        raise ValueError("v3.pending_cap must be in [1, 10]")
     if not 1 <= cfg.valid_sessions <= 20:
         raise ValueError("v3.valid_sessions must be in [1, 20]")
-    if not 3 <= cfg.max_hold_default <= 30:
-        raise ValueError("v3.max_hold_default must be in [3, 30]")
-    if not 0 < cfg.trail_atr <= 10:
-        raise ValueError("v3.trail_atr must be in (0, 10]")
     if not 1 <= cfg.brief_budget_minutes <= 120:
         raise ValueError("v3.brief_budget_minutes must be in [1, 120]")
     if not 30 <= cfg.chat_turn_seconds <= 1800:
         raise ValueError("v3.chat_turn_seconds must be in [30, 1800]")
-    if not 1 <= cfg.research_sessions <= 60:
-        raise ValueError("v3.research_sessions must be in [1, 60]")
-    if not 2 <= cfg.research_entry_atr <= 8:
-        raise ValueError("v3.research_entry_atr must be in [2, 8]")
     if not 1 <= cfg.retro_min_sample <= 100:
         raise ValueError("v3.retro_min_sample must be in [1, 100]")
     if (
@@ -225,20 +192,6 @@ def _validate_v3(cfg: V3Config) -> V3Config:
         raise ValueError("v3.daily_minute must be in [0, 59]")
     if not 65536 <= cfg.tool_result_max_bytes <= 8388608:
         raise ValueError("v3.tool_result_max_bytes must be in [65536, 8388608]")
-    if not 1 <= cfg.rotation_cooldown_sessions <= 20:
-        raise ValueError("v3.rotation_cooldown_sessions must be in [1, 20]")
-    if not 0 < cfg.rotation_min_fill <= 1:
-        raise ValueError("v3.rotation_min_fill must be in (0, 1]")
-    if not 1 <= cfg.rotation_fee_trades <= 200:
-        raise ValueError("v3.rotation_fee_trades must be in [1, 200]")
-    horizons = cfg.rotation_horizons
-    if (
-        not isinstance(horizons, (list, tuple))
-        or not 1 <= len(horizons) <= 5
-        or any(type(days) is not int or not 1 <= days <= 60 for days in horizons)
-        or any(later <= earlier for earlier, later in zip(horizons, horizons[1:]))
-    ):
-        raise ValueError("v3.rotation_horizons must be 1-5 ascending integers in [1, 60]")
     if not 1 <= cfg.watch_cap <= 200:
         raise ValueError("v3.watch_cap must be in [1, 200]")
     signal_horizons = cfg.signal_horizons
@@ -259,7 +212,6 @@ def _validate_v3(cfg: V3Config) -> V3Config:
         signals=dict(cfg.signals),
         sector_etfs=tuple(str(etf).strip().upper() for etf in cfg.sector_etfs),
         daily_weekdays=tuple(cfg.daily_weekdays),
-        rotation_horizons=tuple(cfg.rotation_horizons),
     )
 
 
