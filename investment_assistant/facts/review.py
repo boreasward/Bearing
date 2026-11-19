@@ -2,7 +2,8 @@
 
 Each plan catches up from ``reviewed_through + 1`` (or its start anchor) through the session,
 over trading days only. All arithmetic lives in ``execution.plan_line``; this module owns the
-reads, the writes and the day order. Host events are idempotent per (plan, session, event) —
+reads, the writes and the day order. A holding's day also reads the bars for the trend break, the
+latest swing low after the third target and the ATR (v3.5 spec §5.5). Host events are idempotent per (plan, session, event) —
 ``plan_repo.insert_event`` returning ``None`` means the day was already processed. The caller
 owns the transaction; every ``update_plan`` call carries at least one field.
 """
@@ -12,18 +13,23 @@ from __future__ import annotations
 from datetime import date, datetime
 from decimal import Decimal
 
+from investment_assistant.analysis.checkup import LEVEL_TEXT, checkup
+from investment_assistant.analysis.checkup import _signal_reason as signal_reason
+from investment_assistant.analysis.signals import signals_on
+from investment_assistant.analysis.swings import swing_points
 from investment_assistant.config import AssistantConfig
 from investment_assistant.core.texts import price_text
 from investment_assistant.data import repo as data_repo
 from investment_assistant.data.calendar import add_trading_days, trading_days_between
 from investment_assistant.derivation.indicators import price as price_indicators
 import investment_assistant.execution.plan_line as plan_line
-from investment_assistant.execution.basis import bars_as_of, price_as_of
+from investment_assistant.execution.basis import bars_as_of, factor_after, price_as_of
 from investment_assistant.execution.plan_levels import rule_levels
 from investment_assistant.execution.positions import PositionError, build
+from investment_assistant.execution.targets import adopted_targets
 from investment_assistant.facts import plan_repo
 from investment_assistant.facts import repo as facts_repo
-from investment_assistant.facts import rotation as facts_rotation
+from investment_assistant.facts.checkups import signal_params
 
 BARS_LIMIT = 400  # 起算日以来的日线：补查窗口远小于一年的交易日
 
@@ -85,8 +91,6 @@ def review_plans(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConf
             errors.append({"plan_id": plan["id"], "ticker": plan["ticker"], "error": str(exc)[:200]})
         else:
             conn.execute("RELEASE SAVEPOINT v3_review_one_plan")
-    # v3.3：B 的计划没买就结束而 A 的换仓指令还在 → 撤回（spec §6.6）；放在逐份复查之后，当天过期的 B 也算
-    changes.extend(facts_rotation.withdraw_orphans(conn, session=session))
     return {"changes": changes, "unchecked": unchecked, "errors": errors}
 
 
@@ -106,7 +110,8 @@ def _review_one(
     except PositionError:
         position = None
     avg_cost = position["avg_cost"] if position is not None else Decimal(0)
-    trail_atr = Decimal(str(cfg.v3.trail_atr))
+    quantity = position["quantity"] if position is not None else Decimal(0)
+    params = signal_params(cfg)
     anchor = _start_anchor(plan)
     pending_splits = [split for split in splits if anchor is None or split[0] >= anchor]
 
@@ -117,7 +122,9 @@ def _review_one(
         day_bars = bars_as_of(bars, splits, day)
         bar = next((row for row in day_bars if row["price_date"] == day), None)
         if plan["kind"] == "adopted" and plan["stop"] is None and bar is not None:
-            plan = _fill_adopted_levels(conn, plan, day, day_bars, changes)
+            plan = _fill_adopted_levels(
+                conn, plan, day, day_bars, price_as_of(avg_cost, splits, day), params, changes
+            )
         if plan["status"] == "pending":
             hit = plan_line.pending_check(plan=plan, bar=bar, earnings=earnings, session=day)
             if hit is not None:
@@ -147,7 +154,8 @@ def _review_one(
             bar=bar,
             bars=day_bars,
             avg_cost=price_as_of(avg_cost, splits, day),
-            trail_atr=trail_atr,
+            quantity=int(quantity / factor_after(splits, day)),
+            params=params,
             changes=changes,
         )
     while pending_splits and pending_splits[0][0] <= session:  # 最后一根日线之后、session 之内的拆股
@@ -155,11 +163,34 @@ def _review_one(
         plan = _apply_split(conn, plan, split_day, factor, changes)
 
 
-def _highest_close(bars: list[dict], start: date, day: date) -> Decimal | None:
-    """起算日到当日的最高收盘（spec §7.1），与当日 stop / ATR 同口径：``bars`` 已整段换到当日
-    口径，拆股前的高点仍是有效高点，直接取最大值。"""
-    closes = [Decimal(str(row["close"])) for row in bars if start <= row["price_date"] <= day]
-    return max(closes) if closes else None
+def _decimal_bar(bar: dict) -> dict:
+    """The day's bar with Decimal prices: ``read_bars`` gives floats, the stop and target arithmetic compares exactly."""
+    return {**bar, **{key: Decimal(str(bar[key])) for key in ("open", "high", "low", "close")}}
+
+
+def swing_low_since(history: list[dict], since: date | None, k: int) -> Decimal | None:
+    """The latest swing low confirmed after ``since`` (the confirming bar is ``k`` sessions after the low);
+    None when ``since`` is None or none has been confirmed since."""
+    if since is None:
+        return None
+    lows = [
+        point["price"]
+        for point in swing_points(history, k=k)["lows"]
+        if history[point["index"] + k]["price_date"] > since  # 确认那天晚于 since
+    ]
+    return lows[-1] if lows else None
+
+
+def _swing_low_after_target3(conn, plan: dict, history: list[dict], k: int) -> Decimal | None:
+    """The latest swing low confirmed after the day the plan reached its third target; None before stage 3 or
+    when none has been confirmed since (spec §5.5: the trail only follows lows made after the third target)."""
+    if (plan.get("stage") or 0) < 3:
+        return None
+    reached = max(
+        (event["session"] for event in plan_repo.events(conn, plan["id"]) if event["event"] == "target3_hit"),
+        default=None,
+    )
+    return swing_low_since(history, reached, k)
 
 
 def _holding_day(
@@ -170,39 +201,43 @@ def _holding_day(
     bar: dict,
     bars: list[dict],
     avg_cost: Decimal,
-    trail_atr: Decimal,
+    quantity: int,
+    params,
     changes: list,
 ) -> dict:
-    start = plan["start_session"]
-    highest_close = None
-    if start is not None:
-        highest_close = _highest_close(bars, start, day)
+    history = [row for row in bars if row["price_date"] <= day]
+    signals = {signal["kind"]: signal for signal in signals_on(history, params=params)}
+    trend_break = signal_reason(signals["trend_break"]) if "trend_break" in signals else None
     result = plan_line.holding_check(
         plan=plan,
-        bar=bar,
+        bar=_decimal_bar(bar),
         session=day,
-        highest_close=highest_close,
         avg_cost=avg_cost,
-        held_sessions=plan_line.held_sessions(start, day) if start else 0,
-        trail_atr=trail_atr,
+        quantity=quantity,
+        trend_break=trend_break,
+        swing_low=_swing_low_after_target3(conn, plan, history, params.swing_k),
+        atr=price_indicators.atr14(history),
     )
     fields: dict = {
         "reviewed_through": day,
         "stop": result["stop"],
-        "trailing": result["trailing"],
+        "stage": result["stage"],
+        "tranche_shares": result["tranche_shares"],
         "sell_instruction": result["sell_instruction"],
+        "sell_quantity": result["sell_quantity"],
     }
-    for event in result["events"]:
+    if plan["rotation_id"] is not None and result["sell_instruction"] != "rotation":
+        fields["rotation_id"] = None  # 库约束：换仓指令、换仓记录与数量成对（v3.5 起不再有换仓）
+    events = list(result["events"])
+    for event in events:
         if event["event"] == "stop_hit":
             fields["stop_hit_session"] = day
         elif event["event"] == "target_hit":
             fields["target_hit_session"] = day
-    if result["rotation_superseded"] is not None:
-        # v3.3：换仓指令被止损触及 / 持有到期取代；库约束要求三列一起改（同一条 UPDATE，spec §6.6）
-        fields["sell_quantity"] = None
-        fields["rotation_id"] = None
     plan = plan_repo.update_plan(conn, plan["id"], **fields)
-    for event in result["events"]:
+    if "weakening" in signals and not any(event["event"] == "stop_hit" for event in events):
+        events.append({"event": "weakening", "reason": signal_reason(signals["weakening"]), "before": {}, "after": {}})
+    for event in events:
         saved = _emit(
             conn, plan["id"], day, event["event"], event["reason"], before=event.get("before"), after=event.get("after")
         )
@@ -225,16 +260,32 @@ def _apply_split(conn, plan: dict, split_day: date, factor: Decimal, changes: li
     return plan
 
 
-def _fill_adopted_levels(conn, plan: dict, day: date, bars: list[dict], changes: list) -> dict:
-    """补录计划缺价位：到这天为止的日线够算 ATR 就按规则价位补齐（spec §6.6）。"""
+def _fill_adopted_levels(
+    conn, plan: dict, day: date, bars: list[dict], avg_cost: Decimal, params, changes: list
+) -> dict:
+    """补录计划缺价位：到这天为止的日线够算 ATR 就补止损（最新收盘下方 2 ATR）与入场区间，并按同一套规则补三个
+    目标位，「风险」取成交均价到这个止损的距离，之后不随止损重算（spec §5.4）。"""
     history = [row for row in bars if row["price_date"] <= day]
     atr = price_indicators.atr14(history)
     if atr is None or atr <= 0:
         return plan  # 历史不够：下一天再试
     close = Decimal(str(history[-1]["close"]))
     levels = rule_levels(close, atr)
+    targets = adopted_targets(
+        cost=avg_cost if avg_cost > 0 else close,
+        stop=levels["stop"],
+        atr=atr,
+        levels=checkup(history, params=params)["levels"],
+        level_text=LEVEL_TEXT,
+    )
     reason = f"补录价位：最新收盘 {price_text(close)}，止损 {price_text(levels['stop'])}（2 倍 ATR {price_text(atr)}）"
-    after = {**levels, "atr": atr}
+    after = {
+        "entry_low": levels["entry_low"],
+        "entry_high": levels["entry_high"],
+        "stop": levels["stop"],
+        "atr": atr,
+        **targets,
+    }
     saved = _emit(conn, plan["id"], day, "stop_set", reason, before={}, after=after)
     plan = plan_repo.update_plan(
         conn,
@@ -242,8 +293,8 @@ def _fill_adopted_levels(conn, plan: dict, day: date, bars: list[dict], changes:
         entry_low=levels["entry_low"],
         entry_high=levels["entry_high"],
         stop=levels["stop"],
-        target1=levels["target1"],
         atr=atr,
+        **targets,
     )
     if saved is not None:
         changes.append(saved)

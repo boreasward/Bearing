@@ -1,8 +1,12 @@
-"""Host plan review over the v3_tx database (spec §5 补查, §6.3, §7.1, §7.4): reason events,
-idempotent reruns, catch-up on missed sessions, missing bars, adopted levels, splits."""
+"""Host plan review over the v3_tx database (spec §5 补查, §6.3, §7.1, §7.4; v3.5 spec §5.5): reason events,
+idempotent reruns, catch-up on missed sessions, missing bars, adopted levels and targets, splits, the staged
+exits (three targets, the trend break, the trail after the third target) and the weakening warning."""
 
 from datetime import UTC, date, datetime
 from decimal import Decimal as D
+
+from bars_support import lower_high_bars, uptrend_closes
+from checkup_support import store
 
 from investment_assistant.config import AssistantConfig
 from investment_assistant.data import repo as data_repo
@@ -51,6 +55,8 @@ def plan_row(ticker, **over):
         "entry_high": D(101),
         "stop": D(96),
         "target1": D(108),
+        "target2": D(115),
+        "target3": D(125),
         "initial_stop": D(96),
         "atr": D(2),
         "levels_source": "host",
@@ -86,6 +92,22 @@ def buy(conn, ticker, request_id, *, quantity=10, price=D(100)):
             "executed_at": datetime(2026, 10, 30, 15, tzinfo=UTC),
         },
     )
+
+
+ADOPTED = {
+    "status": "open",
+    "start_session": SESSION,
+    "stop": None,
+    "entry_low": None,
+    "entry_high": None,
+    "target1": None,
+    "target2": None,
+    "target3": None,
+    "initial_stop": None,
+    "atr": None,
+    "kind": "adopted",
+    "thesis": "补录持仓，没有入场论点",
+}
 
 
 def review(conn, session=SESSION):
@@ -171,10 +193,16 @@ def test_rerun_same_session_no_duplicate_events(v3_tx):
     assert second["changes"] == []
     assert [(row["session"], row["event"]) for row in plan_repo.events(v3_tx, plan["id"])] == counts_first
     assert saved_plan(v3_tx, plan["id"]) == plan_after_first
-    assert plan_after_first["stop"] == D(124)  # 130 − 3×2，止损只上不下
+    # D2 一天跨过第一、第二目标位（10 股：每档 3 股，卖出合并），止损抬到第一目标位 108；
+    # SESSION 到第三目标位，不再卖，止损抬到第二目标位 115
+    assert plan_after_first["stage"] == 3 and plan_after_first["stop"] == D(115)
+    assert plan_after_first["sell_instruction"] == "target" and plan_after_first["sell_quantity"] == 6
+    assert plan_after_first["tranche_shares"] == 3
     assert {(row["event"], row["session"]) for row in plan_repo.events(v3_tx, plan["id"])} >= {
         ("target_hit", D2),
+        ("target2_hit", D2),
         ("stop_raised", D2),
+        ("target3_hit", SESSION),
         ("stop_raised", SESSION),
     }
     assert first["unchecked"] == []
@@ -237,34 +265,41 @@ def test_missing_bar_marks_holding_unchecked(v3_tx):
 
 
 def test_adopted_plan_gets_levels_when_bars_arrive(v3_tx):
-    """A11 后半：补录计划缺价位，有日线的那天按 rule_levels 补齐四个价位与 ATR，记 stop_set。"""
+    """A11 后半：补录计划缺价位，有日线的那天补齐止损、入场区间与 ATR，记 stop_set。"""
     data_repo.store_bars(v3_tx, "AAA", bars(20), now=NOW)
-    plan = plan_repo.insert_plan(
-        v3_tx,
-        plan_row(
-            "AAA",
-            status="open",
-            start_session=SESSION,
-            stop=None,
-            entry_low=None,
-            entry_high=None,
-            target1=None,
-            initial_stop=None,
-            atr=None,
-            kind="adopted",
-            thesis="补录持仓，没有入场论点",
-        ),
-    )
+    plan = plan_repo.insert_plan(v3_tx, plan_row("AAA", **ADOPTED))
+    buy(v3_tx, "AAA", "a-buy")
     v3_tx.commit()
 
     review(v3_tx)
 
     saved = saved_plan(v3_tx, plan["id"])
     assert saved["stop"] == D(96) and saved["entry_low"] == D(99) and saved["entry_high"] == D(101)
-    assert saved["target1"] == D(108) and saved["atr"] == D(2)
+    assert saved["atr"] == D(2)
     stop_set = events_of(v3_tx, plan["id"], "stop_set")
     assert len(stop_set) == 1 and stop_set[0]["session"] == SESSION
     assert "止损" in stop_set[0]["reason"]
+
+
+def test_adopted_position_gets_three_targets(v3_tx):
+    """补录持仓补齐止损之后有 target1..3：风险取成交均价 100 到自动止损 96 的 4，没有够远的关键价位，
+    所以是风险的 2、3、4 倍（108、112、116；彼此至少隔 0.5 ATR = 1）。之后不重算。"""
+    data_repo.store_bars(v3_tx, "AAA", bars(20), now=NOW)
+    plan = plan_repo.insert_plan(v3_tx, plan_row("AAA", **ADOPTED))
+    buy(v3_tx, "AAA", "a-buy")
+    v3_tx.commit()
+
+    review(v3_tx)
+
+    saved = saved_plan(v3_tx, plan["id"])
+    assert (saved["target1"], saved["target2"], saved["target3"]) == (D(108), D(112), D(116))
+    assert saved["target_sources"] == ["风险的 2 倍", "风险的 3 倍", "风险的 4 倍"]
+    assert saved["stage"] == 0
+    stop_set = events_of(v3_tx, plan["id"], "stop_set")[0]
+    assert D(str(stop_set["after"]["target3"])) == D(116)
+    review(v3_tx)  # 再跑一次：targets 不动
+    again = saved_plan(v3_tx, plan["id"])
+    assert (again["target1"], again["target2"], again["target3"]) == (D(108), D(112), D(116))
 
 
 def test_split_adjusts_levels_with_event(v3_tx):
@@ -286,6 +321,7 @@ def test_split_adjusts_levels_with_event(v3_tx):
     saved = saved_plan(v3_tx, plan["id"])
     assert saved["entry_low"] == D("49.50") and saved["entry_high"] == D("50.50")
     assert saved["stop"] == D(48) and saved["target1"] == D(54)
+    assert saved["target2"] == D("57.50") and saved["target3"] == D("62.50")
     assert saved["atr"] == D(1) and saved["shares"] == 200
     adjusted = events_of(v3_tx, plan["id"], "split_adjusted")
     assert len(adjusted) == 1 and adjusted[0]["session"] == SESSION
@@ -319,10 +355,9 @@ def test_stop_hit_persists_until_sold(v3_tx):
     assert actions[0]["text"] == "止损已触及，未见卖出记录"
 
 
-def test_split_folds_trailing_window_no_false_stop_hit(v3_tx):
-    """一次补查跨过拆股日：日线整段是拆股后的口径（拆股前实际成交的 100 / 110 读到的是
-    50 / 55），拆股前的那两天先换回当时的口径再与当时的价位比较；拆股后的窗口直接取最大值。
-    止损不会跳到现价上方，次日不产生假 stop_hit。"""
+def test_split_in_a_catch_up_keeps_stops_targets_and_shares_on_one_basis(v3_tx):
+    """一次补查跨过拆股日：日线整段是拆股后的口径（拆股前实际成交的 100 / 110 读到的是 50 / 55），拆股前的
+    那两天先换回当时的口径再与当时的价位比较；拆股日价位、每档股数与待卖股数一起折算。不产生假的止损触及。"""
     data_repo.store_bars(
         v3_tx,
         "AAA",
@@ -341,14 +376,14 @@ def test_split_folds_trailing_window_no_false_stop_hit(v3_tx):
     review(v3_tx)
 
     saved = saved_plan(v3_tx, plan["id"])
-    raises = [
-        (row["session"], D(str(row["after"]["stop"])))
-        for row in plan_repo.events(v3_tx, plan["id"])
-        if row["event"] == "stop_raised"
-    ]
-    assert raises == [(D1, D(104)), (D2, D(55)), (SESSION, D(56))]  # D1：当时口径 110−3×2；D2/D4：高点 58/59 − 3×1
-    assert saved["stop"] == D(56)  # 全程低于当日现价（58/59）
+    names = [(row["session"], row["event"]) for row in plan_repo.events(v3_tx, plan["id"])]
+    assert (D1, "target_hit") in names  # 当时口径：最高 111 ≥ 第一目标位 108
+    assert (D2, "split_adjusted") in names and (D2, "target2_hit") in names  # 折算后第二目标位 57.5 ≤ 最高 59
     assert events_of(v3_tx, plan["id"], "stop_hit") == []  # 口径混用时：D0/D1 的最低 49.5/54.5 ≤ 旧口径止损 96 → 假触及
+    assert saved["stage"] == 2 and saved["tranche_shares"] == 6  # 买 10 股，每档 3 股，折算成 6
+    assert saved["stop"] == D(54)  # 第一目标位 108 / 2；全程低于当日收盘（58 / 59）
+    assert saved["target1"] == D(54) and saved["target2"] == D("57.50") and saved["target3"] == D("62.50")
+    assert saved["sell_instruction"] == "target" and saved["sell_quantity"] == 12  # 3 × 2 之外再 6 股
 
 
 def test_split_adjusts_initial_stop_for_r_multiple(v3_tx):
@@ -447,118 +482,175 @@ def test_one_plans_failure_does_not_crash_the_run(v3_tx, monkeypatch):
     assert after is not None and after["reviewed_through"] == SESSION
 
 
-# ---- v3.3：换仓指令的取代与撤回（spec §6.6；验收 C8、C9、C17）----
-# 库约束 v3_plans_rotation_check：sell_instruction='rotation' ⇔ rotation_id ⇔ sell_quantity，
-# 所以取代 / 撤回时三列必须在同一条 UPDATE 里一起改。
+# ---- v3.5：分批出场、趋势破坏、第三目标位之后的跟踪、形态走弱（spec §5.5）----
 
 
-def _instructed(conn, *, max_hold=20, bars_override=None):
-    """AAA（open，复查已推进到前一日）带 150 股换仓指令，BBB 的计划待入场；返回 (A, 换仓记录, B)。"""
-    from _rotation_seed import add_holding, instruct, seed_run
+def _holding(conn, ticker="AAA", *, quantity=30, **over):
+    plan = plan_repo.insert_plan(conn, plan_row(ticker, status="open", start_session=D0, reviewed_through=D2, **over))
+    buy(conn, ticker, f"{ticker}-buy", quantity=quantity)
+    return plan
 
-    seed_run(conn, ("BBB",))
-    held = add_holding(
-        conn, "AAA", 301, "39.5", 40.0, with_bars=bars_override is None, max_hold_sessions=max_hold,
-        valid_until=date(2026, 11, 20),
+
+def test_target_day_writes_stage_tranche_and_instruction(v3_tx):
+    """到第一目标位那天：阶段 1、每档 10 股（30 股的三分之一）、卖出指令「target」与待卖 10 股、止损抬到成本价
+    100，各一条事件（事件名区分第几目标位）。"""
+    data_repo.store_bars(
+        v3_tx,
+        "AAA",
+        bars(19, end=D2) + bars(1, end=SESSION, close=105.0, high=109.0, low=104.0),
+        now=NOW,
+    )
+    plan = _holding(v3_tx)
+    v3_tx.commit()
+
+    result = review(v3_tx)
+
+    saved = saved_plan(v3_tx, plan["id"])
+    assert (saved["stage"], saved["tranche_shares"]) == (1, 10)
+    assert (saved["sell_instruction"], saved["sell_quantity"]) == ("target", 10)
+    assert saved["stop"] == D(100) and saved["target_hit_session"] == SESSION and saved["stop_hit_session"] is None
+    hit = events_of(v3_tx, plan["id"], "target_hit")
+    assert len(hit) == 1 and hit[0]["session"] == SESSION and "第 1 目标位" in hit[0]["reason"]
+    assert hit[0]["after"] == {"stage": 1, "sell_shares": 10}
+    raised = events_of(v3_tx, plan["id"], "stop_raised")
+    assert len(raised) == 1 and D(str(raised[0]["after"]["stop"])) == D(100)
+    assert events_of(v3_tx, plan["id"], "sell_instruction") == []  # 目标位卖出不另记指令事件
+    assert {row["event"] for row in result["changes"]} == {"target_hit", "stop_raised"}
+    actions = today_actions(v3_tx, session=SESSION, cutoff_at=NOW, cfg=CFG)
+    assert actions[0]["kind"] == "target_sell" and actions[0]["text"] == "下次开盘卖出 10 股（第 1 目标位）"
+
+
+def test_trend_break_from_bars_becomes_a_sell_instruction(v3_tx):
+    """日线构成趋势破坏（收盘跌破已确认的波段低点 138.5，昨天收盘还在它之上）→ 卖出指令 trend_broken，
+    不带股数，记一条 sell_instruction 事件；止损、目标位都没碰。"""
+    shape = bars_shape(uptrend_closes((74, 150), (80, 138)))
+    store(v3_tx, "AAA", shape)
+    plan = _holding(v3_tx, stop=D(100), target1=D(300), target2=D(310), target3=D(320))
+    v3_tx.commit()
+
+    review(v3_tx)
+
+    saved = saved_plan(v3_tx, plan["id"])
+    assert saved["sell_instruction"] == "trend_broken" and saved["sell_quantity"] is None
+    assert saved["stage"] == 0 and saved["stop_hit_session"] is None
+    event = events_of(v3_tx, plan["id"], "sell_instruction")
+    assert len(event) == 1 and "趋势破坏" in event[0]["reason"] and "138.50" in event[0]["reason"]
+    assert event[0]["after"] == {"sell_instruction": "trend_broken"}
+    actions = today_actions(v3_tx, session=SESSION, cutoff_at=NOW, cfg=CFG)
+    assert (actions[0]["kind"], actions[0]["reason"]) == ("sell_next_open", "趋势破坏")
+
+
+def bars_shape(closes):
+    from bars_support import make_bars
+
+    return make_bars(closes)
+
+
+def test_weakening_is_recorded_as_an_event_and_sells_nothing(v3_tx):
+    """形态走弱是预警：记一条 weakening 事件，不产生卖出指令，其余照常。"""
+    store(v3_tx, "AAA", lower_high_bars()[:30])
+    plan = _holding(v3_tx, stop=D(50), target1=D(300), target2=D(310), target3=D(320))
+    v3_tx.commit()
+
+    review(v3_tx)
+
+    saved = saved_plan(v3_tx, plan["id"])
+    assert saved["sell_instruction"] is None and saved["stop_hit_session"] is None
+    weakening = events_of(v3_tx, plan["id"], "weakening")
+    assert len(weakening) == 1 and weakening[0]["session"] == SESSION and "形态走弱" in weakening[0]["reason"]
+    review(v3_tx)
+    assert len(events_of(v3_tx, plan["id"], "weakening")) == 1  # 同日重跑不重复
+
+
+def _history():
+    """70 sessions of the zigzag uptrend: swing lows at 16, 32, 48, 64, confirmed three sessions later."""
+    from checkup_support import rows_of
+
+    return rows_of(bars_shape(uptrend_closes((69, 143))))
+
+
+def test_trail_only_follows_swing_lows_confirmed_after_the_third_target(v3_tx):
+    history = _history()
+    day = lambda i: history[i]["price_date"]  # noqa: E731
+    plan = plan_repo.insert_plan(v3_tx, plan_row("AAA", status="open", start_session=D0, stage=3))
+
+    def after(reached_index):
+        plan_repo.insert_event(
+            v3_tx,
+            {"plan_id": plan["id"], "session": day(reached_index), "event": "target3_hit", "reason": "x",
+             "source": "host"},
+        )  # fmt: skip
+        return facts_review._swing_low_after_target3(v3_tx, saved_plan(v3_tx, plan["id"]), history, 3)
+
+    assert after(40) == D("138.5")  # 低点 48（51 日确认）与 64（67 日确认）都在之后：取最近的 64 号
+    plan_repo.update_plan(v3_tx, plan["id"], stage=2)
+    assert facts_review._swing_low_after_target3(v3_tx, saved_plan(v3_tx, plan["id"]), history, 3) is None  # 阶段 3 之前
+
+
+def test_no_swing_low_after_the_third_target_means_no_trail(v3_tx):
+    history = _history()
+    plan = plan_repo.insert_plan(v3_tx, plan_row("AAA", status="open", start_session=D0, stage=3))
+    plan_repo.insert_event(
+        v3_tx,
+        {"plan_id": plan["id"], "session": history[68]["price_date"], "event": "target3_hit", "reason": "x",
+         "source": "host"},
     )  # fmt: skip
-    if bars_override is not None:
-        data_repo.store_bars(conn, "AAA", bars_override, now=NOW)
-    rotation, funded = instruct(conn, held, valid_until=date(2026, 11, 20))
+
+    assert facts_review._swing_low_after_target3(v3_tx, saved_plan(v3_tx, plan["id"]), history, 3) is None
+
+
+def _stage_three_world(conn, reached_index):
+    """AAA at stage 3 (third target reached on the date of session ``reached_index`` of the 70-session uptrend); the
+    plan was reviewed through yesterday, so one holding day is processed: today."""
+    from checkup_support import rows_of
+
+    shape = bars_shape(uptrend_closes((69, 143)))
+    store(conn, "AAA", shape)
+    days = [row["price_date"] for row in rows_of(shape)]
+    plan = plan_repo.insert_plan(
+        conn,
+        plan_row(
+            "AAA",
+            status="open",
+            start_session=D0,
+            reviewed_through=D2,
+            stage=3,
+            tranche_shares=10,
+            stop=D(100),
+            target1=D(110),
+            target2=D(120),
+            target3=D(130),
+        ),
+    )
+    plan_repo.insert_event(
+        conn,
+        {"plan_id": plan["id"], "session": days[reached_index], "event": "target3_hit", "reason": "x", "source": "host"},
+    )
+    buy(conn, "AAA", "AAA-buy", quantity=30)
     conn.commit()
-    return held, rotation, funded
+    return plan, shape
 
 
-def _cleared(plan, instruction):
-    return (plan["sell_instruction"], plan["sell_quantity"], plan["rotation_id"]) == (instruction, None, None)
+def test_stage_three_stop_trails_the_swing_low_confirmed_after_the_third_target(v3_tx):
+    """第三目标位（第 40 个交易日）之后确认的最近波段低点是第 64 个交易日的 138.5：止损抬到它下方 0.25 ATR，
+    比第二目标位 120 高。"""
+    from investment_assistant.derivation.indicators import price as price_indicators
 
-
-def test_max_hold_supersedes_rotation(v3_tx):
-    """C9：持有到期（起算日 10-28、已持有 5 个交易日、最长持有 3）→ sell_instruction 变 max_hold，
-    sell_quantity / rotation_id 同一条 UPDATE 清空，留 rotation_superseded 一行。"""
-    held, rotation, _ = _instructed(v3_tx, max_hold=3)
-
-    result = review(v3_tx)
-
-    plan = saved_plan(v3_tx, held["id"])
-    assert _cleared(plan, "max_hold")
-    superseded = events_of(v3_tx, held["id"], "rotation_superseded")
-    assert [row["reason"] for row in superseded] == ["换仓指令被取代：持有到期"]
-    assert superseded[0]["before"] == {"rotation_id": rotation["id"], "sell_quantity": "150"}
-    assert [row["reason"] for row in events_of(v3_tx, held["id"], "sell_instruction")] == ["持有到期"]
-    assert {"rotation_superseded", "sell_instruction"} <= {row["event"] for row in result["changes"]}
-    assert events_of(v3_tx, held["id"], "rotation_withdrawn") == []  # 取代了就不再算孤儿
-
-
-def test_stop_hit_supersedes_rotation(v3_tx):
-    """C9：最低价触及止损 → 止损按原规则处理，换仓指令被取代（sell_instruction 清空，没有持有到期）。"""
-    from _rotation_seed import bars as seed_bars
-
-    day = seed_bars(80, end=SESSION, close=40.0)
-    day[-1] = {**day[-1], "low": 35.0}  # 止损 36
-    held, rotation, _ = _instructed(v3_tx, bars_override=day)
+    plan, shape = _stage_three_world(v3_tx, 40)
 
     review(v3_tx)
 
-    plan = saved_plan(v3_tx, held["id"])
-    assert plan["stop_hit_session"] == SESSION and _cleared(plan, None)
-    assert [row["reason"] for row in events_of(v3_tx, held["id"], "rotation_superseded")] == [
-        "换仓指令被取代：止损触及"
-    ]
-    assert len(events_of(v3_tx, held["id"], "stop_hit")) == 1
-    assert rotation["id"]
+    atr = price_indicators.atr14(shape)
+    raised = events_of(v3_tx, plan["id"], "stop_raised")
+    assert len(raised) == 1 and raised[0]["session"] == SESSION
+    assert saved_plan(v3_tx, plan["id"])["stop"] == (D("138.5") - D("0.25") * atr).quantize(D("0.01"))
 
 
-def test_stop_hit_and_max_hold_same_day(v3_tx):
-    """止损触及与持有到期同日成立：原因记「止损触及」，sell_instruction 为 max_hold，三列照样清空。"""
-    from _rotation_seed import bars as seed_bars
-
-    day = seed_bars(80, end=SESSION, close=40.0)
-    day[-1] = {**day[-1], "low": 35.0}
-    held, _, _ = _instructed(v3_tx, max_hold=3, bars_override=day)
+def test_stage_three_stop_stays_at_target_two_when_no_swing_low_followed_the_third_target(v3_tx):
+    """第三目标位在第 68 个交易日：之后没有确认过新的波段低点（64 号的低点 67 日已确认），只抬到第二目标位 120；
+    若不看「第三目标位之后」，会错抬到 138.5 下方。"""
+    plan, _ = _stage_three_world(v3_tx, 68)
 
     review(v3_tx)
 
-    plan = saved_plan(v3_tx, held["id"])
-    assert _cleared(plan, "max_hold")
-    assert [row["reason"] for row in events_of(v3_tx, held["id"], "rotation_superseded")] == [
-        "换仓指令被取代：止损触及"
-    ]
-
-
-def test_review_withdraws_when_candidate_plan_expires(v3_tx):
-    """C8：同一次 review_plans 里 B 的待入场计划过期，A 的换仓指令随即撤回（三列一起清空）。"""
-    from _rotation_seed import add_holding, instruct, seed_run
-
-    seed_run(v3_tx, ("BBB",))
-    held = add_holding(v3_tx, "AAA", 301, "39.5", 40.0)
-    rotation, funded = instruct(v3_tx, held)  # 默认 B：有效期到 11-02，当天早已过期
-    v3_tx.commit()
-
-    result = review(v3_tx)
-
-    assert saved_plan(v3_tx, funded["id"])["status"] == "expired"
-    plan = saved_plan(v3_tx, held["id"])
-    assert _cleared(plan, None) and plan["status"] == "open"
-    withdrawn = events_of(v3_tx, held["id"], "rotation_withdrawn")
-    assert [row["reason"] for row in withdrawn] == ["换仓指令撤回：BBB 的计划已过期"]
-    assert withdrawn[0]["before"] == {"rotation_id": rotation["id"], "sell_quantity": "150"}
-    assert {row["event"] for row in result["changes"]} >= {"expired", "rotation_withdrawn"}
-
-
-def test_rerun_same_session_is_idempotent(v3_tx):
-    """C17：同一个交易日再跑一次复查，不产生第二条撤回 / 取代事件。"""
-    from _rotation_seed import add_holding, instruct, seed_run
-
-    seed_run(v3_tx, ("BBB", "EEE"))
-    stale = add_holding(v3_tx, "AAA", 301, "39.5", 40.0)
-    instruct(v3_tx, stale)  # B 过期 → 撤回
-    superseded = add_holding(v3_tx, "CCC", 100, "39.5", 40.0, max_hold_sessions=3, valid_until=date(2026, 11, 20))
-    instruct(v3_tx, superseded, candidate="EEE", valid_until=date(2026, 11, 20))  # 持有到期 → 取代
-    v3_tx.commit()
-
-    review(v3_tx)
-    second = review(v3_tx)
-
-    assert len(events_of(v3_tx, stale["id"], "rotation_withdrawn")) == 1
-    assert len(events_of(v3_tx, superseded["id"], "rotation_superseded")) == 1
-    assert [row for row in second["changes"] if row["event"].startswith("rotation_")] == []
+    assert saved_plan(v3_tx, plan["id"])["stop"] == D(120)
