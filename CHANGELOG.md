@@ -13,9 +13,11 @@ A 股与市场档案移除（[设计 spec](docs/specs/2026-11-19-a-share-removal
 - **依赖**：`requirements.txt` 回到 `eee5c8c` 的版本，去掉 `baostock`、`xlrd`、`openpyxl`。
 - **测试**：新增 `tests/test_no_a_share_residue.py`（守着代码里不再出现市场档案与 A 股的残余和已删路径）与 `tests/test_migration_039.py`（一次性库：001–039 之后美股表与只跑 001–037 时一致、重跑无变化、`cn` 被删、美股表用到 038 的东西时保护中止、美股行的其余列不变）；`tests/conftest.py` 的迁移清单加上 038 与 039。
 - **测试结果**（2026-11-19 收尾时各跑一次）：离线 pytest 961 通过、548 跳过（跳过的是需要库的用例）、1 个警告；一次性库 pytest 1509 通过、0 跳过、1 个警告（两套的警告都是 starlette testclient 的同一条第三方 DeprecationWarning，早于本版）；前端 `npm test` 72 个文件 537 通过，`svelte-check` 0 错误 0 警告；`vite build` 成功，输出到仓库之外的临时目录，没有写 `web/dist`（只有一条单个 chunk 超过 500 kB 的提示）。验收：`git diff --quiet eee5c8c -- investment_assistant` 打印 `package-identical`，`git diff --quiet e86ecb9 -- web/src` 打印 `web-identical`。
-- **上线状态**：上线五步（整库备份、执行迁移 039、重建前端并重载页面服务、清理仓库之外的 A 股产物、观察）**一步都没有执行**，每一步需用户单独授权；真实库仍停在 038，`cn` 那套表与数据都还在；`web/dist` 没有按 v3.3.2 重建，页面服务也没有重载。步骤与回滚见 [migrations-and-backup.md](docs/operations/migrations-and-backup.md#039-与-v332-上线五步需用户逐步授权未执行)。未打 tag、未推送。
+- **上线状态**：上线五步（整库备份、执行迁移 039、重建前端并重载页面服务、清理仓库之外的 A 股产物、观察）**一步都没有执行**，每一步需用户单独授权；真实库仍停在 038，`cn` 那套表与数据都还在；`web/dist` 没有按 v3.3.2 重建，页面服务也没有重载。过渡期已从 `03d97e6` 开始：重载之前页面对话拿不到任何工具（线上的 v3.4 进程给工具面传 `--market`，磁盘上恢复后的工具面不认、启动即退出），这段时间不要用页面对话、不要在页面上记成交，每日任务不受影响。步骤与回滚见 [migrations-and-backup.md](docs/operations/migrations-and-backup.md#039-与-v332-上线五步需用户逐步授权未执行)。未打 tag、未推送。
 
 ## [3.4.0] - 未发布，已在 3.3.2 撤销
+
+（原文保留，部分已过时：本段说阶段二上线一步都没有执行，其后 R0–R3 已于 2026-11-12 至 11-13 执行，见下文「阶段二上线记录」。）
 
 多市场：市场档案与 A 股（[设计 spec](docs/specs/2026-11-12-v3.4-multi-market-a-share-design.md)、[阶段一实施 plan](docs/plans/2026-11-12-v3.4-phase1-market-profile-and-switch.md)、[阶段二实施 plan](docs/plans/2026-11-12-v3.4-phase2-a-share-data-and-rules.md)）。**分两阶段：阶段一把「因市场而异」的东西收进市场档案，给 A 股建一套同构的空表，让命令行与页面接口按市场分开，页面加市场开关，已于 2026-11-12 上线并核对；阶段二（A 股的数据来源、T+1 / 涨跌停 / 每手 100 股等规则差异、A 股每日任务与简报、迁移 038）代码与测试已落地，待上线（R0–R6，每一步需用户单独授权，一步都没有执行）。**
 
