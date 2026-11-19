@@ -115,6 +115,9 @@ def test_a_stock_that_raises_is_recorded_and_the_rest_still_run(v3_db, monkeypat
 
     assert [row["ticker"] for row in rows] == ["AAAA", "BBBB"]
     assert rows[0]["status"] == "insufficient" and "坏数据" in rows[0]["reasons"][0]
+    assert set(rows[0]["background"]) == {"pe", "earnings", "industry"}  # 出错的行也保持契约的形状
+    assert rows[0]["background"]["earnings"]["next_date"] is None and rows[0]["background"]["industry"]["group"] is None
+    assert rows[0]["background"]["pe"]["status"] == "no_data"
     assert rows[1]["status"] == "ok"
 
 
@@ -208,6 +211,121 @@ def test_record_signals_presets_outcomes(v3_db):
     again = facts_checkups.record_signals(v3_db, rows=rows, **KW)
     assert [(r["ticker"], r["outcome"]) for r in again] == [(r["ticker"], r["outcome"]) for r in saved]
     assert len(checkup_repo.signals_on(v3_db, SESSION)) == 3
+
+
+def test_background_error_keeps_signals(v3_db, monkeypatch):
+    """估值、财报、行业任何一块背景出错，都只让这一块退回契约的空形状并在 reasons 里记一句；趋势、关键价位和当天的
+    买入信号照常，信号照记（不重复规则下它们不会再来）。"""
+    watch(v3_db, "AAAA")
+    store(v3_db, "AAAA", signal_shape())
+    v3_db.commit()
+
+    def broken(*args, **kwargs):
+        raise ArithmeticError("坏的财报数据")
+
+    monkeypatch.setattr(facts_checkups.fiscal, "financial_series", broken)
+    monkeypatch.setattr(facts_checkups, "_last_gap", broken)
+    rows = build(v3_db)
+
+    row = rows[0]
+    assert row["status"] == "ok" and row["trend"] == "up" and row["signals"][0]["kind"] == "pullback_end"
+    assert row["background"]["pe"] == {"status": "no_data", "pe": None, "low": None, "high": None, "position": None}
+    assert row["background"]["earnings"] == {"next_date": None, "sessions_to": None, "growth": [], "last_gap": None}
+    assert row["background"]["industry"]["tier"] == "insufficient"  # 行业这块没坏，照常算
+    assert row["reasons"][-1] == "背景数据读取失败（估值、财报），背景从略"
+    saved = facts_checkups.record_signals(v3_db, rows=rows, **KW)
+    assert [(s["ticker"], s["kind"]) for s in saved] == [("AAAA", "pullback_end")]
+    # 数据库层的错误也只回滚这一块：事务照常可用
+    real = facts_checkups._industry_json
+
+    def db_error(conn, *args, **kwargs):
+        conn.execute("SELECT * FROM a_table_that_is_not_there")
+
+    monkeypatch.setattr(facts_checkups, "_industry_json", db_error)
+    again = build(v3_db)[0]
+    assert again["signals"] and again["background"]["industry"]["group"] is None
+    assert "行业" in again["reasons"][-1]
+    monkeypatch.setattr(facts_checkups, "_industry_json", real)
+    assert build(v3_db)[0]["status"] == "ok"
+
+
+def test_no_bar_row_also_notes_a_background_failure(v3_db, monkeypatch):
+    watch(v3_db, "AAAA")
+    store(v3_db, "AAAA", quiet_shape(), end=add_trading_days(SESSION, -1))
+    v3_db.commit()
+    monkeypatch.setattr(facts_checkups, "_earnings_json", lambda *a, **k: 1 / 0)
+
+    row = build(v3_db)[0]
+
+    assert row["status"] == "no_bar" and row["reasons"][-1] == "背景数据读取失败（财报），背景从略"
+
+
+def test_the_no_plan_sentence_follows_the_stored_outcome_not_the_live_plan(v3_db):
+    """信号记下以后，体检里「不出计划」那句看当天信号的结果：agent 从信号出了计划，后来的体检不会再写
+    「已有计划，不出新计划」。"""
+    watch(v3_db, "AAAA")
+    store(v3_db, "AAAA", signal_shape())
+    v3_db.commit()
+    rows = build(v3_db)
+    facts_checkups.record_signals(v3_db, rows=rows, **KW)
+    assert not {"已有计划，不出新计划", "财报临近，不出计划"} & set(rows[0]["reasons"])
+
+    plan = plan_repo.insert_plan(v3_db, plan_row("AAAA"))  # agent 从信号出了计划
+    checkup_repo.set_outcome(v3_db, ticker="AAAA", session=SESSION, outcome="planned", plan_id=plan["id"])
+    v3_db.commit()
+
+    assert not {"已有计划，不出新计划", "财报临近，不出计划"} & set(build(v3_db)[0]["reasons"])
+    # 信号当天就被拦着的：结果是 active_plan，之后的体检仍写这句
+    watch(v3_db, "BBBB")
+    store(v3_db, "BBBB", signal_shape())
+    plan_repo.insert_plan(v3_db, plan_row("BBBB"))
+    v3_db.commit()
+    first = by_ticker(build(v3_db))["BBBB"]
+    facts_checkups.record_signals(v3_db, rows=[first], **KW)
+    assert first["reasons"][-1] == "已有计划，不出新计划"
+    assert by_ticker(build(v3_db))["BBBB"]["reasons"][-1] == "已有计划，不出新计划"
+
+
+def test_one_failing_stock_does_not_stop_the_others_signals_or_returns(v3_db, monkeypatch):
+    for ticker in ("BADD", "GOOD"):
+        watch(v3_db, ticker)
+        store(v3_db, ticker, signal_shape())
+    v3_db.commit()
+    rows = build(v3_db)
+    real = facts_checkups._blocked
+
+    def blocked(conn, ticker, **kw):
+        if ticker == "BADD":
+            conn.execute("SELECT * FROM a_table_that_is_not_there")  # 库层错误：只回滚这只股票的 SAVEPOINT
+        return real(conn, ticker, **kw)
+
+    monkeypatch.setattr(facts_checkups, "_blocked", blocked)
+
+    saved = facts_checkups.record_signals(v3_db, rows=rows, **KW)
+
+    assert [(s["ticker"], s["kind"]) for s in saved] == [("GOOD", "pullback_end")]
+    assert [s["ticker"] for s in checkup_repo.signals_on(v3_db, SESSION)] == ["GOOD"]
+    # 返回涨跌幅同理：BADD 读日线出错，GOOD 照填
+    first = add_trading_days(SESSION, -5)
+    from bars_support import make_bars
+
+    store(v3_db, "GOOD", make_bars([100, 101, 102, 103, 104, 105]), end=SESSION)
+    checkup_repo.insert_signals(
+        v3_db,
+        [{"ticker": t, "session": first, "kind": "pullback_end", "close": D("100"), "stop": D("98")}
+         for t in ("BADD", "GOOD")],
+    )
+    real_read = data_repo.read_bars
+
+    def read(conn, ticker, *a, **kw):
+        if ticker == "BADD":
+            conn.execute("SELECT * FROM a_table_that_is_not_there")
+        return real_read(conn, ticker, *a, **kw)
+
+    monkeypatch.setattr(data_repo, "read_bars", read)
+    assert facts_checkups.fill_returns(v3_db, **KW) == 1
+    rets = {s["ticker"]: s["ret5"] for s in checkup_repo.signals_on(v3_db, first)}
+    assert rets == {"BADD": None, "GOOD": D("0.05")}
 
 
 def test_checkup_says_why_a_signal_gets_no_plan(v3_db):

@@ -654,3 +654,38 @@ def test_stage_three_stop_stays_at_target_two_when_no_swing_low_followed_the_thi
     review(v3_tx)
 
     assert saved_plan(v3_tx, plan["id"])["stop"] == D(120)
+
+
+def test_back_filled_review_uses_the_holding_of_the_review_day(v3_tx):
+    """补查跨过一笔后来的卖出：第一目标位那天（11-02）持有 30 股，每档 10 股；今天的持仓只剩 10 股，
+    若拿今天的持仓当基数，每档会变成 3 股。"""
+    data_repo.store_bars(
+        v3_tx,
+        "AAA",
+        bars(16, end=D0)
+        + [dict(bars(1, end=D1)[0], open=104.0, high=109.0, low=104.0, close=105.0)]  # 触及第一目标位 108
+        + bars(1, end=D2)
+        + bars(1, end=SESSION),
+        now=NOW,
+    )
+    plan = plan_repo.insert_plan(v3_tx, plan_row("AAA", status="open", start_session=D0, reviewed_through=D0))
+    buy(v3_tx, "AAA", "a-buy", quantity=30)
+    facts_repo.insert_trade(
+        v3_tx,
+        {
+            "request_id": "a-sell",
+            "ticker": "AAA",
+            "side": "sell",
+            "quantity": 20,
+            "price": D(100),
+            "executed_at": datetime(2026, 11, 4, 15, tzinfo=UTC),  # 纽约 11-04：在第一目标位之后
+        },
+    )
+    v3_tx.commit()
+
+    review(v3_tx)
+
+    saved = saved_plan(v3_tx, plan["id"])
+    assert (saved["stage"], saved["tranche_shares"]) == (1, 10)
+    assert (saved["sell_instruction"], saved["sell_quantity"]) == ("target", 10)
+    assert events_of(v3_tx, plan["id"], "target_hit")[0]["after"] == {"stage": 1, "sell_shares": 10}

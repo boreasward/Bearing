@@ -136,7 +136,7 @@ def _trend_reasons(bars: list[dict], swings: dict[str, list[dict]], trend: str, 
     ]
 
 
-def _signal_reason(signal: dict) -> str:
+def signal_reason(signal: dict) -> str:
     kind, facts = signal["kind"], signal["facts"]
     if kind == "trend_break":
         values = {"close": price_text(facts["close"]), "swing_low": price_text(facts["swing_low"]),
@@ -178,7 +178,7 @@ def checkup(bars: list[dict], *, params: SignalParams = SignalParams()) -> dict:
     atr = atr14(bars)
     ok = trend != "insufficient"
     signals = signals_on(bars, params=params) if ok else []
-    reasons = _trend_reasons(bars, swings, trend, params) + [_signal_reason(sig) for sig in signals]
+    reasons = _trend_reasons(bars, swings, trend, params) + [signal_reason(sig) for sig in signals]
     return {
         "status": "ok" if ok else "insufficient",
         "session": bars[-1]["price_date"] if bars else None,

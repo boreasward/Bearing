@@ -477,7 +477,6 @@ def test_plan_record_origin_kinds_and_groups():
             "valid_from": date(2026, 11, 3),
             "valid_until": date(2026, 11, 9),
             "shares": 100,
-            "max_hold_sessions": 10,
         },
         "actual": {
             "first_buy": {"price": D("32.00"), "session": date(2026, 11, 3), "quantity": D(100)},

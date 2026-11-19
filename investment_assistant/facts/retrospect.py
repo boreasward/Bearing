@@ -7,7 +7,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
-from investment_assistant.analysis.checkup import _signal_reason as signal_reason
+from investment_assistant.analysis.checkup import signal_reason
 from investment_assistant.analysis.signals import signals_on
 from investment_assistant.config import AssistantConfig
 from investment_assistant.data import repo as data_repo

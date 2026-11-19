@@ -17,8 +17,8 @@ from investment_assistant.analysis.signals import HOLD_KINDS, SIGNAL_TEXT
 from investment_assistant.config import AssistantConfig
 from investment_assistant.core.texts import quantity_value
 from investment_assistant.data import repo as data_repo
-from investment_assistant.data.calendar import trading_days_between
-from investment_assistant.execution.plan_levels import _cent
+from investment_assistant.data.calendar import add_trading_days, trading_days_between
+from investment_assistant.execution.plan_levels import cent
 from investment_assistant.execution.plan_line import next_action
 from investment_assistant.execution.positions import PositionError, build
 from investment_assistant.facts import checkup_repo, plan_repo
@@ -46,6 +46,7 @@ HOLDING_EVENTS = (
 )
 NO_STOP_TEXT = "缺日线，未能给出止损"  # 补录计划还没算出止损（spec §6.6）
 WEAKENING_TEXT = SIGNAL_TEXT["weakening"]
+WEAKENING_SESSIONS = 10  # 形态走弱的预警，事件之后挂几个交易日
 
 
 def plan_actions(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConfig) -> list[dict]:
@@ -75,9 +76,9 @@ def plan_actions(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConf
         else:
             # 给用户看的止损价取到分：库里 NUMERIC(18,6) 的 98.000000 应显示为 98.00
             shown = dict(plan)
-            shown["stop"] = _cent(plan["stop"])
+            shown["stop"] = cent(plan["stop"])
             if shown.get("confirmed_stop_order") is not None:
-                shown["confirmed_stop_order"] = _cent(shown["confirmed_stop_order"])
+                shown["confirmed_stop_order"] = cent(shown["confirmed_stop_order"])
             action = next_action(plan=shown, position=position, unchecked=unchecked)
         actions.append(
             {
@@ -116,6 +117,13 @@ def actions_by_ticker(conn, *, session: date, cutoff_at: datetime, cfg: Assistan
         }
         for row in plan_actions(conn, session=session, cutoff_at=cutoff_at, cfg=cfg)
     }
+
+
+def _weakening_in_force(conn, plan_id: int, session: date) -> bool:
+    """The 形态走弱 warning stays on a holding for ``WEAKENING_SESSIONS`` sessions after its ``weakening`` event
+    (the holding check shows every day whether there is a warning, and the event itself is written once)."""
+    days = [event["session"] for event in plan_repo.events(conn, plan_id) if event["event"] == "weakening"]
+    return any(day <= session <= add_trading_days(day, WEAKENING_SESSIONS) for day in days)
 
 
 def _changes(conn, session: date) -> dict:
@@ -280,8 +288,6 @@ def brief_view(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConfig
     holdings = holdings_view(trades, closes=closes, plans=plans_map, splits=splits, actions=actions)
     reviews = plan_repo.holding_reviews(conn, session)
     plans_by_id = {plan["id"]: plan for plan in active}
-    events_today = plan_repo.events_on(conn, session)
-    weakening = {event["plan_id"] for event in events_today if event["event"] == "weakening"}
     trend_of = {body["ticker"]: body for body in checkups}
     for row in holdings:
         plan = plans_by_id.get(row.get("plan_id"))
@@ -302,7 +308,7 @@ def brief_view(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConfig
         )
         body = trend_of.get(plan["ticker"])
         row["trend_text"] = body["trend_text"] if body and body["status"] == "ok" else None
-        row["warning"] = WEAKENING_TEXT if plan["id"] in weakening else None
+        row["warning"] = WEAKENING_TEXT if _weakening_in_force(conn, plan["id"], session) else None
         if plan["id"] in reviews:
             review = reviews[plan["id"]]
             row["review"] = {"verdict": review["verdict"], "reasons": review["reasons"]}

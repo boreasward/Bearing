@@ -120,7 +120,7 @@ def test_run_writes_checkups_signals_and_draft(v3_tx, tmp_path):
     assert run_row["draft_md"] == draft_of(result) and Path(result["draft_path"]).name == f"{SESSION}.draft.md"
     draft = draft_of(result)
     headings = [line[3:] for line in draft.splitlines() if line.startswith("## ")]
-    # 草稿里 agent 的部分还不存在，所以没有「一句话」；其余九个章节标题齐全、顺序固定
+    # 草稿是九个章节，不是十个：「一句话」由 agent 写，只出现在最终简报里（协调者裁定）；其余九个标题齐全、顺序固定
     assert headings == [title for title in TITLES if title != "一句话"]
     assert draft.splitlines()[1] == "二次确认未完成"
     assert "- WATC：回调结束" in draft and "→ 待二次确认" in draft

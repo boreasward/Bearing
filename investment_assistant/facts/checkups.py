@@ -44,6 +44,8 @@ OUTCOME_TEXT = {  # 信号结果的词（接口契约）
     "unprocessed": "未处理",
 }
 NO_BAR_TEXT = "缺日线：{session} 当天没有这只股票的日线"
+BACKGROUND_FAILED_TEXT = "背景数据读取失败（{parts}），背景从略"
+BACKGROUND_PART_TEXT = {"pe": "估值", "earnings": "财报", "industry": "行业"}
 _FOUR = Decimal("0.0001")
 _TWO = Decimal("0.01")
 _ONE = Decimal("0.1")
@@ -205,15 +207,55 @@ def _industry_json(conn, ticker: str, bars: list[dict], spy_bars: list[dict], in
     }
 
 
-def _background(conn, ticker: str, bars: list[dict], spy_bars: list[dict], industry: dict, *, session: date,
-                cutoff_at: datetime) -> dict:
-    quarters = _quarters(conn, ticker, cutoff_at=cutoff_at)
-    close = Decimal(str(bars[-1]["close"])) if bars else None
+def _empty_background() -> dict:
+    """The contract shape with every field empty: what a part of the background degrades to."""
+    return {"pe": _empty_part("pe"), "earnings": _empty_part("earnings"), "industry": _empty_part("industry")}
+
+
+def _empty_part(part: str) -> dict:
     return {
-        "pe": _pe_json(quarters, bars, close),
-        "earnings": _earnings_json(conn, ticker, bars, quarters, session=session, cutoff_at=cutoff_at),
-        "industry": _industry_json(conn, ticker, bars, spy_bars, industry, session=session, cutoff_at=cutoff_at),
+        "pe": {"status": "no_data", "pe": None, "low": None, "high": None, "position": None},
+        "earnings": {"next_date": None, "sessions_to": None, "growth": [], "last_gap": None},
+        "industry": {"group": None, "tier": "insufficient", "rs20": None, "rs60": None},
+    }[part]
+
+
+def _guarded(conn, part: str, failed: list[str], fn, fallback):
+    """``fn()`` in its own SAVEPOINT: an error (a database error included) rolls back only this part, is logged and
+    noted in ``failed``, and the part degrades to ``fallback``."""
+    conn.execute("SAVEPOINT v3_checkup_part")
+    try:
+        value = fn()
+    except Exception as exc:  # noqa: BLE001 - 背景只是背景，出错不能带走体检和当天的信号
+        conn.execute("ROLLBACK TO SAVEPOINT v3_checkup_part")
+        log.warning("background %s failed: %s", part, exc)
+        failed.append(part)
+        return fallback
+    conn.execute("RELEASE SAVEPOINT v3_checkup_part")
+    return value
+
+
+def _background(conn, ticker: str, bars: list[dict], spy_bars: list[dict], industry: dict, *, session: date,
+                cutoff_at: datetime) -> tuple[dict, list[str]]:
+    """The background (valuation, earnings, industry) and the parts that failed. Each part is isolated: a failing
+    one is empty in the contract's shape, the others and the check-up itself go on."""
+    failed: list[str] = []
+    quarters = _guarded(conn, "pe", failed, lambda: _quarters(conn, ticker, cutoff_at=cutoff_at), [])
+    close = Decimal(str(bars[-1]["close"])) if bars else None
+    background = {
+        "pe": _guarded(conn, "pe", failed, lambda: _pe_json(quarters, bars, close), _empty_part("pe")),
+        "earnings": _guarded(
+            conn, "earnings", failed,
+            lambda: _earnings_json(conn, ticker, bars, quarters, session=session, cutoff_at=cutoff_at),
+            _empty_part("earnings"),
+        ),
+        "industry": _guarded(
+            conn, "industry", failed,
+            lambda: _industry_json(conn, ticker, bars, spy_bars, industry, session=session, cutoff_at=cutoff_at),
+            _empty_part("industry"),
+        ),
     }
+    return background, [part for part in BACKGROUND_PART_TEXT if part in failed]
 
 
 # ------------------------------------------------------------------------------------------------ the check-up
@@ -223,7 +265,14 @@ def _read_bars(conn, ticker: str, *, session: date, cutoff_at: datetime) -> list
     return data_repo.read_bars(conn, ticker, session, cutoff_at=cutoff_at, limit=CHECKUP_BARS)
 
 
-def _empty(ticker: str, role: str, session: date, *, status: str, reason: str, background: dict) -> dict:
+def _failed_reasons(failed: list[str]) -> list[str]:
+    if not failed:
+        return []
+    return [BACKGROUND_FAILED_TEXT.format(parts="、".join(BACKGROUND_PART_TEXT[part] for part in failed))]
+
+
+def _empty(ticker: str, role: str, session: date, *, status: str, reason: str, background: dict,
+           extra: list[str] | None = None) -> dict:
     return {
         "ticker": ticker,
         "role": role,
@@ -233,7 +282,7 @@ def _empty(ticker: str, role: str, session: date, *, status: str, reason: str, b
         "atr": None,
         "trend": "insufficient",
         "trend_text": TREND_TEXT["insufficient"],
-        "reasons": [reason],
+        "reasons": [reason, *(extra or [])],
         "levels": {"above": [], "below": []},
         "signals": [],
         "background": background,
@@ -253,6 +302,20 @@ def _blocked(conn, ticker: str, *, session: date, cutoff_at: datetime, cfg: Assi
     return ("earnings", EARNINGS_TEXT) if "earnings_in_validity" in invalid else None
 
 
+def _no_plan_reason(conn, ticker: str, *, session: date, cutoff_at: datetime, cfg: AssistantConfig) -> str | None:
+    """The sentence for a buy signal that gets no plan. Once the day's signal is stored its outcome decides
+    (``active_plan`` / ``earnings``; a ``planned`` or open one has no such sentence, so a plan the agent saved from
+    the signal does not turn a later check-up into 「已有计划」); before it is stored the same rule that will preset
+    the outcome is applied."""
+    rows = [row for row in checkup_repo.signals_on(conn, session)
+            if row["ticker"] == ticker and row["kind"] in BUY_KINDS]
+    if rows:
+        outcome = rows[0]["outcome"]
+        return OUTCOME_TEXT[outcome] if outcome in ("active_plan", "earnings") else None
+    blocked = _blocked(conn, ticker, session=session, cutoff_at=cutoff_at, cfg=cfg)
+    return None if blocked is None else blocked[1]
+
+
 def checkup_for(conn, ticker: str, role: str, *, session: date, cutoff_at: datetime, cfg: AssistantConfig,
                 industry: dict | None = None, spy_bars: list[dict] | None = None) -> dict:
     """One stock's serialized check-up (the interface contract). Missing today's bar gives ``no_bar``, too little
@@ -261,17 +324,20 @@ def checkup_for(conn, ticker: str, role: str, *, session: date, cutoff_at: datet
     bars = _read_bars(conn, ticker, session=session, cutoff_at=cutoff_at)
     if spy_bars is None:
         spy_bars = data_repo.read_bars(conn, BENCHMARK, session, cutoff_at=cutoff_at, limit=300)
-    background = _background(conn, ticker, bars, spy_bars, industry or {}, session=session, cutoff_at=cutoff_at)
+    background, failed = _background(
+        conn, ticker, bars, spy_bars, industry or {}, session=session, cutoff_at=cutoff_at
+    )
     if not bars or bars[-1]["price_date"] != session:
         return _empty(ticker, role, session, status="no_bar", reason=NO_BAR_TEXT.format(session=session),
-                      background=background)
+                      background=background, extra=_failed_reasons(failed))
     result = checkup(bars, params=signal_params(cfg))
     close = result["close"]
     reasons = list(result["reasons"])
     if any(signal["kind"] in BUY_KINDS for signal in result["signals"]):
-        blocked = _blocked(conn, ticker, session=session, cutoff_at=cutoff_at, cfg=cfg)
-        if blocked is not None:
-            reasons.append(blocked[1])  # 体检上写明为什么这个信号不出计划
+        why = _no_plan_reason(conn, ticker, session=session, cutoff_at=cutoff_at, cfg=cfg)
+        if why is not None:
+            reasons.append(why)  # 体检上写明为什么这个信号不出计划
+    reasons += _failed_reasons(failed)
     return {
         "ticker": ticker,
         "role": role,
@@ -303,7 +369,7 @@ def build(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConfig, ind
             log.warning("check-up of %s failed: %s", ticker, exc)
             row = _empty(
                 ticker, role, session, status="insufficient", reason=f"体检出错：{str(exc)[:200]}",
-                background={"pe": _pe_json([], [], None), "earnings": None, "industry": None},
+                background=_empty_background(),
             )
         else:
             conn.execute("RELEASE SAVEPOINT v3_checkup_one")
@@ -314,62 +380,92 @@ def build(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConfig, ind
 # ------------------------------------------------------------------------------------------------ signals
 
 
+def _savepoint(conn, name: str):
+    """Open a SAVEPOINT around one stock's work; ``_settle`` releases it or rolls back to it."""
+    conn.execute(f"SAVEPOINT {name}")
+
+
+def _settle(conn, name: str, ok: bool) -> None:
+    conn.execute(f"RELEASE SAVEPOINT {name}" if ok else f"ROLLBACK TO SAVEPOINT {name}")
+
+
 def record_signals(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConfig, rows: list[dict]) -> list[dict]:
     """Store the day's signals (buy signals of every stock, holding signals of holdings) and preset the outcome
     of a buy signal that cannot become a plan: ``active_plan`` when the stock has a pending or open plan,
     ``earnings`` when earnings fall in the plan's validity window. The rest stay open for the agent. A signal
-    already stored keeps its row. Returns the signal rows of the session."""
-    new: list[dict] = []
+    already stored keeps its row. Each stock is written in its own SAVEPOINT, so one failing stock cannot take
+    the others (or the plan review in the same transaction) with it. Returns the signal rows of the session."""
+    saved: list[dict] = []
     for row in rows:
         if row["status"] != "ok":
             continue
         ticker = row["ticker"].upper()
-        for signal in row["signals"]:
-            kind = signal["kind"]
-            if kind in HOLD_KINDS and row["role"] != "holding":
-                continue
-            record = {
-                "ticker": ticker,
-                "session": date.fromisoformat(row["session"]),
-                "kind": kind,
-                "close": Decimal(row["close"]),
-                "stop": None if signal["stop"] is None else Decimal(signal["stop"]),
-            }
-            if kind in BUY_KINDS:
-                blocked = _blocked(conn, ticker, session=session, cutoff_at=cutoff_at, cfg=cfg)
-                if blocked is not None:
-                    record.update(outcome=blocked[0], outcome_reason=blocked[1])
-            new.append(record)
-    return [row for row in checkup_repo.insert_signals(conn, new) if row["session"] == session]
+        _savepoint(conn, "v3_record_one")
+        try:
+            new: list[dict] = []
+            for signal in row["signals"]:
+                kind = signal["kind"]
+                if kind in HOLD_KINDS and row["role"] != "holding":
+                    continue
+                record = {
+                    "ticker": ticker,
+                    "session": date.fromisoformat(row["session"]),
+                    "kind": kind,
+                    "close": Decimal(row["close"]),
+                    "stop": None if signal["stop"] is None else Decimal(signal["stop"]),
+                }
+                if kind in BUY_KINDS:
+                    blocked = _blocked(conn, ticker, session=session, cutoff_at=cutoff_at, cfg=cfg)
+                    if blocked is not None:
+                        record.update(outcome=blocked[0], outcome_reason=blocked[1])
+                new.append(record)
+            stored = checkup_repo.insert_signals(conn, new)
+        except Exception as exc:  # noqa: BLE001 - 记下原因，其余股票照常
+            _settle(conn, "v3_record_one", False)
+            log.warning("recording the signals of %s failed: %s", ticker, exc)
+        else:
+            _settle(conn, "v3_record_one", True)
+            saved += [item for item in stored if item["session"] == session]
+    return saved
 
 
 def fill_returns(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConfig) -> int:
     """Fill the 5 / 10 / 20 session returns of stored signals whose bar is now there: the close that many trading
     days after the signal over the signal day's close, minus one. A bar not there yet (or missing) leaves the
-    column empty for a later run. Returns the number of returns filled."""
-    pending = checkup_repo.pending_returns(conn)
-    bars_of: dict[str, dict[date, Decimal]] = {}
+    column empty for a later run. One stock's signals are filled in one SAVEPOINT; a failure leaves only that
+    stock's returns for a later run. Returns the number of returns filled."""
+    by_ticker: dict[str, list[dict]] = {}
+    for signal in checkup_repo.pending_returns(conn):
+        by_ticker.setdefault(signal["ticker"], []).append(signal)
     filled = 0
-    for signal in pending:
-        ticker = signal["ticker"]
-        if ticker not in bars_of:
-            bars_of[ticker] = {
+    for ticker, signals in by_ticker.items():
+        _savepoint(conn, "v3_returns_one")
+        count = 0
+        try:
+            closes = {
                 bar["price_date"]: Decimal(str(bar["close"]))
                 for bar in data_repo.read_bars(conn, ticker, session, cutoff_at=cutoff_at, limit=400)
             }
-        closes = bars_of[ticker]
-        base = closes.get(signal["session"], Decimal(str(signal["close"])))  # 与目标日同一口径（拆股后重采）
-        if base <= 0:
-            continue
-        for horizon in cfg.v3.signal_horizons:
-            column = checkup_repo.HORIZON_COLUMNS[horizon]
-            if signal[column] is not None:
-                continue
-            day = add_trading_days(signal["session"], horizon)
-            if day > session or day not in closes:
-                continue
-            checkup_repo.set_return(conn, signal["id"], horizon, (closes[day] / base - 1).quantize(Decimal("0.000001")))
-            filled += 1
+            for signal in signals:
+                base = closes.get(signal["session"], Decimal(str(signal["close"])))  # 与目标日同一口径（拆股后重采）
+                if base <= 0:
+                    continue
+                for horizon in cfg.v3.signal_horizons:
+                    column = checkup_repo.HORIZON_COLUMNS[horizon]
+                    if signal[column] is not None:
+                        continue
+                    day = add_trading_days(signal["session"], horizon)
+                    if day > session or day not in closes:
+                        continue
+                    ratio = (closes[day] / base - 1).quantize(Decimal("0.000001"))
+                    checkup_repo.set_return(conn, signal["id"], horizon, ratio)
+                    count += 1
+        except Exception as exc:  # noqa: BLE001 - 这只股票留给下一次，其余照常
+            _settle(conn, "v3_returns_one", False)
+            log.warning("filling the returns of %s failed: %s", ticker, exc)
+        else:
+            _settle(conn, "v3_returns_one", True)
+            filled += count
     return filled
 
 

@@ -12,9 +12,9 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
-from investment_assistant.analysis.checkup import LEVEL_TEXT, checkup
-from investment_assistant.analysis.checkup import _signal_reason as signal_reason
+from investment_assistant.analysis.checkup import LEVEL_TEXT, checkup, signal_reason
 from investment_assistant.analysis.signals import signals_on
 from investment_assistant.analysis.swings import swing_points
 from investment_assistant.config import AssistantConfig
@@ -31,6 +31,7 @@ from investment_assistant.facts import plan_repo
 from investment_assistant.facts import repo as facts_repo
 from investment_assistant.facts.checkups import signal_params
 
+NY = ZoneInfo("America/New_York")
 BARS_LIMIT = 400  # 起算日以来的日线：补查窗口远小于一年的交易日
 
 
@@ -94,6 +95,21 @@ def review_plans(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConf
     return {"changes": changes, "unchecked": unchecked, "errors": errors}
 
 
+def _holding_on(trades: list[dict], splits: list, day: date) -> tuple[Decimal, Decimal]:
+    """Average cost and shares held at the end of ``day`` (trades executed on a New York date up to it, splits
+    folded the same way as for today's position); zero when nothing is held or the records do not add up. The
+    tranche base of the staged exits is the holding of the day the first target is reached (spec §5.5), so a
+    back-filled review must not see later buys and sells."""
+    upto = [trade for trade in trades if trade["executed_at"].astimezone(NY).date() <= day]
+    try:
+        position = build(upto, splits=splits)["position"]
+    except PositionError:
+        position = None
+    if position is None:
+        return Decimal(0), Decimal(0)
+    return position["avg_cost"], position["quantity"]
+
+
 def _review_one(
     conn, plan: dict, *, session: date, cutoff_at: datetime, cfg: AssistantConfig, changes: list, unchecked: list
 ) -> None:
@@ -105,12 +121,6 @@ def _review_one(
     earnings = data_repo.latest_earnings(conn, ticker, cutoff_at=cutoff_at)
     splits = data_repo.split_events(conn, ticker, cutoff_at=cutoff_at)
     trades = facts_repo.list_trades(conn, ticker)
-    try:
-        position = build(trades, splits=splits)["position"]
-    except PositionError:
-        position = None
-    avg_cost = position["avg_cost"] if position is not None else Decimal(0)
-    quantity = position["quantity"] if position is not None else Decimal(0)
     params = signal_params(cfg)
     anchor = _start_anchor(plan)
     pending_splits = [split for split in splits if anchor is None or split[0] >= anchor]
@@ -120,6 +130,7 @@ def _review_one(
             split_day, factor = pending_splits.pop(0)
             plan = _apply_split(conn, plan, split_day, factor, changes)
         day_bars = bars_as_of(bars, splits, day)
+        avg_cost, quantity = _holding_on(trades, splits, day)  # 补查某天用那天收盘时的持仓，不是现在的
         bar = next((row for row in day_bars if row["price_date"] == day), None)
         if plan["kind"] == "adopted" and plan["stop"] is None and bar is not None:
             plan = _fill_adopted_levels(

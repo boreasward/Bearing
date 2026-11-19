@@ -10,7 +10,7 @@ from investment_assistant.core import tx as core_tx
 from investment_assistant.data import registry as data_registry
 from investment_assistant.data.sources.edgar import COMPANY_TICKERS_TARGET
 from investment_assistant.facts import collect as facts_collect
-from investment_assistant.facts import plan_repo, research_repo
+from investment_assistant.facts import plan_repo
 from investment_assistant.facts import repo as facts_repo
 
 SESSION = date(2026, 11, 4)
@@ -199,16 +199,10 @@ def test_target_facts_ignore_research(v3_tx):
         "INSERT INTO watchlist_items (ticker, status, thesis, tags) VALUES ('AAPL', 'active', '', %s)",
         ([],),
     )
-    research_repo.insert_research(
-        v3_tx,
-        {
-            "ticker": "SNDK",
-            "thesis": "论点",
-            "origin": "chat",
-            "created_session": SESSION,
-            "valid_until": SESSION,
-            "agent_session": "collect-test",
-        },
+    v3_tx.execute(
+        "INSERT INTO v3_research (ticker, thesis, origin, created_session, valid_until) "
+        "VALUES ('SNDK', '论点', 'chat', %s, %s)",
+        (SESSION, SESSION),
     )
     v3_tx.commit()
 

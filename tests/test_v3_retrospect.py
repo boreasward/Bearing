@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 from investment_assistant.config import AssistantConfig
 from investment_assistant.data import repo as data_repo
 from investment_assistant.data.calendar import add_trading_days, trading_days_between
-from investment_assistant.facts import checkup_repo, plan_repo, research_repo
+from investment_assistant.facts import checkup_repo, plan_repo
 from investment_assistant.facts import repo as facts_repo
 from investment_assistant.facts.retrospect import records, retrospect_view, weekly_view
 
@@ -124,17 +124,13 @@ def test_records_join_candidate_groups_and_research_origin(v3_tx):
     data_repo.store_bars(v3_tx, "AAPL", bars(), now=NOW)
     data_repo.store_bars(v3_tx, "MSFT", bars(), now=NOW)
     plan_repo.insert_plan(v3_tx, plan_row("AAPL"))
-    research = research_repo.insert_research(
-        v3_tx,
-        {
-            "ticker": "MSFT",
-            "thesis": "论点",
-            "origin": "chat",
-            "created_session": D0,
-            "valid_until": date(2026, 11, 9),
-            "agent_session": "retrospect-test",
-        },
-    )
+    research = {
+        "id": v3_tx.execute(
+            "INSERT INTO v3_research (ticker, thesis, origin, created_session, valid_until) "
+            "VALUES ('MSFT', '论点', 'chat', %s, %s) RETURNING id",
+            (D0, date(2026, 11, 9)),
+        ).fetchone()[0]
+    }  # 旧的研究转成的计划（研究模块已删，表还在，旧计划的 research_id 指向它）
     msft = plan_repo.insert_plan(v3_tx, plan_row("MSFT", research_id=research["id"], status="invalidated"))
     v3_tx.commit()
 

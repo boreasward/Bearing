@@ -10,7 +10,7 @@ from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 
 from investment_assistant.config import AssistantConfig
-from investment_assistant.execution.plan_levels import _cent
+from investment_assistant.execution.plan_levels import cent
 from investment_assistant.facts.account import account_view
 
 _INCOMPLETE_NOTE = "（有持仓缺日线，占比偏低）"
@@ -41,7 +41,7 @@ def exposure(*, equity: Decimal | None, market_value: Decimal, cap: Decimal, mis
     return {
         "pct": (market_value / equity).quantize(_FOUR, rounding=ROUND_HALF_UP),
         "cap": cap,
-        "room": _cent(max(Decimal(0), equity * cap - market_value)),
+        "room": cent(max(Decimal(0), equity * cap - market_value)),
         "incomplete": missing_close,
     }
 

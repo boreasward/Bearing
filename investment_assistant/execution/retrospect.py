@@ -353,7 +353,6 @@ def plan_record(
             "valid_from": window_start,
             "valid_until": window_end,
             "shares": plan.get("shares"),
-            "max_hold_sessions": plan.get("max_hold_sessions"),
         },
         "actual": {
             "first_buy": first_buy,

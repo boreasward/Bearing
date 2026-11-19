@@ -183,9 +183,13 @@ def _session_day(*, session, result, draft_md, now, cfg, spec, runtime, client, 
         )
     rt = runtime if runtime is not None else settings.build(spec)
     budget = budget_seconds if budget_seconds is not None else cfg.v3.brief_budget_minutes * 60
-    session_result = run_brief_session(
-        session=session, cfg=cfg, runtime=rt, spec=spec, now=now, budget_seconds=budget, env_file=env_file
-    )
+    try:
+        session_result = run_brief_session(
+            session=session, cfg=cfg, runtime=rt, spec=spec, now=now, budget_seconds=budget, env_file=env_file
+        )
+    finally:  # 会话结束时还空着的买入信号：未处理（含预算用完；会话抛异常也要收尾，否则当天的信号永远空着）
+        with core_tx._tx() as conn:
+            checkup_repo.close_unprocessed(conn, session)
     # 先记账再渲染：页脚的用量与耗时来自简报行（spec §9.4）
     with core_tx._tx() as conn:
         plan_repo.update_brief(
@@ -197,7 +201,6 @@ def _session_day(*, session, result, draft_md, now, cfg, spec, runtime, client, 
             agenda=session_result["agenda"],
             error=session_result["error"],
         )
-        checkup_repo.close_unprocessed(conn, session)  # 会话结束时还空着的买入信号：未处理（含预算用完、会话中断）
     with core_tx.read_only_tx() as conn:
         run_row = facts_repo.latest_run(conn, session)
         assert run_row is not None  # run_facts 刚写过这一天的运行记录

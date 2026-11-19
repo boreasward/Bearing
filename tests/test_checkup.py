@@ -8,7 +8,7 @@ from bars_support import (
 )
 
 from investment_assistant.analysis.checkup import (
-    LEVEL_TEXT, TREND_TEXT, _signal_reason, checkup, key_levels, nearest, trend_state,
+    LEVEL_TEXT, TREND_TEXT, signal_reason, checkup, key_levels, nearest, trend_state,
 )
 from investment_assistant.analysis.signals import Series, SignalParams, signals_on
 from investment_assistant.analysis.swings import swing_points
@@ -216,7 +216,7 @@ def test_every_signal_has_a_reason_sentence():
     sentences = {}
     for bars in (pullback_bars(), breakout_bars(), oversold_bars(), lower_high_bars()[:30]):
         for sig in signals_on(bars):
-            sentences[sig["kind"]] = _signal_reason(sig)
+            sentences[sig["kind"]] = signal_reason(sig)
     assert sentences["range_breakout"] == "整理突破：前 15 个交易日区间 99.50 至 103.00（3.50 倍 ATR），今日收盘 106.00 突破上沿，量比 1.90"
     assert sentences["oversold_base"].startswith("超跌企稳：最低价 69.50（2026-03-09）比 252 日高点 100.50 低 30.8%")
     high_bars = lower_high_bars()
@@ -225,4 +225,4 @@ def test_every_signal_has_a_reason_sentence():
         f"（{high_bars[10]['price_date']}），这段上涨日均量 800 小于前一段 1500")
     assert set(sentences) == {"pullback_end", "range_breakout", "oversold_base", "weakening"}
     by_low = make_bars(ramp(*UPTREND_HEAD, (74, 155), (84, 115)))[:80]
-    assert _signal_reason(signals_on(by_low)[0]) == "趋势破坏：收盘 135.00 跌破最近波段低点 138.50"
+    assert signal_reason(signals_on(by_low)[0]) == "趋势破坏：收盘 135.00 跌破最近波段低点 138.50"

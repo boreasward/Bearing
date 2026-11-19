@@ -191,6 +191,26 @@ def test_holding_rows_carry_stage_next_target_trend_and_warning(v3_tx):
     assert "weakening" in {e["event"] for e in plan_repo.events_on(v3_tx, SESSION)}
 
 
+def test_weakening_warning_stays_for_ten_sessions_after_the_event(v3_tx):
+    """形态走弱的事件只写一次，预警在持仓体检里挂 10 个交易日：事件那天起到第 10 个交易日有，之后没有。"""
+    data_repo.store_bars(v3_tx, "AAA", bars(), now=NOW)
+    held = plan_repo.insert_plan(v3_tx, plan("AAA"))
+    buy(v3_tx, "AAA", "AAA-buy")
+    first_session = add_trading_days(SESSION, -10)
+    plan_repo.insert_event(
+        v3_tx, {"plan_id": held["id"], "session": first_session, "event": "weakening", "reason": "x", "source": "host"}
+    )
+    v3_tx.commit()
+
+    def warning():
+        return brief_view(v3_tx, session=SESSION, cutoff_at=NOW, cfg=CFG, run=run_view())["holdings"][0]["warning"]
+
+    assert warning() == "形态走弱"  # 事件之后第 10 个交易日：还在
+    v3_tx.execute("UPDATE v3_plan_events SET session = %s", (add_trading_days(SESSION, -11),))
+    v3_tx.commit()
+    assert warning() is None  # 第 11 个：撤掉
+
+
 def test_signals_watchlist_stats_and_trend_changes_reach_the_view(v3_tx):
     """今天的买入信号、关注名单一行一只（有信号的在前、持仓其次）、计分表（不足 10 次标不充分）、
     和昨天比趋势变了的股票。"""

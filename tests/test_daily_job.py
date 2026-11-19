@@ -294,6 +294,32 @@ def test_runtime_error_final_brief_keeps_host_parts(v3_tx, tmp_path):
     assert outcomes == {"AAPL": "active_plan", "WATC": "unprocessed"}
 
 
+def test_a_session_that_raises_still_closes_the_days_signals(v3_tx, tmp_path, monkeypatch):
+    """会话抛异常（不是返回 error）也要收尾：当天还空着的买入信号记成「未处理」，异常照常往上抛。"""
+    import pytest
+
+    import investment_assistant.core.tx as core_tx
+    import investment_assistant.daily.job as daily_job
+    from investment_assistant.facts import checkup_repo
+
+    cfg = cfg_at(tmp_path)
+    with core_tx._tx() as conn:
+        seed_bars(conn, market_ticklers(cfg))
+        seed_signal_stock(conn)
+    v3_tx.commit()
+
+    def boom(**kwargs):
+        raise RuntimeError("会话崩了")
+
+    monkeypatch.setattr(daily_job, "run_brief_session", boom)
+    with pytest.raises(RuntimeError, match="会话崩了"):
+        run_daily_with(cfg, Recorder(), runtime=completing_runtime(), budget_seconds=60)
+
+    with core_tx.read_only_tx() as conn:
+        outcomes = {s["ticker"]: s["outcome"] for s in checkup_repo.signals_on(conn, SESSION)}
+    assert outcomes == {"WATC": "unprocessed"}
+
+
 def test_cli_argument_errors_exit_2(capsys):
     from investment_assistant.daily.__main__ import main
 
