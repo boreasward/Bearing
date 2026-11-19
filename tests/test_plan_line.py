@@ -1,6 +1,6 @@
-"""Plan-line pure functions: pending review, holding checks, trailing stop, replacement, outcomes."""
+"""Plan-line pure functions: pending review, staged-exit holding checks, next action, replacement, outcomes."""
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal as D
 from zoneinfo import ZoneInfo
 
@@ -98,201 +98,6 @@ def test_pending_missing_bar_only_checks_expiry():
     assert result is None
 
 
-def test_stop_hit_uses_close_on_start_session_and_low_after():
-    plan = _open_plan()
-    start = plan_line.holding_check(
-        plan=plan,
-        bar=_bar("101", low="99", high="103"),
-        session=date(2026, 11, 2),
-        highest_close=D(101),
-        avg_cost=D(105),
-        held_sessions=0,
-        trail_atr=D(3),
-    )
-    assert start["events"] == []  # 起算日只看收盘：low 99 不算触及
-    after = plan_line.holding_check(
-        plan=plan,
-        bar=_bar("102", low="99", high="104"),
-        session=date(2026, 11, 3),
-        highest_close=D(102),
-        avg_cost=D(105),
-        held_sessions=1,
-        trail_atr=D(3),
-    )
-    assert [e["event"] for e in after["events"]] == ["stop_hit"]  # 之后看最低价
-    assert after["unchecked"] is False and after["stop"] == D(100)
-
-
-def test_target_hit_then_trailing_raises_never_lowers():
-    """验收 A8：目标触及后每天 holding_check，止损单调不降且不低于成本。"""
-    plan = _open_plan(max_hold_sessions=50)
-    avg_cost = D(105)
-    sessions = [
-        date(2026, 11, 2),
-        date(2026, 11, 3),
-        date(2026, 11, 4),
-        date(2026, 11, 5),
-        date(2026, 11, 6),
-        date(2026, 11, 9),
-        date(2026, 11, 10),
-        date(2026, 11, 11),
-    ]
-    closes = ["110", "120", "136", "137", "138", "140", "139", "142"]
-    events = []
-    stop = plan["stop"]
-    highest = D(0)
-    trailing_seen = False
-    for session, close in zip(sessions, closes, strict=True):
-        highest = max(highest, D(close))
-        result = plan_line.holding_check(
-            plan=plan,
-            bar=_bar(close, low=str(D(close) - 5), high=str(D(close) + 1)),
-            session=session,
-            highest_close=highest,
-            avg_cost=avg_cost,
-            held_sessions=len(sessions[: sessions.index(session)]),
-            trail_atr=D(3),
-        )
-        events.extend(e["event"] for e in result["events"])
-        assert result["stop"] >= stop, f"stop lowered on {session}"
-        if trailing_seen:  # 进入移动止损后不低于成本（A8）
-            assert result["stop"] >= avg_cost
-        stop = result["stop"]
-        plan = {**plan, "stop": result["stop"], "trailing": result["trailing"]}
-        trailing_seen = trailing_seen or result["trailing"]
-    assert "target_hit" in events and "stop_raised" in events
-    assert trailing_seen
-    assert stop == D(136)  # 142 − 3×2
-
-
-def test_trailing_stop_ignores_cost_floor_above_price():
-    """Review Focus 2：成本高于现价时不拿成本抬高止损。"""
-    assert plan_line.trailing_stop(
-        current_stop=D(114), highest_close=D(120), atr=D(2), trail_atr=D(3), avg_cost=D(125), last_close=D(119)
-    ) == D(114)
-
-
-def test_trailing_stop_formula():
-    assert plan_line.trailing_stop(
-        current_stop=D(100), highest_close=D(120), atr=D(2), trail_atr=D(3), avg_cost=D(118), last_close=D(121)
-    ) == D(118)
-    assert plan_line.trailing_stop(
-        current_stop=D(100), highest_close=D(120), atr=D(2), trail_atr=D(3), avg_cost=D(110), last_close=D(121)
-    ) == D(114)
-
-
-def test_max_hold_sets_sell_instruction_once():
-    plan = _open_plan()
-    first = plan_line.holding_check(
-        plan=plan,
-        bar=_bar("120"),
-        session=date(2026, 11, 30),
-        highest_close=D(120),
-        avg_cost=D(105),
-        held_sessions=20,
-        trail_atr=D(3),
-    )
-    assert "sell_instruction" in [e["event"] for e in first["events"]]
-    assert first["sell_instruction"] == "max_hold"
-    again = plan_line.holding_check(
-        plan={**plan, "sell_instruction": "max_hold"},
-        bar=_bar("121"),
-        session=date(2026, 12, 1),
-        highest_close=D(121),
-        avg_cost=D(105),
-        held_sessions=21,
-        trail_atr=D(3),
-    )
-    assert "sell_instruction" not in [e["event"] for e in again["events"]]
-    assert again["sell_instruction"] == "max_hold"
-
-
-def test_missing_bar_marks_holding_unchecked():
-    result = plan_line.holding_check(
-        plan=_open_plan(),
-        bar=None,
-        session=date(2026, 11, 3),
-        highest_close=None,
-        avg_cost=D(105),
-        held_sessions=1,
-        trail_atr=D(3),
-    )
-    assert result == {
-        "events": [],
-        "stop": D(100),
-        "trailing": False,
-        "sell_instruction": None,
-        "unchecked": True,
-        "rotation_superseded": None,
-    }
-
-
-def test_next_action_priority():
-    position = {"quantity": D(10), "avg_cost": D(95), "opened_at": None}
-    base = _open_plan()
-    # 1. 止损已触及，未见卖出记录（优先于一切）
-    hit = plan_line.next_action(
-        plan={
-            **base,
-            "stop_hit_session": date(2026, 11, 2),
-            "sell_instruction": "max_hold",
-            "confirmed_stop_order": None,
-        },
-        position=position,
-        unchecked=True,
-    )
-    assert hit == {"kind": "stop_hit_unresolved", "text": "止损已触及，未见卖出记录", "stop": D(100), "reason": None}
-    # 持仓为零后不再提醒
-    assert (
-        plan_line.next_action(plan={**base, "stop_hit_session": date(2026, 11, 2)}, position=None, unchecked=False)[
-            "kind"
-        ]
-        == "stop_order"
-    )
-    # 2. 下次开盘卖出（持有到期 / 论点失效优先于缺日线）
-    assert plan_line.next_action(plan={**base, "sell_instruction": "max_hold"}, position=position, unchecked=True) == {
-        "kind": "sell_next_open",
-        "text": "下次开盘卖出",
-        "stop": None,
-        "reason": "持有到期",
-    }
-    assert (
-        plan_line.next_action(plan={**base, "sell_instruction": "thesis_broken"}, position=position, unchecked=False)[
-            "reason"
-        ]
-        == "论点失效"
-    )
-    # 3. 缺日线，无法检查止损
-    assert plan_line.next_action(plan=base, position=position, unchecked=True) == {
-        "kind": "unchecked",
-        "text": "缺日线，无法检查止损",
-        "stop": None,
-        "reason": None,
-    }
-    # 4. 未确认止损单 / 止损单需上调
-    assert plan_line.next_action(plan=base, position=position, unchecked=False) == {
-        "kind": "stop_order",
-        "text": "未确认止损单",
-        "stop": D(100),
-        "reason": None,
-    }
-    raise_needed = plan_line.next_action(
-        plan={**base, "confirmed_stop_order": D(95)}, position=position, unchecked=False
-    )
-    assert raise_needed["kind"] == "stop_order"
-    assert raise_needed["text"] == "止损单需上调至 100.00（当前挂单 95.00）"
-    # 5. 继续持有（挂单与止损一致）
-    assert plan_line.next_action(plan={**base, "confirmed_stop_order": D(100)}, position=position, unchecked=False) == {
-        "kind": "hold",
-        "text": "继续持有",
-        "stop": D(100),
-        "reason": None,
-    }
-    assert plan_line.NEXT_ACTION_TEXT["hold"] == "继续持有"
-    assert plan_line.ACTIVE == ("pending", "open")
-    assert plan_line.ENDED == ("closed", "expired", "invalidated", "replaced", "cancelled")
-
-
 def test_replacement_rules():
     top = [{"ticker": "MSFT", "rank": 1}, {"ticker": "NVDA", "rank": 2}, {"ticker": "TSLA", "rank": 3}]
     t1, t2 = datetime(2026, 11, 2, 10), datetime(2026, 11, 3, 10)
@@ -330,104 +135,6 @@ def test_replacement_rules():
         replaced_today=False,
     )
     assert in_list == {"candidate": "MSFT", "victim_plan_id": 13, "victim_rank": 2}
-
-
-def test_close_outcome():
-    trades = [
-        {
-            "id": 1,
-            "ticker": "AAPL",
-            "side": "buy",
-            "quantity": D(100),
-            "price": D(50),
-            "fee": D(0),
-            "executed_at": datetime(2026, 11, 2, 15, tzinfo=NY),
-            "voided_at": None,
-        },
-        {
-            "id": 2,
-            "ticker": "AAPL",
-            "side": "sell",
-            "quantity": D(100),
-            "price": D(58),
-            "fee": D(0),
-            "executed_at": datetime(2026, 11, 16, 15, tzinfo=NY),
-            "voided_at": None,
-        },
-    ]
-    closed = positions.build(trades)["closed"]
-    plan = {
-        "kind": "planned",
-        "initial_stop": D(46),
-        "stop_hit_session": None,
-        "trailing": False,
-        "sell_instruction": None,
-        "entry_low": D(48),
-        "entry_high": D(52),
-    }
-    out = plan_line.close_outcome(plan=plan, closed_lots=closed, trades=trades, sessions_since_stop_hit=None)
-    assert out["realized_pnl"] == D(800)
-    assert out["realized_pct"] == D("0.16")
-    assert out["r_multiple"] == D(2)
-    assert out["r_text"] is None
-    assert out["exit_reason"] == "manual"
-    assert out["stop_delay_sessions"] is None
-    assert out["entry_in_zone"] is True
-    # 补录计划不计倍数
-    adopted = plan_line.close_outcome(
-        plan={**plan, "kind": "adopted"}, closed_lots=closed, trades=trades, sessions_since_stop_hit=None
-    )
-    assert adopted["r_multiple"] is None and adopted["r_text"] == "补录，不计"
-    # 离场原因：初始止损 / 移动止损 / 持有到期 / 论点失效
-    assert (
-        plan_line.close_outcome(
-            plan={**plan, "stop_hit_session": date(2026, 11, 10)},
-            closed_lots=closed,
-            trades=trades,
-            sessions_since_stop_hit=2,
-        )["exit_reason"]
-        == "initial_stop"
-    )
-    assert (
-        plan_line.close_outcome(
-            plan={**plan, "stop_hit_session": date(2026, 11, 10), "trailing": True},
-            closed_lots=closed,
-            trades=trades,
-            sessions_since_stop_hit=2,
-        )["exit_reason"]
-        == "trailing_stop"
-    )
-    assert (
-        plan_line.close_outcome(
-            plan={**plan, "sell_instruction": "max_hold"},
-            closed_lots=closed,
-            trades=trades,
-            sessions_since_stop_hit=None,
-        )["exit_reason"]
-        == "max_hold"
-    )
-    assert (
-        plan_line.close_outcome(
-            plan={**plan, "sell_instruction": "thesis_broken"},
-            closed_lots=closed,
-            trades=trades,
-            sessions_since_stop_hit=None,
-        )["exit_reason"]
-        == "thesis_broken"
-    )
-    # 止损触及比卖出早 2 个交易日 → stop_delay_sessions=2；没触及为 None
-    delayed = plan_line.close_outcome(
-        plan={**plan, "stop_hit_session": date(2026, 11, 12)},
-        closed_lots=closed,
-        trades=trades,
-        sessions_since_stop_hit=2,
-    )
-    assert delayed["stop_delay_sessions"] == 2
-    # 买入价在区间外
-    outside = plan_line.close_outcome(
-        plan={**plan, "entry_low": D(53)}, closed_lots=closed, trades=trades, sessions_since_stop_hit=None
-    )
-    assert outside["entry_in_zone"] is False
 
 
 def test_split_adjust():
@@ -477,36 +184,6 @@ def test_stop_order_raise_text_trims_storage_zeros():
 # ---- v3.3：换仓指令（spec §6.5–§6.6） ----
 
 
-def _rotation_plan(**over):
-    row = {"sell_instruction": "rotation", "sell_quantity": D(150), "rotation_id": 5, "confirmed_stop_order": D(100)}
-    return _open_plan(**{**row, **over})
-
-
-def test_next_action_rotation_sell_ranks_after_other_sells():
-    plan = _rotation_plan()
-    position = {"quantity": D(300)}
-    action = plan_line.next_action(plan=plan, position=position, unchecked=False, counterpart="BBB")
-    assert action == {
-        "kind": "rotation_sell",
-        "text": "下次开盘卖出 150 股（换仓至 BBB）",
-        "stop": None,
-        "reason": "换仓",
-        "sell_quantity": D(150),
-        "counterpart": "BBB",
-    }
-    # 止损触及仍排在最前
-    hit = plan_line.next_action(
-        plan={**plan, "stop_hit_session": date(2026, 11, 5)}, position=position, unchecked=False, counterpart="BBB"
-    )
-    assert hit["kind"] == "stop_hit_unresolved"
-    # 缺日线时换仓指令仍排在「缺日线」之前
-    unchecked = plan_line.next_action(plan=plan, position=position, unchecked=True, counterpart="BBB")
-    assert unchecked["kind"] == "rotation_sell"
-    # 其他卖出指令的返回形状不变（没有新键）
-    sell = plan_line.next_action(plan=_open_plan(sell_instruction="max_hold"), position=position, unchecked=False)
-    assert sell == {"kind": "sell_next_open", "text": "下次开盘卖出", "stop": None, "reason": "持有到期"}
-
-
 def test_next_action_stale_stop_quantity():
     position = {"quantity": D(151)}
     plan = _open_plan(confirmed_stop_order=D(100), stop_quantity_stale=True)
@@ -520,51 +197,6 @@ def test_next_action_stale_stop_quantity():
     # 数量没有待改标记时照旧继续持有
     fresh = plan_line.next_action(plan=_open_plan(confirmed_stop_order=D(100)), position=position, unchecked=False)
     assert fresh["kind"] == "hold"
-
-
-def _check(plan, bar, *, session=date(2026, 11, 10), held=3):
-    return plan_line.holding_check(
-        plan=plan,
-        bar=bar,
-        session=session,
-        highest_close=D(105),
-        avg_cost=D(95),
-        held_sessions=held,
-        trail_atr=D(3),
-    )
-
-
-def test_holding_check_max_hold_supersedes_rotation():
-    check = _check(_rotation_plan(max_hold_sessions=20), _bar("105"), held=20)
-    assert check["sell_instruction"] == "max_hold" and check["rotation_superseded"] == "持有到期"
-    assert [e["event"] for e in check["events"]] == ["sell_instruction", "rotation_superseded"]
-    assert check["events"][1] == {
-        "event": "rotation_superseded",
-        "reason": "换仓指令被取代：持有到期",
-        "before": {"rotation_id": 5, "sell_quantity": D(150)},
-        "after": {},
-    }
-
-
-def test_holding_check_stop_hit_supersedes_rotation():
-    check = _check(_rotation_plan(), _bar("102", low="99", high="104"))
-    assert check["sell_instruction"] is None and check["rotation_superseded"] == "止损触及"
-    assert [e["event"] for e in check["events"]] == ["stop_hit", "rotation_superseded"]
-    assert check["events"][1]["reason"] == "换仓指令被取代：止损触及"
-    assert check["events"][1]["before"] == {"rotation_id": 5, "sell_quantity": D(150)}
-
-
-def test_holding_check_keeps_rotation_on_a_quiet_day():
-    check = _check(_rotation_plan(), _bar("105", low="103", high="106"))
-    assert check["sell_instruction"] == "rotation" and check["rotation_superseded"] is None
-    assert check["events"] == []
-    # 缺日线：什么都不做，指令保留
-    missing = _check(_rotation_plan(), None)
-    assert missing["sell_instruction"] == "rotation" and missing["rotation_superseded"] is None
-    # 其他指令不受影响：持有到期时没有换仓可取代
-    plain = _check(_open_plan(max_hold_sessions=20), _bar("105"), held=20)
-    assert plain["sell_instruction"] == "max_hold" and plain["rotation_superseded"] is None
-    assert [e["event"] for e in plain["events"]] == ["sell_instruction"]
 
 
 def test_close_outcome_rotation_exit_reason():
@@ -588,3 +220,371 @@ def test_split_adjust_scales_rotation_sell_quantity():
     assert after["shares"] == 200
     none_before, none_after = plan_line.split_adjust({"stop": D("30.00"), "sell_quantity": None}, D(2))
     assert "sell_quantity" not in none_before and "sell_quantity" not in none_after
+
+
+# ---- v3.5：三个目标位的分批出场与止损（spec §5.5） ----
+
+YESTERDAY = date(2026, 11, 9)
+TODAY = date(2026, 11, 10)
+
+
+def plan(**kw):
+    row = {
+        "stop": D(95),
+        "stage": 0,
+        "target1": D(110),
+        "target2": D(120),
+        "target3": D(130),
+        "tranche_shares": None,
+        "sell_instruction": None,
+        "sell_quantity": None,
+        "start_session": YESTERDAY,
+    }
+    row.update(kw)
+    return row
+
+
+def bar(low, high, close):
+    return {"low": D(str(low)), "high": D(str(high)), "close": D(str(close))}
+
+
+def check(*, plan, bar, quantity=9, avg_cost=D(100), session=TODAY, trend_break=None, swing_low=None, atr=None):
+    return plan_line.holding_check(
+        plan=plan,
+        bar=bar,
+        session=session,
+        avg_cost=avg_cost,
+        quantity=quantity,
+        trend_break=trend_break,
+        swing_low=swing_low,
+        atr=atr,
+    )
+
+
+def names(result):
+    return [e["event"] for e in result["events"]]
+
+
+def carry(base, result):
+    """The plan as the host stores it after a check."""
+    return {
+        **base,
+        "stop": result["stop"],
+        "stage": result["stage"],
+        "tranche_shares": result["tranche_shares"],
+        "sell_instruction": result["sell_instruction"],
+        "sell_quantity": result["sell_quantity"],
+    }
+
+
+def test_stop_and_target_same_bar_is_a_stop_out():
+    result = check(plan=plan(), bar=bar(94, 111, 100))
+    assert names(result) == ["stop_hit"]
+    assert result["stage"] == 0
+    assert result["sell_instruction"] is None and result["sell_quantity"] is None
+    assert result["stop"] == D(95) and result["unchecked"] is False
+
+
+def test_t1_sells_a_third_and_moves_stop_to_cost():
+    result = check(plan=plan(), bar=bar(99, 111, 108), quantity=9, avg_cost=D(100))
+    assert "target_hit" in names(result)
+    assert names(result).count("stop_raised") == 1
+    assert "sell_instruction" not in names(result)
+    assert result["stage"] == 1
+    assert result["tranche_shares"] == 3
+    assert result["sell_instruction"] == "target" and result["sell_quantity"] == 3
+    assert result["stop"] == D(100)
+
+
+def test_stop_waits_when_cost_is_not_below_close():
+    base = plan()
+    first = check(plan=base, bar=bar(99, 111, "99.5"), quantity=9, avg_cost=D(100))
+    assert first["stage"] == 1 and first["stop"] == D(95)
+    assert "stop_raised" not in names(first)
+    second = check(
+        plan=carry(base, first),
+        bar=bar(100, 104, 103),
+        quantity=9,
+        avg_cost=D(100),
+        session=date(2026, 11, 11),
+    )
+    assert second["stop"] == D(100)
+    assert "target_hit" not in names(second) and names(second) == ["stop_raised"]
+
+
+def test_gap_through_two_targets_in_one_day():
+    result = check(plan=plan(), bar=bar(109, 121, 120), quantity=9)
+    assert "target_hit" in names(result) and "target2_hit" in names(result)
+    assert names(result).count("stop_raised") == 1
+    assert result["stage"] == 2
+    assert result["sell_quantity"] == 6
+    assert result["stop"] == D(110)
+
+
+def test_t3_does_not_sell_and_then_trails_swing_lows():
+    base = plan(stage=2, stop=D(110), tranche_shares=3, sell_instruction=None)
+    first = check(plan=base, bar=bar(121, 131, 129), quantity=3)
+    assert names(first) == ["target3_hit", "stop_raised"]
+    assert first["stage"] == 3 and first["stop"] == D(120)
+    assert first["sell_instruction"] is None and first["sell_quantity"] is None
+    second = check(
+        plan=carry(base, first),
+        bar=bar(127, 130, 129),
+        quantity=3,
+        swing_low=D(125),
+        atr=D(2),
+        session=date(2026, 11, 11),
+    )
+    assert second["stop"] == D("124.50")
+    assert names(second) == ["stop_raised"]
+
+
+def test_one_share_never_gets_a_target_sell():
+    result = check(plan=plan(), bar=bar(99, 121, 119), quantity=1)
+    assert result["stage"] == 2
+    assert result["sell_instruction"] is None and result["sell_quantity"] is None
+    assert result["stop"] == D(110)
+
+
+def test_two_shares_sell_one_at_t1_only():
+    base = plan()
+    first = check(plan=base, bar=bar(99, 111, 108), quantity=2)
+    assert first["sell_quantity"] == 1 and first["stage"] == 1
+    second = check(plan=carry(base, first), bar=bar(108, 121, 120), quantity=2, session=date(2026, 11, 11))
+    assert second["stage"] == 2 and second["sell_quantity"] == 1
+    # both targets on one bar: still one share
+    same_day = check(plan=base, bar=bar(99, 121, 120), quantity=2)
+    assert same_day["stage"] == 2 and same_day["sell_quantity"] == 1
+
+
+def test_trend_break_sells_everything_and_skips_targets():
+    result = check(plan=plan(), bar=bar(99, 111, 100), trend_break="收盘跌破波段低点 101.20")
+    assert result["sell_instruction"] == "trend_broken" and result["sell_quantity"] is None
+    assert result["stage"] == 0
+    assert names(result) == ["sell_instruction"]
+    assert result["events"][0]["reason"] == "收盘跌破波段低点 101.20"
+    assert "target_hit" not in names(result)
+
+
+def test_entry_day_ignores_targets_and_checks_stop_on_close():
+    result = check(plan=plan(start_session=TODAY), bar=bar(94, 111, 96), session=TODAY)
+    assert result["events"] == []
+    assert result["stage"] == 0 and result["stop"] == D(95)
+    # on the entry day the stop is judged on the close only
+    out = check(plan=plan(start_session=TODAY), bar=bar(94, 111, 94), session=TODAY)
+    assert names(out) == ["stop_hit"]
+
+
+def test_stop_never_moves_down():
+    result = check(plan=plan(stage=1, stop=D(105)), bar=bar("105.5", 108, 107), quantity=9, avg_cost=D(100))
+    assert result["stop"] == D(105) and result["events"] == []
+
+
+def test_missing_bar_is_unchecked():
+    base = plan(stage=1, stop=D(100), tranche_shares=3, sell_instruction="target", sell_quantity=3)
+    result = check(plan=base, bar=None)
+    assert result == {
+        "events": [],
+        "stop": D(100),
+        "stage": 1,
+        "tranche_shares": 3,
+        "sell_instruction": "target",
+        "sell_quantity": 3,
+        "unchecked": True,
+    }
+
+
+def test_thesis_broken_is_not_overwritten_by_a_target():
+    result = check(plan=plan(sell_instruction="thesis_broken"), bar=bar(99, 111, 108), quantity=9)
+    assert result["sell_instruction"] == "thesis_broken" and result["sell_quantity"] is None
+    assert result["stage"] == 1
+    assert "target_hit" in names(result)
+
+
+def test_trend_break_does_not_overwrite_thesis_broken():
+    result = check(plan=plan(sell_instruction="thesis_broken"), bar=bar(99, 100, 100), trend_break="趋势破坏")
+    assert result["sell_instruction"] == "thesis_broken" and names(result) == []
+
+
+def test_target_sell_adds_to_a_pending_target_instruction():
+    base = plan(stage=1, stop=D(100), tranche_shares=3, sell_instruction="target", sell_quantity=3)
+    result = check(plan=base, bar=bar(110, 121, 120), quantity=9)
+    assert result["stage"] == 2 and result["sell_quantity"] == 6
+    # never more than is held (and never the last share)
+    capped = check(plan=base, bar=bar(110, 121, 120), quantity=4)
+    assert capped["sell_quantity"] == 3
+
+
+def test_stops_are_monotone_over_a_run():
+    base = plan()
+    stop = base["stop"]
+    days = [
+        (bar(99, 111, 108), None),
+        (bar(106, 121, 120), None),
+        (bar(115, 131, 129), None),
+        (bar(122, 130, 126), D(121)),
+        (bar(118, 130, 127), D(110)),
+    ]
+    session = TODAY
+    for day, swing in days:
+        result = check(plan=base, bar=day, quantity=9, swing_low=swing, atr=D(2), session=session)
+        assert result["stop"] >= stop
+        stop = result["stop"]
+        base = carry(base, result)
+        session = date(2026, 11, 11) if session == TODAY else session + timedelta(days=1)
+    assert base["stage"] == 3 and stop == D("120.50")
+
+
+def test_next_action_target_sell_text():
+    action = plan_line.next_action(
+        plan=_open_plan(sell_instruction="target", sell_quantity=3, stage=1),
+        position={"quantity": D(9)},
+        unchecked=False,
+    )
+    assert action["kind"] == "target_sell"
+    assert action["text"] == "下次开盘卖出 3 股（第 1 目标位）"
+    assert action["sell_quantity"] == 3 and action["stop"] is None
+
+
+def test_next_action_sell_reasons_and_priority():
+    position = {"quantity": D(10), "avg_cost": D(95), "opened_at": None}
+    base = _open_plan()
+    hit = plan_line.next_action(
+        plan={**base, "stop_hit_session": date(2026, 11, 2), "sell_instruction": "thesis_broken"},
+        position=position,
+        unchecked=True,
+    )
+    assert hit == {"kind": "stop_hit_unresolved", "text": "止损已触及，未见卖出记录", "stop": D(100), "reason": None}
+    assert (
+        plan_line.next_action(plan={**base, "stop_hit_session": date(2026, 11, 2)}, position=None, unchecked=False)[
+            "kind"
+        ]
+        == "stop_order"
+    )
+    thesis = plan_line.next_action(
+        plan={**base, "sell_instruction": "thesis_broken"}, position=position, unchecked=True
+    )
+    assert thesis == {"kind": "sell_next_open", "text": "下次开盘卖出", "stop": None, "reason": "论点失效"}
+    trend = plan_line.next_action(
+        plan={**base, "sell_instruction": "trend_broken"}, position=position, unchecked=False
+    )
+    assert trend["kind"] == "sell_next_open" and trend["reason"] == "趋势破坏"
+    # a full-sale instruction outranks a target tranche, and a target tranche outranks 缺日线
+    both = plan_line.next_action(
+        plan={**base, "sell_instruction": "thesis_broken", "sell_quantity": 3, "stage": 1},
+        position=position,
+        unchecked=False,
+    )
+    assert both["kind"] == "sell_next_open"
+    target = plan_line.next_action(
+        plan={**base, "sell_instruction": "target", "sell_quantity": 3, "stage": 1}, position=position, unchecked=True
+    )
+    assert target["kind"] == "target_sell"
+    assert plan_line.next_action(plan=base, position=position, unchecked=True) == {
+        "kind": "unchecked",
+        "text": "缺日线，无法检查止损",
+        "stop": None,
+        "reason": None,
+    }
+    assert plan_line.next_action(plan=base, position=position, unchecked=False)["text"] == "未确认止损单"
+    raise_needed = plan_line.next_action(
+        plan={**base, "confirmed_stop_order": D(95)}, position=position, unchecked=False
+    )
+    assert raise_needed["text"] == "止损单需上调至 100.00（当前挂单 95.00）"
+    assert plan_line.next_action(plan={**base, "confirmed_stop_order": D(100)}, position=position, unchecked=False) == {
+        "kind": "hold",
+        "text": "继续持有",
+        "stop": D(100),
+        "reason": None,
+    }
+    assert plan_line.ACTIVE == ("pending", "open")
+    assert plan_line.ENDED == ("closed", "expired", "invalidated", "replaced", "cancelled")
+
+
+def test_close_outcome():
+    trades = [
+        {
+            "id": 1,
+            "ticker": "AAPL",
+            "side": "buy",
+            "quantity": D(100),
+            "price": D(50),
+            "fee": D(0),
+            "executed_at": datetime(2026, 11, 2, 15, tzinfo=NY),
+            "voided_at": None,
+        },
+        {
+            "id": 2,
+            "ticker": "AAPL",
+            "side": "sell",
+            "quantity": D(100),
+            "price": D(58),
+            "fee": D(0),
+            "executed_at": datetime(2026, 11, 16, 15, tzinfo=NY),
+            "voided_at": None,
+        },
+    ]
+    closed = positions.build(trades)["closed"]
+    base = {
+        "kind": "planned",
+        "initial_stop": D(46),
+        "stop_hit_session": None,
+        "stage": 0,
+        "sell_instruction": None,
+        "entry_low": D(48),
+        "entry_high": D(52),
+    }
+    out = plan_line.close_outcome(plan=base, closed_lots=closed, trades=trades, sessions_since_stop_hit=None)
+    assert out["realized_pnl"] == D(800)
+    assert out["realized_pct"] == D("0.16")
+    assert out["r_multiple"] == D(2)
+    assert out["r_text"] is None
+    assert out["exit_reason"] == "manual"
+    assert out["stop_delay_sessions"] is None
+    assert out["entry_in_zone"] is True
+    adopted = plan_line.close_outcome(
+        plan={**base, "kind": "adopted"}, closed_lots=closed, trades=trades, sessions_since_stop_hit=None
+    )
+    assert adopted["r_multiple"] is None and adopted["r_text"] == "补录，不计"
+    # 离场原因：阶段 0 的止损是初始止损，之后是移动止损
+    hit = {**base, "stop_hit_session": date(2026, 11, 10)}
+    assert (
+        plan_line.close_outcome(plan=hit, closed_lots=closed, trades=trades, sessions_since_stop_hit=2)["exit_reason"]
+        == "initial_stop"
+    )
+    assert (
+        plan_line.close_outcome(
+            plan={**hit, "stage": 1}, closed_lots=closed, trades=trades, sessions_since_stop_hit=2
+        )["exit_reason"]
+        == "trailing_stop"
+    )
+    for instruction in ("thesis_broken", "trend_broken"):
+        assert (
+            plan_line.close_outcome(
+                plan={**base, "sell_instruction": instruction},
+                closed_lots=closed,
+                trades=trades,
+                sessions_since_stop_hit=None,
+            )["exit_reason"]
+            == instruction
+        )
+    delayed = plan_line.close_outcome(
+        plan={**base, "stop_hit_session": date(2026, 11, 12)},
+        closed_lots=closed,
+        trades=trades,
+        sessions_since_stop_hit=2,
+    )
+    assert delayed["stop_delay_sessions"] == 2
+    outside = plan_line.close_outcome(
+        plan={**base, "entry_low": D(53)}, closed_lots=closed, trades=trades, sessions_since_stop_hit=None
+    )
+    assert outside["entry_in_zone"] is False
+
+
+def test_split_adjust_covers_all_three_targets_and_the_tranche():
+    before, after = plan_line.split_adjust(
+        {"stop": D("30.00"), "target1": D("36.00"), "target2": D("40.00"), "target3": D("44.00"), "tranche_shares": 3},
+        D(2),
+    )
+    assert after["target1"] == D("18.00") and after["target2"] == D("20.00") and after["target3"] == D("22.00")
+    assert before["target3"] == D("44.00") and after["tranche_shares"] == 6

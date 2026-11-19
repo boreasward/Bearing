@@ -20,7 +20,7 @@ VALID_SESSIONS = 3
 EARNINGS_WARN_SESSIONS = 10
 
 CENT = Decimal("0.01")
-LEVEL_KEYS = ("entry_low", "entry_high", "stop", "target1")
+LEVEL_KEYS = ("entry_low", "entry_high", "stop", "target1", "target2", "target3")
 
 
 def _dec(value: Any) -> Decimal:
@@ -49,7 +49,11 @@ def rule_levels(ref_price: Decimal, atr: Decimal) -> dict[str, Decimal]:
 
 
 def levels_ordered(levels: dict[str, Decimal]) -> bool:
-    return levels["stop"] < levels["entry_low"] <= levels["entry_high"] < levels["target1"]
+    """stop < entry_low <= entry_high < target1 < target2 < target3; a target that is absent is skipped."""
+    if not levels["stop"] < levels["entry_low"] <= levels["entry_high"] < levels["target1"]:
+        return False
+    chain = [levels[key] for key in ("target1", "target2", "target3") if key in levels]
+    return all(low < high for low, high in zip(chain, chain[1:]))
 
 
 def validity(signal_date: date, sessions: int = VALID_SESSIONS) -> tuple[date, date]:
@@ -82,12 +86,15 @@ def size(
     entry_high: Decimal,
     ticker_value: Decimal,
     total_value: Decimal,
+    cash: Decimal | None,
     params: WorkbenchConfig,
 ) -> tuple[dict[str, Any], list[str]]:
-    """Share count as the smallest of the risk budget and the two exposure caps.
+    """Share count as the smaller of the risk budget and the single-name cap (v3.5 spec §5.4).
 
-    No snapshot means no equity is known: per-share risk only, status no_equity.
-    A non-positive result means no room under the caps (reason no_room, shares 0).
+    The total-exposure cap and cash do not lower the count: when buying that many shares would exceed
+    the total cap or the cash, the plan is still sized and ``short`` / ``short_amount`` say by how much
+    money (the larger of the two gaps). No snapshot means no equity is known: per-share risk only,
+    status no_equity. A non-positive result (only the single cap can cause it) is no_room.
     """
     per_share_risk = ref_price - stop
     base = {
@@ -105,8 +112,9 @@ def size(
                 **base,
                 "risk_amount": None,
                 "shares": None,
-                "uncapped_shares": None,
                 "applied_cap": None,
+                "short": False,
+                "short_amount": None,
                 "status": "no_equity",
             },
             [],
@@ -116,10 +124,16 @@ def size(
     caps = (
         ("risk", _floor(risk_amount / per_share_risk)),
         ("single", _floor((equity * _dec(params.single_cap) - ticker_value) / entry_high)),
-        ("total", _floor((equity * _dec(params.total_cap) - total_value) / entry_high)),
     )
     applied_cap, shares = min(caps, key=lambda cap: cap[1])
-    uncapped_shares = min(caps[0][1], caps[1][1])  # v3.3：不受总仓位限制的股数，供「钱不够」判定
+    short_amount: Decimal | None = None
+    if shares > 0:
+        cost = shares * entry_high
+        gaps = [total_value + cost - equity * _dec(params.total_cap)]
+        if cash is not None:
+            gaps.append(cost - cash)
+        biggest = max(gaps)
+        short_amount = biggest if biggest > 0 else None
     invalid = ["no_room"] if shares <= 0 else []
     status = "no_room" if shares <= 0 else ("sized" if applied_cap == "risk" else "capped")
     return (
@@ -130,8 +144,9 @@ def size(
             **base,
             "risk_amount": risk_amount,
             "shares": shares,
-            "uncapped_shares": uncapped_shares,
             "applied_cap": applied_cap,
+            "short": short_amount is not None,
+            "short_amount": short_amount,
             "status": status,
         },
         invalid,
@@ -150,5 +165,5 @@ def validate_levels(raw: dict[str, Any]) -> dict[str, Decimal]:
             raise ValueError(f"{key} must be a positive number")
         levels[key] = value
     if not levels_ordered(levels):
-        raise ValueError("levels must satisfy stop < entry_low <= entry_high < target1")
+        raise ValueError("levels must satisfy stop < entry_low <= entry_high < target1 < target2 < target3")
     return levels

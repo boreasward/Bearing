@@ -1,5 +1,5 @@
-"""Plan-line pure functions (v3.1 spec §6–§8): pending review, holding checks, the trailing
-stop, next-session actions, slot replacement, close outcomes and split adjustment.
+"""Plan-line pure functions (v3.1 spec §6–§8, v3.5 spec §5.5): pending review, staged-exit holding
+checks, next-session actions, slot replacement, close outcomes and split adjustment.
 
 No SQL, no facts imports — this module is the arithmetic core the host orchestration calls.
 All prices are Decimal, rounded to cents via plan_levels._cent.
@@ -14,6 +14,7 @@ from investment_assistant.core.texts import price_text, quantity_value
 
 from investment_assistant.data.calendar import trading_days_between
 from investment_assistant.execution.plan_levels import _cent, earnings_flags
+from investment_assistant.execution.targets import tranche_shares
 
 ACTIVE = ("pending", "open")
 ENDED = ("closed", "expired", "invalidated", "replaced", "cancelled")
@@ -26,7 +27,8 @@ NEXT_ACTION_TEXT = {
     "stop_order": "未确认止损单",
     "hold": "继续持有",
 }
-_SELL_REASON = {"max_hold": "持有到期", "thesis_broken": "论点失效", "rotation": "换仓"}
+_SELL_REASON = {"thesis_broken": "论点失效", "trend_broken": "趋势破坏"}
+STOP_BELOW_SWING_ATR = Decimal("0.25")  # 阶段 3：止损抬到最近确认的波段低点下方 0.25 ATR
 
 
 def pending_check(*, plan: dict, bar: dict | None, earnings: dict | None, session: date) -> dict | None:
@@ -54,120 +56,132 @@ def holding_check(
     plan: dict,
     bar: dict | None,
     session: date,
-    highest_close: Decimal | None,
     avg_cost: Decimal,
-    held_sessions: int,
-    trail_atr: Decimal,
+    quantity: int,
+    trend_break: str | None,
+    swing_low: Decimal | None,
+    atr: Decimal | None,
 ) -> dict:
-    """One trading day of the stop-loss discipline (spec §7.1). The incoming `plan` carries the
-    stop that is in effect today (computed at yesterday's close); any raised stop applies from
-    the next session. A missing bar marks the plan unchecked and does nothing else.
+    """One trading day of the staged exits (v3.5 spec §5.5). The incoming `plan` carries the stop in
+    effect today (set at yesterday's close); a raised stop applies from the next session. The order
+    on one bar is the conservative one: 1. stop, 2. trend break, 3. targets, 4. raise the stop,
+    5. on the entry day no target is recognised and the stop is judged on the close only.
+
+    ``trend_break`` is today's trend-break reason (or None), ``swing_low`` the latest confirmed swing
+    low. A target sell is added to ``sell_quantity`` (one tranche per target 1 and 2, never more than
+    is held and never the last share); target events carry the shares in ``after`` and no separate
+    ``sell_instruction`` event. A missing bar marks the plan unchecked and changes nothing.
     """
     stop = plan["stop"]
-    trailing = bool(plan["trailing"])
-    sell_instruction = plan.get("sell_instruction")
+    stage = plan.get("stage") or 0
+    tranche = plan.get("tranche_shares")
+    instruction = plan.get("sell_instruction")
+    sell_quantity = plan.get("sell_quantity")
     if bar is None:
         return {
             "events": [],
             "stop": stop,
-            "trailing": trailing,
-            "sell_instruction": sell_instruction,
+            "stage": stage,
+            "tranche_shares": tranche,
+            "sell_instruction": instruction,
+            "sell_quantity": sell_quantity,
             "unchecked": True,
-            "rotation_superseded": None,
         }
     events: list[dict] = []
-    superseded: str | None = None  # v3.3：换仓指令被止损触及 / 持有到期取代时的原因（spec §6.6）
-    rotation_before = {"rotation_id": plan.get("rotation_id"), "sell_quantity": plan.get("sell_quantity")}
+    entry_day = session == plan["start_session"]
+    protected = instruction in ("thesis_broken", "trend_broken")
 
-    def supersede(cause: str) -> None:
-        nonlocal superseded
-        if superseded is None:
-            superseded = cause
-            events.append(
-                {"event": "rotation_superseded", "reason": f"换仓指令被取代：{cause}", "before": rotation_before, "after": {}}
-            )
-    start_session = plan["start_session"]
+    def result() -> dict:
+        return {
+            "events": events,
+            "stop": stop,
+            "stage": stage,
+            "tranche_shares": tranche,
+            "sell_instruction": instruction,
+            "sell_quantity": sell_quantity,
+            "unchecked": False,
+        }
+
+    # 1. 止损：起算日只看收盘（最低价可能在买入之前）；出局的这一天不再认目标位
     if stop is not None:
-        if session == start_session:  # 起算日只看收盘（最低价可能在买入之前）
+        if entry_day:
             hit, how = bar["close"] < stop, f"收盘 {price_text(bar['close'])} 跌破止损 {price_text(stop)}"
         else:
             hit, how = bar["low"] <= stop, f"最低 {price_text(bar['low'])} 触及止损 {price_text(stop)}"
         if hit:
             events.append({"event": "stop_hit", "reason": how, "before": {}, "after": {}})
-            if sell_instruction == "rotation":
-                supersede("止损触及")
-                sell_instruction = None
-        if (
-            not trailing
-            and session > start_session
-            and plan.get("target1") is not None
-            and bar["high"] >= plan["target1"]
-        ):
-            trailing = True
+            return result()
+    # 2. 趋势破坏：卖出剩余全部，这一天不再给目标位的卖出指令
+    trend_broken_today = trend_break is not None
+    if trend_broken_today:
+        if instruction not in ("thesis_broken", "trend_broken"):
+            instruction, sell_quantity = "trend_broken", None
             events.append(
                 {
-                    "event": "target_hit",
-                    "reason": f"最高 {bar['high']} 触及目标 {plan['target1']}",
+                    "event": "sell_instruction",
+                    "reason": trend_break,
                     "before": {},
-                    "after": {"trailing": True},
+                    "after": {"sell_instruction": "trend_broken"},
                 }
             )
-        if trailing and highest_close is not None and plan.get("atr") is not None:
-            new_stop = trailing_stop(
-                current_stop=stop,
-                highest_close=highest_close,
-                atr=plan["atr"],
-                trail_atr=trail_atr,
-                avg_cost=avg_cost,
-                last_close=bar["close"],
+    # 3. 目标位（买入当天不认）
+    if not trend_broken_today and not entry_day:
+        for number, key, event in (
+            (1, "target1", "target_hit"),
+            (2, "target2", "target2_hit"),
+            (3, "target3", "target3_hit"),
+        ):
+            level = plan.get(key)
+            if stage >= number or level is None or bar["high"] < level:
+                continue
+            stage = number
+            sold = 0
+            if number <= 2:
+                if tranche is None:
+                    tranche = tranche_shares(quantity)
+                if not protected:
+                    current = int(sell_quantity) if instruction == "target" and sell_quantity is not None else 0
+                    total = min(quantity - 1, current + tranche)  # 不超过持有，也不卖掉最后一股
+                    if tranche > 0 and total > current:
+                        sold = total - current
+                        instruction, sell_quantity = "target", total
+            events.append(
+                {
+                    "event": event,
+                    "reason": f"最高 {price_text(bar['high'])} 触及第 {number} 目标位 {price_text(level)}",
+                    "before": {"stage": stage - 1},
+                    "after": {"stage": stage, "sell_shares": sold},
+                }
             )
-            if new_stop > stop:  # 止损只上不下
-                events.append(
-                    {
-                        "event": "stop_raised",
-                        "reason": f"移动止损 {price_text(stop)} → {price_text(new_stop)}",
-                        "before": {"stop": stop},
-                        "after": {"stop": new_stop},
-                    }
-                )
-                stop = new_stop
-    if held_sessions >= plan["max_hold_sessions"] and sell_instruction in (None, "rotation"):
-        was_rotation = sell_instruction == "rotation"
-        sell_instruction = "max_hold"
-        events.append(
-            {"event": "sell_instruction", "reason": "持有到期", "before": {}, "after": {"sell_instruction": "max_hold"}}
-        )
-        if was_rotation:
-            supersede("持有到期")
-    return {
-        "events": events,
-        "stop": stop,
-        "trailing": trailing,
-        "sell_instruction": sell_instruction,
-        "unchecked": False,
-        "rotation_superseded": superseded,
-    }
+    # 4. 抬止损：只上不下，也不设在收盘价之上；当天抬高的止损从下一个交易日起生效
+    floor = None
+    if stage == 1:
+        floor = avg_cost
+    elif stage == 2:
+        floor = plan.get("target1")
+    elif stage >= 3:
+        floor = plan.get("target2")
+        if swing_low is not None and atr is not None:
+            trail = swing_low - STOP_BELOW_SWING_ATR * atr
+            floor = trail if floor is None else max(floor, trail)
+    if floor is not None:
+        floor = _cent(floor)
+        if floor < bar["close"] and (stop is None or floor > stop):
+            events.append(
+                {
+                    "event": "stop_raised",
+                    "reason": f"止损 {price_text(stop)} → {price_text(floor)}",
+                    "before": {"stop": stop},
+                    "after": {"stop": floor},
+                }
+            )
+            stop = floor
+    return result()
 
 
-def trailing_stop(
-    *,
-    current_stop: Decimal,
-    highest_close: Decimal,
-    atr: Decimal,
-    trail_atr: Decimal,
-    avg_cost: Decimal,
-    last_close: Decimal,
-) -> Decimal:
-    """max(current stop, highest close − trail_atr × ATR, cost floor). The cost floor only
-    applies below the last close — an adopted position whose cost is above price must never
-    be pushed above the price (spec §7.1 / Review Focus 2)."""
-    floor = avg_cost if avg_cost < last_close else current_stop
-    return max(current_stop, _cent(highest_close - trail_atr * atr), floor)
-
-
-def next_action(*, plan: dict, position: dict | None, unchecked: bool, counterpart: str | None = None) -> dict:
-    """The first applicable rule of spec §7.4 for one open position (v3.3 adds the rotation sell
-    after the other two sell instructions and before 缺日线; ``counterpart`` is B's ticker)."""
+def next_action(*, plan: dict, position: dict | None, unchecked: bool) -> dict:
+    """The first applicable rule of spec §7.4 for one open position: unresolved stop hit, a
+    full-sale instruction, a target tranche (v3.5), 缺日线, then the stop-order rules."""
     if plan.get("stop_hit_session") is not None and position is not None and position["quantity"] > 0:
         return {
             "kind": "stop_hit_unresolved",
@@ -176,21 +190,20 @@ def next_action(*, plan: dict, position: dict | None, unchecked: bool, counterpa
             "reason": None,
         }
     instruction = plan.get("sell_instruction")
-    if instruction in ("max_hold", "thesis_broken"):
+    if instruction in ("thesis_broken", "trend_broken"):
         return {
             "kind": "sell_next_open",
             "text": NEXT_ACTION_TEXT["sell_next_open"],
             "stop": None,
             "reason": _SELL_REASON[instruction],
         }
-    if instruction == "rotation":
+    if instruction == "target":
         return {
-            "kind": "rotation_sell",
-            "text": f"下次开盘卖出 {quantity_value(plan['sell_quantity'])} 股（换仓至 {counterpart}）",
+            "kind": "target_sell",
+            "text": f"下次开盘卖出 {quantity_value(plan['sell_quantity'])} 股（第 {plan['stage']} 目标位）",
             "stop": None,
-            "reason": _SELL_REASON["rotation"],
+            "reason": "目标位",
             "sell_quantity": plan["sell_quantity"],
-            "counterpart": counterpart,
         }
     if unchecked:
         return {"kind": "unchecked", "text": NEXT_ACTION_TEXT["unchecked"], "stop": None, "reason": None}
@@ -269,8 +282,8 @@ def close_outcome(
         )
         r_text = None
     if plan.get("stop_hit_session") is not None:
-        exit_reason = "trailing_stop" if plan.get("trailing") else "initial_stop"
-    elif plan.get("sell_instruction") in ("max_hold", "thesis_broken", "rotation"):
+        exit_reason = "initial_stop" if (plan.get("stage") or 0) == 0 else "trailing_stop"
+    elif plan.get("sell_instruction") in ("max_hold", "thesis_broken", "trend_broken", "rotation"):
         exit_reason = plan["sell_instruction"]
     else:
         exit_reason = "manual"
@@ -297,7 +310,16 @@ def split_adjust(plan: dict, factor: Decimal) -> tuple[dict, dict]:
     """Adjust a plan's levels for a split (spec §7.1): prices / factor rounded to cents, ATR /
     factor, shares × factor. Returns (before, after) with only the adjusted keys; the plan
     dict itself is never mutated."""
-    price_keys = ("entry_low", "entry_high", "stop", "target1", "initial_stop", "confirmed_stop_order")
+    price_keys = (
+        "entry_low",
+        "entry_high",
+        "stop",
+        "target1",
+        "target2",
+        "target3",
+        "initial_stop",
+        "confirmed_stop_order",
+    )
     before: dict = {}
     after: dict = {}
     for key, value in plan.items():
@@ -305,7 +327,7 @@ def split_adjust(plan: dict, factor: Decimal) -> tuple[dict, dict]:
             before[key], after[key] = value, _cent(value / factor)
         elif key == "atr" and value is not None:
             before[key], after[key] = value, value / factor
-        elif key in ("shares", "sell_quantity") and value is not None:
+        elif key in ("shares", "sell_quantity", "tranche_shares") and value is not None:
             before[key], after[key] = value, value * factor
     return before, after
 

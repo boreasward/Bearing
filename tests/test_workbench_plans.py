@@ -118,31 +118,33 @@ def test_earnings_far_away_no_flag():
     assert warnings == []
 
 
-def test_size_risk_bound():
-    sizing, invalid = plans.size(
-        snapshot=_snapshot(),
+def _size(*, snapshot, stop=Decimal(94), entry_high=Decimal("101.5"), ticker_value=Decimal(0), total_value=Decimal(0),
+          cash=None, params=PARAMS):
+    return plans.size(
+        snapshot=snapshot,
         ref_price=Decimal(100),
-        stop=Decimal(94),
-        entry_high=Decimal("101.5"),
-        ticker_value=Decimal(0),
-        total_value=Decimal(0),
-        params=PARAMS,
+        stop=stop,
+        entry_high=entry_high,
+        ticker_value=ticker_value,
+        total_value=total_value,
+        cash=cash,
+        params=params,
     )
+
+
+def test_size_risk_bound():
+    sizing, invalid = _size(snapshot=_snapshot())
     assert invalid == []
     assert sizing["shares"] == 166
     assert sizing["status"] == "sized"
     assert sizing["per_share_risk"] == Decimal(6)
+    assert sizing["short"] is False and sizing["short_amount"] is None
+    assert "uncapped_shares" not in sizing
 
 
 def test_size_single_cap():
-    sizing, invalid = plans.size(
-        snapshot=_snapshot("10000"),
-        ref_price=Decimal(100),
-        stop=Decimal("99.9"),
-        entry_high=Decimal("100.1"),
-        ticker_value=Decimal(0),
-        total_value=Decimal(0),
-        params=PARAMS,
+    sizing, invalid = _size(
+        snapshot=_snapshot("10000"), stop=Decimal("99.9"), entry_high=Decimal("100.1")
     )
     assert invalid == []
     assert sizing["shares"] == (Decimal(10000) * Decimal("0.25") // Decimal("100.1"))
@@ -150,43 +152,70 @@ def test_size_single_cap():
     assert sizing["applied_cap"] == "single"
 
 
-def test_size_total_cap_no_room():
-    sizing, invalid = plans.size(
-        snapshot=_snapshot(),
-        ref_price=Decimal(100),
-        stop=Decimal(94),
-        entry_high=Decimal("101.5"),
-        ticker_value=Decimal(0),
-        total_value=Decimal(100000),
-        params=PARAMS,
-    )
-    assert invalid == ["no_room"]
+CAPPED = dict(snapshot=_snapshot("10000"), stop=Decimal(96), entry_high=Decimal(101), params=WorkbenchConfig(total_cap=0.8))
+
+
+def test_shares_are_not_capped_by_total_exposure():
+    sizing, invalid = _size(**CAPPED, total_value=Decimal(7800))
+    assert invalid == []
+    assert sizing["shares"] == 24  # 单只上限 2500 / 101；风险一项是 25
+    assert sizing["short"] is True
+    assert sizing["short_amount"] == 7800 + 24 * Decimal(101) - 8000
+
+
+def test_short_of_cash():
+    sizing, invalid = _size(**CAPPED, total_value=Decimal(0), cash=Decimal(1000))
+    assert invalid == []
+    assert sizing["short"] is True
+    assert sizing["short_amount"] == 24 * Decimal(101) - 1000
+
+
+def test_enough_room_is_not_short():
+    sizing, _ = _size(**CAPPED, total_value=Decimal(0), cash=None)
+    assert sizing["shares"] == 24
+    assert sizing["short"] is False and sizing["short_amount"] is None
+
+
+def test_short_amount_is_the_larger_of_exposure_and_cash():
+    sizing, _ = _size(**CAPPED, total_value=Decimal(7800), cash=Decimal(100))
+    assert sizing["short_amount"] == 24 * Decimal(101) - 100
+
+
+def test_size_no_room_comes_only_from_the_single_cap():
+    sizing, invalid = _size(**CAPPED, ticker_value=Decimal(2500))
+    assert invalid == ["no_room"] and sizing["status"] == "no_room"
+    assert sizing["short"] is False and sizing["short_amount"] is None
+    # a full book alone no longer blocks the plan
+    full, invalid = _size(snapshot=_snapshot(), total_value=Decimal(100000))
+    assert invalid == [] and full["shares"] == 166 and full["short"] is True
 
 
 def test_size_no_equity():
-    sizing, invalid = plans.size(
-        snapshot=None,
-        ref_price=Decimal(100),
-        stop=Decimal(94),
-        entry_high=Decimal("101.5"),
-        ticker_value=Decimal(0),
-        total_value=Decimal(0),
-        params=PARAMS,
-    )
+    sizing, invalid = _size(snapshot=None)
     assert invalid == []
     assert sizing["status"] == "no_equity"
     assert sizing["shares"] is None
     assert sizing["per_share_risk"] == Decimal(6)
+    assert sizing["short"] is False and sizing["short_amount"] is None
 
 
 def test_validate_levels_rejects():
-    good = {"entry_low": "98.5", "entry_high": "101.5", "stop": "94", "target1": "112"}
+    good = {
+        "entry_low": "98.5",
+        "entry_high": "101.5",
+        "stop": "94",
+        "target1": "112",
+        "target2": "116",
+        "target3": "120",
+    }
     levels = plans.validate_levels(good)
     assert levels == {
         "entry_low": Decimal("98.5"),
         "entry_high": Decimal("101.5"),
         "stop": Decimal(94),
         "target1": Decimal(112),
+        "target2": Decimal(116),
+        "target3": Decimal(120),
     }
     with pytest.raises(ValueError):
         plans.validate_levels({**good, "stop": "abc"})
@@ -196,3 +225,9 @@ def test_validate_levels_rejects():
         plans.validate_levels({**good, "entry_low": "102"})
     with pytest.raises(ValueError):
         plans.validate_levels({**good, "stop": "99"})
+    with pytest.raises(ValueError):
+        plans.validate_levels({**good, "target2": "111"})
+    with pytest.raises(ValueError):
+        plans.validate_levels({**good, "target3": "116"})
+    with pytest.raises(ValueError):
+        plans.validate_levels({k: v for k, v in good.items() if k != "target3"})
