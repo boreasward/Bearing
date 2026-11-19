@@ -16,6 +16,7 @@ from bars_support import (
 from investment_assistant.analysis.signals import (
     BUY_KINDS, HOLD_KINDS, SIGNAL_TEXT, Series, SignalParams, _raw, signals_on,
 )
+from investment_assistant.analysis.swings import swing_points
 from investment_assistant.derivation.indicators._price_math import atr14
 
 
@@ -79,6 +80,16 @@ def test_pullback_end_needs_each_condition(mutate, why):
     bars = _with(mutate)
     assert failure(bars, "pullback_end") == why
     assert "pullback_end" not in kinds(bars)
+
+
+def test_pullback_low_must_be_within_the_five_sessions_before_today():
+    # P (session 78) is wait + 1 sessions before today: t-5 still counts, t-6 does not.
+    assert failure(pullback_bars(wait=1), "pullback_end") is None
+    at_five = pullback_bars(wait=4)
+    assert failure(at_five, "pullback_end") is None and "pullback_end" in kinds(at_five)
+    assert len(at_five) - 1 - 78 == 5
+    at_six = pullback_bars(wait=5)
+    assert failure(at_six, "pullback_end") == "low_too_old" and "pullback_end" not in kinds(at_six)
 
 
 def test_range_breakout_fires_and_picks_midpoint_stop_when_far():
@@ -190,6 +201,27 @@ def test_weakening_on_lower_high_with_less_volume():
     assert "weakening" not in kinds(bars[:31])             # the next day: not new
     heavy = lower_high_bars(run_up_volume=1600)            # lower high, but the run-up was not quieter
     assert failure(heavy[:30], "weakening") == "volume_not_lower" and "weakening" not in kinds(heavy[:30])
+
+
+def test_holding_signals_do_not_repeat_within_ten_sessions():
+    # First close under the 138.5 swing low on session 79, back above it, then under the newer swing low (134.5, the
+    # session-79 low, confirmed on 82) on session 83: the raw condition holds again, 4 sessions later.
+    bars = make_bars(ramp(*UPTREND_HEAD, (74, 155), (79, 135), (80, 140), (82, 142), (83, 133)))
+    assert "trend_break" in kinds(bars[:80])
+    assert failure(bars, "trend_break") is None                    # raw condition on session 83 holds ...
+    assert "trend_break" not in kinds(bars)                        # ... but it is no first within ten sessions
+    # Raw condition false on the ten sessions before it: it appears again.
+    later = make_bars(ramp(*UPTREND_HEAD, (74, 155), (79, 135), (80, 140), (91, 142), (92, 133)))
+    assert failure(later, "trend_break") is None and "trend_break" in kinds(later)
+
+
+def test_weakening_needs_a_swing_low_between_the_two_highs():
+    assert kinds(lower_high_bars()[:30]) == ["weakening"]
+    bars = copy.deepcopy(lower_high_bars()[:30])
+    for i in range(11, 30):                                        # lows only ever slide: no swing low after session 10
+        bars[i]["low"] = D("110") - D("0.1") * (i - 11)
+    assert [p["index"] for p in swing_points(bars)["lows"]] == [4]
+    assert failure(bars, "weakening") == "no_swing_low_between" and "weakening" not in kinds(bars)
 
 
 def test_short_history_gives_no_signal_and_no_error():

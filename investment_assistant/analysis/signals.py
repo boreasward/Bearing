@@ -5,8 +5,8 @@ ratio are the values of that session's bar, a swing point counts from the sessio
 (``k`` sessions after it), and "yesterday's trend" is the trend as of session ``t - 1``. So truncating the bars
 always gives what the full series said on that day. Prices are compared as ``Decimal``, never as floats.
 
-A buy signal "appears" on a session when its raw condition holds that day and did not hold on any of the
-previous ``no_repeat_sessions`` sessions. Stops are rounded to the cent (half up) like every price shown to the user.
+A signal "appears" on a session when its raw condition holds that day and did not hold on any of the
+previous ``no_repeat_sessions`` sessions (all five kinds). Stops are rounded to the cent (half up) like every price shown to the user.
 """
 from __future__ import annotations
 
@@ -160,7 +160,7 @@ def _stop(level: Decimal, atr: Decimal, p: SignalParams) -> Decimal:
 def _pullback_end(s: Series, t: int) -> Hit | str:
     p = s.p
     atr, ratio = s.atr(t), s.volume_ratio(t)
-    if t < 1 or atr is None:
+    if t < 1 or atr is None or atr <= 0:
         return "history"
     if s.trend(t - 1) != "up":
         return "trend_not_up"
@@ -175,7 +175,7 @@ def _pullback_end(s: Series, t: int) -> Hit | str:
         return "no_pullback"
     pi = min(range(hi + 1, t), key=lambda i: (s.l[i], i))     # earliest session of the lowest low
     low = s.l[pi]
-    if t - pi > p.pullback_low_sessions - 1:
+    if t - pi > p.pullback_low_sessions:                      # P is never today: it is within t-5 .. t-1
         return "low_too_old"
     if pi - hi < p.pullback_min_sessions:
         return "pullback_too_short"
@@ -210,7 +210,7 @@ def _pullback_end(s: Series, t: int) -> Hit | str:
 def _range_breakout(s: Series, t: int) -> Hit | str:
     p = s.p
     atr, ratio = s.atr(t - 1), s.volume_ratio(t)         # the ATR of yesterday, before the breakout bar
-    if t < p.breakout_sessions or atr is None:
+    if t < p.breakout_sessions or atr is None or atr <= 0:
         return "history"
     window = range(t - p.breakout_sessions, t)
     top, bottom = max(s.h[i] for i in window), min(s.l[i] for i in window)
@@ -233,7 +233,7 @@ def _oversold_base(s: Series, t: int) -> Hit | str:
     p = s.p
     atr = s.atr(t)
     ma20, ma20_before = s.ma(20, t), s.ma(20, t - 1)
-    if t < 1 or atr is None or ma20 is None or ma20_before is None:
+    if t < 1 or atr is None or atr <= 0 or ma20 is None or ma20_before is None:
         return "history"
     first = max(0, t - p.oversold_lookback + 1)
     l1_index = min(range(first, t + 1), key=lambda i: (s.l[i], i))   # earliest session of the lowest low
@@ -242,6 +242,8 @@ def _oversold_base(s: Series, t: int) -> Hit | str:
         return "low_not_confirmed"
     l1 = s.l[l1_index]
     high_252 = max(s.h[max(0, l1_index - 251):l1_index + 1])         # as many sessions as exist, up to 252
+    if high_252 <= 0:
+        return "history"
     if high_252 - l1 < p.oversold_drawdown * high_252:
         return "drawdown_too_small"
     later = [x for x in lows if x["index"] > l1_index]
@@ -283,6 +285,8 @@ def _weakening(s: Series, t: int) -> Hit | str:
     if not new["price"] < previous["price"]:
         return "not_lower_high"
     lows = s.lows_at(t)
+    if not any(previous["index"] < x["index"] < new["index"] for x in lows):
+        return "no_swing_low_between"
 
     def run_up_volume(high: dict) -> Decimal | None:
         before = [x for x in lows if x["index"] < high["index"]]
@@ -305,20 +309,21 @@ def _raw(s: Series, kind: str, t: int) -> Hit | str:
 
 
 def signals_on(bars: list[dict], *, params: SignalParams = SignalParams()) -> list[dict]:
-    """The signals that appear on the last bar's session, buy signals in ``BUY_KINDS`` order, then holding ones."""
+    """The signals that appear on the last bar's session, buy signals in ``BUY_KINDS`` order, then holding ones.
+
+    A signal of any kind appears only if its raw condition holds today and held on none of the previous
+    ``no_repeat_sessions`` sessions. This does not apply the trend-insufficient gate of the check-up (no signals
+    when the history gives no trend): callers should use ``checkup()``.
+    """
     if not bars:
         return []
     s, t = Series(bars, params), len(bars) - 1
     out: list[dict] = []
-    for kind in BUY_KINDS:
+    for kind in (*BUY_KINDS, *HOLD_KINDS):
         today = _raw(s, kind, t)
         if isinstance(today, str):
             continue
         if any(not isinstance(_raw(s, kind, t - back), str) for back in range(1, params.no_repeat_sessions + 1)):
             continue
         out.append({"kind": kind, "stop": today[1], "facts": today[0]})
-    for kind in HOLD_KINDS:
-        today = _raw(s, kind, t)
-        if not isinstance(today, str):
-            out.append({"kind": kind, "stop": None, "facts": today[0]})
     return out

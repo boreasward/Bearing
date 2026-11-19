@@ -34,7 +34,7 @@ MA50_SLOPE = {1: "50 日线向上", -1: "50 日线向下", 0: "50 日线走平"}
 SWING_MOVE = {1: "抬高", -1: "降低", 0: "持平"}
 SIGNAL_REASON = {
     "pullback_end": "回调结束：{high_date} 波段高点 {high} 之后缩量回调，{pullback_date} 最低 {pullback_low}，"
-                    "靠近{support} {support_price}；今日放量阳线收在昨日最高之上，量比 {volume_ratio}",
+                    "靠近 {support} {support_price}；今日放量阳线收在昨日最高之上，量比 {volume_ratio}",
     "range_breakout": "整理突破：前 15 个交易日区间 {range_low} 至 {range_high}（{range_atr} 倍 ATR），"
                       "今日收盘 {close} 突破上沿，量比 {volume_ratio}",
     "oversold_base": "超跌企稳：最低价 {low}（{low_date}）比 252 日高点 {high_252} 低 {drawdown}，"
@@ -70,7 +70,8 @@ def key_levels(bars: list[dict], swings: dict[str, list[dict]], *, atr: Decimal 
                params: SignalParams) -> list[dict]:
     """Price levels around the last close, each ``{"price", "kind", "date"}``, highest price first.
 
-    Without an ATR (fewer than 15 bars) swing points are not merged and no big bar is found.
+    ``atr`` (today's) is the distance unit of the swing-point merge; without one (fewer than 15 bars, or zero) the
+    points are not merged. A big bar is judged against the ATR of its own day, and skipped when that is unknown or zero.
     """
     s, n = Series(bars, params), len(bars)
     out: list[dict] = []
@@ -79,7 +80,8 @@ def key_levels(bars: list[dict], swings: dict[str, list[dict]], *, atr: Decimal 
         kept: list[dict] = []
         for point in sorted((p for p in points if p["index"] >= n - params.level_lookback),
                             key=lambda p: -p["index"]):     # newest first: of two close points the newer stays
-            if atr is None or all(abs(point["price"] - q["price"]) >= params.level_merge_atr * atr for q in kept):
+            if atr is None or atr <= 0 or all(
+                    abs(point["price"] - q["price"]) >= params.level_merge_atr * atr for q in kept):
                 kept.append(point)
         out += [{"price": p["price"], "kind": kind, "date": p["date"]} for p in kept]
 
@@ -103,13 +105,12 @@ def key_levels(bars: list[dict], swings: dict[str, list[dict]], *, atr: Decimal 
             out.append({"price": s.l[i - 1], "kind": "gap_top", "date": s.dates[i]})
             out.append({"price": s.h[i], "kind": "gap_bottom", "date": s.dates[i]})
 
-    if atr is not None:
-        for i in range(max(0, n - params.big_bar_lookback), n):
-            ratio = s.volume_ratio(i)
-            if ratio is not None and s.h[i] - s.l[i] >= params.big_bar_range_atr * atr \
-                    and ratio >= params.big_bar_volume_ratio:
-                out.append({"price": s.h[i], "kind": "big_bar_high", "date": s.dates[i]})
-                out.append({"price": s.l[i], "kind": "big_bar_low", "date": s.dates[i]})
+    for i in range(max(0, n - params.big_bar_lookback), n):
+        day_atr, ratio = s.atr(i), s.volume_ratio(i)
+        if day_atr is not None and day_atr > 0 and ratio is not None \
+                and s.h[i] - s.l[i] >= params.big_bar_range_atr * day_atr and ratio >= params.big_bar_volume_ratio:
+            out.append({"price": s.h[i], "kind": "big_bar_high", "date": s.dates[i]})
+            out.append({"price": s.l[i], "kind": "big_bar_low", "date": s.dates[i]})
 
     return sorted(out, key=lambda x: (-x["price"], x["kind"], x["date"].toordinal() if x["date"] else 0))
 

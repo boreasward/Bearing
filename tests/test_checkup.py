@@ -144,6 +144,54 @@ def test_levels_with_a_year_of_history():
     assert levels["ma20"]["price"] == sum(b["close"] for b in bars[-20:]) / 20
 
 
+def _bars_from(rows):
+    """``(high, low, close, volume)`` per session."""
+    highs, lows, closes, volumes = (list(x) for x in zip(*rows))
+    return make_bars(closes, highs=highs, lows=lows, volumes=volumes)
+
+
+CALM = (D("100.5"), D("99.5"), D(100), D(1000))        # range 1
+WILD = (D(110), D(98), D(104), D(1000))                # range 12
+BAR = (D(102), D(100), D(101), D(5000))                # range 2, five times the volume
+BIG_KINDS = {"big_bar_high", "big_bar_low"}
+
+
+def _big_bar_levels(bars):
+    return {x["kind"]: x for x in key_levels(bars, swing_points(bars), atr=atr14(bars), params=P)
+            if x["kind"] in BIG_KINDS}
+
+
+def test_big_bar_uses_its_own_days_atr():
+    # Calm sessions, a 2-point bar on 5000 shares (ATR of its day about 1.07: a big bar), then wild sessions that
+    # push today's ATR to 12: against today's ATR it would be too small, against its own day's it qualifies.
+    wild_after = _bars_from([CALM] * 25 + [BAR] + [WILD] * 14)
+    assert atr14(wild_after) == D(12)
+    found = _big_bar_levels(wild_after)
+    assert found["big_bar_high"]["price"] == D(102) and found["big_bar_low"]["price"] == D(100)
+    assert found["big_bar_high"]["date"] == wild_after[25]["price_date"]
+
+    # The mirror image: wild sessions, a 6-point bar (against an ATR of about 11.6 of its day: not big), then calm
+    # sessions that bring today's ATR down to 1, against which 6 points would look big.
+    big_range = (D(106), D(100), D(103), D(5000))
+    calm_after = _bars_from([WILD] * 25 + [big_range] + [CALM] * 20)
+    assert atr14(calm_after) == D(1)
+    assert _big_bar_levels(calm_after) == {}
+
+
+def test_zero_atr_does_not_raise():
+    # A series that ends in 15 flat bars (high = low = close), then a breakout bar: yesterday's ATR is 0.
+    base = uptrend_closes((74, 155), (80, 149))
+    rows = [(c + D("0.5"), c - D("0.5"), c, D(1000)) for c in base] + [(D(149), D(149), D(149), D(1000))] * 15
+    rows.append((D("155.5"), D("154.5"), D(155), D(3000)))
+    bars = _bars_from(rows)
+    assert atr14(bars[:-1]) == 0
+    result = checkup(bars)                                           # no division by zero
+    assert result["status"] == "ok" and "range_breakout" not in [x["kind"] for x in result["signals"]]
+    flat = _bars_from([(D(100), D(100), D(100), D(1000))] * 80)      # today's ATR is 0 too
+    assert checkup(flat)["atr"] == 0 and signals_on(flat) == []
+    assert key_levels(flat, swing_points(flat), atr=D(0), params=P)  # levels still computed without an ATR unit
+
+
 def test_nearest_gives_four_each_side():
     day = make_bars([1])[0]["price_date"]
     levels = [{"price": D(p), "kind": "swing_high", "date": day} for p in (101, 102, 103, 104, 105, 106)]
@@ -160,7 +208,7 @@ def test_reasons_are_fixed_sentences():
     assert "收盘在 50 日线上方，50 日线向上" in reasons
     assert "最近两个波段高点抬高，最近两个波段低点抬高" in reasons
     assert reasons[-1] == ("回调结束：2026-04-17 波段高点 155.50 之后缩量回调，2026-04-23 最低 146.50，"
-                           "靠近20 日线 146.35；今日放量阳线收在昨日最高之上，量比 2.36")
+                           "靠近 20 日线 146.35；今日放量阳线收在昨日最高之上，量比 2.36")
     assert len(reasons) == 3                              # the trend, the swings, and the one signal
 
 

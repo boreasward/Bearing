@@ -64,17 +64,20 @@ def uptrend_closes(*tail: tuple[int, float]) -> list[Decimal]:
     return ramp(*UPTREND_HEAD, *tail)
 
 
-def pullback_bars() -> list[dict]:
-    """80 sessions. Uptrend whose last swing high is session 74 (155.5), then four lower closes to 147 at session 78
-    (low 146.5, right at the 20-day average 146.35) on dry volume, then today (session 79) an up bar closing at 150.5,
-    above yesterday's high 147.5, on 3000 shares (volume ratio 2.36)."""
-    closes = uptrend_closes((74, 155), (78, 147), (79, 150.5))
-    volumes = [1000] * 80
+def pullback_bars(*, wait: int = 0) -> list[dict]:
+    """80 + ``wait`` sessions. Uptrend whose last swing high is session 74 (155.5), then four lower closes to 147 at
+    session 78 (low 146.5, right at the 20-day average 146.35) on dry volume, then ``wait`` quiet sessions creeping up
+    0.75 a day on normal volume, then today (the last session, 79 + ``wait``) an up bar closing 3.5 above the
+    previous close (above yesterday's high) on 3000 shares. The pullback low P is ``wait + 1`` sessions before today."""
+    closes = uptrend_closes((74, 155), (78, 147))
+    closes += [closes[-1] + Decimal("0.75") * k for k in range(1, wait + 1)]
+    closes.append(closes[-1] + Decimal("3.5"))
+    volumes = [1000] * len(closes)
     volumes[65:75] = [1500] * 10       # the run-up from the swing low at 64 to the high at 74
     volumes[75:79] = [600] * 4         # the pullback
-    volumes[79] = 3000
+    volumes[-1] = 3000
     opens = list(closes)
-    opens[79] = closes[79] - 1         # an up bar
+    opens[-1] = closes[-1] - 1         # an up bar
     return make_bars(closes, opens=opens, volumes=volumes)
 
 
