@@ -21,7 +21,7 @@ sources: [investment_assistant/analysis/rules.py]
 
 ## 在系统里哪里看到
 
-- 异常波动候选里冻结的 `return` 与 `stdev_20`，在「今日」的触发依据里逐条核对。
+- 旧规则「异常波动」（v3.5 起不再运行）触发时冻结的 `return` 与 `stdev_20`，当时在「今日」的触发依据里逐条核对。
 
 ## 注意
 

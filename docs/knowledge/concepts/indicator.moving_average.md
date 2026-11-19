@@ -17,7 +17,7 @@ sources: [investment_assistant/derivation/indicators/registry.py, investment_ass
 
 - MAn = 最近 n 个收盘价的简单平均，n 取 20、50、200；历史不足 n 根时不算。
 - **规则 v1 和市场广度用全复权收盘价 `adj_close`**（含分红调整），避免除息日出现假的「跌破」。注册项为 `ma20_adj_close`、`ma50_adj_close`、`ma200_adj_close`。
-- **「标的」页 K 线和 Agent 的 `get_indicators` 用拆股调整的收盘价 `close`**。没有分红时两者相同，有分红时数值会略有差异——所以图上均线与规则候选里冻结的 `ma50` 可能差几分钱，以规则候选里冻结的取值为准。
+- **「标的」页 K 线和 Agent 的 `get_indicators` 用拆股调整的收盘价 `close`**。没有分红时两者相同，有分红时数值会略有差异——所以图上均线与另一口径算出的 `ma50` 可能差几分钱，以各处写明的口径为准。
 - close 注册项为 `ma20_close`、`ma50_close`、`ma200_close`；两套窗口均为20/50/200根，不设混淆口径的 `ma20` 注册别名。旧 Agent dict 的 ma20/ma50/ma200 仍映射 close 版，原数值/类型不变。
 - `indicator-1` 只包装原公式，没有统一两种价格口径；这种统一要另行改口径与验证，不能在注册搬家时悄悄完成。
 

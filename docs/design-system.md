@@ -127,12 +127,9 @@
 | `feature_flag` | 功能当前值 | enabled 成功；disabled 中性 |
 | `roadmap_version` | roadmap_versions.status | planned 信息；in_progress 运行中；engineering_done 成功；user_acceptance_pending 警告；done 成功；dropped 中性 |
 | `plan` | v3.1 计划线状态（`GET /api/plans` 的 `status`） | pending 待入场信息；open 已买入成功；closed、expired、invalidated、replaced、cancelled 五种已结束状态全部中性 |
-| `plan_action` | 「下一个交易日的操作」六种（`next_action.kind`，v3.1 spec §7.4，v3.3 加 `rotation_sell`）；固定文案来自接口 `text`，`stop_order` 的「需上调」变体用 `StatusPill` 的 `text` 覆盖 | stop_hit_unresolved 危险、sell_next_open 与 rotation_sell（换仓卖出）警告（警示语气）；unchecked、stop_order 信息、hold 中性（常规） |
+| `plan_action` | 「下一个交易日的操作」六种（`next_action.kind`，v3.1 spec §7.4；v3.5 加 `target_sell`、去掉 v3.3 的 `rotation_sell`）；固定文案来自接口 `text`，`stop_order` 的「需上调」变体用 `StatusPill` 的 `text` 覆盖 | stop_hit_unresolved 危险、sell_next_open 与 target_sell（到目标位，开盘卖出）警告（警示语气）；unchecked、stop_order 信息、hold 中性（常规） |
 | `stop_order` | 持仓的止损挂单状态（`stop_order_status`） | none 中性；needs_raise 警告；confirmed 成功 |
-| `research` | v3.2 研究五态（`GET /api/research` 的 `status`，spec §6.1） | watching（观察中）信息；planned（已转计划）成功；rejected、expired、dropped 三个终态中性 |
 | `retro_tag` | v3.2 复盘偏差标签（`execution.retrospect` 的 `tag.code`）+ `followed`（照做） | followed 成功；not_filled（未买入：价格未进入场区间）中性、不算偏差；七个偏差代码（not_bought_in_zone、entry_out_of_zone、over_bought、stop_order_missing、late_sell_after_stop、late_sell_after_instruction、early_sell、over_cap（买入后超出仓位上限，v3.3））全部警告。带 N 的两个（晚卖 N 个交易日）由组件拼句后经 `StatusPill` 的 `text` 传入，表里存不带数字的文案 |
-| `rotation` | v3.3 换仓比较结论（`rotation.verdict`） | hold 继续持有中性；half 半仓换、full 全仓换信息 |
-| `rotation_state` | v3.3 换仓指令的执行情况（复盘记录 `execution.state`） | pending 待执行信息；done 已执行成功；withdrawn 已撤回、superseded 被取代中性 |
 | `regime` | 市场热度 | risk_on 进攻成功；neutral 中性；risk_off 防守警告；insufficient 样本不足警告 |
 | `etf_state` | ETF 强弱 | strong 强成功；mixed 混合、weak 弱中性 |
 | `write` | 写入结果 | written 已写入成功；preview 待确认警告；replayed 重放中性 |
@@ -216,7 +213,7 @@
 | `Section` | `{ title?: string; level?: 2 \| 3 \| 4; description?: string; actions?: Snippet; children: Snippet }`（`level` 默认 3） | 分段；有标题时是 `aria-labelledby` 命名的 `region`；级别规则同上 |
 | `Icon` | `{ name: IconName; size?: 16 \| 20; label?: string }` | `@lucide/svelte` 的薄包装；无 `label` 时 `aria-hidden="true"`，有则 `role="img"` + `aria-label`。`icons.ts` 是显式映射表（逐个 `import X from '@lucide/svelte/icons/<name>'`），**加图标就是在这张表加一行** |
 
-`icons.ts` 现有图标：`calendar-days`、`search`、`clipboard-list`、`database`、`book-open`、`wrench`、`settings`、`activity`、`bell`、`sun-moon`、`x`、`check`、`chevron-down`、`chevron-right`、`info`、`external-link`、`refresh-cw`、`triangle-alert`、`circle-x`、`loader`、`menu`、`panel-left-close`、`panel-left-open`、`microscope`、`map`、`toggle-left`、`message-square`、`layout-grid`、`message-circle`、`panel-left`、`wallet`、`trending-up`、`list`、`history`、`clock`、`plus`、`arrow-up-right`、`corner-down-right`。
+`icons.ts` 现有图标：`calendar-days`、`search`、`clipboard-list`、`database`、`book-open`、`wrench`、`settings`、`activity`、`bell`、`sun-moon`、`x`、`check`、`chevron-down`、`chevron-right`、`info`、`external-link`、`refresh-cw`、`triangle-alert`、`circle-x`、`loader`、`menu`、`panel-left-close`、`panel-left-open`、`eye`、`map`、`toggle-left`、`message-square`、`layout-grid`、`message-circle`、`panel-left`、`wallet`、`trending-up`、`list`、`history`、`clock`、`plus`、`arrow-up-right`、`corner-down-right`。
 
 ### 6.2.1 首页组件（`web/src/lib/home/`）
 
@@ -228,16 +225,18 @@ v3.1 首页（`routes/Home.svelte`）的组合件：只组合通用层与领域�
 | --- | --- | --- |
 | `types.ts` | — | 接口契约的类型与 `errorText`（把 `{"error": "code: 说明"}` 的中文部分取出来） |
 | `markdown.ts` + `Markdown.svelte` | `{ source }` | 简报 Markdown 解析成块结构（标题 / 段落 / `-` 列表 / `|` 表格 / `**粗体**`，不认识的行按段落），用 `{#each}` 渲染，表格用 `ui/table`；不输出 HTML 字符串、不用 `{@html}` |
-| `TodayActions.svelte` | `{ actions, onChanged? }` | 今日操作卡；空列表显示「今天没有需要操作的事项」，`PageCard` 的标题旁显示操作条数；`stop_hit_unresolved` 排第一；每行可带进对话；「确认已挂单」两步确认；卖出类动作带「记成交」；v3.3 加 `rotation_sell`（换仓卖出）行，排序见 `home/action-order.ts`（与仪表面板共用；排在 `sell_next_open` 之后、`unchecked` 之前）：「记成交」预填方向为卖出、股数为 `sell_quantity`，另有「撤回」（`POST /api/plans/{id}/rotation/withdraw`，两步确认，复述取自接口 preview）；`stale_quantity` 的止损单行文案取 `text`，仍是「确认已挂单」；历史简报不渲染本组件，没有写入按钮 |
-| `PlanCard.svelte` | `{ card, expanded?, onChanged? }` | 一份计划卡：状态、价位（`PlanLevels`）、下一个交易日的操作（`plan_action`）；持仓另有浮动盈亏、已持有天数、止损单状态；已结束显示平仓结果；展开拉 `GET /api/plans/{id}` 看变化记录；pending 显示「最新收盘高于入场区间」、可取消计划；open 可调高止损；v3.3：open 且换仓指令还在时显示「换仓指令：卖出 N 股，换至 B」，pending 且有 `funded_by` 时显示「资金来自换仓 A（N 股）」，pending 且股数为 0 并带 `no_room` 警告时显示「仓位已到上限」（不再写「建议 0 股」），已平仓离场原因认「换仓」；根节点带 `id="plan-{plan_id}"`；研究卡链接使用 `#plans/{id}`；expanded 控制初始展开，仍可手动折叠；「带进对话」走 ContextChip 事件 |
+| `TodayActions.svelte` | `{ actions, onChanged? }` | 今日操作卡；空列表显示「今天没有需要操作的事项」，`PageCard` 的标题旁显示操作条数；`stop_hit_unresolved` 排第一；每行可带进对话；「确认已挂单」两步确认；卖出类动作带「记成交」；v3.5 的 `target_sell`（到目标位的卖出）行排序见 `home/action-order.ts`（与仪表面板共用；排在 `sell_next_open` 之后、`unchecked` 之前）：「记成交」预填方向为卖出、股数为这次的 `sell_quantity`（v3.3 的换仓卖出行与「撤回」已随换仓去掉）；`stale_quantity` 的止损单行文案取 `text`，仍是「确认已挂单」；历史简报不渲染本组件，没有写入按钮 |
+| `PlanCard.svelte` | `{ card, expanded?, onChanged? }` | 一份计划卡：状态、价位（`PlanLevels`）、下一个交易日的操作（`plan_action`）；持仓另有浮动盈亏、已持有天数、止损单状态；已结束显示平仓结果；展开拉 `GET /api/plans/{id}` 看变化记录；pending 显示「最新收盘高于入场区间」、可取消计划；open 可调高止损；v3.5：价位区用 `PlanTargets` 列三个目标位与各自来源，另有所处阶段一行（已到第几目标位 / 下一个目标位 / 三个都已到）、每档卖出的股数、计划来自哪几个买入信号、「钱不够，差 X 美元」，已平仓离场原因认「趋势破坏」（v3.3 的换仓行已去掉）；根节点带 `id="plan-{plan_id}"`；expanded 控制初始展开，仍可手动折叠；「带进对话」走 ContextChip 事件 |
 | `PlanCards.svelte` | `{ id?, onChanged? }` | 三组：持仓、待入场、已结束（折叠）；空组走 `DataBlock` 的 `empty` 态显示原因；「持仓」组标题旁「补录持仓」打开不带 `plan_id` 的 `TradeForm`（宿主补录计划，spec §6.6）；订阅 plans(group)，写入后 invalidateAll；id 自动展开变化记录（含已结束及默认页之外的对象） |
 | `AccountStrip.svelte` | `{ account?, onChanged?, tag? }` | 默认读 today store（可显式传 account 快照）；写入后 invalidateAll 并追加本地操作说明。账户卡：现金 / 总资产 / 浮动盈亏 / 已实现盈亏；现金为负显示 `notes`；「记出入金」「对账」入口；可在标题旁显示 `tag`（历史简报标「最新」） |
-| `TradeForm.svelte` / `CashFlowForm.svelte` / `ReconcileForm.svelte` | `{ bind:open, onDone? }`（TradeForm 另有 `ticker`/`planId`/`shares`（数字或字符串）/`side`（默认买入，换仓卖出传 `sell`）预填） | 三个写入表单（Dialog）：预填、失败保留草稿与 `request_id`、表单内 `Alert` 显示原因；提交先拿 `preview` 再 `ConfirmDialog` 确认写入。v3.2 spec §7：TradeForm 的「时间」拆成「日期（美东）」「时间（美东）」两个原生控件（`type="date"` / `type="time" step="60"`，默认 `nowInNewYork()`，提交拼 `newYorkIso` 带美东偏移）；出入金与对账的日期也是 `type="date"` 控件，提交口径不变 |
+| `TradeForm.svelte` / `CashFlowForm.svelte` / `ReconcileForm.svelte` | `{ bind:open, onDone? }`（TradeForm 另有 `ticker`/`planId`/`shares`（数字或字符串）/`side`（默认买入，目标位卖出传 `sell`）预填） | 三个写入表单（Dialog）：预填、失败保留草稿与 `request_id`、表单内 `Alert` 显示原因；提交先拿 `preview` 再 `ConfirmDialog` 确认写入。v3.2 spec §7：TradeForm 的「时间」拆成「日期（美东）」「时间（美东）」两个原生控件（`type="date"` / `type="time" step="60"`，默认 `nowInNewYork()`，提交拼 `newYorkIso` 带美东偏移）；出入金与对账的日期也是 `type="date"` 控件，提交口径不变 |
 | `SettingsSheet.svelte` | `{ bind:open, onSaved? }` | 设置（`Sheet`）：运行时 / 提供方 / 模型，选项来自 `GET /api/settings/options`，每项可在 `Select` 与自由 `Input` 间切换；保存 `PUT /api/settings`，错误用 toast 显示原因 |
-| `ResearchCards.svelte` | `{ id?, onChanged?, onStartResearch? }` | 研究两组（v3.2 spec §10）：观察中、已结束（折叠）；空组走 `DataBlock` 的 `empty` 态；观察中组标题旁「发起研究」按钮调 `onStartResearch('研究 ')`（研究 + 空格，用户补股票与论点；页面打开助手并预填，研究在对话里发起，spec §10「股票留空时预填『研究 』」）；订阅 research(group)，写入后 invalidateAll；id 打开相应对象（含已结束及默认页之外的对象） |
-| `ResearchCard.svelte` | `{ card, expanded?, onChanged? }` | 一张研究卡：股票、`StatusPill`（`research` 域）、第几天、论点、条件与最新收盘（`MetricValue` 的 `currency`）、显示文案（优先级：真触发 `triggered_session` → 无条件 → 缺日线 `missing_bar`（stale 日线上的 condition_met 盖不过它）→ 当日条件已到 → 均线日线不足 → 观察中，从卡片字段推导）、agent 结论一句；三种价位条件的文案由 `condition.kind` + `moneyText(condition.level)` 拼（`收盘站上 $105.00` 等，spec §7），`close_above_ma` 沿用服务端文案；「已转计划 #id」是锚点链接（`#plans/{plan_id}`，打开计划完整视图）；展开拉 `GET /api/research/{id}` 看时间线；观察中的「放弃研究」两步确认（`POST /api/research/{id}/drop`，`confirmed=false` 先拿 preview）；expanded 控制初始展开，仍可手动折叠；「带进对话」走 ContextChip 事件 |
 | `RetrospectPanel.svelte` | `无` | 复盘（v3.2 spec §10）：顶部周汇总（`Select` 切周，本周与之前 8 周，值用各周周五；已结束 / 照做 / 有偏差、R 合计、已实现盈亏与周初周末总资产带 `$`）、中间执行复盘 `ui/table`（每份已结束计划一行：股票、起止、计划说的 `PlanLevels`、实际做的、R、偏差标签 `StatusPill`（`retro_tag` 域，带 N 的句子经 `text` 传入）、假设结果一句）、底部规则检验两张表（真实成交 / 假设结果）× 三个分组键，样本不足的组只显示样本数与「样本不足」，表头上方一行接口 `note`；执行复盘记录「可翻」：`limit` 阶梯 20 → 50 → 100（契约上限 100，不扩接口，「显示更多」按钮）。周汇总除数字与金额外还显示接口携带的 §5.4 明细：偏差各出现几次、已平仓各份一行（R 与离场原因、标签）、未买各份一行（结束原因与假设结果）、本周名单（新上榜 / 掉出 / 再次上榜最多）。`empty` 时整块「还没有已结束的计划」（B5）；共享 retrospectFor(week,limit)，全站写入后重取且保留当前周与条数 |
-| `RotationRetro.svelte` | `{ data: RotationRetroData }` | 复盘页的换仓块（v3.3 spec §9），挂在 `RetrospectPanel` 规则检验之后（`rotations` 缺失时不挂；没有已结束的计划但已有换仓比较时整页仍显示）：开头一句「规则未经验证；样本不足的组不给数」；汇总（三种结论各几次、已执行几次、手续费估计合计、换仓与继续持有两组的 20 日后 B 跑赢 A 占比与平均差值，样本不足的组只给次数与 `StatusPill`「样本不足」）；`ui/table` 每次比较一行（日期、B、A、结论 `StatusPill`（`rotation` 域）、执行情况 `StatusPill`（`rotation_state` 域）与一句说明、理由摘要（`reasons`，最多三行，悬停看全文）、第 5 / 10 / 20 个交易日 B 减 A 的差，日线不够写「进行中」，继续持有且没指明持仓的记录对照列为空）；没有记录时「还没有换仓比较」。`RetrospectPanel` 在无已结束计划时执行复盘处写「还没有已结束的计划」而不留空表，其周汇总另列本周换仓结论各一行，离场原因认「换仓」 |
+| `WatchList.svelte`（v3.5） | `{ items, cap, selected? }` | 关注名单一览：标题「关注名单 · N / 30」，每只股票一行（代码、行业与「持仓」、`TonePill` 的趋势与今天的信号 / 指令 / 预警、离最近关键价位的距离），空名单提示「在对话里让助手把股票加进关注名单」；链接到 `#watch/{TICKER}` |
+| `CheckupCard.svelte`（v3.5） | `{ detail }` | 单只股票的体检：结论与理由、收盘上下各最近 4 个关键价位、买入计划（有则带 `PlanTargets`）、背景（估值、财报、行业）与该信号的计分；有买入信号而当天没出计划时写明原因 |
+| `SignalStats.svelte`（v3.5） | `{ kinds }` | 信号计分表：每种信号的出现次数与第 5 / 10 / 20 个交易日的样本数、上涨次数、平均涨跌；不足样本线写「样本不足」，空时「还没有信号记录」 |
+| `PlanTargets.svelte`（v3.5） | `{ levels, sources?, stage? }` | 三个目标位的列表：名称、价格、来源文字，已到的标记「已到」；没有价格的档不显示 |
+| `TonePill.svelte`（v3.5，`ui/domain/`） | `{ tone, text, title? }` | 文字来自接口（`trend_text`、信号 `text`、`outcome_text`）的状态药丸，页面不另存词表、只定语气；页面自己拥有词表的状态仍用 `StatusPill`，两者共用 `tone-style.ts` |
 
 ### 6.2.2 工作台壳与取数（`web/src/lib/shell/`、`stores/`）
 
@@ -246,7 +245,7 @@ v3.1 首页（`routes/Home.svelte`）的组合件：只组合通用层与领域�
 | `Shell` | `{ title, session, counts, chats, currentChatId, onNewChat, onOpenSettings, center: Snippet, drawerPane: Snippet<[DrawerPane]> }` | 三栏与响应式 Sheet；内容由两个 snippet 注入；不取业务数据。导出 dismissForChat()：窄屏等待 Sheet 关闭完成后交出焦点，临时隐藏侧览但保留桌面抽屉偏好；普通关闭仍恢复触发器焦点 |
 | `LeftRail` | `{ counts, chats, currentChatId, route, onNewChat, onNavigate? }` | 左栏宽度、折叠按钮与分段内容 |
 | `SegmentSwitch` | 无 props，消费 `layout` | 快捷入口 / 对话，`aria-pressed`；折叠时竖排图标 |
-| `QuickEntries` | `{ counts, route, onNavigate? }` | 今日、账户、行情、计划与持仓、研究、复盘、定时任务七个 hash 链接与 `aria-current`；折叠时角标改圆点 |
+| `QuickEntries` | `{ counts, route, onNavigate? }` | 今日、账户、行情、计划与持仓、关注（角标是 `counts.signals`，图标 `eye`）、复盘、定时任务七个 hash 链接与 `aria-current`；折叠时角标改圆点 |
 | `ChatList` | `{ chats, currentChatId, onNewChat, onNavigate? }` | 按 `last_message_at` 北京日期分今天 / 本周（周一起）/ 更早；无标题写「新对话」，只读标签；折叠后只剩新开动作 |
 | `TopBar` | `{ title, session, onToggleDrawer(pane, trigger), onOpenNav(trigger), onOpenSettings, drawerHidden? }` | 标题、数据时点与图标面板开关；无运行时写「还没有运行记录」；可选 drawerHidden 使窄屏临时关闭后按钮的 aria-pressed 与高亮反映实际可见状态，桌面偏好不变 |
 | `Drawer` | `{ drawerPane: Snippet<[DrawerPane]> }` | 桌面侧览容器；关闭时 `hidden` |
@@ -262,14 +261,13 @@ v3.1 首页（`routes/Home.svelte`）的组合件：只组合通用层与领域�
 
 | 组件 / 模块 | API | 职责 |
 | --- | --- | --- |
-| `registry.ts` | `ToolName`（38 个字面量）、`REGISTRY: Record<ToolName, ViewEntry>`、`viewFor(tool)` | 条目 `{ component, title(data) }`；未知工具回退 `GenericCard`；组件渲染调用时快照，动作跳对象页读取现状 |
+| `registry.ts` | `ToolName`（31 个字面量）、`REGISTRY: Record<ToolName, ViewEntry>`、`viewFor(tool)` | 条目 `{ component, title(data) }`；未知工具回退 `GenericCard`；组件渲染调用时快照，动作跳对象页读取现状 |
 | `CallMeta` | `{ tool; ref; session; calledAt; write?: 'written' \| 'preview' \| 'replayed' }` | 裸工具名、真实调用编号与时点，不为页面接口编造调用编号 |
 | `labels.ts` | `FIELD_LABELS`、`TOOL_LABELS` | 工具中文标题与接口字段中文，覆盖后端共用 fixtures 的顶层键 |
 | `cards/SourceLine` | `{ meta: CallMeta; calcVersion? }` | 等宽来源行 `{tool} · call:N · {session}`；无 session 用北京时间；无 ref 写 `{tool} · 调用中`；有计算版本才附加 |
 | `cards/CardFrame` | `{ title, data, meta?, calcVersion?, badges?, contextChip?, children, emptyMessage? }` | 所有快照共用卡片标题、写入徽标、来源行、中文错误、空列表 / null 与待确认复述；单一对象在页头「就这个继续问」，多个计划 / 研究各行提供动作；错误 / preview 不显示写入动作；错误信封保留来源和中文原因，并抑制所有写入状态徽标 |
 | `cards/MarketCard` | `{ data: MarketData; meta?; full?; pane?; brief?; onBring?(chip) }` | 缺省四格与前两只领涨、ETF 前 6 行；full 展示 ETF 全表、宏观与关注表；pane 独立启用三行区制与全部 ETF / 关注表，不显示宏观，按 RS20 降序且不改原数据；brief 用于当日简报快照：全部 ETF 原顺序、完整广度与 SPY 20 日，不显示关注、宏观与行操作，并链到完整行情；ETF 表为紧凑表格（`data-density="compact"`：12px 字、单元格左右 4px、首尾列贴边、百分比不折行），在 320px 右栏带滚动条时（表格宽 279px）不折行；旧三种形态不变。watch.change_pct 已为百分点，展示前转为 MetricValue 的小数口径 |
 | `cards/PlanSnapshotCard` | `{ data: unknown; meta }` | 原始计划 / 包装行 / 列表及持仓快照；价位用 Number 转成 PlanLevels，缺值写「没算」；打开计划、预填 TradeForm、「就这个继续问」 |
-| `cards/ResearchSnapshotCard` | `{ data: unknown; meta }` | 原始研究的状态、论点、条件、有效期；打开研究与「就这个继续问」 |
 | `TodayView` | `{ session? }` | 今日页按简报小节渲染文字卡片，右侧为始终最新的账户与所选日期行情；日期选择器在页头；操作卡按最新 / 历史切换实时动作与历史文字；缺少 `sections` 时回退到整篇 markdown 卡片 |
 | `AccountView` | 无 props，自取共享 store | 五张卡：概览、持仓、成交、出入金、对账；概览与持仓共用账户数据，三张账本卡共用 ledger；表单动作位于所属卡片 |
 | `PageCard` | `{ title, tag?, actions?, children }` | 完整视图的通用卡片外壳，标题、次要标记、标题行操作与正文；区域以标题命名 |
@@ -280,12 +278,12 @@ v3.1 首页（`routes/Home.svelte`）的组合件：只组合通用层与领域�
 | `cards/AgendaCard` / `BarsTable` | `{ data: unknown; meta }` | facts agenda 四组清单（空组「无」）；日期 / 开高低收 / 量表格，数字右对齐 |
 | `cards/GenericCard` | `{ data: unknown; meta }` | 平面字典键值两列；字典列表取字段并集前 8 列并写剩余列数；其他 JSON 前 40 行可展开；空与缺值有原因 |
 | `views/tool-write.ts` | `isMutatingTool(tool)`、`toolWriteStatus(tool,data,error?)` | 显式写工具集合（含 ensure_data）；共享给终态刷新与 ToolCard。实际错误无徽标、write:false 为待确认、replay:true 为重放、其余成功写为已写入；读工具不显示写入徽标 |
-| `views/tool-catalog.ts` | `ToolWrite`、`TOOL_GROUPS`、`TOOL_CATALOG`、`toolsByGroup()` | 面板专用的 38 个工具目录：五组、中文说明与写入类型；工具名取自注册表，写入类型与后端目录一致性测试核对 |
-| `drawer/ToolsPane` | 无 props | 只读展示对话可调用的 38 个工具，按五组显示中文名、工具名、说明及写入标记；不提供搜索、工具参数或发起动作 |
+| `views/tool-catalog.ts` | `ToolWrite`、`TOOL_GROUPS`、`TOOL_CATALOG`、`toolsByGroup()` | 面板专用的 31 个工具目录：四组（读 16、计划 8、账本 4、关注 3）、中文说明与写入类型；工具名取自注册表，写入类型与后端目录一致性测试核对 |
+| `drawer/ToolsPane` | 无 props | 只读展示对话可调用的 31 个工具，按四组显示中文名、工具名、说明及写入标记；不提供搜索、工具参数或发起动作 |
 | `ResourceBlock` / `RunStatus` | `{ resource, emptyMessage, children }` / `{ brief }` | 共享 store 五态与重试，no_run 映射 empty；daily_run 状态，unfinished 额外徽标 |
-| `drawer/DashboardPane` | `{ onBring(chip) }` | 今日操作 / 账户 / 持仓与计划 / 研究中 / 市场温度五块；今日操作复用两步确认接口和 TradeForm，排序与今日页共用 `home/action-order.ts`（`rotation_sell` 排在 `sell_next_open` 之后、`unchecked` 之前），`rotation_sell` 行的「记成交」预填卖出与 `sell_quantity`，「撤回」只在今日页、仪表里不放；止损确认保留预览请求的计划、价格与 request_id，独立于成交表单的预填目标；每个对象行可带进对话 |
+| `drawer/DashboardPane` | `{ onBring(chip) }` | 今日操作 / 账户 / 持仓与计划 / 今日信号（取自 `GET /api/today` 的 `signals`，链到 `#watch/{TICKER}`）/ 市场温度五块；今日操作复用两步确认接口和 TradeForm，排序与今日页共用 `home/action-order.ts`（`target_sell` 排在 `sell_next_open` 之后、`unchecked` 之前），`target_sell` 行的「记成交」预填卖出与 `sell_quantity`；止损确认保留预览请求的计划、价格与 request_id，独立于成交表单的预填目标；每个对象行可带进对话 |
 | `drawer/MarketPane` | `{ onBring(chip) }` | 共享 MarketCard 的 pane 模式，打开完整行情链接；回调只触发一次 |
-| `drawer/JobsPane` | `{ onBring(chip) }` | 最近 4 次与下次北京时间、研究条件检查、当前纽约日历周一至周五窗口内的周报；同一天多次运行分别展示 |
+| `drawer/JobsPane` | `{ onBring(chip) }` | 最近 4 次与下次北京时间、当前纽约日历周一至周五窗口内的周报；同一天多次运行分别展示 |
 | `drawer/ToolsPane` | 无 props | 只读工具目录面板 |
 | `MarketView` / `JobsView` | 无 props，自取共享 store | 行情 full、任务计划与 20 行运行表；事实运行 ok 映射 run.success、error 仍为失败；manual_batch 显示手动、scheduled 显示定时。任务行分别展开 usage / 耗时 / 模型，链接 `#today?session=日期` |
 | `views/context.ts` | `ContextChip = { kind: 'ticker' \| 'plan' \| 'research'; ticker; id }`、`bringToChat(chip)`、`actionCompleted(text)` | 浏览器内事件 `workbench:bring` 的 detail 为 ContextChip，`workbench:action` 的 detail 为 `{ text }`；导出事件常量与事件类型；无 window 时不操作 |
@@ -302,9 +300,9 @@ v3.1 首页（`routes/Home.svelte`）的组合件：只组合通用层与领域�
 | `Turn` / `types.ts` | `{ turn: Turn（可绑定）, chatId, history? }`；`Turn` / `Block` | 直播按文字与工具的事件顺序；历史卡在文字之前；文字保持纯文本与换行；call:N 经 RefLink 滚动到本回合的卡片并暂时高亮。ChatPanel 绑定 item.turn，Turn 通过逐项 getter/setter 绑定 ToolCard.block，沿完整链共享结果状态与缓存 |
 | `ToolCard` | `{ block（可绑定）, chatId, agentSession, lazy? }` | loading 占位用 TOOL_LABELS（get_market 为「市场环境」），结果交 registry；历史进入视口才请求，观察器卸载断开；失败可重试且不妨碍文字；空 ref 显示「调用已完成，结果不可追溯」，`result_available=false` 的 SQL NULL 历史行显示「这次调用早于 v3.2.1，没有保留结果」empty 态；成功 JSON null（result_available=true）交注册表显示普通 empty；旧服务缺少字段时按 result 非 null 回退，截断结果明确降级；中断时只把尚在调用中的块转 error，取消写「已停止等待，调用结果未确认」、错误或意外断流写「调用未完成」，已完成块保留；无调用编号不提供重试 |
 | `ContextChips` / `context.ts` | `{ chips, onRemove? }`；`formatPrefix` / `parsePrefix` | ticker / plan / research 三种芯片；固定空格分隔前缀，只有开头连续的合法格式会还原；发送清空，可移除，普通方括号保留原文 |
-| `QuickPrompts` / `ChatEmpty` | `{ onSend, onResearch, disabled? }` / `{ onNewChat, disabled? }` | 五句固定快捷入口，发起研究只预填「研究 」；无对话时说明与新建入口，快捷提问可创建对话后发送 |
+| `QuickPrompts` / `ChatEmpty` | `{ onSend, disabled? }` / `{ onNewChat, disabled? }` | 五句固定快捷入口（含「关注名单今天」）都直接发送；无对话时说明与新建入口，快捷提问可创建对话后发送 |
 | `sse.ts` | `readEvents(response,onEvent,signal?)` | 从 home 迁入；任意字节分片解析，取消时主动结束等待中的 reader，无需等下一帧；读取返回后与 EOF 刷新前重查中止，丢弃所有未交付的缓冲字节 |
-| `TodayView` / `PlansView` / `ResearchView` / `RetrospectView` | `{ session? }` / `{ id? }` / `{ id?, onStartResearch }` / 无 | 今日按简报小节组合卡片，左侧文字、右侧账户与日期行情；计划 / 研究详情支持已结束组及列表之外的 id |
+| `TodayView` / `PlansView` / `WatchView` / `RetrospectView` | `{ session? }` / `{ id? }` / `{ ticker? }`（路由给的 `#watch/{TICKER}`）/ 无 | 今日按简报小节（一句话、变化、持仓、信号、关注名单、信号计分、未处理）组合卡片，左侧文字、右侧账户与日期行情；计划详情支持已结束组及列表之外的 id；`WatchView` 是左名单一览与信号计分、右单只体检的两栏，未知股票显示接口给的 404 原因 |
 
 `retrospectFor(null,20)` 复用 `retrospect`；其余缓存按 week 与 limit（20 / 50 / 100）区分。`briefFor()` 与 `briefFor('latest')` 相同，历史按 session 复用；`briefs` 是简报列表。全部纳入 invalidateAll，刷新不重置 UI 日期与分页。页面操作仍先 preview 后 confirmed，复用表单自己的 toast；本地完成说明经 actionCompleted 追加到当前 / 最近对话，不入库。
 

@@ -4,6 +4,8 @@ v3 第 1 步交付两样东西：每天跑一次的**事实任务**（采集八�
 和给模型用的 **MCP 工具面**（`toolsurface/`，stdio JSON-RPC，brief / chat 两种模式）。本文是这两样的运维说明，
 末尾附 2026-11-06 在真实库上的迁移 032 执行记录、各次试跑的实测耗时（含成功路径）与真实客户端冒烟的结论。
 
+> **v3.5 起本文写的流程已被取代**（2026-11-19，代码在 `main`，尚未上线）：事实任务不再「规则算出个股名单」，而是给关注名单与持仓各算一份体检并记信号（见 [daily-run.md](daily-run.md) 的「体检、信号与计划」）；工具面是 31 个；下文里的候选、前 5、名额、研究、换仓的说法与配置键是历史记录，只在明确标了「v3.5 起」的地方是现状。
+
 ## 事实任务：两条命令
 
 ```bash
@@ -14,7 +16,7 @@ v3 第 1 步交付两样东西：每天跑一次的**事实任务**（采集八�
 - `run` 可加 `--no-collect`（跳过采集，直接用库里已有的数据算）与 `--trigger scheduled|manual_batch`
   （写进运行记录与 `data_fetch_runs`，缺省 `manual_batch`）。
 - `show` 可加 `--session YYYY-MM-DD`；不给日期则取最新一条运行。
-- `run` 的 stdout 是一行 JSON（`run_id`、`session`、`status`、`error`、`candidates` 条数、
+- `run` 的 stdout 是一行 JSON（`run_id`、`session`、`status`、`error`、`candidates` 条数（v3.5 起没有这一项，改为 `checkups`、`signals`）、
   `draft_path`、`review`——当天的计划复查结果，`{'changes': […事件…], 'unchecked': [缺日线的持仓],
   'errors': [复查失败的计划及原因]}`；一份计划的复查失败只回滚它自己，不中断运行）。
 
@@ -34,7 +36,7 @@ v3 第 1 步交付两样东西：每天跑一次的**事实任务**（采集八�
 `briefs/` → 都没设时仓库本地 `.local/v3/briefs/`。本机 `.env` 设了 `INVESTMENT_ASSISTANT_RUNTIME_BASE`，
 草稿落在 `~/Library/Application Support/investment-assistant/briefs/<交易日>.draft.md`。
 
-正常草稿是十一段简报去掉 agent 部分的宿主版：今日操作（没有就不出现）、和昨天比变了什么（v3.2 含研究的变化）、
+（v3.5 起草稿是十个章节去掉 agent 部分的宿主版，章节见 [daily-run.md](daily-run.md)，草稿显示九个标题；下面是 v3.5 之前的十一段。）正常草稿是十一段简报去掉 agent 部分的宿主版：今日操作（没有就不出现）、和昨天比变了什么（v3.2 含研究的变化）、
 市场环境、持仓（含止损与下一交易日的操作）、待入场计划、研究（v3.2：观察中的研究每份一行；没有研究时整段不出现）、
 规则名单（含连续天数与掉出名单）、账户、今天下不了结论的、页脚；标题下写明「二次确认未完成」，页脚含「金额单位美元」。基准（SPY）当日日线缺失时，
 运行记录 `status=error`、退出码 1、无 traceback，草稿只剩标题、缺失原因与页脚；此时若有持仓，
@@ -42,38 +44,28 @@ v3 第 1 步交付两样东西：每天跑一次的**事实任务**（采集八�
 
 ## "v3" 配置键与默认值
 
-配置文件路径由 `INVESTMENT_ASSISTANT_CONFIG` 指定；`v3` 一节的键全部可选，缺省即 spec 冻结值：
+配置文件路径由 `INVESTMENT_ASSISTANT_CONFIG` 指定；`v3` 一节的键全部可选，缺省即 spec 冻结值。v3.5 删除了 `top_n`、`pending_cap`、`replay_sessions`、`hold_sessions`、`min_triggers`、`win_hi`、`win_lo`、`max_hold_default`、`trail_atr`、`research_sessions`、`research_entry_atr`、`rotation_cooldown_sessions`、`rotation_min_fill`、`rotation_fee_trades`、`rotation_horizons` 十五个键（配置文件里还带着它们不会报错，载入时忽略）：
 
 | 键 | 默认 | 含义 |
 | --- | --- | --- |
-| `top_n` | 5 | 二次确认取名单前几只 |
 | `collect_workers` | 6 | yfinance 系族（bars / news / earnings）的采集并发数 |
 | `sec_workers` | 3 | SEC 系族（sec_filings / fundamentals / sector）的采集并发数 |
-| `replay_sessions` | 20 | 形态因子回放的信号日个数 |
-| `hold_sessions` | 5 | 每次触发的固定持有交易日数（回放窗口整体提前这么多天，保证每个样本结果完整） |
-| `min_triggers` | 10 | 买入规则触发次数不足此值的，形态档位记 `insufficient` |
-| `win_hi` / `win_lo` | 0.60 / 0.40 | 胜率上下限：胜率 ≥ `win_hi` 且平均收益为正记 `favorable`，胜率 ≤ `win_lo` 或平均收益为负记 `unfavorable`，其余 `neutral` |
 | `min_group` | 3 | 行业组参与强度排序的最小样本数，不足记 `insufficient` |
 | `sector_etfs` | QQQ、SMH、XLK、XLV、XLY、XLP、XLE、XLF、XLI、XLB、XLU、XLRE、XLC | 行业 ETF 集合 |
 | `briefs_dir` | 空 | 草稿目录覆盖；空则按上面的优先级取 |
-| `pending_cap` | 3 | v3.1：待入场计划上限，名额满时每天至多替换一份 |
 | `valid_sessions` | 5 | v3.1：计划有效期（交易日），取代旧常量 `VALID_SESSIONS = 3` |
-| `max_hold_default` | 20 | v3.1：最长持有缺省值（交易日）；可选范围 3–30 不变 |
-| `trail_atr` | 3 | v3.1：移动止损的 ATR 倍数 |
 | `brief_budget_minutes` | 20 | v3.1：简报会话总预算（分钟，含重试），见 [daily-run.md](daily-run.md) |
 | `chat_turn_seconds` | 300 | v3.1：页面对话每轮时限（秒） |
-| `research_sessions` | 20 | v3.2：研究有效期（交易日），发起或 `watch` 结论当天起算；可选范围 1–60 |
-| `research_entry_atr` | 4.0 | v3.2：研究计划 agent 自报价位的入场下限倍数（最新收盘 − 该倍数 × ATR）；可选范围 2–8 |
 | `retro_min_sample` | 10 | v3.2：规则检验每组的样本门槛，不足写「样本不足」；可选范围 1–100 |
 | `daily_weekdays` | `[2, 3, 4, 5, 6]` | v3.2.1：下次运行推算的 ISO 星期（周一为 1），须为 1–7 的非空整数子集；JSON 数组载入后转为 tuple |
 | `daily_hour` / `daily_minute` | 11 / 30 | v3.2.1：`Asia/Shanghai` 时刻；小时 0–23、分钟 0–59；须与 LaunchAgent 同步，见 [daily-run.md](daily-run.md) |
+| `watch_cap` | 30 | v3.5：关注名单上限；可选范围 1–200 |
+| `signal_horizons` | `[5, 10, 20]` | v3.5：信号计分的交易日期限；必须是 (5, 10, 20) 的非空递增子集 |
+| `signal_min_sample` | 10 | v3.5：信号汇总样本不足的线；可选范围 1–100 |
+| `signals` | 空对象 | v3.5：覆盖信号定义里的阈值，键是 `analysis/signals.py` 里 `SignalParams` 的字段名；缺省即 spec 的取值 |
 | `tool_result_max_bytes` | 524288 | v3.2.1：工具结果留存的字节阈值配置；可选范围 65536–8388608；结果写入由工具面完成 |
-| `rotation_cooldown_sessions` | 5 | v3.3：换仓冷却的交易日数（半仓或全仓结论所在日到当天两端都算，不超过它即在冷却期内）；可选范围 1–20；未经验证 |
-| `rotation_min_fill` | 0.5 | v3.3：「钱不够」的比例线（额度内股数不到不受限股数的这个倍数）；可选范围 (0, 1]；未经验证 |
-| `rotation_fee_trades` | 20 | v3.3：手续费估计取最近几笔未作废成交的费用中位数（一来一回乘 2）；可选范围 1–200 |
-| `rotation_horizons` | `[5, 10, 20]` | v3.3：换仓复盘对照的交易日时点；1–5 个递增整数、各在 1–60；JSON 数组载入后转为 tuple |
 
-`workbench.total_cap`（总仓位上限）不在 `v3` 节：v3.3 起缺省 0.6（原 1.0），范围 (0, 1]，见 [getting-started.md](../getting-started.md)。
+`workbench.total_cap`（总仓位上限）不在 `v3` 节：v3.5 起缺省 0.8（v3.3 起 0.6、原 1.0），范围 (0, 1]，见 [getting-started.md](../getting-started.md)。
 
 采集并发的实现是 `data.registry.run_adapter` 新增的 `workers` 参数：缺省 1，与改动前的逐个拉取完全等价，
 旧调用不受影响；只有事实任务按 `collect_workers` / `sec_workers` 传入。
@@ -100,11 +92,10 @@ v3 第 1 步交付两样东西：每天跑一次的**事实任务**（采集八�
   --session 2026-11-05 --mode brief --agent-session <会话编号> [--env-file .env]
 ```
 
-- 38 个工具（v3.3 起；v3.2 为 35 个）：25 个两种模式都有（读、算计划价位、保存结论与计划、计划线的延续 / 修订 / 持仓复查 /
-  一句话总结、研究结论与读研究、换仓比较表与换仓结论）；`record_trade`、`record_equity`（对账）、`record_cash_flow`、`confirm_stop_order`、
-  `raise_stop`、`cancel_plan`、`void_record`、`watchlist_add`、`watchlist_remove`、`ensure_data`、
-  `start_research`、`drop_research`、`withdraw_rotation` 十三个只在 `chat` 模式可用（`drop_research` 与 `withdraw_rotation` 页面也调它）。
-  简报模式 25 个、对话模式 38 个（`tests` 里按 `tool_defs(mode)` 数得出）。
+- **31 个工具（v3.5 起；v3.3 至 v3.4 为 38 个）**：简报模式 21 个，对话模式 31 个（多出的 10 个只在 `chat` 模式可用：`record_trade`、`record_equity`（对账）、`record_cash_flow`、`confirm_stop_order`、`raise_stop`、`cancel_plan`、`void_record`、`watchlist_add`、`watchlist_remove`、`ensure_data`；`tests` 里按 `tool_defs(mode)` 数得出）。页面「工具」面板分四组：读 16、计划 8、账本 4、关注 3。
+  - v3.5 新增三个读工具：`get_watchlist`（名单一览）、`get_checkup`（单只股票的体检，没有存下的就现算、不写库）、`get_signal_stats`（按信号类型汇总的计分）；`watchlist_add` 加 `industry`、`chain_note`；`get_positions` 每行加 `stage` 与 `next_target`。
+  - v3.5 去掉十个：`get_candidates`、`continue_plan`、`revise_plan`、`get_rotation_table`、`save_rotation`、`withdraw_rotation`、`start_research`、`conclude_research`、`drop_research`、`get_research`。`save_plan` 的入参只有 `ticker`、`thesis`、`invalidation`、`entry_type`、`counter`、`refs`：价位与股数由宿主按买入信号算（`compute_plan_levels` 返回宿主算好的入场区间、止损、三个目标位及来源、股数、风险与「钱不够」），带 `levels`、`stop`、`target1..3`、`shares`、`quantity`、`max_hold_sessions` 被拒绝（`invalid_argument`）；没有买入信号被拒绝（`no_signal`）。简报模式下 `save_verdict` 与 `save_plan` 的范围是持仓、待入场计划与当天有买入信号的股票，读工具不受限。
+  - 下面按版本记录的新增与改动里，v3.5 去掉的工具与行为不再有效（`continue_plan`、`revise_plan`、研究、换仓、名额与替换，以及计划的最长持有天数）。
   - v3.1 新增：`get_account`（账户视图）、`get_agenda`（当天待办）、`continue_plan`、`revise_plan`、
     `save_holding_review`、`save_summary`、`record_cash_flow`、`confirm_stop_order`、`raise_stop`、
     `cancel_plan`、`void_record`、`watchlist_add`、`watchlist_remove`。

@@ -23,7 +23,7 @@ sources: [investment_assistant/analysis/rules.py]
 
 ## 在系统里哪里看到
 
-- 财报跳空候选里冻结的 `open`、`close`、`prev_close`、`gap`，「今日」展开触发依据时逐条核对。
+- 旧规则「财报跳空」（v3.5 起不再运行）触发时冻结的 `open`、`close`、`prev_close`、`gap`，「今日」展开触发依据时逐条核对。
 
 ## 注意
 

@@ -1,8 +1,10 @@
 # 本机服务
 
-本机服务是 v3 保留下来的外壳：托管前端构建产物，并承载 v3.1 的页面接口（`/api/...`，见下）。没有调度线程：每日的采集与名单由命令行的 `facts run` 完成（见 [v3-facts.md](v3-facts.md)），定时简报由独立的 LaunchAgent 跑（见 [daily-run.md](daily-run.md)）。v2 的调度、任务、通知、Agent 连接都随旧系统移除（见 [roadmap](../roadmap.md)；原来的运维说明在 [archive/v2/operations/](../archive/v2/operations/scheduling-and-notifications.md)）。
+本机服务是 v3 保留下来的外壳：托管前端构建产物，并承载 v3.1 的页面接口（`/api/...`，见下）。没有调度线程：每日的采集、体检与信号由命令行的 `facts run` 完成（见 [v3-facts.md](v3-facts.md)），定时简报由独立的 LaunchAgent 跑（见 [daily-run.md](daily-run.md)）。v2 的调度、任务、通知、Agent 连接都随旧系统移除（见 [roadmap](../roadmap.md)；原来的运维说明在 [archive/v2/operations/](../archive/v2/operations/scheduling-and-notifications.md)）。
 
 ## 当前状态
+
+**v3.5（关注名单与趋势体检）的代码与测试已在 `main`（2026-11-19），尚未上线：没有备份、没有对真实库执行迁移 040、没有重建 `web/dist`、没有重载页面服务，每一步需用户单独授权，见 [v3.5 上线五步](#v35-上线五步未执行)。** 在上线之前，常驻的页面服务进程仍是重载时的代码（v3.3.2 的页面与接口）；但页面对话每轮会从磁盘起新的工具面进程，磁盘上已是 v3.5 的代码，与未迁移的真实库对不上，所以上线之前页面对话里的工具可能报错。下面这一段是 v3.3.2 上线时的状态，原文保留。
 
 **服务在运行（v3.3 已于 2026-11-11 上线：迁移 037 已执行、页面服务已重载，观察中，见下文 [v3.3 上线五步](#v33-上线五步第-1-4-步已执行第-5-步观察中)）。** 2026-11-06 移除 v2 之前曾 `launchctl bootout` 停掉旧服务；2026-11-07 v3.1 上线时经用户授权重新 `bootstrap`，页面与 `/api/...` 接口在 `http://127.0.0.1:8787/` 对外。2026-11-09 v3.2 上线：迁移 035 执行后 `npm run build` 重建 `web/dist`、`launchctl kickstart -k` 重启服务；冒烟时 `/api/research`（两组）、`/api/research/{id}`（不存在 404 `unknown_research`）、`/api/retrospect`（空库 `empty` 为真、周界 2026-11-02–11-06）与非法参数的 400 都符合契约，首页「研究」「复盘」两块渲染、控制台无错误。同日 v3.2.1 上线：迁移 036 执行后重建 `web/dist` 并 `kickstart -k` 重启，首页换成三栏工作台；执行记录见下文 [v3.2.1 上线四步](#v321-上线四步2026-11-09-已执行)。2026-11-10 v3.2.2 上线：重建 `web/dist` 并 `kickstart -k` 重启，「今日」「账户」换成卡片、抽屉加「工具」面板；执行记录见下文 [v3.2.2 上线两步](#v322-上线两步2026-11-10-已执行)。v3.4（多市场与 A 股）已于 2026-11-19 撤销：v3.3.2 当天上线，迁移 039 执行后 `npm run build` 重建 `web/dist`、`launchctl kickstart -k` 重启服务（13:35，pid 72276），首页 200、`/api/account` 与操作前逐字节相同、`/api/markets` 404、顶栏没有市场开关；执行记录见 [migrations-and-backup.md](migrations-and-backup.md#039-与-v332-上线五步前四步已执行第五步观察中)。重载之前约一小时（12:32–13:35）页面对话拿不到工具（旧进程给工具面传 `--market`，磁盘上恢复后的工具面不认），已随重载结束。
 每日任务另有一个 LaunchAgent `local.investment-assistant.daily`（同日安装，见 [daily-run.md](daily-run.md)）；两者的 `INVESTMENT_ASSISTANT_RUNTIME_BASE` 都是 `~/Library/Application Support/investment-assistant`，共用其下的 `pi.lock`。
@@ -21,12 +23,13 @@
 服务处理这些请求：
 
 - **页面接口（v3.1，`investment_assistant/api/routes/`）**，全部 JSON（金额与价位为字符串，日期 `YYYY-MM-DD`），错误一律 `{"error": "<code>[: 说明]"}`，校验错误 400，没有运行记录 404 `no_run`，运行时忙 409：
-  - `GET /api/today`：今日操作与账户条；v3.2.1 增加 `counts: { actions, holdings, pending, watching }`，分别统计操作、持仓计划、待入场计划与观察中研究；空库四项为 0。v3.3：`account.exposure = { pct, cap, room, incomplete }`（仓位占比、上限、剩余额度均为字符串，没有资金记录时 `pct` 与 `room` 为 null；`incomplete` 为真表示有持仓缺最新收盘、占比偏低）；`actions[]` 每行加 `sell_quantity`（只在 `kind = rotation_sell` 时有值）、`counterpart`（换仓的 B）与 `stale_quantity`（止损单数量待改），`kind` 多一种 `rotation_sell`，排在 `sell_next_open` 之后、`unchecked` 之前。
-  - `GET /api/market`（v3.2.1）：最新成功运行的市场快照（含 `session`、`calc_version`）与 `watch[]`。关注表按持仓计划 → 待入场计划 → 观察中研究对股票去重，带计划 / 研究 id；两根最近日线给出收盘价与两位小数百分比字符串，缺一根时三个价格 / 涨跌字段均为 null；没有成功运行返回 404 `no_run`。
+  - `GET /api/today`：今日操作与账户条。v3.5：`counts: { actions, holdings, pending, signals }`，分别统计操作、持仓计划、待入场计划与当天有买入信号的股票（`counts.watching` 已去掉，v3.2.1 到 v3.3 它统计观察中研究）；多一个顶层 `signals` 列表，每只当天有信号的股票一行（`kinds`、`kind_texts`、`close`、`stop` 为字符串，`outcome` / `outcome_text` 是这个信号当天的去向：计划已出、被否决、无法判断、已有计划、财报临近、未处理，`reason`，`plan_id`）；空库四项为 0、`signals` 为空。`account.exposure = { pct, cap, room, incomplete }`（仓位占比、上限、剩余额度均为字符串，没有资金记录时 `pct` 与 `room` 为 null；`incomplete` 为真表示有持仓缺最新收盘、占比偏低；上限现在是 0.8）；`actions[]` 的 `kind` 依次有 `stop_hit_unresolved`、`sell_next_open`、`target_sell`（到目标位的卖出，带 `sell_quantity`）、`unchecked`、`stop_order`，没有 `rotation_sell` 与 `counterpart`，`stale_quantity` 仍在（止损单数量待改）。
+  - `GET /api/market`（v3.2.1）：最新成功运行的市场快照（含 `session`、`calc_version`）与 `watch[]`。关注表按持仓计划 → 待入场计划对股票去重，带计划 id（v3.5 起不再有研究）；两根最近日线给出收盘价与两位小数百分比字符串，缺一根时三个价格 / 涨跌字段均为 null；没有成功运行返回 404 `no_run`。
   - `GET /api/runs?limit=20`（v3.2.1）：按交易日倒序的事实运行与对应简报（含未完成、推送、周报状态），以及配置的 `schedule`；`next_at` 是北京时间、ISO 带 `+08:00`。空库仍返回完整计划表与空 `runs`。`limit` 为 1–100，否则 400 `invalid_argument`。
   - `GET /api/briefs`、`GET /api/briefs/latest`、`GET /api/briefs/{session}`：简报列表与单份简报；两个单份简报接口除原字段外还返回 `sections`（按正文顺序的小节，含 `key` / `title` / `markdown`）、`lead`（错误简报提示）、`footer`（页脚）与 `market`（该简报对应运行的市场快照，不含 `watch`，取不到时为 `null`）。
-  - `GET /api/plans`、`GET /api/plans/{id}`：计划三组卡片与单份计划（含变化记录）；`POST /api/plans/{id}/stop-order`、`/raise-stop`、`/cancel`：计划写入口。v3.3：卡片加 `rotation`（这份计划是 A 且换仓指令还在，`{ rotation_id, sell_quantity, counterpart }`，否则 null；只对 `open` 的计划）、`funded_by`（这份计划是 B，`{ rotation_id, holding_ticker, sell_quantity }`，否则 null）、`stop_quantity_stale`（布尔）与 `warnings`（保存时的警告列表）；`next_action.kind` 多一种 `rotation_sell`；新增 `POST /api/plans/{id}/rotation/withdraw`（body 带 `request_id`、`confirmed`，可选 `reason`）：撤回换仓指令，先复述、`confirmed` 为真才写，与对话工具 `withdraw_rotation` 共用同一个函数与校验，没有未执行完的换仓指令时 400 `no_rotation_instruction`。
-  - `GET /api/research`（v3.2）：研究两组卡片（`group=watching|ended`、`limit`，观察中缺省）；`GET /api/research/{id}`：单份含变化记录时间线；`POST /api/research/{id}/drop`：放弃研究（先复述，`confirmed` 为真才写）；`GET /api/retrospect`（v3.2）：复盘——执行复盘记录（`limit` 阶梯 20 / 50 / 100）、周报（`week` 切换以前的周）与规则检验两张表；v3.3 加 `rotations = { records, summary, min_sample }`：`records` 每次比较一行（`rotation_id`、`session`、`origin`、`candidate`、`verdict` / `verdict_text`、`holding_ticker`、`reasons`、`weakness`、`sell_quantity`、`buy_shares`、`fee_estimate`、`execution`、`compare`；`compare` 是第 5 / 10 / 20 个交易日 A 与 B 的涨跌幅与差，日线不够写 `unfinished`），`summary` 是三种结论次数、执行了几次、手续费估计合计与 B 跑赢 A 的占比 / 差值平均（样本低于 `min_sample` 时占比与平均为 null），全部由宿主现算。
+  - `GET /api/plans`、`GET /api/plans/{id}`：计划三组卡片与单份计划（含变化记录）；`POST /api/plans/{id}/stop-order`、`/raise-stop`、`/cancel`：计划写入口。v3.5：卡片的 `levels` 加 `target2`、`target3`，另有 `target_sources`（三个目标位各自的来源文字）、`stage`（0–3，已过几个目标位）、`tranche_shares`（每档卖出的股数）、`signal_kinds` 与 `signal_kind_texts`（计划来自哪几个买入信号）、`short` 与 `short_amount`（钱不够与差多少）、`sell_instruction` 与 `sell_quantity`（卖出指令，`target` 与 `trend_broken` 是 v3.5 新增的两种）、`stop_quantity_stale`、`warnings`；`rotation`、`funded_by`、`max_hold_sessions` 已去掉；`next_action.kind` 加 `target_sell`，没有 `rotation_sell`。`POST /api/plans/{id}/rotation/withdraw` 已删除（404）。
+  - `GET /api/watchlist`（v3.5）：关注名单一览 `{ session, cap, items[] }`，每只股票（名单上的与持仓）一行：代码、角色（`watch` / `holding`）、行业、趋势、今天的状态（`signal` 有买入信号、`instruction` 有卖出指令、`warning` 形态走弱预警、`none`）与文字、离收盘上下最近关键价位的距离；有信号或指令的在前，持仓其次，其余按离最近关键价位的距离从近到远。名单项优先读最近一次运行存下的体检，加入名单之后还没跑过事实任务的现算、不写库。`GET /api/watchlist/{ticker}`：单只股票的体检（结论与理由、关键价位、背景）、计划卡与它当天信号的计分，不在名单上也没有持仓的 404 `unknown_ticker`。`GET /api/signals/stats`：按信号类型汇总（出现次数、第 5 / 10 / 20 个交易日的样本数、上涨次数与平均涨跌，不足 `v3.signal_min_sample` 次时 `sufficient` 为假）。`/api/research*` 三条路由（v3.2 起）已删除，现在是 404 `{"error": "not found"}`。
+  - `GET /api/retrospect`（v3.2）：复盘——执行复盘记录（`limit` 阶梯 20 / 50 / 100）、周报（`week` 切换以前的周）与规则检验两张表。v3.5：规则检验按信号类型与行业分组（上线前的旧计划保留原来的触发规则标签），周报多 `signals`（本周各类信号出现与出计划的次数）；v3.3 的 `rotations` 已去掉。全部由宿主现算。
   - `POST /api/trades`、`/api/cash-flows`、`/api/reconcile`、`/api/voids`、`GET /api/account`：账本（写入口先复述，`confirmed` 为真才写）；v3.3：`GET /api/account` 加 `exposure`（同上），`POST /api/trades` 的返回加 `over_cap`（买入后仓位占比高于上限）与 `stop_order_quantity`（部分卖出后止损单需改成的股数）。
   - `GET /api/ledger?limit=20`（v3.2.1）：成交、出入金、对账、作废记录四张表各最近 `limit` 行，金额与价格为字符串；成交与出入金带 `voided_by` 和 `void_reason`。空库返回四个空数组；`limit` 为 1–100，否则 400 `invalid_argument`。
   - `GET /api/chats`、`POST /api/chats`、`GET /api/chats/{id}`：对话列表、新建、详情。v3.2.1 列表增加 `last_message_at` 并按它倒序（无消息时等于创建时间），消息增加 `agent_session`；`POST /api/chats/{id}/messages`：一轮提问，响应是 `text/event-stream`（SSE），每个事件一帧 `event: <kind>\ndata: <json>\n\n`。首帧 `event: start` 的数据为 `{"kind":"start","agent_session":"chat-…"}`，其余帧保留原字段，末帧必为 `done`/`error`/`cancelled`；`POST /api/chats/{id}/cancel`：取消当轮。对话轮次与每日简报共用一个运行时锁，简报运行期间提问得到 409 `brief_running`。
@@ -37,6 +40,15 @@
 - 这两类兜底（`GET` 的静态托管与其他方法的 404）是 `create_app()` 里最后注册的两个路由；新的 `/api/...` 路由必须在它们之前 `include_router`，否则会被拦成 404（有测试守着这个顺序）。
 - 没有 `web/dist` 时 `/` 返回 503 `{"error": "frontend_not_built", …}`。
 - 组件画廊（`#_ui`）只在开发模式（`cd web && npm run dev`）可用，构建产物不含它。
+
+## v3.5 上线五步（未执行）
+
+依据 [v3.5 设计](../specs/2026-11-19-v3.5-watchlist-checkup-design.md) §5.10 与 [实施 plan](../plans/2026-11-19-v3.5-watchlist-checkup.md) 的「上线」一节；每一步需用户单独授权，子代理不执行。步骤全文（备份、迁移 040、前后行数核对、对真实库现状的核对、回滚）与执行记录在 [migrations-and-backup.md](migrations-and-backup.md#040-与-v35-上线需用户逐步授权未执行)，这里只写与本机服务有关的两步：
+
+3. **重建前端并重载页面服务**（迁移 040 执行之后）：`cd web && npm run build`，`launchctl kickstart -k gui/$(id -u)/local.investment-assistant`。核对：首页 200；顶栏入口有「关注」、没有「研究」；`#watch` 能列出名单上每只股票的体检；账户数字与上线前的快照一致，总仓位上限显示 80%；页面的「工具」面板列出 31 个工具；对话里 `get_watchlist` 能调到。
+4. **手动跑一次事实任务**：`.venv/bin/python -m investment_assistant.facts run`，名单上每只股票都有体检、草稿的标题齐全（草稿九个标题：「一句话」由 agent 写、只在最终简报里，「今日操作」只在有操作时出现，见 [CHANGELOG](../../CHANGELOG.md) 3.5.0 实施记录第 11 条）；不调模型。
+
+执行记录：尚无。
 
 ## v3.3 上线五步（第 1–4 步已执行，第 5 步观察中）
 
@@ -107,14 +119,14 @@
 | `#today`、`#today?session=YYYY-MM-DD` | 今日操作与指定日期简报 |
 | `#account`、`#market` | 账户与流水、完整行情 |
 | `#plans`、`#plans/{plan_id}` | 计划与持仓；带 id 时展开变化记录 |
-| `#research`、`#research/{research_id}` | 研究；带 id 时展开变化记录 |
+| `#watch`、`#watch/{TICKER}`（v3.5） | 关注：名单一览；带股票代码时展开单只体检（取代原来的 `#research`，旧链接落到默认对话） |
 | `#retrospect`、`#jobs` | 复盘、定时任务 |
 | `#_ui` | 仅开发模式的组件画廊 |
 | 未知 hash | 默认对话 `#` |
 
-计划 / 研究列表首屏之外的对象会单独读取。
+计划列表首屏之外的对象会单独读取。
 
-对话卡片用 SSE 首帧的 agent_session 与 tool_end 的 call:N 调用 calls 接口；历史回放在卡片进入视口时并发取结果，统一放在回答文字之上。历史 SQL NULL 的 empty 提示、成功 JSON null 的普通空结果、截断结果与取卡失败都有独立提示，不影响文字阅读。页面对象可带入上下文芯片，芯片按固定前缀随原文存储；快捷入口可直接发送市场 / 今日操作 / 持仓 / 待入场问题，研究入口只预填。切视图、收起侧览与切对话均保留当前 SSE；刷新或关闭页面仍会取消该轮，取消按钮按原对话 id 请求。
+对话卡片用 SSE 首帧的 agent_session 与 tool_end 的 call:N 调用 calls 接口；历史回放在卡片进入视口时并发取结果，统一放在回答文字之上。历史 SQL NULL 的 empty 提示、成功 JSON null 的普通空结果、截断结果与取卡失败都有独立提示，不影响文字阅读。页面对象可带入上下文芯片，芯片按固定前缀随原文存储；五句固定的快捷入口可直接发送。切视图、收起侧览与切对话均保留当前 SSE；刷新或关闭页面仍会取消该轮，取消按钮按原对话 id 请求。
 
 所有写入口沿用 preview → 复述确认 → confirmed，完成后共享 store 失效重取并保留简报日期、复盘周与分页。已观察到写工具完成的轮次即使随后出错、取消或断流，也在最终清理时统一刷新一次；只见调用开始不视为已写入，取消不表示回滚。本页操作说明不存消息表。`⌘/Ctrl+K` 在任意完整视图返回最近对话并聚焦提问；设置仍为 Sheet。
 

@@ -44,6 +44,7 @@
 | 037 | v3.3（spec §11）：新建 `v3_rotations`（换仓记录：交易日、来源 `brief` / `chat`、候选、结论 `hold` / `half` / `full`、选定的 A（计划与股票）、理由、A 的问题、反证、对那笔账的回应、引用、当时摆出的整张比较表 `snapshot`、卖出股数与 B 的股数、`request_id` 唯一；半仓或全仓的约束：A、卖出股数、买入股数都有且 `weakness` 与 `cost_response` 非空；部分唯一索引 `uq_v3_rotations_brief_once`：简报来源每个交易日一行；只追加，已加进 `tests/test_no_update_on_append_only_tables.py` 的清单）；`v3_plans` 加 `sell_quantity`、`rotation_id`、`funded_by_rotation_id`、`stop_quantity_stale`，部分唯一索引 `uq_v3_plans_funded_by_rotation`（一次换仓只供一份 B 的计划），`sell_instruction` 约束放开到 `rotation`，新约束 `v3_plans_rotation_check`（`sell_instruction = 'rotation'` ⇔ 有 `rotation_id` ⇔ 有 `sell_quantity`，三列必须同一条 UPDATE 一起改）；`v3_plan_events` 的事件约束加 `rotation_instruction`、`rotation_withdrawn`、`rotation_superseded`、`stop_quantity_stale`。可重跑（`IF NOT EXISTS`，约束先 `DROP ... IF EXISTS` 再建）；不改任何旧行、不加种子行。对 v3.2 代码无害（只新增表 / 列、放宽约束）。**已在一次性库验证（`tests/test_migration_037.py`）；2026-11-11 经用户授权已在真实库执行，步骤与记录见下文** | v3 |
 | 038 | v3.4 的 A 股迁移：放宽 `price_bars`、`news_items`、`earnings_dates` 的来源与 `data_fetch_runs` 的数据族约束，`price_bars` 加可空列 `prev_close`、`cash_dividend`，新建 `announcements`、`suspensions`，`v3_plans` 加可空列 `confirmed_stop_quantity`；对美股与 A 股（schema `cn`）两套表都执行。2026-11-12 已在真实库执行。v3.4 已于 2026-11-19 撤销，038 由 039 撤销；文件按「只增不改」保留。v3.4 期间真实库操作的执行记录（v3.4 上线前备份的大小与 sha256、阶段一 `migrate --market cn`、038 的 R0 / R1）随运维文档恢复到 `eee5c8c` 的版本而不在本页：038 的 R0 / R1 与阶段一的步骤见 `git show cfd5062:docs/operations/migrations-and-backup.md`，阶段一备份的大小与 sha256 及其执行记录见 `git show cfd5062:docs/operations/local-service.md` | v3.4（已撤销） |
 | 039 | v3.3.2（[spec](../specs/2026-11-19-a-share-removal-design.md) §5.2）：撤销 A 股。单事务、可重跑：`DROP SCHEMA IF EXISTS cn CASCADE`（A 股那套表）；删除 038 加的 `announcements`、`suspensions` 与 `price_bars.prev_close`、`price_bars.cash_dividend`、`v3_plans.confirmed_stop_quantity`；`price_bars.source`（`yfinance`、`stooq`）、`news_items.source`（`yfinance`、`sec_8k`）、`earnings_dates.source`（`yfinance`、`nasdaq`）、`data_fetch_runs.family`（`bars`、`news`、`sec_filings`、`fred`、`universe`、`earnings`、`fundamentals`、`sec_text`、`sector`）四条约束恢复到 038 之前的定义。跑完之后美股表结构与只跑 001–037 时一致（`tests/test_migration_039.py`）。**保护**：删除之前检查美股表，`announcements` / `suspensions` 有行、`prev_close` / `cash_dividend` 有非空值，或四张表里出现只有 038 才允许的取值，就报错中止，整个迁移不生效；A 股那套表有数据是预期的，不拦，靠先整库备份。**已在一次性库验证；2026-11-19 经用户授权已在真实库执行，记录见下文** | v3 |
+| 040 | v3.5（[spec](../specs/2026-11-19-v3.5-watchlist-checkup-design.md) §5.1、§5.4、§5.5、§5.7）：关注名单与每日体检。可重跑（`IF NOT EXISTS`、约束先 `DROP IF EXISTS` 再建，旧数据转换都是条件更新）。`watchlist_items` 加 `industry`、`chain_note`；`v3_plans` 加 `target2`、`target3`、`target_sources`、`stage`（0–3）、`tranche_shares`、`signal_kinds`；`sell_instruction` 约束放开到 `trend_broken`、`target`（`max_hold` 仍在约束里，只是不再产生），`v3_plans_sell_quantity_check` 取代 `v3_plans_rotation_check`（换仓指令仍成对，卖出数量跟 `rotation` / `target` 两种指令走），新增 `v3_plans_targets_check`（目标位严格递增）与 `v3_plans_stage_check`；`v3_plan_events.event` 约束加 `target2_hit`、`target3_hit`、`weakening`；新建 `v3_checkups`（每次运行每只股票一行体检，`UNIQUE (run_id, ticker)`）与 `v3_signals`（每个信号每次出现一行，`UNIQUE (ticker, session, kind)`，之后补第 5、10、20 日涨跌幅与去向）。**三项旧数据转换，只动各自点名的列，不改任何成交、出入金与账户记录**：（1）有效计划（`pending` / `open`）补 `target2`、`target3`：R 取原目标到 `initial_stop` 距离的三分之一，补的两个目标在 3 倍、4 倍风险处（`target_sources` 记 `原目标` / `风险的 3 倍` / `风险的 4 倍`），按分取整，取整后不再满足 目标1 < 目标2 < 目标3 的不转换；`trailing` 的有效计划 `stage` 记 1；（2）还挂着换仓指令的 `open` 计划：先写一条 `rotation_withdrawn` 事件（原因「换仓功能下线（v3.5）」，记下原指令、关联与数量），再清掉 `sell_instruction`、`rotation_id`、`sell_quantity`，没写进事件的不清；（3）观察中的研究并入关注名单（代码转大写去空白；名单没有就加，有而没写理由就补上研究的论点，暂停或归档的恢复为在列），研究改成已放弃并各记一条 `dropped` 事件（原因「并入关注名单（v3.5）」）。研究、换仓记录的表保留只读。**2026-11-19 代码与测试已落地，未在真实库执行**，步骤与对真实库现状的核对见下文 [040 与 v3.5 上线](#040-与-v35-上线需用户逐步授权未执行) | v3.5 |
 
 016–031 建出的业务表，除 033 的保留清单外都由 033 删除；033 已于 2026-11-06 在真实库执行，这些表已不在库里。
 
@@ -55,7 +56,7 @@ LangGraph 的检查点表不是迁移建的（v2 时由 `analysis.agent setup` �
 INVESTMENT_ASSISTANT_DATABASE_URL=... .venv/bin/python -m investment_assistant.migrate
 ```
 
-`migrate` 入口按文件名顺序执行未执行过的迁移，并记入 `schema_migrations`，重复运行不做任何事。新库从 001 一路执行到 039（038 与 039 在美股表上相互抵消），最终只剩保留的表。`migrate` 不读 `.env`，连接串要在进程环境里给。
+`migrate` 入口按文件名顺序执行未执行过的迁移，并记入 `schema_migrations`，重复运行不做任何事。新库从 001 一路执行到 040（038 与 039 在美股表上相互抵消），最终只剩保留的表。`migrate` 不读 `.env`，连接串要在进程环境里给。
 
 ## 真实库：备份后单事务执行
 
@@ -570,9 +571,52 @@ find "$HOME/Library/Application Support/investment-assistant" -maxdepth 2 -name 
 | 4. 清理仓库之外的 A 股产物 | 2026-11-19 下午，先列给用户看、用户授权（「授权删除」）后删除 4 个文件（约 36 KB）及其空目录：`.local/cn-workbench/names.json`、`.local/cn-workbench/universe/2026-11-12.json`、`.local/cn-workbench/universe/2026-11-13.json`、运行目录下的 `briefs/cn/2026-11-12.draft.md`。删除后 `.local/cn-workbench/` 与 `briefs/cn/` 都不存在，运行目录下搜不到名为 `cn` 的目录；`~/Library/LaunchAgents` 里只有 `local.investment-assistant.plist` 与 `local.investment-assistant.daily.plist`。`.venv` 里的 `baostock`、`xlrd`、`openpyxl` 没有卸载（留着无害） |
 | 5. 观察 | 进行中：等下一次美股定时简报（2026-11-20 11:30） |
 
+## 040 与 v3.5 上线（需用户逐步授权，未执行）
+
+**状态：v3.5.0 的代码与测试已在 `main`（2026-11-19）；迁移 040 没有在真实库执行，没有备份，没有重建 `web/dist`，没有重载页面服务。下面五步每一步需用户单独授权，子代理与脚本不得代做；每做完一步，把结果记进本节末的「执行记录」。** 依据 [v3.5 设计](../specs/2026-11-19-v3.5-watchlist-checkup-design.md) §5.10 与 [实施 plan](../plans/2026-11-19-v3.5-watchlist-checkup.md) 的「上线」一节（下文照抄）。
+
+**迁移 040 执行之前，`main` 上的代码与真实库的表结构对不上**（缺 `v3_checkups`、`v3_signals` 与 `v3_plans` 的新列）：不要在迁移之前把页面服务重载到这份代码，也不要让定时任务从这个工作树运行；数据库测试同样只能指向一次性测试库。
+
+**对真实库现状的核对（2026-11-19，只读查询，没有写任何东西）：**
+
+- 有效计划 3 份（GILD、FER、REGN），都是 `open`，没有一份在移动止损（`trailing` 都为假），都有 `initial_stop`。所以转换（1）会给这 3 份补 `target2`、`target3`（3 倍、4 倍风险处），`stage` 都不动（保持 0）；只要取整后仍满足目标位递增，三份都会转换。
+- 没有挂着的换仓指令：转换（2）不命中，不会多出 `rotation_withdrawn` 事件。
+- 观察中的研究 1 条：SNDK（`watching`），而 SNDK 已经是关注名单上的 `active` 项。所以转换（3）不会新增名单行：只在名单项没有关注理由时补上研究的论点，并把这条研究改成已放弃、记一条 `dropped` 事件。
+
+执行时仍要照下面的步骤前后各查一次行数，不以这次核对代替。
+
+**之前：** 存一份 `/api/account` 快照到 `.local/v3/before-040-account.json`；确认没有每日任务在跑；确认用户的运行配置里有没有写 `workbench.total_cap`（写了就改成 0.8，没写用新默认值）。
+
+**第 1 步：整库备份。** `pg_dump -Fc "$INVESTMENT_ASSISTANT_DATABASE_URL" -f .local/v3/backup-before-040.dump`，记大小与 sha256，`pg_restore --list` 可读。
+
+**第 2 步：执行迁移 040。** 前后各查一次 `v3_plans`、`v3_trades`、`v3_plan_events`、`v3_cash_flows`、`watchlist_items`、`v3_research` 的行数：成交与出入金不变；计划行数不变；事件只多出换仓撤回的那几条（没有挂着的换仓指令就不多）；名单行数增加数等于并入的研究数。执行 `.venv/bin/python -m investment_assistant.migrate`，预期只有 `040_v3_5_watch_checkup.sql`。执行后逐份看有效计划的 `target1..3`、`stage`、`stop`。
+
+**第 3 步：重建前端并重载页面服务。** `cd web && npm run build`，`launchctl kickstart -k gui/$(id -u)/local.investment-assistant`。核对：首页 200；有「关注」页，没有「研究」页；账户数字与快照一致（总仓位上限显示 80%）；对话里 `get_watchlist` 能调到。
+
+**第 4 步：手动跑一次事实任务。** `.venv/bin/python -m investment_assistant.facts run`（环境变量加载方式同以往），确认名单上每只股票都有体检、草稿有十个章节（plan 原文；实施时定为草稿显示九个标题：「一句话」由 agent 写、只在最终简报里，「今日操作」只在有操作时出现，见 CHANGELOG 3.5.0 实施记录第 11 条）。这一步不调模型。
+
+**第 5 步：观察。** 下一次定时简报照常产出；连着看三个交易日的体检与信号是否合理。通过后：CHANGELOG 填日期，roadmap 第 10 步改为已上线，是否打 `v3.5.0` 标签由用户定。
+
+**回滚。** 数据库：停服务后 `pg_restore --single-transaction --clean --if-exists -d "$INVESTMENT_ASSISTANT_DATABASE_URL" .local/v3/backup-before-040.dump`（会丢掉备份之后的写入）。代码：`git restore --source=<Task 2 开始之前的提交> --staged --worktree -- .` 后作为新提交提交，重建前端、重载服务。
+
+**时段。** 第 1–3 步在同一个时段内做完，避开定时简报的运行时段（北京时间周二至周六 11:15–12:30）；plan 原写「第 1–3 步必须在下周二 11:15 之前做完」，具体时点由用户在授权时定。
+
+**上线之后与旧数据的关系**：三份有效计划的第二、第三目标位是转换补出来的（来源写「风险的 3 倍」「风险的 4 倍」），第一目标位沿用原目标；止损不动，之后按新规则逐日走。用户说过可能先清仓，那样这条用不上。
+
+**执行记录**（尚无；每步执行后在此追加一行：日期时间、授权原话、结果与核对）
+
+| 步骤 | 结果 |
+| --- | --- |
+| 之前：账户快照 | 未执行 |
+| 1. 整库备份 | 未执行 |
+| 2. 执行迁移 040 | 未执行 |
+| 3. 重建前端并重载 | 未执行 |
+| 4. 手动跑一次事实任务 | 未执行 |
+| 5. 观察 | 未开始 |
+
 ## 一次性测试库
 
-数据库测试只在设置了 `INVESTMENT_ASSISTANT_TEST_DATABASE_URL` 时运行，每个测试在独立 schema 中建表、结束后删除。永远不要把它指向真实库。夹具（`tests/conftest.py`）的显式迁移清单按顺序应用到 039 为止（038 与 039 相互抵消，表结构与 037 之后相同；039 会 `DROP SCHEMA IF EXISTS cn CASCADE`，所以更不能指向真实库），所以保留的数据库测试都在已删掉 v2 表、含 v3.2 研究表与周报列、v3.2.1 工具结果列、v3.3 换仓记录与计划新列的 schema 上跑。
+数据库测试只在设置了 `INVESTMENT_ASSISTANT_TEST_DATABASE_URL` 时运行，每个测试在独立 schema 中建表、结束后删除。永远不要把它指向真实库。夹具（`tests/conftest.py`）的显式迁移清单按顺序应用到 040 为止（038 与 039 相互抵消，表结构与 037 之后相同再加 040；039 会 `DROP SCHEMA IF EXISTS cn CASCADE`，所以更不能指向真实库），所以保留的数据库测试都在已删掉 v2 表、含 v3.2 研究表与周报列、v3.2.1 工具结果列、v3.3 换仓记录与计划新列的 schema 上跑。
 
 ```bash
 initdb -D <临时目录>/pg/data -U test -A trust --no-locale -E UTF8
