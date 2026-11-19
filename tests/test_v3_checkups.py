@@ -210,6 +210,24 @@ def test_record_signals_presets_outcomes(v3_db):
     assert len(checkup_repo.signals_on(v3_db, SESSION)) == 3
 
 
+def test_checkup_says_why_a_signal_gets_no_plan(v3_db):
+    """体检上写明：财报临近、已有计划时买入信号不出计划；没有拦着的信号不加这句。"""
+    for ticker in ("HASP", "ERNG", "OPEN"):
+        watch(v3_db, ticker)
+        store(v3_db, ticker, signal_shape())
+    plan_repo.insert_plan(v3_db, plan_row("HASP"))
+    data_repo.store_earnings(
+        v3_db, "ERNG", {"status": "known", "earnings_date": add_trading_days(SESSION, 3)}, now=SEEN
+    )
+    v3_db.commit()
+
+    rows = by_ticker(build(v3_db))
+
+    assert rows["HASP"]["reasons"][-1] == "已有计划，不出新计划"
+    assert rows["ERNG"]["reasons"][-1] == "财报临近，不出计划"
+    assert not {"已有计划，不出新计划", "财报临近，不出计划"} & set(rows["OPEN"]["reasons"])
+
+
 def test_hold_signals_are_recorded_for_holdings_only(v3_db):
     for ticker in ("HELD", "LOOK"):
         store(v3_db, ticker, flat())

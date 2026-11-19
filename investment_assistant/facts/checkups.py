@@ -13,7 +13,7 @@ from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from investment_assistant.analysis import background as bg
+import investment_assistant.analysis.background as bg
 from investment_assistant.analysis.checkup import LEVEL_TEXT, TREND_TEXT, checkup, nearest
 from investment_assistant.analysis.signals import BUY_KINDS, HOLD_KINDS, SIGNAL_TEXT, SignalParams
 from investment_assistant.config import AssistantConfig
@@ -35,6 +35,14 @@ CHECKUP_BARS = 320  # 日线根数：252 日高低点、200 日线与信号的�
 NEAR_LEVELS = 4  # 收盘上方、下方各列几个关键价位
 ACTIVE_PLAN_TEXT = "已有计划，不出新计划"
 EARNINGS_TEXT = "财报临近，不出计划"
+OUTCOME_TEXT = {  # 信号结果的词（接口契约）
+    "planned": "已出计划",
+    "vetoed": "已否决",
+    "unknown": "无法判断",
+    "active_plan": ACTIVE_PLAN_TEXT,
+    "earnings": EARNINGS_TEXT,
+    "unprocessed": "未处理",
+}
 NO_BAR_TEXT = "缺日线：{session} 当天没有这只股票的日线"
 _FOUR = Decimal("0.0001")
 _TWO = Decimal("0.01")
@@ -53,6 +61,13 @@ def watch_items(conn) -> list[dict]:
             "SELECT ticker, thesis, industry, chain_note FROM watchlist_items WHERE status = 'active' ORDER BY ticker"
         )
         return [dict(zip(("ticker", "thesis", "industry", "chain_note"), row)) for row in cur.fetchall()]
+
+
+def watch_industries(conn) -> dict[str, str]:
+    """``{ticker: industry}`` of every watchlist row that has one, whatever its status."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT ticker, industry FROM watchlist_items WHERE industry IS NOT NULL AND btrim(industry) <> ''")
+        return {ticker.upper(): industry for ticker, industry in cur.fetchall()}
 
 
 def targets(conn) -> dict[str, str]:
@@ -152,7 +167,9 @@ def _last_gap(conn, ticker: str, bars: list[dict], *, session: date, cutoff_at: 
     return {"date": day.isoformat(), "direction": "up" if jump > 0 else "down", "pct": _ratio(abs(jump))}
 
 
-def _earnings_json(conn, ticker: str, bars: list[dict], quarters: list[dict], *, session: date, cutoff_at: datetime) -> dict:
+def _earnings_json(
+    conn, ticker: str, bars: list[dict], quarters: list[dict], *, session: date, cutoff_at: datetime
+) -> dict:
     row = data_repo.latest_earnings(conn, ticker, cutoff_at=cutoff_at)
     next_date = row["earnings_date"] if row and row.get("status") == "known" and row.get("earnings_date") else None
     if next_date is not None and next_date < session:
@@ -223,6 +240,19 @@ def _empty(ticker: str, role: str, session: date, *, status: str, reason: str, b
     }
 
 
+def _blocked(conn, ticker: str, *, session: date, cutoff_at: datetime, cfg: AssistantConfig) -> tuple[str, str] | None:
+    """Why a buy signal of this stock gets no plan: ``("active_plan", text)`` when it has a pending or open plan,
+    ``("earnings", text)`` when earnings fall in the plan's validity window; None when nothing stops a plan."""
+    if plan_repo.active_plan(conn, ticker) is not None:
+        return "active_plan", ACTIVE_PLAN_TEXT
+    valid_from, valid_until = validity(session, cfg.v3.valid_sessions)
+    invalid, _ = earnings_flags(
+        data_repo.latest_earnings(conn, ticker, cutoff_at=cutoff_at),
+        signal_date=session, valid_from=valid_from, valid_until=valid_until,
+    )
+    return ("earnings", EARNINGS_TEXT) if "earnings_in_validity" in invalid else None
+
+
 def checkup_for(conn, ticker: str, role: str, *, session: date, cutoff_at: datetime, cfg: AssistantConfig,
                 industry: dict | None = None, spy_bars: list[dict] | None = None) -> dict:
     """One stock's serialized check-up (the interface contract). Missing today's bar gives ``no_bar``, too little
@@ -237,6 +267,11 @@ def checkup_for(conn, ticker: str, role: str, *, session: date, cutoff_at: datet
                       background=background)
     result = checkup(bars, params=signal_params(cfg))
     close = result["close"]
+    reasons = list(result["reasons"])
+    if any(signal["kind"] in BUY_KINDS for signal in result["signals"]):
+        blocked = _blocked(conn, ticker, session=session, cutoff_at=cutoff_at, cfg=cfg)
+        if blocked is not None:
+            reasons.append(blocked[1])  # 体检上写明为什么这个信号不出计划
     return {
         "ticker": ticker,
         "role": role,
@@ -246,7 +281,7 @@ def checkup_for(conn, ticker: str, role: str, *, session: date, cutoff_at: datet
         "atr": None if result["atr"] is None else price_text(result["atr"]),
         "trend": result["trend"],
         "trend_text": TREND_TEXT[result["trend"]],
-        "reasons": list(result["reasons"]),
+        "reasons": reasons,
         "levels": _levels_json(nearest(result["levels"], close, n=NEAR_LEVELS)),
         "signals": [_signal_json(signal) for signal in result["signals"]],
         "background": background,
@@ -284,8 +319,6 @@ def record_signals(conn, *, session: date, cutoff_at: datetime, cfg: AssistantCo
     of a buy signal that cannot become a plan: ``active_plan`` when the stock has a pending or open plan,
     ``earnings`` when earnings fall in the plan's validity window. The rest stay open for the agent. A signal
     already stored keeps its row. Returns the signal rows of the session."""
-    active = {plan["ticker"].upper() for plan in plan_repo.plans_by_status(conn, ("pending", "open"))}
-    valid_from, valid_until = validity(session, cfg.v3.valid_sessions)
     new: list[dict] = []
     for row in rows:
         if row["status"] != "ok":
@@ -303,15 +336,9 @@ def record_signals(conn, *, session: date, cutoff_at: datetime, cfg: AssistantCo
                 "stop": None if signal["stop"] is None else Decimal(signal["stop"]),
             }
             if kind in BUY_KINDS:
-                if ticker in active:
-                    record.update(outcome="active_plan", outcome_reason=ACTIVE_PLAN_TEXT)
-                else:
-                    invalid, _ = earnings_flags(
-                        data_repo.latest_earnings(conn, ticker, cutoff_at=cutoff_at),
-                        signal_date=session, valid_from=valid_from, valid_until=valid_until,
-                    )
-                    if "earnings_in_validity" in invalid:
-                        record.update(outcome="earnings", outcome_reason=EARNINGS_TEXT)
+                blocked = _blocked(conn, ticker, session=session, cutoff_at=cutoff_at, cfg=cfg)
+                if blocked is not None:
+                    record.update(outcome=blocked[0], outcome_reason=blocked[1])
             new.append(record)
     return [row for row in checkup_repo.insert_signals(conn, new) if row["session"] == session]
 
