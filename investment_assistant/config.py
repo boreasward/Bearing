@@ -244,11 +244,11 @@ def _validate_v3(cfg: V3Config) -> V3Config:
     signal_horizons = cfg.signal_horizons
     if (
         not isinstance(signal_horizons, (list, tuple))
-        or not 1 <= len(signal_horizons) <= 5
-        or any(type(days) is not int or not 1 <= days <= 60 for days in signal_horizons)
+        or not signal_horizons
+        or any(type(days) is not int or days not in (5, 10, 20) for days in signal_horizons)
         or any(later <= earlier for earlier, later in zip(signal_horizons, signal_horizons[1:]))
     ):
-        raise ValueError("v3.signal_horizons must be 1-5 ascending integers in [1, 60]")
+        raise ValueError("v3.signal_horizons must be a non-empty ascending subset of (5, 10, 20)")
     if not 1 <= cfg.signal_min_sample <= 100:
         raise ValueError("v3.signal_min_sample must be in [1, 100]")
     if not isinstance(cfg.signals, dict):

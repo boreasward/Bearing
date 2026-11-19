@@ -127,6 +127,12 @@ def test_targets_must_be_ordered(at_039):
     with pytest.raises(errors.CheckViolation):  # target3 没有 target2
         _insert_plan(conn, target1=110, target3=120)
     conn.rollback()
+    with pytest.raises(errors.CheckViolation):  # 没有目标1 就不能有目标2
+        _insert_plan(
+            conn, ticker="NOT1", target1=None, stop=None, entry_low=None, entry_high=None, initial_stop=None,
+            target2=112,
+        )  # fmt: skip
+    conn.rollback()
     ok = _insert_plan(conn, ticker="BBB", target1=108)  # target2、target3 为空
     full = _insert_plan(conn, ticker="CCC", target1=108, target2=112, target3=116)
     conn.commit()
@@ -183,6 +189,37 @@ def test_legacy_open_plan_gets_r_multiple_targets(at_039):
     assert again == before
 
 
+def test_legacy_targets_are_rounded_to_cents_and_stay_ordered(at_039):
+    conn = at_039
+    odd = _insert_plan(conn, ticker="ODD", initial_stop="96.5", target1="108.1", stop=97)
+    tiny = _insert_plan(conn, ticker="TNY", initial_stop="107.99", target1=108, stop=97)  # 取整后 目标2 不高于 目标1
+    conn.commit()
+    _run_040(conn)
+    rows = {
+        row[0]: row[1:]
+        for row in conn.execute(
+            "SELECT id, target2, target3, target_sources FROM v3_plans WHERE id IN (%s, %s)", (odd, tiny)
+        )
+    }
+    assert rows[odd][:2] == (Decimal("111.97"), Decimal("115.83"))  # 108.1 + 3.8667 / + 7.7333
+    assert rows[tiny] == (None, None, None)  # 不满足顺序的不转换，也不让迁移失败
+
+
+def test_trailing_plan_without_initial_stop_still_gets_stage_one(at_039):
+    conn = at_039
+    legacy = _insert_plan(conn, ticker="NIS", initial_stop=None, **{"trailing": True})
+    fresh = _insert_plan(conn, ticker="FRS", initial_stop=None, **{"trailing": False})
+    pending = _insert_plan(conn, ticker="PND", status="pending", **{"trailing": True})
+    ended = _insert_plan(conn, ticker="END", status="closed", ended_session="2026-11-13", **{"trailing": True})
+    conn.commit()
+    _run_040(conn)
+    stages = dict(
+        conn.execute("SELECT id, stage FROM v3_plans WHERE id IN (%s, %s, %s, %s)", (legacy, fresh, pending, ended))
+    )
+    assert stages == {legacy: 1, fresh: 0, pending: 1, ended: 0}
+    assert conn.execute("SELECT target2 FROM v3_plans WHERE id = %s", (legacy,)).fetchone() == (None,)
+
+
 def test_outstanding_rotation_instruction_is_withdrawn(at_039):
     conn = at_039
     rotation_id = conn.execute(
@@ -215,6 +252,38 @@ def test_outstanding_rotation_instruction_is_withdrawn(at_039):
     assert conn.execute("SELECT count(*) FROM v3_rotations").fetchone() == (1,)  # 换仓记录保留
     _run_040(conn)
     assert conn.execute("SELECT count(*) FROM v3_plan_events WHERE event = 'rotation_withdrawn'").fetchone() == (1,)
+
+
+def test_rotation_is_not_cleared_without_its_event(at_039):
+    conn = at_039
+    rotation_id = conn.execute(
+        "INSERT INTO v3_rotations (session, origin, candidate, verdict, reasons, snapshot, agent_session) "
+        "VALUES ('2026-11-09', 'brief', 'BBB', 'hold', '理由', '{}'::jsonb, 'as-1') RETURNING id"
+    ).fetchone()[0]
+    clash = _insert_plan(conn, ticker="CLS", sell_instruction="rotation", rotation_id=rotation_id, sell_quantity=11)
+    clear = _insert_plan(conn, ticker="CLR", sell_instruction="rotation", rotation_id=rotation_id, sell_quantity=5)
+    # 同一计划同一交易日已有一条别的宿主 rotation_withdrawn：新事件插不进去
+    conn.execute(
+        "INSERT INTO v3_plan_events (plan_id, session, event, reason, source) "
+        "VALUES (%s, '2026-11-12', 'rotation_withdrawn', '另一个理由', 'host')",
+        (clash,),
+    )
+    conn.commit()
+    _run_040(conn)
+    rows = dict(
+        (row[0], row[1:])
+        for row in conn.execute(
+            "SELECT id, sell_instruction, rotation_id, sell_quantity FROM v3_plans WHERE id IN (%s, %s)", (clash, clear)
+        )
+    )
+    assert rows[clash] == ("rotation", rotation_id, Decimal("11"))  # 没有审计事件就不清
+    assert rows[clear] == (None, None, None)
+    assert conn.execute(
+        "SELECT reason FROM v3_plan_events WHERE plan_id = %s AND event = 'rotation_withdrawn'", (clash,)
+    ).fetchall() == [("另一个理由",)]
+    assert conn.execute(
+        "SELECT count(*) FROM v3_plan_events WHERE plan_id = %s AND event = 'rotation_withdrawn'", (clear,)
+    ).fetchone() == (1,)
 
 
 def _insert_research(conn, ticker, thesis, status="watching"):
@@ -251,6 +320,40 @@ def test_watching_research_moves_into_the_watchlist(at_039):
     assert events == [(rid, "dropped", "host", "并入关注名单（v3.5）") for rid in (sndk, mu, amd)]
     _run_040(conn)  # 重跑：不再有新事件
     assert conn.execute("SELECT count(*) FROM v3_research_events").fetchone() == (3,)
+
+
+def test_research_ticker_is_normalized_and_inactive_items_come_back(at_039):
+    conn = at_039
+    conn.execute("INSERT INTO watchlist_items (ticker, status, thesis) VALUES ('SNDK', 'paused', '名单里的理由')")
+    conn.execute("INSERT INTO watchlist_items (ticker, status) VALUES ('MU', 'archived')")
+    conn.execute("INSERT INTO watchlist_items (ticker, status, thesis) VALUES ('AMD', 'active', '在列')")
+    _insert_research(conn, " sndk ", "研究论点一")
+    _insert_research(conn, "mu", "研究论点二")
+    _insert_research(conn, "nvda", "研究论点三")
+    _insert_research(conn, "NVDA ", "重复的写法", status="expired")  # 已结束的不并入
+    _insert_research(conn, "amd", "研究论点四")
+    conn.commit()
+    _run_040(conn)
+    items = dict(
+        (row[0], row[1:]) for row in conn.execute("SELECT ticker, status, thesis FROM watchlist_items ORDER BY ticker")
+    )
+    assert items == {
+        "SNDK": ("active", "名单里的理由"),  # 暂停的恢复在列，已有理由不覆盖
+        "MU": ("active", "研究论点二"),  # 归档的恢复在列，理由补上
+        "NVDA": ("active", "研究论点三"),  # 小写代码按名单的写法加入
+        "AMD": ("active", "在列"),
+    }
+    assert conn.execute("SELECT count(*) FROM watchlist_items").fetchone() == (4,)
+    assert conn.execute("SELECT count(*) FROM v3_research WHERE status = 'dropped'").fetchone() == (4,)
+
+
+def test_two_watching_rows_of_one_ticker_do_not_break_the_move(at_039):
+    conn = at_039
+    _insert_research(conn, "SNDK", "先写的")
+    _insert_research(conn, "sndk", "后写的")  # 部分唯一索引按原样比较，大小写不同的两行都能是观察中
+    conn.commit()
+    _run_040(conn)
+    assert conn.execute("SELECT ticker, thesis FROM watchlist_items").fetchall() == [("SNDK", "先写的")]
 
 
 def _dump(conn, table, columns, order):

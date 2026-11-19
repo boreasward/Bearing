@@ -29,7 +29,7 @@ ALTER TABLE v3_plans ADD CONSTRAINT v3_plans_sell_quantity_check CHECK (
 
 ALTER TABLE v3_plans DROP CONSTRAINT IF EXISTS v3_plans_targets_check;
 ALTER TABLE v3_plans ADD CONSTRAINT v3_plans_targets_check CHECK (
-  (target2 IS NULL OR target1 < target2)
+  (target2 IS NULL OR (target1 IS NOT NULL AND target1 < target2))
   AND (target3 IS NULL OR (target2 IS NOT NULL AND target2 < target3)));
 ALTER TABLE v3_plans DROP CONSTRAINT IF EXISTS v3_plans_stage_check;
 ALTER TABLE v3_plans ADD CONSTRAINT v3_plans_stage_check CHECK (stage BETWEEN 0 AND 3);
@@ -72,15 +72,20 @@ CREATE TABLE IF NOT EXISTS v3_signals (
 CREATE INDEX IF NOT EXISTS idx_v3_signals_session ON v3_signals (session DESC);
 
 -- ---------------------------------------------------------------- 旧数据转换（条件更新，重跑不再生效）
--- 1. 有效计划补三个目标位：原目标是 3 倍风险，补 4、5 倍。风险 R = (目标1 − 初始止损) / 3，取到 6 位小数。
-UPDATE v3_plans SET
-  target2 = target1 + ROUND((target1 - initial_stop) / 3, 6),
-  target3 = target1 + 2 * ROUND((target1 - initial_stop) / 3, 6),
-  target_sources = '["原目标","风险的 3 倍","风险的 4 倍"]'::jsonb,
-  stage = CASE WHEN "trailing" THEN 1 ELSE 0 END
-WHERE status IN ('pending','open') AND target2 IS NULL
-  AND target1 IS NOT NULL AND initial_stop IS NOT NULL
-  AND target1 - initial_stop >= 0.000003;
+-- 1. 有效计划补第二、第三目标位。R 取原目标到初始止损距离的三分之一：从入场区间中点量起，原目标约为 2 倍风险，
+--    补的两个目标在 3 倍、4 倍风险处（与 target_sources 的文字一致）。按分取整（新计划也是分），
+--    取整后若不再满足 目标1 < 目标2 < 目标3，这条计划不转换。
+UPDATE v3_plans p SET target2 = c.t2, target3 = c.t3,
+  target_sources = '["原目标","风险的 3 倍","风险的 4 倍"]'::jsonb
+FROM (
+  SELECT id, ROUND(target1 + (target1 - initial_stop) / 3, 2) AS t2,
+         ROUND(target1 + 2 * (target1 - initial_stop) / 3, 2) AS t3
+  FROM v3_plans
+  WHERE status IN ('pending','open') AND target2 IS NULL
+    AND target1 IS NOT NULL AND initial_stop IS NOT NULL AND target1 > initial_stop) c
+WHERE p.id = c.id AND p.target1 < c.t2 AND c.t2 < c.t3;
+-- 已开始移动止损的计划（trailing）已过第一个目标位：阶段记 1。与上一条分开，没有初始止损的计划也要记。
+UPDATE v3_plans SET stage = 1 WHERE status IN ('pending','open') AND "trailing" AND stage = 0;
 
 -- 2. 还挂着换仓指令的 open 计划：先记事件，再清掉指令、数量与换仓记录的关联（其它列不动）。
 INSERT INTO v3_plan_events (plan_id, session, event, reason, before, after, source, refs)
@@ -92,14 +97,22 @@ SELECT id, COALESCE(reviewed_through, start_session, session), 'rotation_withdra
        'host', '[]'::jsonb
 FROM v3_plans WHERE status = 'open' AND sell_instruction = 'rotation'
 ON CONFLICT (plan_id, session, event) WHERE source = 'host' DO NOTHING;
-UPDATE v3_plans SET sell_instruction = NULL, rotation_id = NULL, sell_quantity = NULL
-WHERE status = 'open' AND sell_instruction = 'rotation';
+-- 只清有这条事件的计划：同一计划同一交易日已有别的宿主 rotation_withdrawn 时事件插不进去，指令也就不清，不留无记录的改动。
+UPDATE v3_plans p SET sell_instruction = NULL, rotation_id = NULL, sell_quantity = NULL
+WHERE p.status = 'open' AND p.sell_instruction = 'rotation'
+  AND EXISTS (SELECT 1 FROM v3_plan_events e WHERE e.plan_id = p.id AND e.event = 'rotation_withdrawn'
+              AND e.source = 'host' AND e.reason = '换仓功能下线（v3.5）');
 
--- 3. 观察中的研究并入关注名单：名单没有就加，有而没写理由就补上；研究改成已放弃，各记一条事件。
+-- 3. 观察中的研究并入关注名单：代码照名单的写法转大写去空白；名单没有就加，有而没写理由就补上，
+--    暂停或归档的恢复为在列（spec §5.1）；研究改成已放弃，各记一条事件。
 INSERT INTO watchlist_items (ticker, status, thesis)
-SELECT ticker, 'active', thesis FROM v3_research WHERE status = 'watching'
-ON CONFLICT (ticker) DO UPDATE SET thesis = EXCLUDED.thesis, updated_at = clock_timestamp()
-  WHERE watchlist_items.thesis IS NULL OR btrim(watchlist_items.thesis) = '';
+SELECT DISTINCT ON (upper(btrim(ticker))) upper(btrim(ticker)), 'active', thesis
+FROM v3_research WHERE status = 'watching' ORDER BY upper(btrim(ticker)), id
+ON CONFLICT (ticker) DO UPDATE SET
+  thesis = CASE WHEN watchlist_items.thesis IS NULL OR btrim(watchlist_items.thesis) = ''
+                THEN EXCLUDED.thesis ELSE watchlist_items.thesis END,
+  status = 'active', updated_at = clock_timestamp()
+  WHERE watchlist_items.thesis IS NULL OR btrim(watchlist_items.thesis) = '' OR watchlist_items.status <> 'active';
 INSERT INTO v3_research_events (research_id, session, event, reason, before, after, source, refs)
 SELECT id, COALESCE(checked_through, created_session), 'dropped', '并入关注名单（v3.5）',
        jsonb_build_object('status', 'watching'), jsonb_build_object('status', 'dropped'), 'host', '[]'::jsonb

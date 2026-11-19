@@ -146,14 +146,14 @@ def test_v3_5_defaults_and_overrides(tmp_path):
         10,
         {},
     )
-    ok = {"watch_cap": 200, "signal_horizons": [3, 7], "signal_min_sample": 100, "signals": {"stop_buffer_atr": 0.5}}
+    ok = {"watch_cap": 200, "signal_horizons": [5, 20], "signal_min_sample": 100, "signals": {"stop_buffer_atr": 0.5}}
     cfg = load_config(_write(tmp_path, {"v3": ok}))
-    assert (cfg.v3.watch_cap, cfg.v3.signal_horizons, cfg.v3.signal_min_sample) == (200, (3, 7), 100)
+    assert (cfg.v3.watch_cap, cfg.v3.signal_horizons, cfg.v3.signal_min_sample) == (200, (5, 20), 100)
     assert cfg.v3.signals == {"stop_buffer_atr": 0.5}
 
 
 def test_v3_5_ranges(tmp_path):
-    horizons = r"v3\.signal_horizons must be 1-5 ascending integers in \[1, 60\]"
+    horizons = r"v3\.signal_horizons must be a non-empty ascending subset of \(5, 10, 20\)"
     for bad, message in (
         ({"watch_cap": 0}, r"v3\.watch_cap must be in \[1, 200\]"),
         ({"watch_cap": 201}, r"v3\.watch_cap must be in \[1, 200\]"),
@@ -162,6 +162,9 @@ def test_v3_5_ranges(tmp_path):
         ({"signal_horizons": []}, horizons),
         ({"signal_horizons": [10, 5]}, horizons),
         ({"signal_horizons": [5, 61]}, horizons),
+        ({"signal_horizons": [3, 7]}, horizons),  # only 5, 10 and 20 have a stored return
+        ({"signal_horizons": [5, 5]}, horizons),
+        ({"signal_horizons": [5, 10.0]}, horizons),
         ({"signals": [1]}, r"v3\.signals must be an object"),
     ):
         with pytest.raises(ValueError, match=message):
