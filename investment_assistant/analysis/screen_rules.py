@@ -17,6 +17,7 @@ from investment_assistant.derivation.indicators.screen_metrics import (
     _ret, _ma, _dollar_volume_20, screen_rs, atr_pct as _atr_pct,
 )
 from investment_assistant.analysis import rules
+from investment_assistant.analysis.rules import BENCHMARK, BenchmarkMissing  # noqa: F401  v3.5：搬到 rules，这里转发
 
 MIN_DOLLAR_VOLUME = Decimal('50000000')  # 20 日平均成交额下限（美元）
 ATR_PCT_MIN = Decimal('0.02')
@@ -24,12 +25,6 @@ ATR_PCT_MAX = Decimal('0.06')
 EARNINGS_EXCLUDE_SESSIONS = 5  # 财报排除窗口（交易日，含当天）
 MAX_NEW = 20                   # 每天新入选上限
 TRIGGER_RULES = ('trend_reclaim', 'volume_breakout')
-BENCHMARK = 'QQQ'
-
-
-class BenchmarkMissing(RuntimeError):
-    """The benchmark has no usable bar for the session; the whole run fails."""
-
 
 def _dec(value: Any) -> Decimal:
     return Decimal(str(value))

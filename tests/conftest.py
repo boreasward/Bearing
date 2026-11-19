@@ -104,8 +104,9 @@ def workbench_db():
 def v3_db():
     """The schema through migration 040 (038 and 039 cancel out, leaving the v3.3 shape plus 040).
 
-    v3.5 check-up and signal tables on top of v3.3 rotation records, v3.2 research and tool results."""
-    yield from _workbench_schema(WORKBENCH_MIGRATIONS)
+    v3.5 check-up and signal tables on top of v3.3 rotation records, v3.2 research and tool results, plus 014's
+    ``us_research_observations`` (the check-up's valuation reads the financial facts from it)."""
+    yield from _workbench_schema(("014_us_research.sql", *WORKBENCH_MIGRATIONS))
 
 
 @pytest.fixture

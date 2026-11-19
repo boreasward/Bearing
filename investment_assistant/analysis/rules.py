@@ -30,6 +30,11 @@ TRAILING_STOP = 0.12
 ABNORMAL_SIGMA = 2.5
 MAX_FACTOR_JUMP = 0.2
 FILING_FORMS = ('10-Q', '10-K', '8-K')
+BENCHMARK = 'QQQ'  # 相对强度与行业强弱的基准；日线缺失时整次运行失败
+
+
+class BenchmarkMissing(RuntimeError):
+    """The benchmark has no usable bar for the session; the whole run fails."""
 
 
 @dataclass(frozen=True)

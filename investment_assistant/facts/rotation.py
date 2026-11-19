@@ -25,6 +25,7 @@ from investment_assistant.execution.positions import PositionError, build
 from investment_assistant.facts import plan_repo, rotation_repo
 from investment_assistant.facts import repo as facts_repo
 from investment_assistant.facts.account import account_view
+from investment_assistant.facts.exposure import exposure_row  # noqa: F401  v3.5：转发，Task 5 随本模块一起删
 from investment_assistant.facts.ranking import TIER_TEXT
 
 HISTORY_WINDOW = 20  # 比较表里「最近几个交易日已换仓几次」的窗口（spec §6.3）
@@ -57,18 +58,6 @@ def _account(conn, *, session: date, cutoff_at: datetime) -> dict:
         "positions": positions,
         "missing_close": any(row["market_value"] is None for row in positions),
     }
-
-
-def exposure_row(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConfig) -> dict:
-    """仓位占比、上限、剩余额度与是否有持仓缺收盘（spec §5.1）；总资产取仓位本金快照，市值取账本。"""
-    account = _account(conn, session=session, cutoff_at=cutoff_at)
-    snapshot = account["snapshot"]
-    return rotation_math.exposure(
-        equity=None if snapshot is None else _dec(snapshot["equity"]),
-        market_value=account["market_value"],
-        cap=Decimal(str(cfg.workbench.total_cap)),
-        missing_close=account["missing_close"],
-    )
 
 
 def rule_sizing(
