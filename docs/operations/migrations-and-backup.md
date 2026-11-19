@@ -481,9 +481,9 @@ roadmap 待验收天数按版本顺序中的**当前连续 pending 时期**计�
 - 核对：`v3_rotations` 0 行；索引 `uq_v3_rotations_brief_once`、`uq_v3_plans_funded_by_rotation` 与约束 `v3_rotations_half_full_check`、`v3_plans_rotation_check`、`v3_plans_sell_instruction_check`、`v3_plan_events_event_check` 都在；`v3_plans` 四个新列都在，`stop_quantity_stale` 不可空默认 false；`v3_plans` 仍 7 行；`schema_migrations` 37 行；`facts show` 照常。
 - 回滚点：上面的备份；未使用。
 
-## 039 与 v3.3.2 上线五步（前三步已执行，后两步待做）
+## 039 与 v3.3.2 上线五步（前四步已执行，第五步观察中）
 
-**状态：2026-11-19 经用户授权（「1–3 步一并授权」）做了上线前的账户快照与第 1–3 步，核对全部通过；第 4 步（清理仓库之外的 A 股产物）待用户授权，第 5 步观察中；执行记录见本节末。下面的步骤说明写于执行之前，原文保留。** 依据 [v3.3.2 设计](../specs/2026-11-19-a-share-removal-design.md) §5.3 与 [实施 plan](../plans/2026-11-19-a-share-removal.md) 的「上线」一节（下文照抄）。038 已于 2026-11-12 在真实库执行，039 撤销它。
+**状态：2026-11-19 经用户授权（「1–3 步一并授权」）做了上线前的账户快照与第 1–3 步，核对全部通过；同日经用户授权（「授权删除」）做了第 4 步；第 5 步观察中；执行记录见本节末。下面的步骤说明写于执行之前，原文保留。** 依据 [v3.3.2 设计](../specs/2026-11-19-a-share-removal-design.md) §5.3 与 [实施 plan](../plans/2026-11-19-a-share-removal.md) 的「上线」一节（下文照抄）。038 已于 2026-11-12 在真实库执行，039 撤销它。
 
 **第 2 步执行之前，数据库测试只能指向一次性测试库**（039 已于 2026-11-19 在真实库执行，`cn` 已不存在，这条不再有后果）**。** 测试夹具的迁移清单现在包含 039，而 039 里有 `DROP SCHEMA IF EXISTS cn CASCADE`；如果测试的连接串指向真实库，会在备份之前把真实库里 A 股那套表删掉。
 
@@ -567,7 +567,7 @@ find "$HOME/Library/Application Support/investment-assistant" -maxdepth 2 -name 
 | 1. 整库备份 | `.local/v3/backup-before-039.dump`（19,826,832 字节，sha256 `bce3c28284035397b12ff37f7ee3206bb6e8386435670181a7f3c4ee82ee2822`）；服务端与 `pg_dump` 都是 17.10；`pg_restore --list` 可读，清单存为 `backup-before-039.list`，其中 ` cn ` 271 行，`public` 与 `cn` 的表数据各 33 项 |
 | 2. 执行迁移 039 | 执行前（`.local/v3/before-039.txt`）：`price_bars` 42,681、`v3_plans` 8、`v3_trades` 6、`v3_plan_events` 40、`v3_candidates` 280、`v3_runs` 17、`v3_cash_flows` 2、`v3_briefs` 9、`v3_rotations` 5、`v3_holding_reviews` 18，`schema_migrations` 38 行，没有挂起的事务。`migrate` 输出 `{"applied": ["039_drop_a_share.sql"], "count": 1}`（`.local/v3/migrate-039.txt`）。执行后（`.local/v3/after-039.txt`）：十张表的行数与执行前逐项相同，`schema_migrations` 39 行；`to_regnamespace('cn') IS NULL` 为真；四条约束的取值与 spec §5.2 一致；`announcements`、`suspensions` 不存在，`prev_close`、`cash_dividend`、`confirmed_stop_quantity` 三列不存在 |
 | 3. 重建前端并重载 | 13:35 `npm run build` 成功（`web/dist` 里搜不到 `X-Market`）；`launchctl kickstart -k` 后服务 `state = running`、pid 72276；首页 200；`GET /api/account` 存为 `.local/v3/after-039-account.json`，与操作前的快照逐字节相同（`cmp`）；`/api/markets` 404；浏览器里顶栏没有市场开关，打开 `#cn/today` 落到首页、控制台无错误。**没有核对的一项**：没有在页面上实际发一轮对话确认工具可调（会往对话记录里写一轮），只确认了磁盘上的 `runtime/mcpconfig.py` 不带 `--market`；待用户下次使用页面对话时确认 |
-| 4. 清理仓库之外的 A 股产物 | 未执行，待用户授权 |
+| 4. 清理仓库之外的 A 股产物 | 2026-11-19 下午，先列给用户看、用户授权（「授权删除」）后删除 4 个文件（约 36 KB）及其空目录：`.local/cn-workbench/names.json`、`.local/cn-workbench/universe/2026-11-12.json`、`.local/cn-workbench/universe/2026-11-13.json`、运行目录下的 `briefs/cn/2026-11-12.draft.md`。删除后 `.local/cn-workbench/` 与 `briefs/cn/` 都不存在，运行目录下搜不到名为 `cn` 的目录；`~/Library/LaunchAgents` 里只有 `local.investment-assistant.plist` 与 `local.investment-assistant.daily.plist`。`.venv` 里的 `baostock`、`xlrd`、`openpyxl` 没有卸载（留着无害） |
 | 5. 观察 | 进行中：等下一次美股定时简报（2026-11-20 11:30） |
 
 ## 一次性测试库
