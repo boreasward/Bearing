@@ -60,7 +60,7 @@ describe('CheckupCard', () => {
     expect(screen.queryByRole('region', { name: '关键价位' })).toBeNull()
     noBar.unmount()
     render(CheckupCard, { detail: { ...DETAIL, plan: null, stats: [], checkup: { ...empty, status: 'insufficient' as const, trend: 'insufficient', trend_text: '数据不足', reasons: ['日线不足 120 根'] } } })
-    expect(screen.getAllByText('数据不足').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('数据不足', { selector: '[data-slot="badge"]' }).length).toBeGreaterThan(0)
     expect(screen.queryByText('缺日线')).toBeNull()
     expect(screen.queryByRole('region', { name: '关键价位' })).toBeNull()
   })
@@ -75,6 +75,19 @@ describe('CheckupCard', () => {
     expect(background).toHaveTextContent('2026Q3')
     expect(background).toHaveTextContent('+18.0%')
     expect(background).toHaveTextContent('半导体')
+  })
+
+  it('says 今天 when the earnings are today', () => {
+    render(CheckupCard, { detail: { ...DETAIL, checkup: { ...CHECKUP, background: { ...CHECKUP.background, earnings: { ...CHECKUP.background.earnings, sessions_to: 0 } } } } })
+    const background = screen.getByRole('region', { name: '背景' })
+    expect(background).toHaveTextContent('（今天）')
+    expect(background).not.toHaveTextContent('0 个交易日后')
+  })
+
+  it('renders identical reasons and notes without a duplicate-key error', () => {
+    render(CheckupCard, { detail: { ...DETAIL, checkup: { ...CHECKUP, reasons: ['同一句', '同一句'] }, plan: { ...PLAN, warnings: ['上方有近阻力', '上方有近阻力'] } } })
+    expect(screen.getAllByText('同一句')).toHaveLength(2)
+    expect(screen.getAllByText('上方有近阻力')).toHaveLength(2)
   })
 
   it('says loss and no data for the valuation', () => {

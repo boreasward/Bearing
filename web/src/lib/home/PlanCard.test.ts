@@ -143,6 +143,21 @@ describe('PlanCard', () => {
     expect(container.textContent).not.toContain('下一个：')
   })
 
+  it('an old plan with one target says the target is reached, not that three are', () => {
+    const card: PlanCardData = { ...OPEN, stage: 1, levels: { ...OPEN.levels, target2: null, target3: null }, target_sources: null }
+    const { container } = render(PlanCard, { card })
+    expect(container.textContent).toContain('已到目标位，余下等趋势破坏')
+    expect(container.textContent).not.toContain('三个目标位')
+    expect(container.textContent).not.toContain('下一个：')
+  })
+
+  it('stage 2 of a plan with two targets does not say three', () => {
+    const card: PlanCardData = { ...OPEN, stage: 2, levels: { ...OPEN.levels, target3: null }, target_sources: null }
+    const { container } = render(PlanCard, { card })
+    expect(container.textContent).toContain('已到目标位，余下等趋势破坏')
+    expect(container.textContent).not.toContain('三个目标位')
+  })
+
   it('a target sell on the open card shows the instruction text', () => {
     const card: PlanCardData = {
       ...OPEN, stage: 1, sell_instruction: 'target', sell_quantity: '20',

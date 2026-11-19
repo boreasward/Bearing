@@ -41,7 +41,16 @@
 
   // v3.5：三个目标位与所处阶段（已到第几个目标位，0–3）
   const STAGE_NAMES = ['', '第一目标位', '第二目标位', '第三目标位']
-  const nextTarget = $derived(card.stage >= 1 && card.stage < 3 ? card.levels[`target${card.stage + 1}` as 'target2' | 'target3'] : null)
+  // 下一个还没到的目标位（第 stage+1 个起第一个有价位的）；没有更高的目标位时为 null
+  const next = $derived.by(() => {
+    if (card.stage < 1) return null
+    for (let index = card.stage + 1; index <= 3; index += 1) {
+      const price = card.levels[`target${index}` as 'target1' | 'target2' | 'target3']
+      if (price) return { index, price }
+    }
+    return null
+  })
+  const targetCount = $derived([card.levels.target1, card.levels.target2, card.levels.target3].filter(Boolean).length)
   const hasTargets = $derived(Boolean(card.levels.target1 || card.levels.target2 || card.levels.target3))
 
   // 接口价位是字符串：转成数字交给 PlanLevels（design-system §6.2 的约定），转不了的按缺失
@@ -183,7 +192,7 @@
     {#if hasTargets}<PlanTargets levels={card.levels} sources={card.target_sources} stage={card.stage} />{/if}
     {#if card.stage > 0}
       <p class="text-sm">
-        已到{STAGE_NAMES[card.stage]}{#if nextTarget}{'，'}下一个：第{STAGE_NAMES[card.stage + 1].slice(1)} {moneyText(nextTarget)}{:else}，三个目标位都已到，余下等趋势破坏{/if}
+        已到{targetCount === 3 ? STAGE_NAMES[card.stage] : '目标位'}{#if next}{'，'}下一个：第{STAGE_NAMES[next.index].slice(1)} {moneyText(next.price)}{:else if targetCount === 3 && card.stage === 3}，三个目标位都已到，余下等趋势破坏{:else}，余下等趋势破坏{/if}
         {#if card.tranche_shares}<span class="text-xs text-muted-foreground"> · 每档卖出 {card.tranche_shares} 股</span>{/if}
       </p>
     {/if}
@@ -194,7 +203,7 @@
       {#if card.missing_bar}<p class="text-sm text-warn">缺日线，未复查</p>{/if}
       {#if noRoom}<p class="text-sm text-warn">仓位已到上限</p>{/if}
       {#if card.short}<p class="text-sm text-warn">钱不够，差 {moneyText(card.short_amount)}</p>{/if}
-      {#each planNotes(card) as note (note)}<p class="text-xs text-muted-foreground">{note}</p>{/each}
+      {#each planNotes(card) as note, index (index)}<p class="text-xs text-muted-foreground">{note}</p>{/each}
       {#if card.thesis}<p class="text-xs text-muted-foreground">{card.thesis}</p>{/if}
     {:else if card.status === 'open' && card.position}
       <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">

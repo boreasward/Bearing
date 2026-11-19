@@ -43,12 +43,12 @@
   <PageCard title="结论">
     <div class="flex flex-wrap items-center gap-2">
       {#if checkup.status !== 'ok'}<TonePill tone="warn" text={STATUS_TEXT[checkup.status]} />{/if}
-      {#each checkup.signals as signal (signal.kind)}
+      {#each checkup.signals as signal, index (index)}
         <TonePill tone={BUY_KINDS.includes(signal.kind) ? 'info' : 'warn'} text={signal.text} />
       {/each}
     </div>
     <ul class="grid gap-1 text-sm">
-      {#each checkup.reasons as reason (reason)}<li>{reason}</li>{/each}
+      {#each checkup.reasons as reason, index (index)}<li>{reason}</li>{/each}
     </ul>
     {#if item.thesis}<p class="text-xs text-muted-foreground">关注理由：{item.thesis}</p>{/if}
   </PageCard>
@@ -56,7 +56,7 @@
   {#if checkup.status === 'ok'}
     <PageCard title="关键价位">
       <ul class="grid gap-0.5 text-sm">
-        {#each above as level (level.kind + level.price + (level.date ?? ''))}
+        {#each above as level, index (index)}
           <li class="grid grid-cols-[5.5rem_1fr] gap-x-2">
             <span class="text-right tabular-nums">{moneyText(level.price)}</span>{' '}
             <span>{level.text}{#if level.date}{' · '}{level.date}{/if}</span>
@@ -66,7 +66,7 @@
           <span class="text-right tabular-nums">{moneyText(checkup.close)}</span>{' '}
           <span>今天收盘</span>
         </li>
-        {#each checkup.levels.below as level (level.kind + level.price + (level.date ?? ''))}
+        {#each checkup.levels.below as level, index (index)}
           <li class="grid grid-cols-[5.5rem_1fr] gap-x-2">
             <span class="text-right tabular-nums">{moneyText(level.price)}</span>{' '}
             <span>{level.text}{#if level.date}{' · '}{level.date}{/if}</span>
@@ -94,7 +94,7 @@
         {#if plan.valid_until}<dt class="text-muted-foreground">有效至</dt><dd>{plan.valid_until}</dd>{/if}
       </dl>
       {#if plan.short}<p class="text-sm text-warn">钱不够，差 {moneyText(plan.short_amount)}</p>{/if}
-      {#each planNotes(plan) as note (note)}<p class="text-xs text-muted-foreground">{note}</p>{/each}
+      {#each planNotes(plan) as note, index (index)}<p class="text-xs text-muted-foreground">{note}</p>{/each}
       <div><a class="text-sm underline" href={`#plans/${plan.plan_id}`}>打开计划</a></div>
     {:else if hasBuySignal}
       <p class="text-sm text-muted-foreground">今天有买入信号，还没有计划：要等二次确认，价位与股数由系统按规则算。</p>
@@ -118,9 +118,9 @@
       <dt class="text-muted-foreground">财报</dt>
       <dd class="grid gap-0.5">
         <span>
-          {#if bg.earnings.next_date}下次财报 {bg.earnings.next_date}{#if bg.earnings.sessions_to !== null}（{bg.earnings.sessions_to} 个交易日后）{/if}{:else}没有已知的财报日{/if}
+          {#if bg.earnings.next_date}下次财报 {bg.earnings.next_date}{#if bg.earnings.sessions_to !== null}{bg.earnings.sessions_to === 0 ? '（今天）' : `（${bg.earnings.sessions_to} 个交易日后）`}{/if}{:else}没有已知的财报日{/if}
         </span>
-        {#each bg.earnings.growth.slice(0, 1) as row (row.period)}
+        {#each bg.earnings.growth.slice(0, 1) as row, index (index)}
           <span>{row.period} 营收同比 {pctText(row.revenue_yoy, true)}，利润同比 {pctText(row.net_income_yoy, true)}</span>
         {/each}
         {#if bg.earnings.last_gap}

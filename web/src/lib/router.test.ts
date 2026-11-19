@@ -19,8 +19,12 @@ describe('workbench routes', () => {
     expect(hrefOf(route)).toBe(hash)
     expect(parseHash(hrefOf(route))).toEqual(route)
   })
-  it.each(['', '#unknown', '#account/1', '#plans/no', '#plans/-1', '#plans/0', '#plans/1/extra', '#chat/', '#chat/a/b', '#chat/%ZZ', '#watch/aaaa', '#watch/12', '#watch/A/B', '#watch/%ZZ'])('falls back for %s', hash => {
+  it.each(['', '#unknown', '#account/1', '#plans/no', '#plans/-1', '#plans/0', '#plans/1/extra', '#chat/', '#chat/a/b', '#chat/%ZZ', '#watch/12', '#watch/A/B', '#watch/%ZZ'])('falls back for %s', hash => {
     expect(parseHash(hash)).toEqual({ kind: 'chat', chatId: null })
+  })
+  it('uppercases a lowercase ticker in a watch hash', () => {
+    expect(parseHash('#watch/aaaa')).toEqual({ kind: 'view', view: 'watch', id: 'AAAA' })
+    expect(parseHash('#watch/brk.b')).toEqual({ kind: 'view', view: 'watch', id: 'BRK.B' })
   })
   it('old research and cn hashes fall back to home', () => {
     for (const hash of ['#research', '#research/34', '#cn/today', '#cn']) {

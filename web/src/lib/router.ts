@@ -26,7 +26,7 @@ export function parseHash(hash: string): Route {
   }
   if (name === 'watch') {
     try {
-      const ticker = decodeURIComponent(value)
+      const ticker = decodeURIComponent(value).toUpperCase()
       if (TICKER.test(ticker)) return { kind: 'view', view: 'watch', id: ticker }
     } catch { return home }
   }
