@@ -43,7 +43,7 @@
 | 036 | v3.2.1：`v3_tool_calls` 加 `result JSONB`（可空）与 `truncated BOOLEAN NOT NULL DEFAULT FALSE`。历史行 `result` 为 NULL、`truncated` 为 false，不回填；仍只追加。两列均用 `ADD COLUMN IF NOT EXISTS`，可重跑。2026-11-09 已在真实库执行（先于新代码重载），记录见下文 | v3 |
 | 037 | v3.3（spec §11）：新建 `v3_rotations`（换仓记录：交易日、来源 `brief` / `chat`、候选、结论 `hold` / `half` / `full`、选定的 A（计划与股票）、理由、A 的问题、反证、对那笔账的回应、引用、当时摆出的整张比较表 `snapshot`、卖出股数与 B 的股数、`request_id` 唯一；半仓或全仓的约束：A、卖出股数、买入股数都有且 `weakness` 与 `cost_response` 非空；部分唯一索引 `uq_v3_rotations_brief_once`：简报来源每个交易日一行；只追加，已加进 `tests/test_no_update_on_append_only_tables.py` 的清单）；`v3_plans` 加 `sell_quantity`、`rotation_id`、`funded_by_rotation_id`、`stop_quantity_stale`，部分唯一索引 `uq_v3_plans_funded_by_rotation`（一次换仓只供一份 B 的计划），`sell_instruction` 约束放开到 `rotation`，新约束 `v3_plans_rotation_check`（`sell_instruction = 'rotation'` ⇔ 有 `rotation_id` ⇔ 有 `sell_quantity`，三列必须同一条 UPDATE 一起改）；`v3_plan_events` 的事件约束加 `rotation_instruction`、`rotation_withdrawn`、`rotation_superseded`、`stop_quantity_stale`。可重跑（`IF NOT EXISTS`，约束先 `DROP ... IF EXISTS` 再建）；不改任何旧行、不加种子行。对 v3.2 代码无害（只新增表 / 列、放宽约束）。**已在一次性库验证（`tests/test_migration_037.py`）；2026-11-11 经用户授权已在真实库执行，步骤与记录见下文** | v3 |
 | 038 | v3.4 的 A 股迁移：放宽 `price_bars`、`news_items`、`earnings_dates` 的来源与 `data_fetch_runs` 的数据族约束，`price_bars` 加可空列 `prev_close`、`cash_dividend`，新建 `announcements`、`suspensions`，`v3_plans` 加可空列 `confirmed_stop_quantity`；对美股与 A 股（schema `cn`）两套表都执行。2026-11-12 已在真实库执行。v3.4 已于 2026-11-19 撤销，038 由 039 撤销；文件按「只增不改」保留。v3.4 期间真实库操作的执行记录（v3.4 上线前备份的大小与 sha256、阶段一 `migrate --market cn`、038 的 R0 / R1）随运维文档恢复到 `eee5c8c` 的版本而不在本页：038 的 R0 / R1 与阶段一的步骤见 `git show cfd5062:docs/operations/migrations-and-backup.md`，阶段一备份的大小与 sha256 及其执行记录见 `git show cfd5062:docs/operations/local-service.md` | v3.4（已撤销） |
-| 039 | v3.3.2（[spec](../specs/2026-11-19-a-share-removal-design.md) §5.2）：撤销 A 股。单事务、可重跑：`DROP SCHEMA IF EXISTS cn CASCADE`（A 股那套表）；删除 038 加的 `announcements`、`suspensions` 与 `price_bars.prev_close`、`price_bars.cash_dividend`、`v3_plans.confirmed_stop_quantity`；`price_bars.source`（`yfinance`、`stooq`）、`news_items.source`（`yfinance`、`sec_8k`）、`earnings_dates.source`（`yfinance`、`nasdaq`）、`data_fetch_runs.family`（`bars`、`news`、`sec_filings`、`fred`、`universe`、`earnings`、`fundamentals`、`sec_text`、`sector`）四条约束恢复到 038 之前的定义。跑完之后美股表结构与只跑 001–037 时一致（`tests/test_migration_039.py`）。**保护**：删除之前检查美股表，`announcements` / `suspensions` 有行、`prev_close` / `cash_dividend` 有非空值，或四张表里出现只有 038 才允许的取值，就报错中止，整个迁移不生效；A 股那套表有数据是预期的，不拦，靠先整库备份。**已在一次性库验证；真实库未执行，需用户单独授权，步骤见下文** | v3 |
+| 039 | v3.3.2（[spec](../specs/2026-11-19-a-share-removal-design.md) §5.2）：撤销 A 股。单事务、可重跑：`DROP SCHEMA IF EXISTS cn CASCADE`（A 股那套表）；删除 038 加的 `announcements`、`suspensions` 与 `price_bars.prev_close`、`price_bars.cash_dividend`、`v3_plans.confirmed_stop_quantity`；`price_bars.source`（`yfinance`、`stooq`）、`news_items.source`（`yfinance`、`sec_8k`）、`earnings_dates.source`（`yfinance`、`nasdaq`）、`data_fetch_runs.family`（`bars`、`news`、`sec_filings`、`fred`、`universe`、`earnings`、`fundamentals`、`sec_text`、`sector`）四条约束恢复到 038 之前的定义。跑完之后美股表结构与只跑 001–037 时一致（`tests/test_migration_039.py`）。**保护**：删除之前检查美股表，`announcements` / `suspensions` 有行、`prev_close` / `cash_dividend` 有非空值，或四张表里出现只有 038 才允许的取值，就报错中止，整个迁移不生效；A 股那套表有数据是预期的，不拦，靠先整库备份。**已在一次性库验证；2026-11-19 经用户授权已在真实库执行，记录见下文** | v3 |
 
 016–031 建出的业务表，除 033 的保留清单外都由 033 删除；033 已于 2026-11-06 在真实库执行，这些表已不在库里。
 
@@ -481,13 +481,13 @@ roadmap 待验收天数按版本顺序中的**当前连续 pending 时期**计�
 - 核对：`v3_rotations` 0 行；索引 `uq_v3_rotations_brief_once`、`uq_v3_plans_funded_by_rotation` 与约束 `v3_rotations_half_full_check`、`v3_plans_rotation_check`、`v3_plans_sell_instruction_check`、`v3_plan_events_event_check` 都在；`v3_plans` 四个新列都在，`stop_quantity_stale` 不可空默认 false；`v3_plans` 仍 7 行；`schema_migrations` 37 行；`facts show` 照常。
 - 回滚点：上面的备份；未使用。
 
-## 039 与 v3.3.2 上线五步（需用户逐步授权，未执行）
+## 039 与 v3.3.2 上线五步（前三步已执行，后两步待做）
 
-**状态：v3.3.2 的代码与测试已在 `main`；下面五步一步都没有执行，每一步需用户单独授权。** 依据 [v3.3.2 设计](../specs/2026-11-19-a-share-removal-design.md) §5.3 与 [实施 plan](../plans/2026-11-19-a-share-removal.md) 的「上线」一节（下文照抄）。038 已于 2026-11-12 在真实库执行，039 撤销它。
+**状态：2026-11-19 经用户授权（「1–3 步一并授权」）做了上线前的账户快照与第 1–3 步，核对全部通过；第 4 步（清理仓库之外的 A 股产物）待用户授权，第 5 步观察中；执行记录见本节末。下面的步骤说明写于执行之前，原文保留。** 依据 [v3.3.2 设计](../specs/2026-11-19-a-share-removal-design.md) §5.3 与 [实施 plan](../plans/2026-11-19-a-share-removal.md) 的「上线」一节（下文照抄）。038 已于 2026-11-12 在真实库执行，039 撤销它。
 
-**第 2 步执行之前，数据库测试只能指向一次性测试库。** 测试夹具的迁移清单现在包含 039，而 039 里有 `DROP SCHEMA IF EXISTS cn CASCADE`；如果测试的连接串指向真实库，会在备份之前把真实库里 A 股那套表删掉。
+**第 2 步执行之前，数据库测试只能指向一次性测试库**（039 已于 2026-11-19 在真实库执行，`cn` 已不存在，这条不再有后果）**。** 测试夹具的迁移清单现在包含 039，而 039 里有 `DROP SCHEMA IF EXISTS cn CASCADE`；如果测试的连接串指向真实库，会在备份之前把真实库里 A 股那套表删掉。
 
-**过渡期已经开始，页面对话现在没有工具。** 常驻的页面服务进程里还是 v3.4 的代码：每轮页面对话写 `.pi/mcp.json` 时，工具面进程的参数带 `--market <市场>`（v3.4 的 `investment_assistant/runtime/mcpconfig.py`，见 `git show cfd5062:investment_assistant/runtime/mcpconfig.py`）；agent 随后从磁盘上已恢复的代码启动 `python -m investment_assistant.toolsurface`，它的参数解析（`investment_assistant/toolsurface/__main__.py` 的 `parse_args`）不认 `--market`，直接退出。所以从提交 `03d97e6` 起到第 3 步做完之前：不要用页面对话（拿不到任何工具）；其余页面仍是 v3.4 的旧前端；不要在页面上记成交。每日任务不受影响（每次从磁盘起新进程，恢复后的代码写 `mcp.json` 时不带 `--market`）。
+**过渡期页面对话没有工具**（过渡期从 2026-11-19 12:32 提交 `03d97e6` 起，到 13:35 第 3 步重载页面服务为止，已结束）**。** 常驻的页面服务进程里还是 v3.4 的代码：每轮页面对话写 `.pi/mcp.json` 时，工具面进程的参数带 `--market <市场>`（v3.4 的 `investment_assistant/runtime/mcpconfig.py`，见 `git show cfd5062:investment_assistant/runtime/mcpconfig.py`）；agent 随后从磁盘上已恢复的代码启动 `python -m investment_assistant.toolsurface`，它的参数解析（`investment_assistant/toolsurface/__main__.py` 的 `parse_args`）不认 `--market`，直接退出。所以从提交 `03d97e6` 起到第 3 步做完之前：不要用页面对话（拿不到任何工具）；其余页面仍是 v3.4 的旧前端；不要在页面上记成交。每日任务不受影响（每次从磁盘起新进程，恢复后的代码写 `mcp.json` 时不带 `--market`）。
 
 第 1–3 步尽快做，并在同一个时段做完，避开北京时间 11:15–12:30。如果页面要早点能用，第 3 步可以先于第 1–2 步做，两种顺序都安全：恢复后的代码已在停在 038 的表上验证过（`03d97e6` 时测试夹具的迁移清单以 038 结尾，金样 `tests/test_us_golden.py` 与一次性库全量都通过）；反过来，039 执行之后、第 3 步之前，内存里的 v3.4 服务的美股路径也照常工作（`plan_repo.confirmed_quantity_supported` 先查 `v3_plans.confirmed_stop_quantity` 这一列在不在，不在就不读不写）。每做完一步，把结果记进本节末的「执行记录」。
 
@@ -559,7 +559,16 @@ find "$HOME/Library/Application Support/investment-assistant" -maxdepth 2 -name 
 
 **回滚。** 数据库：停服务后 `pg_restore --single-transaction --clean --if-exists -d "$INVESTMENT_ASSISTANT_DATABASE_URL" .local/v3/backup-before-039.dump`（会丢掉备份之后的所有写入；`--single-transaction` 让恢复中途失败时整体回滚，不会留下恢复了一半的库）。代码：`git restore --source=pre-a-share-removal --staged --worktree -- .` 后作为一个新提交提交，再重建前端、重载服务；第 5 步删掉本地标签 `pre-a-share-removal` 之后，改用它指向的提交 `cfd5062`（`--source=cfd5062`）。
 
-**执行记录**：（未执行。每做完一步在这里补记日期、命令输出、备份的大小与 sha256、两次行数核对的结果。）
+**执行记录（2026-11-19，北京时间 13:31–13:36，用户授权「1–3 步一并授权」）**
+
+| 步骤 | 结果 |
+| --- | --- |
+| 之前：账户快照 | 13:33 `GET /api/account` 200（未启用 Basic 认证），存为 `.local/v3/before-039-account.json`（2,123 字节）。开始前确认没有每日任务或 `facts run` 在跑 |
+| 1. 整库备份 | `.local/v3/backup-before-039.dump`（19,826,832 字节，sha256 `bce3c28284035397b12ff37f7ee3206bb6e8386435670181a7f3c4ee82ee2822`）；服务端与 `pg_dump` 都是 17.10；`pg_restore --list` 可读，清单存为 `backup-before-039.list`，其中 ` cn ` 271 行，`public` 与 `cn` 的表数据各 33 项 |
+| 2. 执行迁移 039 | 执行前（`.local/v3/before-039.txt`）：`price_bars` 42,681、`v3_plans` 8、`v3_trades` 6、`v3_plan_events` 40、`v3_candidates` 280、`v3_runs` 17、`v3_cash_flows` 2、`v3_briefs` 9、`v3_rotations` 5、`v3_holding_reviews` 18，`schema_migrations` 38 行，没有挂起的事务。`migrate` 输出 `{"applied": ["039_drop_a_share.sql"], "count": 1}`（`.local/v3/migrate-039.txt`）。执行后（`.local/v3/after-039.txt`）：十张表的行数与执行前逐项相同，`schema_migrations` 39 行；`to_regnamespace('cn') IS NULL` 为真；四条约束的取值与 spec §5.2 一致；`announcements`、`suspensions` 不存在，`prev_close`、`cash_dividend`、`confirmed_stop_quantity` 三列不存在 |
+| 3. 重建前端并重载 | 13:35 `npm run build` 成功（`web/dist` 里搜不到 `X-Market`）；`launchctl kickstart -k` 后服务 `state = running`、pid 72276；首页 200；`GET /api/account` 存为 `.local/v3/after-039-account.json`，与操作前的快照逐字节相同（`cmp`）；`/api/markets` 404；浏览器里顶栏没有市场开关，打开 `#cn/today` 落到首页、控制台无错误。**没有核对的一项**：没有在页面上实际发一轮对话确认工具可调（会往对话记录里写一轮），只确认了磁盘上的 `runtime/mcpconfig.py` 不带 `--market`；待用户下次使用页面对话时确认 |
+| 4. 清理仓库之外的 A 股产物 | 未执行，待用户授权 |
+| 5. 观察 | 进行中：等下一次美股定时简报（2026-11-20 11:30） |
 
 ## 一次性测试库
 
