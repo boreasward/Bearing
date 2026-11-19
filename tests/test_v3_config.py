@@ -78,7 +78,6 @@ def test_v3_2_ranges(tmp_path):
 
 def test_v3_3_defaults(tmp_path):
     cfg = load_config(tmp_path / "missing.json")
-    assert cfg.workbench.total_cap == 0.6
     assert cfg.v3.rotation_cooldown_sessions == 5
     assert cfg.v3.rotation_min_fill == 0.5
     assert cfg.v3.rotation_fee_trades == 20
@@ -122,6 +121,51 @@ def test_example_config_matches_the_v3_3_defaults(tmp_path):
     example = load_config(Path(__file__).resolve().parents[1] / "config" / "investment-assistant.example.json")
     assert example.workbench.total_cap == 0.6
     assert example.v3.rotation_horizons == (5, 10, 20) and example.v3.rotation_fee_trades == 20
+
+
+def test_total_cap_default_is_point_eight(tmp_path):
+    assert load_config(tmp_path / "missing.json").workbench.total_cap == 0.8
+    assert load_config(_write(tmp_path, {"workbench": {"total_cap": 0.5}})).workbench.total_cap == 0.5
+
+
+def test_removed_looking_keys_in_a_user_file_do_not_break_loading(tmp_path):
+    path = _write(
+        tmp_path,
+        {"v3": {"top_n": 3, "rotation_min_fill": 0.4, "no_such_key": 1}, "workbench": {"no_such_key": 1}, "extra": {}},
+    )
+    cfg = load_config(path)
+    assert cfg.v3.top_n == 3 and cfg.v3.rotation_min_fill == 0.4
+    assert cfg.workbench.total_cap == 0.8 and cfg.v3.watch_cap == 30
+
+
+def test_v3_5_defaults_and_overrides(tmp_path):
+    cfg = load_config(tmp_path / "missing.json")
+    assert (cfg.v3.watch_cap, cfg.v3.signal_horizons, cfg.v3.signal_min_sample, cfg.v3.signals) == (
+        30,
+        (5, 10, 20),
+        10,
+        {},
+    )
+    ok = {"watch_cap": 200, "signal_horizons": [3, 7], "signal_min_sample": 100, "signals": {"stop_buffer_atr": 0.5}}
+    cfg = load_config(_write(tmp_path, {"v3": ok}))
+    assert (cfg.v3.watch_cap, cfg.v3.signal_horizons, cfg.v3.signal_min_sample) == (200, (3, 7), 100)
+    assert cfg.v3.signals == {"stop_buffer_atr": 0.5}
+
+
+def test_v3_5_ranges(tmp_path):
+    horizons = r"v3\.signal_horizons must be 1-5 ascending integers in \[1, 60\]"
+    for bad, message in (
+        ({"watch_cap": 0}, r"v3\.watch_cap must be in \[1, 200\]"),
+        ({"watch_cap": 201}, r"v3\.watch_cap must be in \[1, 200\]"),
+        ({"signal_min_sample": 0}, r"v3\.signal_min_sample must be in \[1, 100\]"),
+        ({"signal_min_sample": 101}, r"v3\.signal_min_sample must be in \[1, 100\]"),
+        ({"signal_horizons": []}, horizons),
+        ({"signal_horizons": [10, 5]}, horizons),
+        ({"signal_horizons": [5, 61]}, horizons),
+        ({"signals": [1]}, r"v3\.signals must be an object"),
+    ):
+        with pytest.raises(ValueError, match=message):
+            load_config(_write(tmp_path, {"v3": bad}))
 
 
 def test_file_overrides_and_validation(tmp_path):

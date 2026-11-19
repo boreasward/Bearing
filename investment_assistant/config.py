@@ -37,13 +37,14 @@ class WorkbenchConfig:
 
     risk_pct: float = 0.01
     single_cap: float = 0.25
-    total_cap: float = 0.6
+    total_cap: float = 0.8
 
 
 @dataclass(frozen=True)
 class V3Config:
     """v3 agent-first phase parameters (v3 spec §15.6); the v3.1 keys follow the v3.1 design §14
-    the v3.2 keys the v3.2 design §12 and the v3.3 keys the v3.3 design §12. Fixed values are the spec's, verbatim."""
+    the v3.2 keys the v3.2 design §12, the v3.3 keys the v3.3 design §12 and the v3.5 keys the v3.5 design §5.
+    Fixed values are the spec's, verbatim."""
 
     top_n: int = 5
     collect_workers: int = 6
@@ -87,6 +88,10 @@ class V3Config:
         "XLC",
     )
     briefs_dir: str = ""
+    watch_cap: int = 30
+    signal_horizons: tuple[int, ...] = (5, 10, 20)
+    signal_min_sample: int = 10
+    signals: dict[str, Any] = field(default_factory=dict)  # overrides of the SignalParams fields
 
 
 @dataclass(frozen=True)
@@ -234,8 +239,24 @@ def _validate_v3(cfg: V3Config) -> V3Config:
         or any(later <= earlier for earlier, later in zip(horizons, horizons[1:]))
     ):
         raise ValueError("v3.rotation_horizons must be 1-5 ascending integers in [1, 60]")
+    if not 1 <= cfg.watch_cap <= 200:
+        raise ValueError("v3.watch_cap must be in [1, 200]")
+    signal_horizons = cfg.signal_horizons
+    if (
+        not isinstance(signal_horizons, (list, tuple))
+        or not 1 <= len(signal_horizons) <= 5
+        or any(type(days) is not int or not 1 <= days <= 60 for days in signal_horizons)
+        or any(later <= earlier for earlier, later in zip(signal_horizons, signal_horizons[1:]))
+    ):
+        raise ValueError("v3.signal_horizons must be 1-5 ascending integers in [1, 60]")
+    if not 1 <= cfg.signal_min_sample <= 100:
+        raise ValueError("v3.signal_min_sample must be in [1, 100]")
+    if not isinstance(cfg.signals, dict):
+        raise ValueError("v3.signals must be an object of SignalParams overrides")
     return replace(
         cfg,
+        signal_horizons=tuple(cfg.signal_horizons),
+        signals=dict(cfg.signals),
         sector_etfs=tuple(str(etf).strip().upper() for etf in cfg.sector_etfs),
         daily_weekdays=tuple(cfg.daily_weekdays),
         rotation_horizons=tuple(cfg.rotation_horizons),

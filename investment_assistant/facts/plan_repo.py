@@ -13,6 +13,7 @@ _PLAN_COLUMNS = (
     "invalidation, counter, refs, agent_session, start_session, reviewed_through, "
     "stop_hit_session, target_hit_session, sell_instruction, ended_session, end_reason, "
     "outcome, research_id, sell_quantity, rotation_id, funded_by_rotation_id, stop_quantity_stale, "
+    "target2, target3, target_sources, stage, tranche_shares, signal_kinds, "
     "created_at, updated_at"
 )
 _EVENT_COLUMNS = "id, plan_id, session, event, reason, before, after, source, refs, created_at"
@@ -34,6 +35,11 @@ _MESSAGE_COLUMNS = (
 ACTIVE = ("pending", "open")
 
 
+def _json_or_none(value):
+    """A nullable jsonb parameter: None stays SQL NULL, anything else is canonical JSON."""
+    return None if value is None else _plan_json(value)
+
+
 def insert_plan(conn, row: dict) -> dict:
     """One row of the plan line; ``status`` defaults to 'pending' and ``kind`` to 'planned'."""
     saved = _one(
@@ -43,10 +49,11 @@ def insert_plan(conn, row: dict) -> dict:
         "valid_until, shares, sizing, warnings, thesis, invalidation, counter, refs, "
         'agent_session, status, kind, "trailing", confirmed_stop_order, start_session, '
         "reviewed_through, stop_hit_session, target_hit_session, sell_instruction, "
-        "ended_session, end_reason, outcome, research_id, funded_by_rotation_id) "
+        "ended_session, end_reason, outcome, research_id, funded_by_rotation_id, "
+        "target2, target3, target_sources, stage, tranche_shares, signal_kinds) "
         "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, "
         "%s::jsonb, %s, %s, %s, %s::jsonb, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, "
-        "%s, %s::jsonb, %s, %s) "
+        "%s, %s::jsonb, %s, %s, %s, %s, %s::jsonb, %s, %s, %s::jsonb) "
         f"RETURNING {_PLAN_COLUMNS}",
         [
             row["session"],
@@ -85,6 +92,12 @@ def insert_plan(conn, row: dict) -> dict:
             _plan_json(row.get("outcome") or {}),
             row.get("research_id"),
             row.get("funded_by_rotation_id"),
+            row.get("target2"),
+            row.get("target3"),
+            _json_or_none(row.get("target_sources")),
+            row.get("stage") or 0,
+            row.get("tranche_shares"),
+            _json_or_none(row.get("signal_kinds")),
         ],
     )
     assert saved is not None  # RETURNING always yields the inserted row
@@ -121,8 +134,15 @@ UPDATABLE = (
     "sell_quantity",
     "rotation_id",
     "stop_quantity_stale",
+    "target2",
+    "target3",
+    "target_sources",
+    "stage",
+    "tranche_shares",
+    "signal_kinds",
 )
-_JSONB_UPDATABLE = ("sizing", "warnings", "outcome")
+_JSONB_UPDATABLE = ("sizing", "warnings", "outcome", "target_sources", "signal_kinds")
+_NULLABLE_JSONB = ("target_sources", "signal_kinds")
 
 
 def _set_clause(fields: dict, allowed: tuple[str, ...], jsonb: tuple[str, ...]) -> tuple[str, list]:
@@ -134,6 +154,9 @@ def _set_clause(fields: dict, allowed: tuple[str, ...], jsonb: tuple[str, ...]) 
         column = f'"{name}"' if name == "trailing" else name  # trailing 是 PostgreSQL 保留字
         if name in jsonb:
             assignments.append(f"{column} = %s::jsonb")
+            if fields[name] is None and name in _NULLABLE_JSONB:
+                params.append(None)  # SQL NULL cast to jsonb, not the JSON null
+                continue
             value = fields[name] if fields[name] is not None else ([] if name == "warnings" else {})
             params.append(_plan_json(value))
         else:

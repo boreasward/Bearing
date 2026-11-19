@@ -118,8 +118,8 @@ class WatchlistConflict(ValueError):
 
 
 _WATCHLIST_UNSET = object()
-_WATCHLIST_FIELDS = ("status", "thesis", "tags")
-_WATCHLIST_DEFAULTS = {"status": "active", "thesis": None, "tags": []}
+_WATCHLIST_FIELDS = ("status", "thesis", "tags", "industry", "chain_note")
+_WATCHLIST_DEFAULTS = {"status": "active", "thesis": None, "tags": [], "industry": None, "chain_note": None}
 
 
 def _normalize_watchlist_ticker(ticker: str) -> str:
@@ -138,9 +138,14 @@ def upsert_watchlist_item(
     status=_WATCHLIST_UNSET,
     thesis=_WATCHLIST_UNSET,
     tags=_WATCHLIST_UNSET,
+    industry=_WATCHLIST_UNSET,
+    chain_note=_WATCHLIST_UNSET,
     expected_updated_at=None,
 ) -> dict[str, Any]:
-    """Insert or partially update one watchlist row (recovered from commit d082400, spec §10)."""
+    """Insert or partially update one watchlist row (recovered from commit d082400, spec §10).
+
+    A field left out stays as it is; ``industry`` and ``chain_note`` (v3.5, migration 040) are written to the
+    row but not part of the returned dict, whose keys stay the ones of the original watchlist columns."""
     payload: dict[str, Any] = {"ticker": _normalize_watchlist_ticker(ticker)}
     for field in _WATCHLIST_FIELDS:
         value = locals()[field]
@@ -179,8 +184,8 @@ def upsert_watchlist_item(
         else:
             # pi-lens-ignore: python-sql-injection -- 同上：字段名固定，值全部参数化
             cur.execute(
-                f"""INSERT INTO watchlist_items(ticker,status,thesis,tags)
-                VALUES (%(ticker)s,%(status)s,%(thesis)s,%(tags)s)
+                f"""INSERT INTO watchlist_items(ticker,status,thesis,tags,industry,chain_note)
+                VALUES (%(ticker)s,%(status)s,%(thesis)s,%(tags)s,%(industry)s,%(chain_note)s)
                 ON CONFLICT(ticker) DO UPDATE SET {assignments}, updated_at=clock_timestamp()
                 RETURNING ticker,status,thesis,tags,created_at,updated_at""",
                 payload,
@@ -189,6 +194,13 @@ def upsert_watchlist_item(
     if row is None:
         raise WatchlistConflict("关注记录已修改或删除，请重新读取后再编辑")
     return dict(zip(["ticker", "status", "thesis", "tags", "created_at", "updated_at"], row))
+
+
+def count_watchlist_items(conn) -> int:
+    """How many names are on the watchlist; only ``active`` rows count toward the cap (spec §5.1)."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT count(*) FROM watchlist_items WHERE status = 'active'")
+        return int(cur.fetchone()[0])
 
 
 def delete_watchlist_item(conn, ticker: str) -> dict[str, Any]:
