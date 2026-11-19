@@ -95,12 +95,15 @@ def review_plans(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConf
     return {"changes": changes, "unchecked": unchecked, "errors": errors}
 
 
+def _trade_day(trade: dict) -> date:
+    return trade["executed_at"].astimezone(NY).date()
+
+
 def _holding_on(trades: list[dict], splits: list, day: date) -> tuple[Decimal, Decimal]:
     """Average cost and shares held at the end of ``day`` (trades executed on a New York date up to it, splits
-    folded the same way as for today's position); zero when nothing is held or the records do not add up. The
-    tranche base of the staged exits is the holding of the day the first target is reached (spec §5.5), so a
+    folded the same way as for today's position); zero when nothing is held or the records do not add up. A
     back-filled review must not see later buys and sells."""
-    upto = [trade for trade in trades if trade["executed_at"].astimezone(NY).date() <= day]
+    upto = [trade for trade in trades if _trade_day(trade) <= day]
     try:
         position = build(upto, splits=splits)["position"]
     except PositionError:
@@ -108,6 +111,30 @@ def _holding_on(trades: list[dict], splits: list, day: date) -> tuple[Decimal, D
     if position is None:
         return Decimal(0), Decimal(0)
     return position["avg_cost"], position["quantity"]
+
+
+def _tranche_base(trades: list[dict], splits: list, day: date) -> int | None:
+    """The shares held at the open of ``day`` — the base of a staged-exit tranche (spec §5.5): the position after
+    the previous sessions' trades plus the buys of ``day`` itself (its sells are not taken off: a limit order that
+    filled that day is offset against the instruction instead, see ``_sold_since``). None when the records do not
+    add up (a sell beyond the position), so the tranche stays empty rather than becoming zero."""
+    seen = [t for t in trades if _trade_day(t) < day or (_trade_day(t) == day and t["side"] == "buy")]
+    try:
+        position = build(seen, splits=splits)["position"]
+    except PositionError:
+        return None
+    return 0 if position is None else int(position["quantity"] / factor_after(splits, day))
+
+
+def _sold_since(trades: list[dict], splits: list, day: date) -> int:
+    """Shares sold with a New York trade date on or after ``day`` (recorded, not voided), in the share basis of
+    ``day``. They offset the tranche due on ``day`` (spec §5.5: a limit order placed beforehand and filled)."""
+    total = Decimal(0)
+    for trade in trades:
+        if trade["side"] != "sell" or trade.get("voided_at") is not None or _trade_day(trade) < day:
+            continue
+        total += Decimal(trade["quantity"]) * factor_after(splits, _trade_day(trade)) / factor_after(splits, day)
+    return int(total)
 
 
 def _review_one(
@@ -166,8 +193,11 @@ def _review_one(
             bars=day_bars,
             avg_cost=price_as_of(avg_cost, splits, day),
             quantity=int(quantity / factor_after(splits, day)),
+            base_quantity=_tranche_base(trades, splits, day),
+            sold_since=_sold_since(trades, splits, day),
             params=params,
             changes=changes,
+            unchecked=unchecked,
         )
     while pending_splits and pending_splits[0][0] <= session:  # 最后一根日线之后、session 之内的拆股
         split_day, factor = pending_splits.pop(0)
@@ -213,11 +243,18 @@ def _holding_day(
     bars: list[dict],
     avg_cost: Decimal,
     quantity: int,
+    base_quantity: int | None,
+    sold_since: int,
     params,
     changes: list,
+    unchecked: list,
 ) -> dict:
     history = [row for row in bars if row["price_date"] <= day]
-    signals = {signal["kind"]: signal for signal in signals_on(history, params=params)}
+    # 趋势破坏的「十日内不重复」只数买入当天及之后：买入之前的那次不吞掉持仓的第一次（v3.5 spec §7 第 14 条）
+    signals = {
+        signal["kind"]: signal
+        for signal in signals_on(history, params=params, repeat_since=plan["start_session"])
+    }
     trend_break = signal_reason(signals["trend_break"]) if "trend_break" in signals else None
     result = plan_line.holding_check(
         plan=plan,
@@ -228,7 +265,11 @@ def _holding_day(
         trend_break=trend_break,
         swing_low=_swing_low_after_target3(conn, plan, history, params.swing_k),
         atr=price_indicators.atr14(history),
+        base_quantity=base_quantity,
+        sold_since=sold_since,
     )
+    if result["tranche_unknown"] and plan["ticker"] not in unchecked:
+        unchecked.append(plan["ticker"])  # 账本对不上，每档股数没法定：留空等之后补对，并在结果里标出来
     fields: dict = {
         "reviewed_through": day,
         "stop": result["stop"],

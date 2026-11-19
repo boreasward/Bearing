@@ -29,6 +29,7 @@ NEXT_ACTION_TEXT = {
 }
 _SELL_REASON = {"thesis_broken": "论点失效", "trend_broken": "趋势破坏"}
 STOP_BELOW_SWING_ATR = Decimal("0.25")  # 阶段 3：止损抬到最近确认的波段低点下方 0.25 ATR
+SAME_AS_HELD = object()  # holding_check 的 base_quantity 缺省：每档的基数就取传入的持仓（逐日推演没有账本）
 
 
 def pending_check(*, plan: dict, bar: dict | None, earnings: dict | None, session: date) -> dict | None:
@@ -61,6 +62,8 @@ def holding_check(
     trend_break: str | None,
     swing_low: Decimal | None,
     atr: Decimal | None,
+    base_quantity: int | None | object = SAME_AS_HELD,
+    sold_since: int = 0,
 ) -> dict:
     """One trading day of the staged exits (v3.5 spec §5.5). The incoming `plan` carries the stop in
     effect today (set at yesterday's close); a raised stop applies from the next session. The order
@@ -71,6 +74,12 @@ def holding_check(
     low. A target sell is added to ``sell_quantity`` (one tranche per target 1 and 2, never more than
     is held and never the last share); target events carry the shares in ``after`` and no separate
     ``sell_instruction`` event. A missing bar marks the plan unchecked and changes nothing.
+
+    ``quantity`` is what is held at today's close (it caps the sale). ``base_quantity`` is the holding at the open
+    of today, the base of the tranche when this is the first target day; ``None`` means the records do not add up
+    — the tranche stays empty (``tranche_unknown`` in the result) and no sale is added until a later day can set
+    it. ``sold_since`` is the shares already sold with a New York trade date on or after today (a limit order
+    placed beforehand and recorded before this review): it offsets the tranches due today, never below zero.
     """
     stop = plan["stop"]
     stage = plan.get("stage") or 0
@@ -90,6 +99,7 @@ def holding_check(
     events: list[dict] = []
     entry_day = session == plan["start_session"]
     protected = instruction in ("thesis_broken", "trend_broken")
+    tranche_unknown = False
 
     def result() -> dict:
         return {
@@ -100,6 +110,7 @@ def holding_check(
             "sell_instruction": instruction,
             "sell_quantity": sell_quantity,
             "unchecked": False,
+            "tranche_unknown": tranche_unknown,
         }
 
     # 1. 止损：起算日只看收盘（最低价可能在买入之前）；出局的这一天不再认目标位
@@ -115,17 +126,23 @@ def holding_check(
     trend_broken_today = trend_break is not None
     if trend_broken_today:
         if instruction not in ("thesis_broken", "trend_broken"):
+            replaced = (
+                {"sell_instruction": "target", "sell_quantity": int(sell_quantity or 0)}
+                if instruction == "target"
+                else {}
+            )  # 顶掉的目标位卖出指令与股数留在事件里
             instruction, sell_quantity = "trend_broken", None
             events.append(
                 {
                     "event": "sell_instruction",
                     "reason": trend_break,
-                    "before": {},
+                    "before": replaced,
                     "after": {"sell_instruction": "trend_broken"},
                 }
             )
     # 3. 目标位（买入当天不认）
     if not trend_broken_today and not entry_day:
+        pool = max(int(sold_since), 0)  # 已卖的股数，先冲第一档、再冲第二档
         for number, key, event in (
             (1, "target1", "target_hit"),
             (2, "target2", "target2_hit"),
@@ -138,11 +155,18 @@ def holding_check(
             sold = 0
             if number <= 2:
                 if tranche is None:
-                    tranche = tranche_shares(quantity)
-                if not protected:
+                    basis = quantity if base_quantity is SAME_AS_HELD else base_quantity
+                    if basis is None:
+                        tranche_unknown = True  # 持仓算不出来：留空，之后哪天能算了再定
+                    else:
+                        tranche = tranche_shares(int(basis))
+                if tranche is not None and not protected:
+                    offset = min(pool, tranche)
+                    pool -= offset
+                    due = tranche - offset
                     current = int(sell_quantity) if instruction == "target" and sell_quantity is not None else 0
-                    total = min(quantity - 1, current + tranche)  # 不超过持有，也不卖掉最后一股
-                    if tranche > 0 and total > current:
+                    total = min(quantity - 1, current + due)  # 不超过持有，也不卖掉最后一股
+                    if due > 0 and total > current:
                         sold = total - current
                         instruction, sell_quantity = "target", total
             events.append(

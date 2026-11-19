@@ -11,6 +11,7 @@ previous ``no_repeat_sessions`` sessions (all five kinds). Stops are rounded to 
 from __future__ import annotations
 
 from dataclasses import dataclass, fields
+from datetime import date
 from decimal import Decimal
 from typing import Any
 
@@ -308,12 +309,16 @@ def _raw(s: Series, kind: str, t: int) -> Hit | str:
     return _RAW[kind](s, t) if t >= 0 else "history"
 
 
-def signals_on(bars: list[dict], *, params: SignalParams = SignalParams()) -> list[dict]:
+def signals_on(bars: list[dict], *, params: SignalParams = SignalParams(), repeat_since: date | None = None) -> list[dict]:
     """The signals that appear on the last bar's session, buy signals in ``BUY_KINDS`` order, then holding ones.
 
     A signal of any kind appears only if its raw condition holds today and held on none of the previous
     ``no_repeat_sessions`` sessions. This does not apply the trend-insufficient gate of the check-up (no signals
     when the history gives no trend): callers should use ``checkup()``.
+
+    ``repeat_since`` (a holding's start session) limits the no-repeat look-back of the trend break to sessions on or
+    after that date, so a raw break before the purchase cannot swallow the first one after it; the other kinds and
+    the default (the watchlist check-up) keep the plain rule.
     """
     if not bars:
         return []
@@ -323,7 +328,12 @@ def signals_on(bars: list[dict], *, params: SignalParams = SignalParams()) -> li
         today = _raw(s, kind, t)
         if isinstance(today, str):
             continue
-        if any(not isinstance(_raw(s, kind, t - back), str) for back in range(1, params.no_repeat_sessions + 1)):
+        since = repeat_since if kind == "trend_break" else None
+        if any(
+            not isinstance(_raw(s, kind, t - back), str)
+            for back in range(1, params.no_repeat_sessions + 1)
+            if since is None or t - back < 0 or s.dates[t - back] >= since
+        ):
             continue
         out.append({"kind": kind, "stop": today[1], "facts": today[0]})
     return out

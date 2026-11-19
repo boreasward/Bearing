@@ -1,10 +1,8 @@
-"""Plan math the v3 tool surface uses: ATR, levels, validity, earnings flags, sizing, level validation."""
+"""Plan math the v3 tool surface uses: ATR, levels, validity, earnings flags, sizing."""
 
 import uuid
 from datetime import date
 from decimal import Decimal
-
-import pytest
 
 from investment_assistant.config import WorkbenchConfig
 from investment_assistant.derivation.indicators.price import atr14
@@ -197,37 +195,3 @@ def test_size_no_equity():
     assert sizing["shares"] is None
     assert sizing["per_share_risk"] == Decimal(6)
     assert sizing["short"] is False and sizing["short_amount"] is None
-
-
-def test_validate_levels_rejects():
-    good = {
-        "entry_low": "98.5",
-        "entry_high": "101.5",
-        "stop": "94",
-        "target1": "112",
-        "target2": "116",
-        "target3": "120",
-    }
-    levels = plans.validate_levels(good)
-    assert levels == {
-        "entry_low": Decimal("98.5"),
-        "entry_high": Decimal("101.5"),
-        "stop": Decimal(94),
-        "target1": Decimal(112),
-        "target2": Decimal(116),
-        "target3": Decimal(120),
-    }
-    with pytest.raises(ValueError):
-        plans.validate_levels({**good, "stop": "abc"})
-    with pytest.raises(ValueError):
-        plans.validate_levels({**good, "entry_low": "-1"})
-    with pytest.raises(ValueError):
-        plans.validate_levels({**good, "entry_low": "102"})
-    with pytest.raises(ValueError):
-        plans.validate_levels({**good, "stop": "99"})
-    with pytest.raises(ValueError):
-        plans.validate_levels({**good, "target2": "111"})
-    with pytest.raises(ValueError):
-        plans.validate_levels({**good, "target3": "116"})
-    with pytest.raises(ValueError):
-        plans.validate_levels({k: v for k, v in good.items() if k != "target3"})

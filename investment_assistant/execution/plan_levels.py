@@ -1,4 +1,4 @@
-"""Trade plan math: rule levels, validity, earnings flags, sizing, level validation.
+"""Trade plan math: rule levels, validity, earnings flags, sizing.
 
 Pure functions; SQL and transactions live elsewhere. Levels are rounded to cents half-up.
 """
@@ -6,7 +6,7 @@ Pure functions; SQL and transactions live elsewhere. Levels are rounded to cents
 from __future__ import annotations
 
 from datetime import date
-from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import ROUND_FLOOR, ROUND_HALF_UP, Decimal
 from typing import Any
 
 from investment_assistant.config import WorkbenchConfig
@@ -20,7 +20,6 @@ VALID_SESSIONS = 3
 EARNINGS_WARN_SESSIONS = 10
 
 CENT = Decimal("0.01")
-LEVEL_KEYS = ("entry_low", "entry_high", "stop", "target1", "target2", "target3")
 
 
 def _dec(value: Any) -> Decimal:
@@ -46,14 +45,6 @@ def rule_levels(ref_price: Decimal, atr: Decimal) -> dict[str, Decimal]:
         "stop": _cent(ref_price - STOP_ATR * atr),
         "target1": _cent(ref_price + TARGET_ATR * atr),
     }
-
-
-def levels_ordered(levels: dict[str, Decimal]) -> bool:
-    """stop < entry_low <= entry_high < target1 < target2 < target3; a target that is absent is skipped."""
-    if not levels["stop"] < levels["entry_low"] <= levels["entry_high"] < levels["target1"]:
-        return False
-    chain = [levels[key] for key in ("target1", "target2", "target3") if key in levels]
-    return all(low < high for low, high in zip(chain, chain[1:]))
 
 
 def validity(signal_date: date, sessions: int = VALID_SESSIONS) -> tuple[date, date]:
@@ -151,19 +142,3 @@ def size(
         },
         invalid,
     )
-
-
-def validate_levels(raw: dict[str, Any]) -> dict[str, Decimal]:
-    """User-submitted levels: numeric, finite, positive and strictly ordered."""
-    levels: dict[str, Decimal] = {}
-    for key in LEVEL_KEYS:
-        try:
-            value = _dec(raw[key])
-        except (InvalidOperation, TypeError, KeyError):
-            raise ValueError(f"{key} must be a number") from None
-        if not value.is_finite() or value <= 0:
-            raise ValueError(f"{key} must be a positive number")
-        levels[key] = value
-    if not levels_ordered(levels):
-        raise ValueError("levels must satisfy stop < entry_low <= entry_high < target1 < target2 < target3")
-    return levels

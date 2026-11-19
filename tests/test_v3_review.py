@@ -5,7 +5,7 @@ exits (three targets, the trend break, the trail after the third target) and the
 from datetime import UTC, date, datetime
 from decimal import Decimal as D
 
-from bars_support import lower_high_bars, uptrend_closes
+from bars_support import UPTREND_HEAD, lower_high_bars, uptrend_closes
 from checkup_support import store
 
 from investment_assistant.config import AssistantConfig
@@ -656,39 +656,139 @@ def test_stage_three_stop_stays_at_target_two_when_no_swing_low_followed_the_thi
     assert saved_plan(v3_tx, plan["id"])["stop"] == D(120)
 
 
-def test_back_filled_review_uses_the_holding_of_the_review_day(v3_tx):
-    """补查跨过一笔后来的卖出：第一目标位那天（11-02）持有 30 股，每档 10 股；今天的持仓只剩 10 股，
-    若拿今天的持仓当基数，每档会变成 3 股。"""
-    data_repo.store_bars(
-        v3_tx,
-        "AAA",
-        bars(16, end=D0)
-        + [dict(bars(1, end=D1)[0], open=104.0, high=109.0, low=104.0, close=105.0)]  # 触及第一目标位 108
-        + bars(1, end=D2)
-        + bars(1, end=SESSION),
-        now=NOW,
-    )
-    plan = plan_repo.insert_plan(v3_tx, plan_row("AAA", status="open", start_session=D0, reviewed_through=D0))
-    buy(v3_tx, "AAA", "a-buy", quantity=30)
+def trade(conn, request_id, side, quantity, executed_at, *, ticker="AAA", price=D(100)):
     facts_repo.insert_trade(
-        v3_tx,
+        conn,
         {
-            "request_id": "a-sell",
-            "ticker": "AAA",
-            "side": "sell",
-            "quantity": 20,
-            "price": D(100),
-            "executed_at": datetime(2026, 11, 4, 15, tzinfo=UTC),  # 纽约 11-04：在第一目标位之后
+            "request_id": request_id,
+            "ticker": ticker,
+            "side": side,
+            "quantity": quantity,
+            "price": price,
+            "executed_at": executed_at,
         },
     )
+
+
+T1_DAY_BARS = (
+    bars(16, end=D0)
+    + [dict(bars(1, end=D1)[0], open=104.0, high=109.0, low=104.0, close=105.0)]  # D1 触及第一目标位 108
+    + bars(1, end=D2, close=104.0)  # 止损已抬到成本 100，这天最低 103 不碰
+)
+T2_DAY_BAR = dict(bars(1, end=SESSION)[0], open=104.0, high=116.0, low=104.0, close=112.0)  # 触及第二目标位 115
+
+
+def test_back_filled_review_keeps_the_open_holding_as_base_and_offsets_later_sells(v3_tx):
+    """补查：第一目标位那天（11-02）开盘持有 30 股，每档 10 股；用户随后（11-04）卖掉 20 股并在复查前记下，
+    它冲抵第一档的 10 股，指令自动不再出现——基数仍是 30，不是卖后的 10（若按今天的持仓每档会变成 3 股）。"""
+    data_repo.store_bars(v3_tx, "AAA", T1_DAY_BARS + bars(1, end=SESSION, close=104.0), now=NOW)
+    plan = plan_repo.insert_plan(v3_tx, plan_row("AAA", status="open", start_session=D0, reviewed_through=D0))
+    buy(v3_tx, "AAA", "a-buy", quantity=30)
+    trade(v3_tx, "a-sell", "sell", 20, datetime(2026, 11, 4, 15, tzinfo=UTC))  # 纽约 11-04：在第一目标位之后
     v3_tx.commit()
 
     review(v3_tx)
 
     saved = saved_plan(v3_tx, plan["id"])
     assert (saved["stage"], saved["tranche_shares"]) == (1, 10)
-    assert (saved["sell_instruction"], saved["sell_quantity"]) == ("target", 10)
-    assert events_of(v3_tx, plan["id"], "target_hit")[0]["after"] == {"stage": 1, "sell_shares": 10}
+    assert (saved["sell_instruction"], saved["sell_quantity"]) == (None, None)
+    assert events_of(v3_tx, plan["id"], "target_hit")[0]["after"] == {"stage": 1, "sell_shares": 0}
+
+
+def test_limit_order_filled_on_the_t1_day_offsets_the_tranche_then_t2_gives_a_new_instruction(v3_tx):
+    """持有 9 股，事先挂的限价单在第一目标位当天卖出 3 股并在复查前记下：基数 9（卖出不从基数里减），每档 3 股，
+    被当天已卖的 3 股冲抵，不给指令；第二目标位那天再给一条 3 股的新指令。"""
+    data_repo.store_bars(v3_tx, "AAA", T1_DAY_BARS + [T2_DAY_BAR], now=NOW)
+    plan = plan_repo.insert_plan(v3_tx, plan_row("AAA", status="open", start_session=D0, reviewed_through=D0))
+    buy(v3_tx, "AAA", "a-buy", quantity=9)
+    trade(v3_tx, "a-limit", "sell", 3, datetime(2026, 11, 2, 15, tzinfo=UTC))  # 纽约 11-02：第一目标位当天
+    v3_tx.commit()
+
+    review(v3_tx)
+
+    saved = saved_plan(v3_tx, plan["id"])
+    assert (saved["stage"], saved["tranche_shares"]) == (2, 3)
+    assert (saved["sell_instruction"], saved["sell_quantity"]) == ("target", 3)
+    first, second = events_of(v3_tx, plan["id"], "target_hit")[0], events_of(v3_tx, plan["id"], "target2_hit")[0]
+    assert first["after"] == {"stage": 1, "sell_shares": 0}
+    assert second["after"] == {"stage": 2, "sell_shares": 3}
+
+
+def test_sells_on_or_after_the_t2_day_offset_the_second_tranche(v3_tx):
+    data_repo.store_bars(v3_tx, "AAA", T1_DAY_BARS + [T2_DAY_BAR], now=NOW)
+    plan = plan_repo.insert_plan(v3_tx, plan_row("AAA", status="open", start_session=D0, reviewed_through=D0))
+    buy(v3_tx, "AAA", "a-buy", quantity=9)
+    trade(v3_tx, "a-limit", "sell", 3, datetime(2026, 11, 2, 15, tzinfo=UTC))
+    trade(v3_tx, "a-limit-2", "sell", 1, datetime(2026, 11, 4, 15, tzinfo=UTC))  # 第二目标位当天又卖 1 股
+    v3_tx.commit()
+
+    review(v3_tx)
+
+    saved = saved_plan(v3_tx, plan["id"])
+    assert (saved["sell_instruction"], saved["sell_quantity"]) == ("target", 2)  # 3 - 1
+
+
+def test_buys_on_the_target_day_count_in_the_tranche_base(v3_tx):
+    """基数 = 第一目标位那天开盘的持仓 + 当天的买入：原有 9 股、当天又买 3 股，基数 12，每档 4 股。"""
+    data_repo.store_bars(v3_tx, "AAA", T1_DAY_BARS + bars(1, end=SESSION, close=104.0), now=NOW)
+    plan = plan_repo.insert_plan(v3_tx, plan_row("AAA", status="open", start_session=D0, reviewed_through=D0))
+    buy(v3_tx, "AAA", "a-buy", quantity=9)
+    trade(v3_tx, "a-buy-2", "buy", 3, datetime(2026, 11, 2, 15, tzinfo=UTC))
+    v3_tx.commit()
+
+    review(v3_tx)
+
+    saved = saved_plan(v3_tx, plan["id"])
+    assert (saved["tranche_shares"], saved["sell_quantity"]) == (4, 4)
+
+
+def test_unbuildable_position_leaves_the_tranche_empty_and_says_so(v3_tx):
+    """账本对不上（卖出早于买入，建不出持仓）：第一目标位那天不写 0 股、留空，不给卖出指令；复查结果的 unchecked
+    里带上这只股票一次，之后账本补对了再定。"""
+    data_repo.store_bars(v3_tx, "AAA", T1_DAY_BARS + bars(1, end=SESSION, close=104.0), now=NOW)
+    plan = plan_repo.insert_plan(v3_tx, plan_row("AAA", status="open", start_session=D0, reviewed_through=D0))
+    trade(v3_tx, "a-early-sell", "sell", 5, datetime(2026, 10, 29, 15, tzinfo=UTC))  # 没有买入就卖出
+    buy(v3_tx, "AAA", "a-buy", quantity=30)
+    v3_tx.commit()
+
+    result = review(v3_tx)
+
+    saved = saved_plan(v3_tx, plan["id"])
+    assert saved["stage"] == 1 and saved["tranche_shares"] is None
+    assert (saved["sell_instruction"], saved["sell_quantity"]) == (None, None)
+    assert result["unchecked"] == ["AAA"]
+
+
+def test_trend_break_after_the_purchase_is_not_swallowed_by_a_break_before_it(v3_tx):
+    """日线里 10-29（买入前一天）收盘跌破波段低点 138.5，持仓 10-30 起算；今天（11-04）收盘又跌破新的波段低点
+    134.5。买入之前的那次不算「十个交易日内已出现」，今天仍是持仓的第一次趋势破坏。"""
+    from bars_support import ramp
+
+    shape = bars_shape(ramp(*UPTREND_HEAD, (74, 155), (79, 135), (80, 140), (82, 142), (83, 133)))
+    store(v3_tx, "AAA", shape)
+    plan = _holding(v3_tx, stop=D(100), target1=D(300), target2=D(310), target3=D(320))
+    v3_tx.commit()
+
+    review(v3_tx)
+
+    saved = saved_plan(v3_tx, plan["id"])
+    assert saved["sell_instruction"] == "trend_broken"
+    assert len(events_of(v3_tx, plan["id"], "sell_instruction")) == 1
+
+
+def test_trend_break_replacing_a_target_instruction_records_it_in_before(v3_tx):
+    shape = bars_shape(uptrend_closes((74, 150), (80, 138)))
+    store(v3_tx, "AAA", shape)
+    plan = _holding(v3_tx, stop=D(100), stage=1, tranche_shares=10, target1=D(300), target2=D(310), target3=D(320))
+    plan_repo.update_plan(v3_tx, plan["id"], sell_instruction="target", sell_quantity=10)
+    v3_tx.commit()
+
+    review(v3_tx)
+
+    saved = saved_plan(v3_tx, plan["id"])
+    assert saved["sell_instruction"] == "trend_broken" and saved["sell_quantity"] is None
+    event = events_of(v3_tx, plan["id"], "sell_instruction")[0]
+    assert event["before"] == {"sell_instruction": "target", "sell_quantity": 10}
 
 
 def test_adopted_targets_of_a_cheap_position_sit_above_the_close(v3_tx):

@@ -207,7 +207,9 @@ def bar(low, high, close):
     return {"low": D(str(low)), "high": D(str(high)), "close": D(str(close))}
 
 
-def check(*, plan, bar, quantity=9, avg_cost=D(100), session=TODAY, trend_break=None, swing_low=None, atr=None):
+def check(
+    *, plan, bar, quantity=9, avg_cost=D(100), session=TODAY, trend_break=None, swing_low=None, atr=None, **extra
+):
     return plan_line.holding_check(
         plan=plan,
         bar=bar,
@@ -217,6 +219,7 @@ def check(*, plan, bar, quantity=9, avg_cost=D(100), session=TODAY, trend_break=
         trend_break=trend_break,
         swing_low=swing_low,
         atr=atr,
+        **extra,
     )
 
 
@@ -575,3 +578,66 @@ def test_split_adjust_covers_all_three_targets_and_the_tranche():
     )
     assert after["target1"] == D("18.00") and after["target2"] == D("20.00") and after["target3"] == D("22.00")
     assert before["target3"] == D("44.00") and after["tranche_shares"] == 6
+
+
+# ---- 最终复查修复：事先挂好的限价卖单、持仓算不出来、趋势破坏顶掉目标位指令 ----
+
+
+def test_t1_tranche_base_is_the_holding_at_the_open_not_the_close():
+    """第一目标位那天开盘持有 9 股、限价单当天卖掉 3 股（收盘持有 6）：每档仍是 9 的三分之一，不是 6 的三分之一；
+    当天已卖的 3 股冲抵这一档，不再给卖出指令。"""
+    result = check(plan=plan(), bar=bar(99, 111, 108), quantity=6, base_quantity=9, sold_since=3)
+    assert result["tranche_shares"] == 3 and result["stage"] == 1
+    assert result["sell_instruction"] is None and result["sell_quantity"] is None
+    hit = next(e for e in result["events"] if e["event"] == "target_hit")
+    assert hit["after"] == {"stage": 1, "sell_shares": 0}
+
+
+def test_t1_partial_offset_leaves_the_rest_of_the_tranche():
+    result = check(plan=plan(), bar=bar(99, 111, 108), quantity=8, base_quantity=9, sold_since=1)
+    assert result["tranche_shares"] == 3
+    assert (result["sell_instruction"], result["sell_quantity"]) == ("target", 2)
+    hit = next(e for e in result["events"] if e["event"] == "target_hit")
+    assert hit["after"]["sell_shares"] == 2
+
+
+def test_sells_beyond_the_tranche_do_not_go_negative():
+    result = check(plan=plan(), bar=bar(99, 111, 108), quantity=4, base_quantity=9, sold_since=5)
+    assert result["sell_instruction"] is None and result["sell_quantity"] is None
+
+
+def test_t2_adds_a_new_instruction_less_the_sells_since_that_day():
+    base = plan(stage=1, stop=D(100), tranche_shares=3)
+    fresh = check(plan=base, bar=bar(110, 121, 120), quantity=6, base_quantity=6, sold_since=0)
+    assert (fresh["sell_instruction"], fresh["sell_quantity"]) == ("target", 3)
+    offset = check(plan=base, bar=bar(110, 121, 120), quantity=5, base_quantity=6, sold_since=1)
+    assert (offset["sell_instruction"], offset["sell_quantity"]) == ("target", 2)
+
+
+def test_two_targets_on_one_day_share_one_pool_of_prior_sells():
+    """同一天两档：已卖的 4 股先冲第一档的 3 股，剩下的 1 股冲第二档，只剩第二档的 2 股。"""
+    result = check(plan=plan(), bar=bar(99, 121, 120), quantity=5, base_quantity=9, sold_since=4)
+    assert result["stage"] == 2
+    assert (result["sell_instruction"], result["sell_quantity"]) == ("target", 2)
+
+
+def test_unknown_base_leaves_the_tranche_empty_for_a_later_day():
+    """持仓算不出来（记录对不上）：不写 0 股，留空，之后哪天能算了再定；目标位照样到，不给卖出指令，结果里标出来。"""
+    result = check(plan=plan(), bar=bar(99, 111, 108), quantity=0, base_quantity=None)
+    assert result["stage"] == 1 and result["tranche_shares"] is None
+    assert result["sell_instruction"] is None and result["sell_quantity"] is None
+    assert result["tranche_unknown"] is True
+    later = check(plan=carry(plan(), result), bar=bar(108, 121, 120), quantity=9, base_quantity=9)
+    assert later["tranche_shares"] == 3 and later["tranche_unknown"] is False
+    assert (later["sell_instruction"], later["sell_quantity"]) == ("target", 3)
+
+
+def test_trend_break_records_the_target_instruction_it_replaces():
+    base = plan(stage=1, stop=D(100), tranche_shares=3, sell_instruction="target", sell_quantity=3)
+    result = check(plan=base, bar=bar(101, 105, 101), trend_break="趋势破坏")
+    assert result["sell_instruction"] == "trend_broken" and result["sell_quantity"] is None
+    event = result["events"][0]
+    assert event["event"] == "sell_instruction"
+    assert event["before"] == {"sell_instruction": "target", "sell_quantity": 3}
+    plain = check(plan=plan(), bar=bar(99, 100, 100), trend_break="趋势破坏")
+    assert plain["events"][0]["before"] == {}

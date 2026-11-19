@@ -215,6 +215,20 @@ def test_holding_signals_do_not_repeat_within_ten_sessions():
     assert failure(later, "trend_break") is None and "trend_break" in kinds(later)
 
 
+def test_repeat_since_ignores_raw_breaks_before_the_purchase():
+    """A holding's trend break must not be swallowed by a raw break before the plan started: with ``repeat_since`` set
+    to the first session after that break, the look-back counts only sessions on or after it. Only the trend break
+    takes it; the default (the watchlist check-up) is unchanged."""
+    bars = make_bars(ramp(*UPTREND_HEAD, (74, 155), (79, 135), (80, 140), (82, 142), (83, 133)))
+    assert "trend_break" not in kinds(bars)                                   # raw break on session 79: swallowed
+    since = bars[80]["price_date"]
+    assert "trend_break" in kinds(bars, repeat_since=since)                   # bought after it: a first break
+    assert "trend_break" not in kinds(bars, repeat_since=bars[79]["price_date"])   # bought on the break day: swallowed
+    assert "trend_break" not in kinds(bars, repeat_since=None)
+    # a break after the purchase still blocks the repeat: since = session 78 sees the session-79 break
+    assert "trend_break" not in kinds(bars, repeat_since=bars[78]["price_date"])
+
+
 def test_weakening_needs_a_swing_low_between_the_two_highs():
     assert kinds(lower_high_bars()[:30]) == ["weakening"]
     bars = copy.deepcopy(lower_high_bars()[:30])
