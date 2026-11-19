@@ -1,6 +1,4 @@
 <script lang="ts">
-  import { tickerLabel } from '$lib/names.svelte'
-  import { stopTerm } from '$lib/markets.svelte'
   import * as Card from '$lib/ui/card/index'
   import * as Collapsible from '$lib/ui/collapsible/index'
   import * as Dialog from '$lib/ui/dialog/index'
@@ -155,7 +153,7 @@
 <Card.Root size="sm" id={`plan-${card.plan_id}`} class={ended ? 'opacity-80' : ''}>
   <Card.Header>
     <Card.Title class="flex flex-wrap items-center gap-2">
-      {tickerLabel(card.ticker)}
+      {card.ticker}
       <StatusPill domain="plan" value={card.status} />
       {#if KIND_TEXT[card.kind]}<span class="text-xs font-normal text-muted-foreground">{KIND_TEXT[card.kind]}</span>{/if}
     </Card.Title>
@@ -179,7 +177,7 @@
       {#if card.close_above_entry}<p class="text-sm text-warn">最新收盘高于入场区间</p>{/if}
       {#if card.missing_bar}<p class="text-sm text-warn">缺日线，未复查</p>{/if}
       {#if noRoom}<p class="text-sm text-warn">仓位已到上限</p>{/if}
-      {#if card.funded_by}<p class="text-xs text-muted-foreground">资金来自换仓 {tickerLabel(card.funded_by.holding_ticker)}（{card.funded_by.sell_quantity} 股）</p>{/if}
+      {#if card.funded_by}<p class="text-xs text-muted-foreground">资金来自换仓 {card.funded_by.holding_ticker}（{card.funded_by.sell_quantity} 股）</p>{/if}
       {#if card.thesis}<p class="text-xs text-muted-foreground">{card.thesis}</p>{/if}
     {:else if card.status === 'open' && card.position}
       <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
@@ -189,10 +187,10 @@
       </div>
       <p class="text-xs text-muted-foreground">
         {#if card.held_sessions != null}已持有 {card.held_sessions} 个交易日 · {/if}
-        {stopTerm()} <StatusPill domain="stop_order" value={card.stop_order_status} />
+        止损单 <StatusPill domain="stop_order" value={card.stop_order_status} />
       </p>
       {#if card.rotation}
-        <p class="text-sm">换仓指令：卖出 {card.rotation.sell_quantity} 股，换至 {tickerLabel(card.rotation.counterpart)}</p>
+        <p class="text-sm">换仓指令：卖出 {card.rotation.sell_quantity} 股，换至 {card.rotation.counterpart}</p>
       {/if}
       {#if card.next_action}
         <div class="flex flex-wrap items-center gap-2 text-sm">

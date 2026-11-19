@@ -1,5 +1,4 @@
 import type { ToolName } from './registry'
-import { withStopTerm } from '$lib/markets.svelte'
 export const TOOL_LABELS: Record<ToolName, string> = {
   "cancel_plan": "取消计划",
   "compute_plan_levels": "计算计划价位",
@@ -48,7 +47,6 @@ export const FIELD_LABELS: Record<string, string> = {
   "regime_tier": "市场分档",
   "breadth": "广度",
   "spy_ret20": "SPY二十日",
-  "benchmark_ret20": "基准二十日",
   "etf_table": "板块ETF",
   "macro": "宏观",
   "latest_equity": "最近对账",
@@ -198,14 +196,4 @@ export const FIELD_LABELS: Record<string, string> = {
   "uncapped_shares": "不受上限的股数",
   "over_cap": "超出仓位上限",
   "stop_order_quantity": "止损单股数"
-}
-
-/** Field label; the benchmark inside `spy_ret20` / `benchmark_ret20` follows the market (`SPY二十日` / `沪深 300二十日`),
- * and the protective sell order is a 条件单 on the A-share market. */
-export function fieldLabel(key: string, benchmark: string): string {
-  const label = FIELD_LABELS[key]
-  if (!label) return key
-  if (key === 'spy_ret20') return label.replace('SPY', benchmark)
-  if (key === 'benchmark_ret20') return `${benchmark}二十日`
-  return withStopTerm(label)
 }

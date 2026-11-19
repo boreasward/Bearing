@@ -1,7 +1,4 @@
 <script lang="ts">
-  import { tickerLabel } from '$lib/names.svelte'
-  import { activeMarket } from '$lib/markets.svelte'
-  import { hrefOf } from '$lib/router'
   import PlanLevels from '$lib/ui/domain/PlanLevels.svelte'
   import MetricValue from '$lib/ui/domain/MetricValue.svelte'
   import StatusPill from '$lib/ui/domain/StatusPill.svelte'
@@ -22,14 +19,14 @@
   <DataBlock state={rows.length ? 'ready' : 'empty'} message="没有符合条件的计划">
     {#each rows as row, index (index)}
       <section class="grid gap-2">
-        <h4 class="flex flex-wrap items-center gap-2 font-serif font-semibold">{tickerLabel(text(row.ticker))} {#if row.status || meta.tool === 'get_positions'}<StatusPill domain="plan" value={String(row.status ?? 'open')} />{/if}</h4>
+        <h4 class="flex flex-wrap items-center gap-2 font-serif font-semibold">{text(row.ticker)} {#if row.status || meta.tool === 'get_positions'}<StatusPill domain="plan" value={String(row.status ?? 'open')} />{/if}</h4>
         <PlanLevels low={num(row.entry_low)} high={num(row.entry_high)} stop={num(row.stop)} target1={num(row.target1)} shares={num(row.shares)} />
         {#if row.quantity != null}<p class="text-sm">持仓 {text(row.quantity)} 股 · 成本 <MetricValue value={num(row.avg_cost)} currency /></p>{/if}
         <p class="text-xs text-muted-foreground">有效期 {text(row.valid_from)} 至 {text(row.valid_until)}</p>
         <p class="text-sm">{text(row.thesis)}</p>
         {#if num(row.id ?? row.plan_id) !== null}
           <div class="flex flex-wrap gap-2">
-            <a class="text-sm underline" href={hrefOf({ kind: 'view', view: 'plans', id: num(row.id ?? row.plan_id) }, activeMarket.code)}>打开计划</a>
+            <a class="text-sm underline" href={`#plans/${row.id ?? row.plan_id}`}>打开计划</a>
             <Button size="sm" variant="outline" onclick={() => { target = row; tradeOpen = true }}>记成交</Button>
             {#if rows.length > 1}<Button size="sm" variant="ghost" onclick={() => bringToChat({ kind: 'plan', ticker: String(row.ticker), id: num(row.id ?? row.plan_id) })}>就这个继续问</Button>{/if}
           </div>

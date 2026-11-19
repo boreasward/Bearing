@@ -12,12 +12,14 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from itertools import pairwise
+from zoneinfo import ZoneInfo
 
-import investment_assistant.core.market as market
 from investment_assistant.core.texts import quantity_value
 from investment_assistant.data.calendar import add_trading_days, trading_days_between
 from investment_assistant.execution.plan_levels import _cent
 from investment_assistant.execution.plan_line import ENDED, held_sessions, holding_check
+
+NY = ZoneInfo("America/New_York")
 
 DEVIATIONS = (
     "not_bought_in_zone",
@@ -57,7 +59,7 @@ def _ordered(trades: list[dict], side: str) -> list[dict]:
 
 
 def _ny_date(value: datetime) -> date:
-    return value.astimezone(market.tz()).date()
+    return value.astimezone(NY).date()
 
 
 def _decimal_or_none(value) -> Decimal | None:

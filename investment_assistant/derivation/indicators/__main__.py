@@ -13,12 +13,9 @@ import unicodedata
 from datetime import UTC, datetime
 from typing import Any
 
-import investment_assistant.core.market as market
 from investment_assistant.derivation.indicators import registry
 
-# Which market benchmark each indicator is measured against: the market benchmark (SPY in the US) or the screening
-# relative-strength benchmark (QQQ in the US).
-BENCHMARK_KIND = {'rs20': 'benchmark', 'rs60': 'benchmark', 'sector_strength': 'benchmark', 'screen_rs': 'rs_benchmark'}
+BENCHMARKS = {'rs20': 'SPY', 'rs60': 'SPY', 'sector_strength': 'SPY', 'screen_rs': 'QQQ'}
 
 
 def _width(text: str) -> int:
@@ -54,8 +51,7 @@ def compute_one(indicator_id: str, ticker: str, *, now: datetime) -> dict[str, A
     session = latest_closed_session(now)
     with core_tx.read_only_tx() as conn:
         bars = data_repo.read_bars(conn, ticker, session, cutoff_at=now)
-        kind = BENCHMARK_KIND.get(indicator_id)
-        benchmark_id = getattr(market.current(), kind) if kind else None
+        benchmark_id = BENCHMARKS.get(indicator_id)
         benchmark = data_repo.read_bars(conn, benchmark_id, session, cutoff_at=now) if benchmark_id else None
     value = registry.compute(indicator_id, bars, session=session, benchmark_bars=benchmark)
     return {'id': indicator.id, 'ticker': ticker, 'value': value, 'window': indicator.window,
@@ -63,21 +59,15 @@ def compute_one(indicator_id: str, ticker: str, *, now: datetime) -> dict[str, A
             'computed_through': max((row['price_date'] for row in bars), default=None)}
 
 
-def build_parser() -> argparse.ArgumentParser:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog='python -m investment_assistant.derivation.indicators',
                                      description='指标注册表：列出口径、对一只标的现算一个指标（只读）。')
-    parser.add_argument('--market', choices=market.codes(), default='us', help='市场（缺省 us），写在子命令之前')
     commands = parser.add_subparsers(dest='command', required=True)
     commands.add_parser('list', help='列出全部指标（id、标题、价格口径、窗口、使用方、概念卡）')
     compute = commands.add_parser('compute', help='按最近已收盘交易日现算一个指标')
     compute.add_argument('indicator_id', metavar='id', help='指标 id，见 list')
     compute.add_argument('ticker')
-    return parser
-
-
-def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
-    market.set_process_market(args.market)
+    args = parser.parse_args(argv)
     if args.command == 'list':
         for line in _table(['id', '标题', '口径', '窗口', '使用方', '概念'], list_rows()):
             print(line)

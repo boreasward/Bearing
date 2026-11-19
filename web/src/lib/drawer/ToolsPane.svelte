@@ -2,10 +2,9 @@
   import * as Collapsible from '$lib/ui/collapsible/index'
   import StatusPill from '$lib/ui/domain/StatusPill.svelte'
   import { toolsByGroup } from '$lib/views/tool-catalog'
-  import { activeMarket } from '$lib/markets.svelte'
 
-  const groups = $derived(toolsByGroup(activeMarket.profile.benchmark_label))
-  let open = $state<Record<string, boolean>>(Object.fromEntries(toolsByGroup().map(group => [group.key, true])))
+  const groups = toolsByGroup()
+  let open = $state<Record<string, boolean>>(Object.fromEntries(groups.map(group => [group.key, true])))
 </script>
 <div class="grid min-w-0 gap-4 text-sm">
   <p class="text-xs text-muted-foreground">助手在对话里能调用的 {groups.reduce((count, group) => count + group.tools.length, 0)} 个工具</p>

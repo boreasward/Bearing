@@ -9,7 +9,6 @@ import time
 from datetime import date, datetime
 from pathlib import Path
 
-import investment_assistant.core.market as market
 import investment_assistant.core.tx as core_tx
 from investment_assistant.config import AssistantConfig
 from investment_assistant.facts.agenda import agenda
@@ -20,7 +19,6 @@ from investment_assistant.runtime.base import (
     Runtime,
     RuntimeEvent,
     RuntimeSpec,
-    market_supplement,
     workspace_file,
 )
 
@@ -38,9 +36,6 @@ def _prompt(session: date) -> str:
     """The workspace files passed in explicitly (spec §9.5), plus the fixed task header."""
     instructions = workspace_file("instructions.md").read_text(encoding="utf-8").strip()
     playbook = workspace_file("playbook.md").read_text(encoding="utf-8").strip()
-    supplement = market_supplement()
-    if supplement:  # 市场补充接在操作手册之后、当天任务之前；美股为空，提示词逐字不变
-        playbook = f"{playbook}\n\n{supplement}"
     return f"{instructions}\n\n{playbook}\n\n{TASK_HEADER.format(session=session.isoformat())}"
 
 
@@ -102,7 +97,7 @@ def run_brief_session(
             break
         attempts += 1
         agent_session = f"brief-{session}-{attempts}"
-        workdir = lock.market_base(cfg) / "briefs" / session.isoformat() / f"attempt-{attempts}"
+        workdir = lock.runtime_base(cfg) / "briefs" / session.isoformat() / f"attempt-{attempts}"
         workdir.mkdir(parents=True, exist_ok=True)
         mcpconfig.write(
             workdir,
@@ -111,7 +106,6 @@ def run_brief_session(
             mode="brief",
             agent_session=agent_session,
             env_file=env_file,
-            market=market.current().code,
         )
         terminal, usage, crashed = _run_attempt(
             runtime,

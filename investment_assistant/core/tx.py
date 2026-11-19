@@ -11,9 +11,8 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Callable
 
-import investment_assistant.core.market as market
 from investment_assistant.core.schema import WORKBENCH_TABLES, missing_tables
-from investment_assistant.db import connect, schema_url
+from investment_assistant.db import connect
 
 
 class Unavailable(RuntimeError):
@@ -31,22 +30,11 @@ class Deps:
     universe_loader: Callable[[], Any] | None = None
 
 
-def market_schema(m: market.Market) -> str | None:
-    """The schema a market's tables live in (None: the connection default). Tests replace this."""
-    return m.db_schema
-
-
-def database_url(url: str, m: market.Market) -> str:
-    """The connection string for ``m``: the US URL is passed through untouched, any other market gets a search_path
-    holding only its own schema (so a missing table is an error, never the US table)."""
-    return schema_url(url, market_schema(m))
-
-
 def connection():
     url = os.environ.get('INVESTMENT_ASSISTANT_DATABASE_URL')
     if not url:
         raise Unavailable('数据库未配置')
-    return connect(database_url(url, market.current()))
+    return connect(url)
 
 
 @contextmanager

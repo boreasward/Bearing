@@ -1,5 +1,4 @@
 """Lower-level target selection, freshness and outcome preservation."""
-import importlib
 import os
 import time
 from datetime import date, datetime, timedelta
@@ -7,10 +6,10 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-import investment_assistant.core.market as market
-from investment_assistant.core.constants import SEC_EVIDENCE_DIR
+from investment_assistant.core.constants import BENCHMARK, SEC_EVIDENCE_DIR
 from investment_assistant.data.adapter_types import DEFAULT_FALLBACK_KINDS, Adapter, AdapterDeps, ToolSpec
 from investment_assistant.data.fetch_policy import Fetched, FetchError, FetchPolicy, classify_exception
+from investment_assistant.data.market_constants import MACRO_SERIES
 from investment_assistant.data.sources.edgar import EdgarSource
 
 ONCE = FetchPolicy(backoff_s=())
@@ -21,12 +20,12 @@ def targets(conn, scope, *, family, explicit=None, facts=None, universe_loader=N
     if scope not in SCOPES:
         raise ValueError(f'unknown scope: {scope}')
     if explicit is not None:
-        return list(dict.fromkeys(str(t).upper() if family not in {'fred', 'universe', 'macro'} else str(t)
+        return list(dict.fromkeys(str(t).upper() if family not in {'fred', 'universe'} else str(t)
                                   for t in explicit))
-    if family in {'fred', 'macro'}:
-        return list(market.current().macro_series)
+    if family == 'fred':
+        return list(MACRO_SERIES)
     if family == 'universe':
-        return [market.current().universe]
+        return ['nasdaq100']
     if scope != 'daily':
         raise ValueError('explicit targets required outside daily scope')
     if facts is None:
@@ -38,7 +37,7 @@ def targets(conn, scope, *, family, explicit=None, facts=None, universe_loader=N
     if universe_loader is None:
         raise ValueError('daily wide-family targets require universe_loader')
     selected.update(universe_loader().tickers)
-    head = [market.current().benchmark, *facts.sector_etfs]
+    head = [BENCHMARK, *facts.sector_etfs]
     return head + sorted(selected - set(head)) if family == 'bars' else sorted(selected - set(head))
 
 
@@ -72,13 +71,6 @@ def sec_source(deps):
     return deps.filing_source
 
 
-def cn_source(deps: AdapterDeps, name: str) -> Any:
-    """The A-share source ``name`` (``tencent``, ``baostock``, ...): the injected one, else ``data.sources.cn_<name>``."""
-    if deps.sources and name in deps.sources:
-        return deps.sources[name]
-    return importlib.import_module(f'.cn_{name}', 'investment_assistant.data.sources')
-
-
 def adapter_deps_from_service(deps, *, transaction, config=None, sleep=None) -> AdapterDeps:
     """The one host→data projection of a ``core.tx.Deps``: fetchers, the config-derived
     SEC text root and effective config keys (the manual fetch and the v3 collection
@@ -93,8 +85,7 @@ def adapter_deps_from_service(deps, *, transaction, config=None, sleep=None) -> 
                        fred_api_key=os.environ.get('FRED_API_KEY'),
                        sec_text_dir=config.filings.output_dir,
                        sec_monitor_state_dir=Path(config.sec_monitor.state_dir) if config.sec_monitor.state_dir else None,
-                       sleep=sleep if sleep is not None else time.sleep,
-                       sources=getattr(deps, 'sources', None))
+                       sleep=sleep if sleep is not None else time.sleep)
 
 
 def _http_outcomes(source) -> list:

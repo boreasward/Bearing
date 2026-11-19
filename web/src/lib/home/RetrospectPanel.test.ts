@@ -3,7 +3,6 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { invalidateAll } from '$lib/stores'
 import RetrospectPanel from './RetrospectPanel.svelte'
 import type { Retrospect, RotationRetroData } from './types'
-import { setMarket } from '$lib/markets.svelte'
 
 beforeEach(() => { invalidateAll() })
 
@@ -422,18 +421,4 @@ it('retains week and expanded limit when a write refreshes the shared resource',
   router.mockClear(); invalidateAll()
   await waitFor(() => expect(router).toHaveBeenCalledWith('/api/retrospect?limit=50&week=2026-10-23', expect.anything()))
   expect(router).toHaveBeenCalledTimes(1)
-})
-
-describe('RetrospectPanel in A 股', () => {
-  afterEach(() => setMarket('us'))
-  it('成交价、假设结果与计划价位带人民币符号', async () => {
-    setMarket('cn')
-    stubRetrospect()
-    const { container } = render(RetrospectPanel)
-    expect(await screen.findByText('AAPL')).toBeInTheDocument()
-    expect(container.textContent).toContain('入场 ¥99.00–¥101.00 · 止损 ¥96.00 · T1 ¥108.00')
-    expect(screen.getByText(/买 ¥96\.00 × 120（2026-10-21）/)).toBeInTheDocument()
-    expect(screen.getByText(/照做会在 2026-11-02 成交于 ¥100\.00，2026-11-03 以初始止损 ¥96\.00 离场/)).toBeInTheDocument()
-    expect(container.textContent).not.toContain('$')
-  })
 })

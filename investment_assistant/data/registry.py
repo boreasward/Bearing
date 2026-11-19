@@ -1,6 +1,5 @@
 """Ordered data-family registry and per-target primary/backup dispatch."""
 import argparse
-import importlib
 import json
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -8,7 +7,6 @@ from contextlib import nullcontext
 from datetime import timedelta
 from functools import partial
 
-import investment_assistant.core.market as market
 from investment_assistant.core import schema as core_schema
 from investment_assistant.core.constants import HISTORY_DAYS
 from investment_assistant.core.tx import Unavailable
@@ -21,50 +19,22 @@ from investment_assistant.data.tally import Tally
 
 ADAPTERS: tuple[Adapter, ...] = tuple(m.ADAPTER for m in (
     bars, news, sec_listing, earnings, fred, universe, fundamentals, sec_text, sector))
-
-# The A-share adapter modules in daily collection order; each defines ``ADAPTER`` (imported on first use, so a US
-# process never loads them).
-CN_MODULES: tuple[str, ...] = ("cn_universe", "cn_bars", "cn_earnings", "cn_sector", "cn_macro", "cn_news",
-                               "cn_announcements", "cn_fundamentals")
-
-
-def adapters_for(code: str) -> tuple[Adapter, ...]:
-    """The adapter tuple of market ``code`` (``'us'`` or ``'cn'``)."""
-    if code == 'us':
-        return ADAPTERS
-    if code != 'cn':
-        raise ValueError(f'unknown market: {code}')
-    loaded, missing = [], []
-    for name in CN_MODULES:
-        full = f'investment_assistant.data.adapters.{name}'
-        try:
-            loaded.append(importlib.import_module(full).ADAPTER)
-        except ModuleNotFoundError as exc:
-            if exc.name != full:
-                raise
-            missing.append(name)
-    if missing:
-        raise ImportError(f'A 股数据族模块缺失：{", ".join(missing)}')
-    return tuple(loaded)
-
-
-def _current() -> tuple[Adapter, ...]:
-    return adapters_for(market.current().code)
+_BY_ID = {a.id: a for a in ADAPTERS}
 
 
 def get(family_id: str) -> Adapter:
-    for adapter in _current():
-        if adapter.id == family_id:
-            return adapter
-    raise LookupError(f'未知数据族：{family_id}')
+    try:
+        return _BY_ID[family_id]
+    except KeyError:
+        raise LookupError(f'未知数据族：{family_id}') from None
 
 
 def ids() -> tuple[str, ...]:
-    return tuple(a.id for a in _current())
+    return tuple(a.id for a in ADAPTERS)
 
 
 def tool_families() -> list[Adapter]:
-    return [a for a in _current() if a.tool is not None]
+    return [a for a in ADAPTERS if a.tool is not None]
 
 
 def run_adapter(adapter, targets, *, scope, trigger, run_id, session, now, deps, features, tally=None,
@@ -169,7 +139,7 @@ def run_adapter(adapter, targets, *, scope, trigger, run_id, session, now, deps,
         return tally
     with ThreadPoolExecutor(max_workers=workers) as executor:
         try:
-            for outcome in executor.map(market.bind(fetch_one), targets):   # results arrive in input order
+            for outcome in executor.map(fetch_one, targets):   # results arrive in input order
                 if not book(outcome):
                     break
         except Unavailable:
@@ -182,7 +152,7 @@ def run_adapter(adapter, targets, *, scope, trigger, run_id, session, now, deps,
 
 def _list_rows() -> list[list[str]]:
     return [[a.id, a.title, '逐只' if a.per_ticker else '整族', a.kind, '/'.join(s.id for s in a.sources)]
-            for a in _current()]
+            for a in ADAPTERS]
 
 
 def _fetch(family_id: str, ticker: str | None) -> int:
@@ -234,21 +204,15 @@ def _fetch(family_id: str, ticker: str | None) -> int:
     return 0 if row['status'] != 'failed' else 1
 
 
-def build_parser() -> argparse.ArgumentParser:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog='python -m investment_assistant.data.registry',
                                      description='数据族注册表：列出适配器、手动拉取一个族。')
-    parser.add_argument('--market', choices=market.codes(), default='us', help='市场（缺省 us），写在子命令之前')
     commands = parser.add_subparsers(dest='command', required=True)
     commands.add_parser('list', help='列出全部数据族（id、标题、拉取方式、数据源）')
     fetch = commands.add_parser('fetch', help='手动拉取一个族（写一行 manual_family 拉取记录）')
     fetch.add_argument('family', help='族 id，见 list')
     fetch.add_argument('--ticker', help='只拉这一只（逐只族必填）')
-    return parser
-
-
-def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
-    market.set_process_market(args.market)
+    args = parser.parse_args(argv)
     if args.command == 'list':
         for line in _table(['id', '标题', '拉取', '类型', '数据源'], _list_rows()):
             print(line)

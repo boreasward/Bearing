@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
-import investment_assistant.core.market as market_profile
+from investment_assistant.core.constants import BENCHMARK
 from investment_assistant.core.knowledge import agent_text, catalog
 from investment_assistant.data import repo as data_repo
 from investment_assistant.derivation.indicators import price as price_indicators
@@ -22,9 +22,6 @@ from investment_assistant.toolsurface.validation import normalize_ticker
 NEWS_LIMIT = 20
 FILINGS_LIMIT = 20
 FUNDAMENTALS_LIMIT = 40
-CN_CREDIT_SPREAD = {"status": "no_source", "note": "没有可取的数据源"}
-CN_FUNDAMENTALS_NOTE = "A 股口径：利润表与现金流量表为单季值；长期借款、应付债券等数据源没有的科目给空值"
-CN_NO_FUNDAMENTALS = "没有基本面数据"
 
 
 def _as_int(value: Any) -> int | None:
@@ -94,21 +91,16 @@ def get_market(env: ToolEnv) -> dict:
     def _read(conn):
         run = need_run(conn, env)
         market = run["market"] or {}
-        head = {
+        return {
             "session": run["session"],
             "calc_version": market.get("calc_version"),
             "label": market.get("label"),
             "regime_tier": market.get("regime_tier"),
             "breadth": market.get("breadth"),
+            "spy_ret20": market.get("spy_ret20"),
+            "etf_table": market.get("etf_table"),
+            "macro": market.get("macro"),
         }
-        tail = {"etf_table": market.get("etf_table")}
-        profile = market_profile.current()
-        if profile.code == "us":
-            return {**head, "spy_ret20": market.get("spy_ret20"), **tail, "macro": market.get("macro")}
-        # 非美股：基准收益换键名；宏观只留档案里的序列，信用利差明说没有数据源
-        macro = {name: value for name, value in (market.get("macro") or {}).items() if name in profile.macro_series}
-        return {**head, "benchmark_ret20": market.get("benchmark_ret20"), **tail,
-                "macro": {**macro, "credit_spread": dict(CN_CREDIT_SPREAD)}}
 
     return env.read(_read)
 
@@ -192,7 +184,7 @@ def get_indicators(env: ToolEnv, *, ticker: str) -> dict:
         bars = session_bars(conn, env, ticker)
         if not bars:
             raise ValueError("no_bars")
-        spy = session_bars(conn, env, market_profile.current().benchmark)
+        spy = session_bars(conn, env, BENCHMARK)
         return price_indicators.indicators(bars, spy or [])
 
     return env.read(_read)
@@ -219,15 +211,6 @@ def get_filings(env: ToolEnv, *, ticker: str, days: int = 30) -> list[dict]:
     days = _int_arg(days, "days", 1, 90)
 
     def _read(conn):
-        if market_profile.current().code != "us":
-            found = data_repo.read_announcements(
-                conn, ticker, since=env.session - timedelta(days=days), cutoff_at=env.cutoff_at
-            )
-            return [
-                {"announced_on": row["announced_on"], "title": row["title"], "category": row["category"],
-                 "url": row["url"]}
-                for row in reversed(found)  # 读出来是旧在前；工具给最新的 FILINGS_LIMIT 条，新在前
-            ][:FILINGS_LIMIT]
         rows = data_repo.read_filings(conn, ticker, since=env.session - timedelta(days=days), cutoff_at=env.cutoff_at)
         return [
             {
@@ -255,15 +238,9 @@ def get_earnings(env: ToolEnv, *, ticker: str) -> dict | None:
 
 def get_fundamentals(env: ToolEnv, *, ticker: str) -> dict:
     ticker = normalize_ticker(ticker)
-
-    def _read(conn):
-        rows = data_repo.financial_quarters(conn, ticker, cutoff_at=env.cutoff_at)[:FUNDAMENTALS_LIMIT]
-        if market_profile.current().code == "us":
-            return {"rows": rows}
-        note = CN_FUNDAMENTALS_NOTE if rows else f"{CN_FUNDAMENTALS_NOTE}；{CN_NO_FUNDAMENTALS}"
-        return {"rows": rows, "note": note}
-
-    return env.read(_read)
+    return env.read(
+        lambda conn: {"rows": data_repo.financial_quarters(conn, ticker, cutoff_at=env.cutoff_at)[:FUNDAMENTALS_LIMIT]}
+    )
 
 
 def get_positions(env: ToolEnv) -> list[dict]:

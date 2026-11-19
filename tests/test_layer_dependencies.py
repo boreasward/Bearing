@@ -14,9 +14,6 @@ RANK = {
     **dict.fromkeys(["db", "config", "runtime_paths", "migrate"], -1),
 }
 
-# Standard-library-only leaf that every layer, db and config included, may read (the "current market").
-LEAVES = {"investment_assistant.core.market"}
-
 
 def _modules():
     modules = {}
@@ -53,8 +50,6 @@ def test_no_upward_imports():
             continue
         for target in _imports(name, path, ast.walk(tree)):
             if not target.startswith("investment_assistant."):
-                continue
-            if any(target == leaf or target.startswith(leaf + ".") for leaf in LEAVES):
                 continue
             package = target.split(".")[1]
             if package not in RANK or RANK[package] > RANK[source]:

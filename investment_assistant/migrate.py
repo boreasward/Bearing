@@ -1,18 +1,13 @@
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import re
-import sys
-from collections.abc import Sequence
 from pathlib import Path
 
 from psycopg import sql
 
-import investment_assistant.core.market as market_profile
-from investment_assistant.db import (applied_migrations, apply_pending_migrations, close_pools, connect, market_status,
-                                     schema_url)
+from investment_assistant.db import applied_migrations, apply_pending_migrations, close_pools, connect
 
 DEFAULT_MIGRATIONS_DIR = Path(__file__).resolve().parent.parent / "migrations"
 DROP_V2_MIGRATION = "033_drop_v2_tables.sql"
@@ -60,18 +55,10 @@ def _refuse_unconfirmed_drop(conn, target: Path) -> None:
 
 
 def run(database_url: str, migrations_dir: str | Path | None = None, *,
-        market: str = "us", allow_drop_v2_tables: bool = False) -> list[str]:
-    """Apply every pending migration of one market's table set: the US on the connection's default schema, any other
-    market in its own schema (created first)."""
+        allow_drop_v2_tables: bool = False) -> list[str]:
     target = Path(migrations_dir or DEFAULT_MIGRATIONS_DIR)
-    profile = market_profile.get(market)
     try:
-        schema = profile.db_schema
-        if schema is not None:
-            with connect(database_url) as conn:
-                conn.execute(sql.SQL("CREATE SCHEMA IF NOT EXISTS {}").format(sql.Identifier(schema)))
-                conn.commit()
-        with connect(schema_url(database_url, profile.db_schema)) as conn:
+        with connect(database_url) as conn:
             if not allow_drop_v2_tables:
                 _refuse_unconfirmed_drop(conn, target)
             return apply_pending_migrations(conn, target)
@@ -79,54 +66,16 @@ def run(database_url: str, migrations_dir: str | Path | None = None, *,
         close_pools()
 
 
-def _applied_readonly(conn) -> set[str]:
-    """The ledger of the connection's schema; an absent ledger is an empty set and nothing is created."""
-    if conn.execute("SELECT to_regclass('schema_migrations')").fetchone()[0] is None:
-        return set()
-    return {row[0] for row in conn.execute("SELECT filename FROM schema_migrations").fetchall()}
-
-
-def status(database_url: str) -> dict[str, dict]:
-    """Per market ``{applied, latest, ready, reason}``; read-only, creates no schema and no table."""
-    result: dict[str, dict] = {}
-    try:
-        reference: set[str] = set()
-        for code in market_profile.codes():
-            profile = market_profile.get(code)
-            with connect(schema_url(database_url, profile.db_schema)) as conn:
-                applied = _applied_readonly(conn)
-                if code == "us":
-                    reference = applied
-                verdict = market_status(conn, profile, reference=reference)
-                conn.rollback()
-            result[code] = {"applied": len(applied), "latest": max(applied, default=None), **verdict}
-    finally:
-        close_pools()
-    return result
-
-
-def main(argv: Sequence[str] = ()) -> None:
-    """``argv`` defaults to no arguments (never ``sys.argv``): callers and tests invoke ``main()`` directly."""
-    parser = argparse.ArgumentParser(prog="python -m investment_assistant.migrate",
-                                     description="执行迁移，或查看各市场的表是否就绪。")
-    parser.add_argument("--market", choices=market_profile.codes(), default="us", help="要迁移的市场（缺省 us）")
-    parser.add_argument("--status", action="store_true", help="只读：列出各市场已执行的迁移与就绪情况")
-    args = parser.parse_args(list(argv))
+def main() -> None:
     url = os.environ.get("INVESTMENT_ASSISTANT_DATABASE_URL")
     if not url:
         raise SystemExit("INVESTMENT_ASSISTANT_DATABASE_URL is required to run migrations")
-    if args.status:
-        print(json.dumps(status(url), ensure_ascii=False))
-        return
     try:
-        kwargs = {"allow_drop_v2_tables": os.environ.get(ALLOW_DROP_V2_ENV) == "1"}
-        if args.market != "us":
-            kwargs["market"] = args.market
-        applied = run(url, **kwargs)
+        applied = run(url, allow_drop_v2_tables=os.environ.get(ALLOW_DROP_V2_ENV) == "1")
     except DropV2NotConfirmed as exc:
         raise SystemExit(str(exc)) from None
     print(json.dumps({"applied": applied, "count": len(applied)}, ensure_ascii=False))
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    main()

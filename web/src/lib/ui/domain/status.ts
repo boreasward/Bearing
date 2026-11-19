@@ -60,8 +60,8 @@ export const TONES = {
   roadmap_version: { planned: 'info', in_progress: 'running', engineering_done: 'success', user_acceptance_pending: 'warn', done: 'success', dropped: 'neutral' },
   // v3.1 计划线七态（接口 /api/plans 的 status）：pending / open 进行中，五种已结束状态全部中性
   plan: { pending: 'info', open: 'success', closed: 'neutral', expired: 'neutral', invalidated: 'neutral', replaced: 'neutral', cancelled: 'neutral' },
-  // 「下一个交易日的操作」（spec §7.4 的 next_action.kind）：前两种警示语气，其余常规；suspended 是 A 股停牌（v3.4）
-  plan_action: { stop_hit_unresolved: 'danger', sell_next_open: 'warn', rotation_sell: 'warn', unchecked: 'info', stop_order: 'info', hold: 'neutral', suspended: 'info' },
+  // 「下一个交易日的操作」五种（spec §7.4 的 next_action.kind）：前两种警示语气，后三种常规
+  plan_action: { stop_hit_unresolved: 'danger', sell_next_open: 'warn', rotation_sell: 'warn', unchecked: 'info', stop_order: 'info', hold: 'neutral' },
   // 持仓的止损挂单状态（stop_order_status）
   stop_order: { none: 'neutral', needs_raise: 'warn', confirmed: 'success' },
   // v3.2 研究五态（GET /api/research 的 status）：观察中唯一进行中，四个终态全部中性，已转计划例外是 success
@@ -120,7 +120,7 @@ export const LABELS: Record<StatusDomain, Record<string, string>> = {
   feature_flag: { enabled: '已开启', disabled: '已关闭' },
   roadmap_version: { planned: '已规划', in_progress: '实施中', engineering_done: '工程完成', user_acceptance_pending: '待用户验收', done: '已完成', dropped: '已放弃' },
   plan: { pending: '待入场', open: '已买入', closed: '已平仓', expired: '已过期', invalidated: '已作废', replaced: '被替换', cancelled: '已取消' },
-  plan_action: { stop_hit_unresolved: '止损已触及，未见卖出记录', sell_next_open: '下次开盘卖出', unchecked: '缺日线，无法检查止损', stop_order: '未确认止损单', hold: '继续持有', rotation_sell: '换仓卖出', suspended: '停牌' },
+  plan_action: { stop_hit_unresolved: '止损已触及，未见卖出记录', sell_next_open: '下次开盘卖出', unchecked: '缺日线，无法检查止损', stop_order: '未确认止损单', hold: '继续持有', rotation_sell: '换仓卖出' },
   stop_order: { none: '未挂止损单', needs_raise: '止损单需上调', confirmed: '已确认挂单' },
   research: { watching: '观察中', planned: '已转计划', rejected: '已否决', expired: '已过期', dropped: '已放弃' },
   // 带 N 的两个标签（晚卖 N 个交易日）由组件拼句后经 StatusPill 的 text 传入，表里存不带数字的文案

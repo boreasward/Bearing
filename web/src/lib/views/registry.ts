@@ -1,6 +1,5 @@
 import type { Component } from 'svelte'
 import { TOOL_LABELS } from './labels'
-import { withStopTerm } from '$lib/markets.svelte'
 import AccountCard from './cards/AccountCard.svelte'
 import AgendaCard from './cards/AgendaCard.svelte'
 import BarsTable from './cards/BarsTable.svelte'
@@ -21,7 +20,7 @@ export const REGISTRY: Record<ToolName, ViewEntry> = {
   cancel_plan: { component: PlanSnapshotCard, title: () => TOOL_LABELS.cancel_plan },
   compute_plan_levels: { component: LevelsCard, title: () => TOOL_LABELS.compute_plan_levels },
   conclude_research: { component: ResearchSnapshotCard, title: () => TOOL_LABELS.conclude_research },
-  confirm_stop_order: { component: PlanSnapshotCard, title: () => withStopTerm(TOOL_LABELS.confirm_stop_order) },
+  confirm_stop_order: { component: PlanSnapshotCard, title: () => TOOL_LABELS.confirm_stop_order },
   continue_plan: { component: PlanSnapshotCard, title: () => TOOL_LABELS.continue_plan },
   drop_research: { component: ResearchSnapshotCard, title: () => TOOL_LABELS.drop_research },
   ensure_data: { component: GenericCard, title: () => TOOL_LABELS.ensure_data },

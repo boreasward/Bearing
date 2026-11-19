@@ -11,22 +11,14 @@ import statistics
 from dataclasses import dataclass, field
 from datetime import date, datetime, time
 from typing import Any
+from zoneinfo import ZoneInfo
 
-import investment_assistant.core.market as market
 from investment_assistant.data.calendar import add_trading_days, is_trading_day
 
 RULE_VERSION = '1'
 MIN_BARS = 200
-# The US session times, kept for importers; the flow reads the current market's times via market_open / market_close.
+NY = ZoneInfo('America/New_York')
 MARKET_OPEN, MARKET_CLOSE = time(9, 30), time(16, 0)
-
-
-def market_open() -> time:
-    return market.current().open_time
-
-
-def market_close() -> time:
-    return market.current().close_time
 
 DAYS_BELOW_MA20 = 3
 BREAKOUT_LOOKBACK = 20
@@ -65,11 +57,11 @@ def _r(x: float) -> float:
 
 def earnings_session(accepted_at: datetime) -> date | None:
     """Session whose open first reflects an earnings release; None when released intraday."""
-    local = accepted_at.astimezone(market.tz())
+    local = accepted_at.astimezone(NY)
     day = local.date()
-    if not is_trading_day(day) or local.time() >= market_close():
+    if not is_trading_day(day) or local.time() >= MARKET_CLOSE:
         return add_trading_days(day, 1)
-    if local.time() < market_open():
+    if local.time() < MARKET_OPEN:
         return day
     return None
 
@@ -78,9 +70,9 @@ def filing_session(filing: dict[str, Any]) -> date:
     """Session on which a filing is new to the user."""
     accepted = filing.get('accepted_at')
     if accepted is not None:
-        local = accepted.astimezone(market.tz())
+        local = accepted.astimezone(NY)
         day = local.date()
-        late = local.time() >= market_close()
+        late = local.time() >= MARKET_CLOSE
     else:
         day, late = filing['filing_date'], False
     return add_trading_days(day, 1) if late or not is_trading_day(day) else day
@@ -161,7 +153,7 @@ def _trend_break(s: _Series, d: date) -> Candidate | None:
 def _position_drawdown(s: _Series, d: date, position: dict[str, Any]) -> Candidate | None:
     close = s.bars[s.t]['close']
     cost = float(position['avg_cost'])
-    opened = position['opened_at'].astimezone(market.tz()).date()
+    opened = position['opened_at'].astimezone(NY).date()
     high = max(b['close'] for b in s.bars if b['price_date'] >= opened)
     from_cost, from_high = _r(close / cost - 1), _r(close / high - 1)
     triggered = [name for name, hit in (('cost', from_cost <= -COST_STOP), ('trailing', from_high <= -TRAILING_STOP))

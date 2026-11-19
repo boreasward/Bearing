@@ -12,15 +12,13 @@ from __future__ import annotations
 from datetime import date, datetime
 from decimal import Decimal
 
-import investment_assistant.core.market as market_profile
 from investment_assistant.config import AssistantConfig
 from investment_assistant.core.texts import price_text
 from investment_assistant.data import repo as data_repo
-from investment_assistant.data.calendar import CalendarNotCovered, add_trading_days, trading_days_between
+from investment_assistant.data.calendar import add_trading_days, trading_days_between
 from investment_assistant.derivation.indicators import price as price_indicators
 import investment_assistant.execution.plan_line as plan_line
 from investment_assistant.execution.basis import bars_as_of, price_as_of
-from investment_assistant.execution.limits import limit_state
 from investment_assistant.execution.plan_levels import rule_levels
 from investment_assistant.execution.positions import PositionError, build
 from investment_assistant.facts import plan_repo
@@ -80,8 +78,6 @@ def review_plans(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConf
         conn.execute("SAVEPOINT v3_review_one_plan")
         try:
             _review_one(conn, plan, session=session, cutoff_at=cutoff_at, cfg=cfg, changes=changes, unchecked=unchecked)
-        except CalendarNotCovered:  # 日历到期不是单份计划的毒数据：整次运行写错误日（事务随之回滚）
-            raise
         except Exception as exc:  # noqa: BLE001 - 记录原因后续着复查其余计划；连接级故障在 ROLLBACK 时自然上抛
             conn.execute("ROLLBACK TO SAVEPOINT v3_review_one_plan")
             changes[:] = [row for row in changes if row["plan_id"] != plan["id"]]
@@ -113,14 +109,6 @@ def _review_one(
     trail_atr = Decimal(str(cfg.v3.trail_atr))
     anchor = _start_anchor(plan)
     pending_splits = [split for split in splits if anchor is None or split[0] >= anchor]
-    profile = market_profile.current()
-    # A 股：停牌日（有记录、没有日线）不算缺日线；前收盘用来判断收盘是否在跌停价上。美股两样都不读。
-    suspended: set[date] = set()
-    if profile.suspensions and anchor is not None:
-        suspended = data_repo.suspended_days(conn, ticker, since=anchor, until=session, cutoff_at=cutoff_at)
-    extras: dict = {}
-    if profile.limit_pct is not None:
-        extras = data_repo.read_bar_extras(conn, ticker, session, cutoff_at=cutoff_at, limit=BARS_LIMIT)
 
     for day in trading_days_between(anchor, session) if anchor is not None else []:
         while pending_splits and pending_splits[0][0] <= day:
@@ -149,7 +137,7 @@ def _review_one(
                 plan = plan_repo.update_plan(conn, plan["id"], reviewed_through=day)
             continue
         if bar is None:  # 缺日线：其他检查不做，不推进复查
-            if day == session and day not in suspended:  # 停牌日不是「没查」：复牌当天按正常口径补查
+            if day == session:
                 unchecked.append(ticker)
             continue
         plan = _holding_day(
@@ -161,21 +149,10 @@ def _review_one(
             avg_cost=price_as_of(avg_cost, splits, day),
             trail_atr=trail_atr,
             changes=changes,
-            limit=_limit_of(extras, splits, bar, day, profile.limit_pct),
         )
     while pending_splits and pending_splits[0][0] <= session:  # 最后一根日线之后、session 之内的拆股
         split_day, factor = pending_splits.pop(0)
         plan = _apply_split(conn, plan, split_day, factor, changes)
-
-
-def _limit_of(extras: dict, splits: list, bar: dict, day: date, pct: Decimal | None) -> str | None:
-    """'down' when the day's close sits on the limit-down price (previous close in the day's own basis), else ``None``;
-    no previous close means no judgement."""
-    prev_close = (extras.get(day) or {}).get("prev_close")
-    if pct is None or prev_close is None:
-        return None
-    prev = price_as_of(Decimal(str(prev_close)), splits, day)
-    return "down" if limit_state(Decimal(str(bar["close"])), prev, pct) == "down" else None
 
 
 def _highest_close(bars: list[dict], start: date, day: date) -> Decimal | None:
@@ -195,7 +172,6 @@ def _holding_day(
     avg_cost: Decimal,
     trail_atr: Decimal,
     changes: list,
-    limit: str | None = None,
 ) -> dict:
     start = plan["start_session"]
     highest_close = None
@@ -209,7 +185,6 @@ def _holding_day(
         avg_cost=avg_cost,
         held_sessions=plan_line.held_sessions(start, day) if start else 0,
         trail_atr=trail_atr,
-        limit=limit,
     )
     fields: dict = {
         "reviewed_through": day,
@@ -245,7 +220,6 @@ def _apply_split(conn, plan: dict, split_day: date, factor: Decimal, changes: li
     fields = _updatable(after)
     assert fields  # stop/atr/shares 总在 updatable 集合里
     plan = plan_repo.update_plan(conn, plan["id"], **fields)
-    plan_repo.scale_confirmed_quantity(conn, plan["id"], factor)  # 已确认的止损单数量跟着股数变
     if saved is not None:
         changes.append(saved)
     return plan

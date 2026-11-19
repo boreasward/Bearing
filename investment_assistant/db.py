@@ -5,8 +5,6 @@ import threading
 from pathlib import Path
 from typing import Any
 
-import investment_assistant.core.market as market
-
 _POOLS: dict[str, Any] = {}
 _POOLS_LOCK = threading.Lock()
 
@@ -27,22 +25,8 @@ def _get_pool(database_url: str):
         return pool
 
 
-def schema_url(database_url: str, schema: str | None) -> str:
-    """``database_url`` unchanged for the default schema; otherwise with a search_path holding only ``schema``
-    (options already in the URL are kept, the search_path is appended)."""
-    if schema is None:
-        return database_url
-    from psycopg.conninfo import conninfo_to_dict, make_conninfo
-
-    existing = conninfo_to_dict(database_url).get("options")
-    options = f"{existing} -c search_path={schema}" if existing else f"-c search_path={schema}"
-    return make_conninfo(database_url, options=options)
-
-
-def connect(database_url: str, *, timeout: float | None = None):
+def connect(database_url: str):
     """Return a pooled connection context manager.
-
-    ``timeout`` (seconds) bounds the wait for a connection; left out, the pool's own default applies, exactly as before.
 
     Usage is unchanged from the old per-call psycopg.connect:
         with connect(url) as conn:
@@ -50,8 +34,7 @@ def connect(database_url: str, *, timeout: float | None = None):
     On exit the connection is returned to the process-wide pool instead of
     being closed.
     """
-    pool = _get_pool(database_url)
-    return pool.connection() if timeout is None else pool.connection(timeout=timeout)
+    return _get_pool(database_url).connection()
 
 
 def close_pools() -> None:
@@ -114,22 +97,6 @@ def apply_pending_migrations(conn, migrations_dir: str | Path) -> list[str]:
     return applied
 
 
-def market_status(conn, m, *, reference: set[str]) -> dict:
-    """Read-only readiness of one market's table set, on a connection already pinned to that market.
-
-    The US is always ready (``missing_tables`` guards it as before). Any other market is not ready when its schema has
-    no migration ledger, or when its applied migrations lack some of ``reference`` (the US applied set)."""
-    if m.code == 'us':
-        return {'ready': True, 'reason': None}
-    if conn.execute("SELECT to_regclass('schema_migrations')").fetchone()[0] is None:
-        return {'ready': False, 'reason': f'{m.label}的表还没建'}
-    applied = {row[0] for row in conn.execute('SELECT filename FROM schema_migrations').fetchall()}
-    missing = sorted(reference - applied)
-    if missing:
-        return {'ready': False, 'reason': f'{m.label}的表落后于美股：缺 {missing[0]}'}
-    return {'ready': True, 'reason': None}
-
-
 def list_watchlist_items(conn, *, include_archived: bool = False) -> list[dict[str, Any]]:
     where = "" if include_archived else "WHERE status <> 'archived'"
     with conn.cursor() as cur:
@@ -156,8 +123,6 @@ _WATCHLIST_DEFAULTS = {"status": "active", "thesis": None, "tags": []}
 
 
 def _normalize_watchlist_ticker(ticker: str) -> str:
-    if market.current().code != "us":
-        return market.normalize_ticker(ticker)
     normalized = str(ticker or "").strip().upper()
     if not normalized:
         raise ValueError("ticker is required")

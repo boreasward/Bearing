@@ -3,7 +3,6 @@
   import type { IconName } from '$lib/ui/domain/icons'
   import { hrefOf, type Route, type ViewName } from '$lib/router'
   import type { TodayCounts } from '$lib/stores/types'
-  import { activeMarket } from '$lib/markets.svelte'
   import { layout } from './layout.svelte'
   let { counts, route, onNavigate }: { counts: TodayCounts | null; route: Route; onNavigate?: () => void } = $props()
   const entries: { view: ViewName; label: string; icon: IconName }[] = [
@@ -27,7 +26,7 @@
   {#each entries as entry (entry.view)}
     {@const current = route.kind === 'view' && route.view === entry.view}
     {@const badge = count(entry.view)}
-    <a href={hrefOf({ kind: 'view', view: entry.view, id: null }, activeMarket.code)} aria-label={entry.label} title={layout.navCollapsed ? entry.label : undefined}
+    <a href={hrefOf({ kind: 'view', view: entry.view, id: null })} aria-label={entry.label} title={layout.navCollapsed ? entry.label : undefined}
       aria-current={current ? 'page' : undefined} onclick={onNavigate}
       class="relative flex min-h-8 items-center gap-2 rounded-md px-2 text-sm text-foreground hover:bg-muted {current ? 'bg-muted font-semibold' : ''} {layout.navCollapsed ? 'justify-center' : ''}">
       <Icon name={entry.icon} />

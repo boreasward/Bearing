@@ -26,7 +26,6 @@ NEXT_ACTION_TEXT = {
     "stop_order": "未确认止损单",
     "hold": "继续持有",
 }
-LIMIT_DOWN_NOTE = "；收盘在跌停价（跌停未成交），卖出顺延到下一个交易日"
 _SELL_REASON = {"max_hold": "持有到期", "thesis_broken": "论点失效", "rotation": "换仓"}
 
 
@@ -59,14 +58,10 @@ def holding_check(
     avg_cost: Decimal,
     held_sessions: int,
     trail_atr: Decimal,
-    limit: str | None = None,
 ) -> dict:
     """One trading day of the stop-loss discipline (spec §7.1). The incoming `plan` carries the
     stop that is in effect today (computed at yesterday's close); any raised stop applies from
     the next session. A missing bar marks the plan unchecked and does nothing else.
-
-    ``limit`` is the day's price-limit state (v3.4): 'down' on a stop hit notes that the sell
-    could not fill and moves to the next session. Anything else changes nothing.
     """
     stop = plan["stop"]
     trailing = bool(plan["trailing"])
@@ -98,11 +93,7 @@ def holding_check(
         else:
             hit, how = bar["low"] <= stop, f"最低 {price_text(bar['low'])} 触及止损 {price_text(stop)}"
         if hit:
-            after: dict = {}
-            if limit == "down":
-                how += LIMIT_DOWN_NOTE
-                after = {"limit_down": True}
-            events.append({"event": "stop_hit", "reason": how, "before": {}, "after": after})
+            events.append({"event": "stop_hit", "reason": how, "before": {}, "after": {}})
             if sell_instruction == "rotation":
                 supersede("止损触及")
                 sell_instruction = None
@@ -174,59 +165,16 @@ def trailing_stop(
     return max(current_stop, _cent(highest_close - trail_atr * atr), floor)
 
 
-def next_action(
-    *,
-    plan: dict,
-    position: dict | None,
-    unchecked: bool,
-    counterpart: str | None = None,
-    term: str = "止损单",
-    t_plus_1: bool = False,
-    limit_down: bool = False,
-    ex_dividend: Decimal | None = None,
-    suspended: bool = False,
-) -> dict:
+def next_action(*, plan: dict, position: dict | None, unchecked: bool, counterpart: str | None = None) -> dict:
     """The first applicable rule of spec §7.4 for one open position (v3.3 adds the rotation sell
-    after the other two sell instructions and before 缺日线; ``counterpart`` is B's ticker).
-
-    v3.4 keyword switches, all defaulting to the US wording: ``term`` renames 止损单 (A-share 条件单);
-    ``t_plus_1`` / ``limit_down`` pick the stop-hit wording; ``suspended`` says so before 缺日线;
-    ``ex_dividend`` appends the day's cash dividend per share.
-    """
-    out = _next_action(
-        plan=plan,
-        position=position,
-        unchecked=unchecked,
-        counterpart=counterpart,
-        t_plus_1=t_plus_1,
-        limit_down=limit_down,
-        suspended=suspended,
-    )
-    if term != "止损单":
-        out["text"] = out["text"].replace("止损单", term)
-    if ex_dividend is not None:
-        out["text"] += f"；当天除息每股 {price_text(ex_dividend)} 元"
-    return out
-
-
-def _next_action(
-    *,
-    plan: dict,
-    position: dict | None,
-    unchecked: bool,
-    counterpart: str | None,
-    t_plus_1: bool,
-    limit_down: bool,
-    suspended: bool,
-) -> dict:
+    after the other two sell instructions and before 缺日线; ``counterpart`` is B's ticker)."""
     if plan.get("stop_hit_session") is not None and position is not None and position["quantity"] > 0:
-        if limit_down:
-            text = "止损已触及，收盘在跌停价（跌停未成交），下一个交易日开盘卖出"
-        elif t_plus_1 and plan["stop_hit_session"] == plan.get("start_session"):
-            text = "止损已触及（买入当天收盘跌破止损价），下一个交易日开盘卖出"
-        else:
-            text = NEXT_ACTION_TEXT["stop_hit_unresolved"]
-        return {"kind": "stop_hit_unresolved", "text": text, "stop": plan["stop"], "reason": None}
+        return {
+            "kind": "stop_hit_unresolved",
+            "text": NEXT_ACTION_TEXT["stop_hit_unresolved"],
+            "stop": plan["stop"],
+            "reason": None,
+        }
     instruction = plan.get("sell_instruction")
     if instruction in ("max_hold", "thesis_broken"):
         return {
@@ -244,8 +192,6 @@ def _next_action(
             "sell_quantity": plan["sell_quantity"],
             "counterpart": counterpart,
         }
-    if suspended:
-        return {"kind": "suspended", "text": "停牌，复牌当天按正常口径检查止损", "stop": plan["stop"], "reason": None}
     if unchecked:
         return {"kind": "unchecked", "text": NEXT_ACTION_TEXT["unchecked"], "stop": None, "reason": None}
     confirmed = plan.get("confirmed_stop_order")

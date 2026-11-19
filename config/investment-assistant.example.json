@@ -20,17 +20,5 @@
     "rotation_min_fill": 0.5,
     "rotation_fee_trades": 20,
     "rotation_horizons": [5, 10, 20]
-  },
-  "markets": {
-    "cn": {
-      "v3": {
-        "daily_hour": 19,
-        "daily_minute": 0,
-        "tech_growth": ["电子", "计算机", "通信", "电力设备", "医药生物", "国防军工"]
-      },
-      "notify": {
-        "page_base_url": ""
-      }
-    }
   }
 }

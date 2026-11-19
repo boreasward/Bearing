@@ -10,8 +10,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
-import investment_assistant.core.market as market
-
 # 事件流必须以恰好一个这些种类的事件收尾（fake / pi 两个实现都遵守）。
 TERMINAL_KINDS = ("done", "error", "cancelled")
 
@@ -24,14 +22,6 @@ def workspace_file(name: str) -> Path:
     """The agent workspace (spec §9.5): `agent/` in the repository, passed in explicitly by
     the host — never discovered through parent directories."""
     return REPO_ROOT / "agent" / name
-
-
-def market_supplement() -> str:
-    """What the agent is told on top of the playbook in the current market: nothing for the US; for the A-share
-    market the contents of `agent/market-cn.md` (trading rules and data limits), trimmed."""
-    if market.current().code == "us":
-        return ""
-    return workspace_file("market-cn.md").read_text(encoding="utf-8").strip()
 
 
 @dataclass(frozen=True)

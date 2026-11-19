@@ -90,7 +90,7 @@ describe('status vocabulary', () => {
     expect(LABELS.plan_action.stop_order).toBe('未确认止损单')
     expect(LABELS.plan_action.hold).toBe('继续持有')
     expect(TONES.plan_action).toEqual({
-      stop_hit_unresolved: 'danger', sell_next_open: 'warn', rotation_sell: 'warn', unchecked: 'info', stop_order: 'info', hold: 'neutral', suspended: 'info',
+      stop_hit_unresolved: 'danger', sell_next_open: 'warn', rotation_sell: 'warn', unchecked: 'info', stop_order: 'info', hold: 'neutral',
     })
   })
 
@@ -229,13 +229,5 @@ describe('status vocabulary', () => {
       expect(line, line).toMatch(/^\s*\w+: \{ ((\w+|'[^']+'): '\w+'(, )?)+ \},$/)
       expect(line).not.toContain('...')
     }
-  })
-})
-
-describe('v3.4 A 股停牌', () => {
-  it('suspended 的操作显示「停牌」，语气是信息', () => {
-    expect(LABELS.plan_action.suspended).toBe('停牌')
-    expect(TONES.plan_action.suspended).toBe('info')
-    expect(statusOf('plan_action', 'suspended')).toEqual({ label: '停牌', tone: 'info', known: true })
   })
 })

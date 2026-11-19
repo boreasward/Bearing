@@ -16,15 +16,6 @@ def isolate_unit_tests_from_local_database(monkeypatch):
     monkeypatch.delenv("FRED_API_KEY", raising=False)
 
 
-@pytest.fixture(autouse=True)
-def _drop_process_market_after_each_test():
-    """A command-line ``main`` under test sets the process market; it must not leak into the next test."""
-    yield
-    from investment_assistant.core import market
-
-    market._reset()
-
-
 # 离线套件里的假服务都绑在回环地址上；macOS 系统代理的例外名单可能不含 127.0.0.1，
 # 会让本应打到假服务的请求被代理拦截（ProxyError）。测试进程永远不应经代理访问回环地址。
 for _name in ("no_proxy", "NO_PROXY"):
@@ -101,13 +92,13 @@ def _workbench_schema(migrations):
 
 @pytest.fixture
 def workbench_db():
-    """The schema through migration 038: the fact tables and the v3_ tables, the v2 tables dropped."""
+    """The schema through migration 037: the fact tables and the v3_ tables, the v2 tables dropped."""
     yield from _workbench_schema(WORKBENCH_MIGRATIONS)
 
 
 @pytest.fixture
 def v3_db():
-    """The schema after migration 038: A-share sources, announcements and suspensions, v3.3 rotation records on top of v3.2 research/weekly briefs and tool results."""
+    """The schema after migration 037: v3.3 rotation records on top of v3.2 research/weekly briefs and tool results."""
     yield from _workbench_schema(WORKBENCH_MIGRATIONS)
 
 
@@ -124,116 +115,3 @@ def v3_tx(v3_db, monkeypatch):
 
     monkeypatch.setattr(core_tx, "connection", connection)
     return v3_db
-
-
-@pytest.fixture()
-def restore_market():
-    """One-shot CLIs set the process market; drop it (and strict mode) after the test."""
-    from investment_assistant.core import market
-
-    market._reset()
-    yield
-    market._reset()
-
-
-def _record_migration_ledger(conn):
-    """The ledger table the migration runner keeps, listing WORKBENCH_MIGRATIONS (what market readiness reads)."""
-    conn.execute(
-        "CREATE TABLE IF NOT EXISTS schema_migrations "
-        "(filename TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())"
-    )
-    for name in WORKBENCH_MIGRATIONS:
-        conn.execute("INSERT INTO schema_migrations (filename) VALUES (%s) ON CONFLICT DO NOTHING", (name,))
-
-
-@pytest.fixture
-def two_markets_db(monkeypatch):
-    """Two throwaway schemas (both built from WORKBENCH_MIGRATIONS) standing in for the US and the A-share table sets.
-
-    ``core.tx.market_schema`` is swapped so that us -> first schema, cn -> second; the database URL is the explicit test
-    URL. Returns ``{"us": schema, "cn": schema}``. Both schemas are dropped afterwards."""
-    url = os.environ.get("INVESTMENT_ASSISTANT_TEST_DATABASE_URL")
-    if not url:
-        pytest.skip("explicit test database URL required; disposable schema only")
-    import psycopg
-    from psycopg import sql
-
-    from investment_assistant.core import tx as core_tx
-    from investment_assistant.db import close_pools
-
-    schemas = {code: f"wb_test_{code}_{uuid.uuid4().hex[:10]}" for code in ("us", "cn")}
-    with psycopg.connect(url, autocommit=True) as conn:
-        for schema in schemas.values():
-            conn.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
-            conn.execute(sql.SQL("SET search_path TO {}").format(sql.Identifier(schema)))
-            for name in WORKBENCH_MIGRATIONS:
-                conn.execute(Path("migrations", name).read_text(encoding="utf-8"))  # type: ignore[call-overload, arg-type]
-            _record_migration_ledger(conn)
-    monkeypatch.setenv("INVESTMENT_ASSISTANT_DATABASE_URL", url)
-    monkeypatch.setattr(core_tx, "market_schema", lambda market: schemas[market.code])
-    try:
-        yield schemas
-    finally:
-        close_pools()
-        with psycopg.connect(url, autocommit=True) as conn:
-            for schema in schemas.values():
-                conn.execute(sql.SQL("DROP SCHEMA IF EXISTS {} CASCADE").format(sql.Identifier(schema)))
-
-
-@pytest.fixture
-def us_only_db(monkeypatch):
-    """One throwaway schema standing in for the US table set; the A-share schema name points at nothing.
-
-    ``core.tx.market_schema`` is swapped so that us -> the built schema and cn -> a schema that does not exist (the
-    state of a service whose ``migrate --market cn`` has not run yet). Returns ``{"us": schema, "cn": missing}``."""
-    url = os.environ.get("INVESTMENT_ASSISTANT_TEST_DATABASE_URL")
-    if not url:
-        pytest.skip("explicit test database URL required; disposable schema only")
-    import psycopg
-    from psycopg import sql
-
-    from investment_assistant.core import tx as core_tx
-    from investment_assistant.db import close_pools
-
-    schemas = {"us": f"wb_test_us_{uuid.uuid4().hex[:10]}", "cn": f"wb_test_missing_{uuid.uuid4().hex[:10]}"}
-    with psycopg.connect(url, autocommit=True) as conn:
-        conn.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schemas["us"])))
-        conn.execute(sql.SQL("SET search_path TO {}").format(sql.Identifier(schemas["us"])))
-        for name in WORKBENCH_MIGRATIONS:
-            conn.execute(Path("migrations", name).read_text(encoding="utf-8"))  # type: ignore[call-overload, arg-type]
-        _record_migration_ledger(conn)
-    monkeypatch.setenv("INVESTMENT_ASSISTANT_DATABASE_URL", url)
-    monkeypatch.setattr(core_tx, "market_schema", lambda market: schemas[market.code])
-    try:
-        yield schemas
-    finally:
-        close_pools()
-        with psycopg.connect(url, autocommit=True) as conn:
-            conn.execute(sql.SQL("DROP SCHEMA IF EXISTS {} CASCADE").format(sql.Identifier(schemas["us"])))
-
-
-@pytest.fixture
-def empty_test_db():
-    """A throwaway database on the explicit test server (not a schema: migrations 001-038 run on the default one)."""
-    base = os.environ.get("INVESTMENT_ASSISTANT_TEST_DATABASE_URL")
-    if not base:
-        pytest.skip("explicit test database URL required; disposable database only")
-    import psycopg
-    from psycopg import sql
-    from psycopg.conninfo import make_conninfo
-
-    from investment_assistant.db import close_pools
-
-    name = f"wb_empty_{uuid.uuid4().hex[:12]}"
-    with psycopg.connect(base, autocommit=True) as conn:
-        conn.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
-
-    class Db:
-        url = make_conninfo(base, dbname=name)
-
-    try:
-        yield Db
-    finally:
-        close_pools()
-        with psycopg.connect(base, autocommit=True) as conn:
-            conn.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(sql.Identifier(name)))

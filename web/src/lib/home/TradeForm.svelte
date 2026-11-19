@@ -6,11 +6,8 @@
   import Field from '$lib/ui/field/Field.svelte'
   import Input from '$lib/ui/input/input.svelte'
   import ConfirmDialog from '$lib/ui/confirm-dialog/ConfirmDialog.svelte'
-  import { untrack } from 'svelte'
   import { post } from '$lib/api'
-  import { nowInZone, zonedIso } from '$lib/format'
-  import { activeMarket, withStopTerm } from '$lib/markets.svelte'
-  import { tickerLabel } from '$lib/names.svelte'
+  import { nowInNewYork, newYorkIso } from '$lib/format'
   import { notify } from '$lib/ui/toast'
   import { errorText, type WritePreview } from './types'
 
@@ -21,7 +18,6 @@
     ticker = '',
     planId = null as number | null,
     shares = null as number | string | null,
-    price = null as number | string | null,
     side = 'buy' as 'buy' | 'sell',
     onDone,
   }: {
@@ -30,8 +26,6 @@
     planId?: number | null
     /** 预填股数；换仓卖出一行传计划卖出股数（字符串） */
     shares?: number | string | null
-    /** 预填价格；A 股「明天开盘前」的买入行传限价 */
-    price?: number | string | null
     /** 预填方向；默认买入，换仓卖出一行传 'sell' */
     side?: 'buy' | 'sell'
     onDone?: () => void
@@ -41,18 +35,15 @@
   let error = $state('')
   let submitting = $state(false)
 
-  // every opening starts from the current prefill; the date and time default to now in the market's time zone
-  // (New York for the US, Beijing for A 股; spec §7)
-  const zone = $derived(activeMarket.profile.timezone)
-  const zoneLabel = $derived(activeMarket.profile.tz_label)
+  // every opening starts from the current prefill; the date and time default to now in New York (spec §7)
   $effect(() => {
     if (open) {
-      const now = nowInZone(untrack(() => zone))
+      const now = nowInNewYork()
       draft = {
         ticker,
         side,
         quantity: shares == null ? '' : String(shares),
-        price: price == null ? '' : String(price),
+        price: '',
         date: now.date,
         time: now.time,
         fee: '',
@@ -66,9 +57,6 @@
   let confirmOpen = $state(false)
   let preview = $state('')
   let writing = $state(false)
-
-  const tickerText = $derived(draft.ticker.trim())
-  const tickerName = $derived(tickerLabel(tickerText))
 
   // 手续费可空（默认 0）；填了就必须是数字且不为负——NaN / 负数不进请求体，提交按钮先拦下
   const feeNumber = $derived((draft.fee.trim() === '' ? 0 : Number(draft.fee)))
@@ -90,8 +78,8 @@
       side: draft.side,
       quantity: Number(draft.quantity),
       price: Number(draft.price),
-      // 两个控件拼成带该市场时区偏移的 ISO（美东夏令时按日期算，北京固定 +08:00，spec §7）；后端接口与校验不变
-      executed_at: zonedIso(draft.date, draft.time, zone),
+      // 两个控件拼成带美东偏移的 ISO（夏令时按日期算，spec §7）；后端接口与校验不变
+      executed_at: newYorkIso(draft.date, draft.time),
       fee: feeNumber,
       note: draft.note.trim(),
       ...(planId == null ? {} : { plan_id: planId }),
@@ -138,10 +126,10 @@
   <Dialog.Content>
     <Dialog.Header>
       <Dialog.Title>记成交</Dialog.Title>
-      <Dialog.Description>{withStopTerm('记录一笔买入或卖出；买入会关联或补录计划并给出止损单指令。')}</Dialog.Description>
+      <Dialog.Description>记录一笔买入或卖出；买入会关联或补录计划并给出止损单指令。</Dialog.Description>
     </Dialog.Header>
     <form class="grid gap-3" onsubmit={submit}>
-      <Field label="股票" id="trade-ticker" required hint={tickerName === tickerText ? undefined : tickerName}>
+      <Field label="股票" id="trade-ticker" required>
         {#snippet children({ id })}
           <Input {id} bind:value={draft.ticker} />
         {/snippet}
@@ -167,12 +155,12 @@
           <Input {id} inputmode="decimal" class="text-right tabular-nums" bind:value={draft.price} />
         {/snippet}
       </Field>
-      <Field label={`日期（${zoneLabel}）`} id="trade-date" required hint={`成交发生在${/^[A-Za-z0-9]/.test(activeMarket.profile.label) ? ' ' : ''}${activeMarket.profile.label}交易所，按${zoneLabel}日期`}>
+      <Field label="日期（美东）" id="trade-date" required hint="成交发生在美股交易所，按美东日期">
         {#snippet children({ id })}
           <Input {id} type="date" bind:value={draft.date} />
         {/snippet}
       </Field>
-      <Field label={`时间（${zoneLabel}）`} id="trade-time" required hint={`按${zoneLabel}时间`}>
+      <Field label="时间（美东）" id="trade-time" required hint="按美东时间">
         {#snippet children({ id })}
           <Input {id} type="time" step="60" bind:value={draft.time} />
         {/snippet}

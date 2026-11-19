@@ -8,9 +8,6 @@ export interface Resource<T> {
   readonly error: string
   load(): Promise<void>
   invalidate(): void
-  /** Drop the data and the error, go back to `'loading'` (`'empty'` for a null path) and void any request in flight;
-   * a later read or `invalidate()` fetches again. Used when the market changes so nothing of the old one shows. */
-  reset(): void
 }
 
 function errorMessage(cause: unknown): string {
@@ -80,14 +77,6 @@ export function createResource<T>(path: string | (() => string | null), opts: { 
       dirty = true
       ++request
       if (active) void untrack(load)
-    },
-    reset() {
-      ++request
-      dirty = true
-      loadedPath = undefined
-      data = null
-      error = ''
-      state = untrack(resolve) === null ? 'empty' : 'loading'
     },
   }
 }

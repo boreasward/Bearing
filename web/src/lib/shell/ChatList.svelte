@@ -3,7 +3,6 @@
   import Icon from '$lib/ui/domain/Icon.svelte'
   import { hrefOf } from '$lib/router'
   import type { ChatListItem } from '$lib/stores/types'
-  import { activeMarket } from '$lib/markets.svelte'
   import { layout } from './layout.svelte'
   let { chats, currentChatId, onNewChat, onNavigate }: {
     chats: ChatListItem[]; currentChatId: string | null; onNewChat(): void; onNavigate?: () => void
@@ -33,7 +32,7 @@
         <section aria-label={group.label}>
           <h2 class="px-2 py-1 text-xs text-muted-foreground">{group.label}</h2>
           {#each group.rows as chat (chat.chat_id)}
-            <a href={hrefOf({ kind: 'chat', chatId: chat.chat_id }, activeMarket.code)} aria-current={currentChatId === chat.chat_id ? 'page' : undefined}
+            <a href={hrefOf({ kind: 'chat', chatId: chat.chat_id })} aria-current={currentChatId === chat.chat_id ? 'page' : undefined}
               onclick={onNavigate} class="flex items-center gap-1 rounded-md px-2 py-2 text-sm text-foreground hover:bg-muted {currentChatId === chat.chat_id ? 'bg-muted' : ''}">
               <span class="min-w-0 flex-1 truncate" title={chat.title || '新对话'}>{chat.title || '新对话'}</span>
               {#if chat.read_only}<span class="shrink-0 text-xs text-muted-foreground">只读</span>{/if}

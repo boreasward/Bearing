@@ -1,10 +1,8 @@
 <script lang="ts">
-  import { tickerLabel } from '$lib/names.svelte'
   import * as Table from '$lib/ui/table/index'
   import MetricValue from '$lib/ui/domain/MetricValue.svelte'
   import StatusPill from '$lib/ui/domain/StatusPill.svelte'
   import { moneyText } from '$lib/format'
-  import { activeMarket } from '$lib/markets.svelte'
   import type { RotationGroup, RotationRecord, RotationRetroData } from './types'
 
   // 复盘页的换仓块（v3.3 spec §9）：每次比较一行（交易日、B、A、结论、执行情况、结论之后第 5 / 10 / 20 个交易日 B 减 A 的差），
@@ -27,7 +25,7 @@
     } else if (record.sell_quantity) {
       parts.push(`计划卖出 ${record.sell_quantity} 股`)
     }
-    parts.push(execution.bought ? `${tickerLabel(record.candidate)} 已买入` : `${tickerLabel(record.candidate)} 未买入`)
+    parts.push(execution.bought ? `${record.candidate} 已买入` : `${record.candidate} 未买入`)
     return parts.join(' · ')
   }
 </script>
@@ -55,7 +53,7 @@
         <span>半仓换 {data.summary.counts.half} 次</span>
         <span>全仓换 {data.summary.counts.full} 次</span>
         <span>已执行 {data.summary.executed} 次</span>
-        <span>手续费估计合计 {moneyText(data.summary.fee_total, activeMarket.profile.symbol)}</span>
+        <span>手续费估计合计 {moneyText(data.summary.fee_total)}</span>
       </p>
       {@render group('换仓（半仓与全仓）', data.summary.switched)}
       {@render group('继续持有', data.summary.held)}
@@ -78,8 +76,8 @@
         {#each data.records as record (record.rotation_id)}
           <Table.Row>
             <Table.Cell class="whitespace-nowrap text-xs">{record.session}</Table.Cell>
-            <Table.Cell>{tickerLabel(record.candidate)}</Table.Cell>
-            <Table.Cell>{record.holding_ticker ? tickerLabel(record.holding_ticker) : ''}</Table.Cell>
+            <Table.Cell>{record.candidate}</Table.Cell>
+            <Table.Cell>{record.holding_ticker ?? ''}</Table.Cell>
             <Table.Cell><StatusPill domain="rotation" value={record.verdict} /></Table.Cell>
             <Table.Cell class="text-xs">
               {#if record.execution}

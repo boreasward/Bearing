@@ -92,7 +92,7 @@ export interface PlanPosition {
   unrealized_pct: string | null
 }
 
-export type NextActionKind = 'stop_hit_unresolved' | 'sell_next_open' | 'rotation_sell' | 'unchecked' | 'stop_order' | 'hold' | 'suspended'
+export type NextActionKind = 'stop_hit_unresolved' | 'sell_next_open' | 'rotation_sell' | 'unchecked' | 'stop_order' | 'hold'
 
 export interface NextAction {
   kind: NextActionKind

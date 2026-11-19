@@ -2,7 +2,6 @@ import { afterEach, expect, it } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte'
 import GenericCard from './GenericCard.svelte'
 import { meta } from '../test-fixtures'
-import { setMarket } from '$lib/markets.svelte'
 afterEach(cleanup)
 it('labels a flat dictionary in two columns', () => {
  const { container } = render(GenericCard, { data: { ticker: 'MU', last_close: null }, meta })
@@ -31,17 +30,4 @@ it('explains a successful null result as empty instead of rendering null', () =>
  const { container } = render(GenericCard, { data:null, meta })
  expect(container.querySelector('[data-state="empty"]')).toHaveTextContent('这次查询没有返回记录')
  expect(container.querySelector('pre')).toBeNull()
-})
-
-it('spy_ret20 的字段名里的基准跟着市场', () => {
- const data = { ticker: 'MU', spy_ret20: 0.03 }
- const us = render(GenericCard, { data, meta }); expect(screen.getByText('SPY二十日')).toBeInTheDocument(); us.unmount()
- setMarket('cn')
- try {
-  render(GenericCard, { data, meta })
-  expect(screen.getByText('沪深 300二十日')).toBeInTheDocument(); expect(screen.queryByText(/SPY/)).toBeNull()
-  cleanup()
-  render(GenericCard, { data: [{ spy_ret20: 0.03 }], meta })
-  expect(screen.getByRole('columnheader')).toHaveTextContent('沪深 300二十日')
- } finally { cleanup(); setMarket('us') }
 })

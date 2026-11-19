@@ -704,18 +704,3 @@ def test_buy_over_cap_records_deviation(v3_tx):
          "request_id": "oc-3", "confirmed": True},
     )["data"]  # fmt: skip
     assert small["over_cap"] is None and small["stop_order_quantity"] is None
-
-
-@pytest.mark.parametrize("with_column", [True, False])
-def test_us_confirm_stop_order_records_the_quantity_only_when_the_column_exists(chat_env, v3_tx, with_column):
-    """Migration 038 may not have run on the US schema yet: the confirmation still works, it just records no quantity."""
-    if not with_column:
-        v3_tx.execute("ALTER TABLE v3_plans DROP COLUMN confirmed_stop_quantity")
-    plan = _plan(v3_tx)
-    v3_tx.commit()
-    call(chat_env, "record_trade", {**TRADE, "plan_id": plan["id"], "confirmed": True})
-    done = call(
-        chat_env, "confirm_stop_order", {"plan_id": plan["id"], "price": 96, "request_id": "so-q", "confirmed": True}
-    )
-    assert "error" not in done and D(str(done["data"]["plan"]["confirmed_stop_order"])) == D(96)
-    assert plan_repo.confirmed_quantities(v3_tx, [plan["id"]]) == {plan["id"]: D(10) if with_column else None}

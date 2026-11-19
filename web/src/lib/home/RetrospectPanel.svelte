@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { tickerLabel } from '$lib/names.svelte'
   import * as Select from '$lib/ui/select/index'
   import * as Table from '$lib/ui/table/index'
   import Section from '$lib/ui/domain/Section.svelte'
@@ -11,7 +10,6 @@
   import { bringToChat } from '$lib/views/context'
   import { retrospectFor } from '$lib/stores'
   import { moneyText } from '$lib/format'
-  import { activeMarket } from '$lib/markets.svelte'
   import RotationRetro from './RotationRetro.svelte'
   import { type Hypothetical, type RetroRecord, type RuleKey, type RuleStatRow, type WeeklySummary } from './types'
 
@@ -84,8 +82,8 @@
     const sell = record.actual.last_sell
     if (!buy && !sell) return '未买入'
     const parts: string[] = []
-    if (buy) parts.push(`买 ${moneyText(buy.price, activeMarket.profile.symbol)} × ${buy.quantity}（${buy.session}）`)
-    if (sell) parts.push(`卖 ${moneyText(sell.price, activeMarket.profile.symbol)}（${sell.session}）`)
+    if (buy) parts.push(`买 ${moneyText(buy.price)} × ${buy.quantity}（${buy.session}）`)
+    if (sell) parts.push(`卖 ${moneyText(sell.price)}（${sell.session}）`)
     return parts.join(' → ')
   }
 
@@ -94,7 +92,7 @@
     if (h.status === 'not_filled') return `照做未成交：${NOT_FILLED_TEXT[h.reason ?? ''] ?? '价格未进入场区间'}`
     if (h.status === 'unfinished') return `照做进行中，浮动 R ${h.r_multiple ?? ''}`
     const exitKind = EXIT_TEXT[h.exit_reason ?? ''] ?? '离场'
-    return `照做会在 ${h.fill_session} 成交于 ${moneyText(h.fill_price, activeMarket.profile.symbol)}，${h.exit_session} 以${exitKind} ${moneyText(h.exit_price, activeMarket.profile.symbol)} 离场，R ${h.r_multiple ?? ''}`
+    return `照做会在 ${h.fill_session} 成交于 ${moneyText(h.fill_price)}，${h.exit_session} 以${exitKind} ${moneyText(h.exit_price)} 离场，R ${h.r_multiple ?? ''}`
   }
 
   // 本周名单一句（spec §5.4）：新上榜 / 掉出 / 再次上榜最多，空项不写
@@ -149,16 +147,16 @@
                   <li>本周偏差：{Object.entries(view.weekly.tag_counts).map(([tag, count]) => `${tag} ×${count}`).join('；')}</li>
                 {/if}
                 {#each view.weekly.closed as row (row.plan_id)}
-                  <li>{tickerLabel(row.ticker)}：R {row.r_multiple}（{EXIT_TEXT[row.exit_reason ?? ''] ?? row.exit_reason}）{row.tags.length ? ` · ${row.tags.join('、')}` : ''}</li>
+                  <li>{row.ticker}：R {row.r_multiple}（{EXIT_TEXT[row.exit_reason ?? ''] ?? row.exit_reason}）{row.tags.length ? ` · ${row.tags.join('、')}` : ''}</li>
                 {/each}
                 {#each view.weekly.not_bought as row (row.plan_id)}
-                  <li>{tickerLabel(row.ticker)}：{row.end_reason}{row.hypothetical ? `；${hypotheticalText(row.hypothetical)}` : ''}</li>
+                  <li>{row.ticker}：{row.end_reason}{row.hypothetical ? `；${hypotheticalText(row.hypothetical)}` : ''}</li>
                 {/each}
                 {#if listingText(view.weekly.listing)}
                   <li>本周名单：{listingText(view.weekly.listing)}</li>
                 {/if}
                 {#each view.weekly.rotations ?? [] as row, index (index)}
-                  <li>本周换仓：{row.session} {tickerLabel(row.candidate)} {row.verdict_text}{row.holding_ticker ? `（${row.verdict === 'hold' ? '对照' : '卖出'} ${tickerLabel(row.holding_ticker)}）` : ''}</li>
+                  <li>本周换仓：{row.session} {row.candidate} {row.verdict_text}{row.holding_ticker ? `（${row.verdict === 'hold' ? '对照' : '卖出'} ${row.holding_ticker}）` : ''}</li>
                 {/each}
               </ul>
             {/if}
@@ -185,7 +183,7 @@
               <Table.Body>
                 {#each view.records as record (record.plan_id)}
                   <Table.Row>
-                    <Table.Cell>{tickerLabel(record.ticker)} <Button size="sm" variant="ghost" onclick={() => bringToChat({ kind:'plan', ticker:record.ticker, id:record.plan_id })}>带进对话</Button></Table.Cell>
+                    <Table.Cell>{record.ticker} <Button size="sm" variant="ghost" onclick={() => bringToChat({ kind:'plan', ticker:record.ticker, id:record.plan_id })}>带进对话</Button></Table.Cell>
                     <Table.Cell class="whitespace-nowrap text-xs">{record.session}{record.ended_session ? `–${record.ended_session}` : ''}</Table.Cell>
                     <Table.Cell>
                       <PlanLevels

@@ -2,7 +2,6 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte'
 import DashboardPane from './DashboardPane.svelte'
 import { loadWorkbench, todayData } from '$lib/views/workbench-fixtures'
-import { setMarket } from '$lib/markets.svelte'
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 it('renders five blocks, primary action and correct per-object chips', async () => {
  await loadWorkbench(); const onBring = vi.fn(); render(DashboardPane, { onBring })
@@ -82,40 +81,4 @@ it('换仓卖出一行的「记成交」预填卖出与股数，仪表里没有�
  expect(await screen.findByLabelText('股票')).toHaveValue('AAA')
  expect(screen.getByLabelText('方向')).toHaveTextContent('卖出')
  expect(screen.getByLabelText('股数')).toHaveValue('150')
-})
-
-it('市场温度块的基准名跟着市场', async () => {
- await loadWorkbench(); render(DashboardPane, { onBring:vi.fn() })
- expect(await screen.findByText(/SPY 20 日/)).toBeInTheDocument()
- cleanup(); setMarket('cn')
- try {
-  render(DashboardPane, { onBring:vi.fn() })
-  expect(await screen.findByText(/沪深 300 20 日/)).toBeInTheDocument(); expect(screen.queryByText(/SPY/)).toBeNull()
- } finally { setMarket('us') }
-})
-
-it('今日操作标题的条数只在 today 就绪时显示', async () => {
- await loadWorkbench(); render(DashboardPane, { onBring:vi.fn() })
- expect(await screen.findByRole('heading', { name:'今日操作（1）' })).toBeInTheDocument()
- const original = vi.mocked(fetch).getMockImplementation()!
- vi.mocked(fetch).mockImplementation(async (input, init) => String(input) === '/api/today' ? new Promise<Response>(() => {}) : original(input, init))
- const stores = await import('$lib/stores'); stores.today.invalidate()
- await waitFor(() => expect(screen.getByRole('heading', { name:'今日操作' })).toBeInTheDocument())
- expect(screen.queryByRole('heading', { name:/今日操作（/ })).toBeNull()
-})
-it('A 股：今日操作的代码带简称，市场温度读沪深 300 的 benchmark_ret20；美股不变', async () => {
- const names = await import('$lib/names.svelte'); const { marketData } = await import('$lib/views/workbench-fixtures')
- const { spy_ret20: _drop, ...rest } = marketData
- await loadWorkbench({
-  '/api/today':{ ...todayData, actions:[{ ...todayData.actions[0], ticker:'600089.SH', text:'未确认条件单' }] },
-  '/api/market':{ ...rest, benchmark_ret20:0.0345 },
- })
- vi.mocked(fetch).mockImplementation(async () => new Response(JSON.stringify({ names:{ '600089.SH':'特变电工' } })))
- setMarket('cn'); await names.loadNames()
- try {
-  render(DashboardPane, { onBring:vi.fn() })
-  const actions = screen.getByRole('region', { name:/今日操作/ })
-  expect(actions).toHaveTextContent('600089.SH 特变电工 · 未确认条件单')
-  expect(screen.getByRole('region', { name:/市场温度/ })).toHaveTextContent('沪深 300 20 日 3.45%')
- } finally { names.resetNames(); setMarket('us') }
 })

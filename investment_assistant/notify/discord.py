@@ -2,7 +2,6 @@ import time
 from collections.abc import Mapping
 from enum import Enum
 
-import investment_assistant.core.market as market_profile
 from investment_assistant.data import fetch_policy
 from investment_assistant.notify.message import Notification
 
@@ -68,15 +67,7 @@ class DiscordClient:
         load_dotenv()
 
         def url(channel: str, env_key: str) -> str:
-            if market_profile.current().code == "us":
-                return notify_cfg.webhooks.get(channel) or os.environ.get(env_key, "")
-            # 非美股：先读该市场自己的环境变量 <原键>_CN，再读配置里的 webhooks，都没有退到美股的变量（同一个频道，靠标题区分）
-            suffix = market_profile.current().code.upper()
-            return (
-                os.environ.get(f"{env_key}_{suffix}", "")
-                or notify_cfg.webhooks.get(channel)
-                or os.environ.get(env_key, "")
-            )
+            return notify_cfg.webhooks.get(channel) or os.environ.get(env_key, "")
 
         return cls(
             earnings_url=url("earnings", "DISCORD_WEBHOOK_EARNINGS"),

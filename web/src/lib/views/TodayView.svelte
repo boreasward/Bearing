@@ -4,7 +4,6 @@
   import DataBlock from '$lib/ui/domain/DataBlock.svelte'
   import PageHeader from '$lib/ui/domain/PageHeader.svelte'
   import TodayActions from '$lib/home/TodayActions.svelte'
-  import TomorrowCard from '$lib/home/TomorrowCard.svelte'
   import AccountStrip from '$lib/home/AccountStrip.svelte'
   import Markdown from '$lib/home/Markdown.svelte'
   import { today, market, briefs, briefFor, invalidateAll } from '$lib/stores'
@@ -24,12 +23,9 @@
   const isLatest = $derived(path === 'latest' || absentBrief || (list.length > 0 && current?.session === list[0].session))
   const sections = $derived(current?.sections ?? [])
   const sectionMap = $derived(new Map(sections.map(section => [section.key, section])))
-  const orderedKeys = ['tomorrow', 'summary', 'changes', 'holdings', 'pending', 'research', 'candidates', 'unresolved']
-  // A-share: the live 「明天开盘前」 card (from /api/today) stands in for 今日操作 on the latest brief, so the brief's own
-  // `tomorrow` section is left out there; on a past brief that section is that day's text and shows like any other.
-  const liveTomorrow = $derived(isLatest ? today.data?.tomorrow ?? null : null)
+  const orderedKeys = ['summary', 'changes', 'holdings', 'pending', 'research', 'candidates', 'unresolved']
   const visibleSections = $derived([
-    ...orderedKeys.flatMap(key => sectionMap.has(key) && !(liveTomorrow && key === 'tomorrow') ? [sectionMap.get(key)!] : []),
+    ...orderedKeys.flatMap(key => sectionMap.has(key) ? [sectionMap.get(key)!] : []),
     ...sections.filter(section => !orderedKeys.includes(section.key) && !['actions', 'market', 'account'].includes(section.key)),
   ])
   $effect(() => { if (current) selected = current.session })
@@ -97,10 +93,8 @@
             <p class="text-sm text-muted-foreground">{current.lead}</p>
           {/if}
           {#if isLatest}
-            <ResourceBlock resource={today} emptyMessage="暂无今日操作">
-              {#if today.data?.tomorrow}<TomorrowCard tomorrow={today.data.tomorrow} onChanged={changed} />{:else}<TodayActions {actions} onChanged={changed} />{/if}
-            </ResourceBlock>
-          {:else if !sectionMap.has('tomorrow')}
+            <ResourceBlock resource={today} emptyMessage="暂无今日操作"><TodayActions {actions} onChanged={changed} /></ResourceBlock>
+          {:else}
             <PageCard title="今日操作">{#if actionsSection}<Markdown source={actionsSection.markdown} />{:else}<p class="text-sm text-muted-foreground">当天没有需要操作的事项</p>{/if}</PageCard>
           {/if}
           {#if hasLegacyMarkdown}

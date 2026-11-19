@@ -11,7 +11,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 
-import investment_assistant.core.market as market_profile
+from investment_assistant.analysis.screen_rules import BENCHMARK
 from investment_assistant.config import AssistantConfig
 from investment_assistant.core.texts import money_value, quantity_value
 from investment_assistant.data import repo as data_repo
@@ -100,7 +100,6 @@ def rule_sizing(
         ticker_value=held if held is not None else Decimal(0),
         total_value=account["market_value"] - _dec(sold_value),
         params=cfg.workbench,
-        lot=market_profile.current().lot_size,
     )
     if sizing.get("shares") is not None and sizing["shares"] < 0:
         sizing = {**sizing, "shares": 0}
@@ -197,9 +196,9 @@ def gate(
 
 
 def _stock_metrics(conn, ticker: str, *, session: date, cutoff_at: datetime, groups: dict, industry: dict) -> dict:
-    """相对强度（与名单同一公式，基准同名单的相对强度基准（market.rs_benchmark））、行业与行业档位；没有日线 / 没有基准 / 日线不够 60 天时 rs 为空。"""
+    """相对强度（与名单同一公式，基准同 screen_rules.BENCHMARK）、行业与行业档位；没有日线 / 没有基准 / 日线不够 60 天时 rs 为空。"""
     bars = data_repo.read_bars(conn, ticker, session, cutoff_at=cutoff_at, limit=300)
-    bench = data_repo.read_bars(conn, market_profile.current().rs_benchmark, session, cutoff_at=cutoff_at, limit=300)
+    bench = data_repo.read_bars(conn, BENCHMARK, session, cutoff_at=cutoff_at, limit=300)
     rs = None
     if len(bars) > 60 and len(bench) > 60:
         rs = screen_rs(bars, _ret(bench, 20), _ret(bench, 60))
@@ -215,26 +214,6 @@ def _stock_metrics(conn, ticker: str, *, session: date, cutoff_at: datetime, gro
 def _day_industry(conn, session: date) -> dict:
     run = facts_repo.latest_run(conn, session)
     return ((run or {}).get("factors") or {}).get("industry") or {}
-
-
-def _fees(conn, *, cfg: AssistantConfig, base: dict | None, sizing: dict) -> dict:
-    """The fee estimate of the two trades (buy B, sell A): the US median-of-fees rule, or in markets whose fees differ by
-    side the per-side medians with the default rates for a side that has no records. One round trip moves about the same
-    amount both ways, so both sides use the candidate's uncapped shares × the top of the entry zone (0 without sizing)."""
-    trades = facts_repo.list_trades(conn)
-    if not market_profile.current().fee_by_side:
-        return rotation_math.fee_estimate(trades, lookback=cfg.v3.rotation_fee_trades)
-    shares = sizing.get("uncapped_shares")
-    notional = Decimal(0) if base is None or shares is None else _dec(shares) * _dec(base["levels"]["entry_high"])
-    rates = rotation_math.FeeRates(
-        commission_rate=Decimal(str(cfg.v3.fee_commission_rate)),
-        commission_min=Decimal(str(cfg.v3.fee_commission_min)),
-        stamp_rate=Decimal(str(cfg.v3.fee_stamp_rate)),
-        transfer_rate=Decimal(str(cfg.v3.fee_transfer_rate)),
-    )
-    return rotation_math.fee_estimate_by_side(
-        trades, lookback=cfg.v3.rotation_fee_trades, notional=notional, rates=rates
-    )
 
 
 def comparison_table(
@@ -293,7 +272,6 @@ def comparison_table(
             avg_cost=holding["position"]["avg_cost"],
             last_close=holding["last_close"],
             verdict=verdict,
-            lot=market_profile.current().lot_size,
         )
         if done is None:
             return None
@@ -348,7 +326,7 @@ def comparison_table(
                 "full": line("full", holding),
             }
         )
-    fees = _fees(conn, cfg=cfg, base=base, sizing=sizing)
+    fees = rotation_math.fee_estimate(facts_repo.list_trades(conn), lookback=cfg.v3.rotation_fee_trades)
     effective = rotation_repo.effective_since(conn, date(1970, 1, 1))
     window_start = add_trading_days(session, -(HISTORY_WINDOW - 1))
     return {
@@ -453,7 +431,7 @@ def _rotation_record(conn, row: dict, *, session: date, cutoff_at: datetime, hor
             for trade in facts_repo.list_trades(conn, row["holding_ticker"])
             if trade["side"] == "sell"
             and trade["voided_at"] is None
-            and trade["executed_at"].astimezone(market_profile.tz()).date() > row["session"]
+            and trade["executed_at"].astimezone(rotation_math.NY).date() > row["session"]
         ]
         events = plan_repo.events(conn, row["holding_plan_id"])
         execution = rotation_math.execution_state(

@@ -11,14 +11,12 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-import investment_assistant.core.market as market
 from investment_assistant.core.versions import SCREEN_VERSION as SCREEN_VERSION
 from investment_assistant.data.calendar import add_trading_days
 from investment_assistant.derivation.indicators.screen_metrics import (
     _ret, _ma, _dollar_volume_20, screen_rs, atr_pct as _atr_pct,
 )
 from investment_assistant.analysis import rules
-from investment_assistant.execution.limits import limit_state
 
 MIN_DOLLAR_VOLUME = Decimal('50000000')  # 20 日平均成交额下限（美元）
 ATR_PCT_MIN = Decimal('0.02')
@@ -26,7 +24,7 @@ ATR_PCT_MAX = Decimal('0.06')
 EARNINGS_EXCLUDE_SESSIONS = 5  # 财报排除窗口（交易日，含当天）
 MAX_NEW = 20                   # 每天新入选上限
 TRIGGER_RULES = ('trend_reclaim', 'volume_breakout')
-BENCHMARK = 'QQQ'  # the US value; the flow reads market.current().rs_benchmark
+BENCHMARK = 'QQQ'
 
 
 class BenchmarkMissing(RuntimeError):
@@ -39,16 +37,11 @@ def _dec(value: Any) -> Decimal:
 
 def evaluate(*, session: date, bars_by_ticker: dict[str, list[dict[str, Any]]],
              benchmark_bars: list[dict[str, Any]],
-             earnings_by_ticker: dict[str, dict[str, Any] | None],
-             min_turnover: Decimal = MIN_DOLLAR_VOLUME,
-             limit_pct: Decimal | None = None) -> dict[str, Any]:
-    """Screen one session over pure inputs. Data skips land in `skips`, never in `results`.
-
-    `min_turnover` is the 20-day average turnover floor (the market's currency); `limit_pct`, when given,
-    adds each result row's price-limit state (`limit`) from the last bar's close and `prev_close`."""
+             earnings_by_ticker: dict[str, dict[str, Any] | None]) -> dict[str, Any]:
+    """Screen one session over pure inputs. Data skips land in `skips`, never in `results`."""
     reason = rules.precondition(benchmark_bars, session)
     if reason:
-        raise BenchmarkMissing(f'{market.current().rs_benchmark}: {reason}')
+        raise BenchmarkMissing(f'{BENCHMARK}: {reason}')
     bench_r20, bench_r60 = _ret(benchmark_bars, 20), _ret(benchmark_bars, 60)
     results: list[dict[str, Any]] = []
     skips: dict[str, str] = {}
@@ -65,15 +58,11 @@ def evaluate(*, session: date, bars_by_ticker: dict[str, list[dict[str, Any]]],
         row: dict[str, Any] = {'ticker': ticker, 'group': 'none', 'trigger_rules': [],
                                'filters': {'data': 'ok'}, 'rs': None, 'atr_pct': None,
                                'dollar_volume_20': None, 'rank': None, 'selected': False}
-        if limit_pct is not None:
-            prev_close = bars[-1].get('prev_close')
-            row['limit'] = limit_state(_dec(bars[-1]['close']),
-                                       None if prev_close is None else _dec(prev_close), limit_pct)
         results.append(row)
 
         volume20 = _dollar_volume_20(bars)
         row['dollar_volume_20'] = float(volume20)
-        if volume20 < min_turnover:
+        if volume20 < MIN_DOLLAR_VOLUME:
             row['filters']['liquidity'] = 'illiquid'
             counts['illiquid'] += 1
             continue

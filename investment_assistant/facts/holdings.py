@@ -35,13 +35,9 @@ def holdings_view(
     plans: dict[str, dict[str, Any]],
     splits: dict[str, list[tuple[date, Decimal]]] | None = None,
     actions: dict[str, dict[str, Any]] | None = None,
-    suspended: set[str] | None = None,
 ) -> list[dict]:
     """One row per open position, sorted by ticker; fully sold tickers drop out and a sell
-    beyond the open position marks that ticker `position_invalid` without touching the rest.
-
-    ``suspended`` (A-share only; ``None`` for the US) is the set of tickers suspended on the session: every
-    position row then carries ``suspended`` (bool). Without it the rows have no such key."""
+    beyond the open position marks that ticker `position_invalid` without touching the rest."""
     by_ticker: dict[str, list[dict]] = {}
     for trade in trades:
         by_ticker.setdefault(trade["ticker"], []).append(trade)
@@ -79,6 +75,5 @@ def holdings_view(
                 "stop_order_status": _stop_order_status(plan),
                 "review": None,
             }
-            | ({} if suspended is None else {"suspended": ticker in suspended})
         )
     return rows

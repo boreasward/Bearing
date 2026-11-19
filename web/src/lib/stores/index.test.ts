@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, render, waitFor } from '@testing-library/svelte'
 import ResourceConsumer from './ResourceConsumer.test.svelte'
-import { ledger, ledgerForLimit, invalidateAll, resetAll, today, plans, briefFor } from './index'
+import { ledger, ledgerForLimit, invalidateAll } from './index'
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 it('memoizes valid ledger limits and reuses default resource', () => {
  expect(ledgerForLimit(20)).toBe(ledger)
@@ -35,15 +35,4 @@ it('memoizes default briefs and retrospect selection and refreshes mounted histo
  fetcher.mockClear(); invalidateAll()
  await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(3))
  expect(fetcher.mock.calls.map(call => String(call[0]))).toEqual(expect.arrayContaining(['/api/retrospect?limit=50&week=2026-11-06','/api/briefs/2026-11-06','/api/briefs?limit=30']))
-})
-it('resetAll 清空全部已创建的资源，且不发请求', async () => {
- const fetcher = vi.fn(async () => new Response(JSON.stringify({ session:'2026-11-06', plans:[], trades:[], cash_flows:[], equity:[], voids:[] })))
- vi.stubGlobal('fetch', fetcher)
- const expanded = ledgerForLimit(60)
- await today.load(); await plans('pending').load(); await expanded.load(); await briefFor('2026-11-07').load()
- expect(today.data).not.toBeNull(); expect(plans('pending').data).not.toBeNull(); expect(expanded.data).not.toBeNull()
- fetcher.mockClear(); resetAll()
- expect(today.data).toBeNull(); expect(today.state).toBe('loading')
- expect(plans('pending').data).toBeNull(); expect(expanded.data).toBeNull(); expect(briefFor('2026-11-07').data).toBeNull()
- expect(fetcher).not.toHaveBeenCalled()
 })

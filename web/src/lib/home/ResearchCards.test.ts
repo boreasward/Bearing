@@ -3,7 +3,6 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { invalidateAll } from '$lib/stores'
 import ResearchCards from './ResearchCards.svelte'
 import type { ResearchCardData } from './types'
-import { setMarket } from '$lib/markets.svelte'
 
 beforeEach(() => { invalidateAll() })
 
@@ -274,17 +273,4 @@ it('opens an ended research outside the first page and refreshes it after writes
   expect(await screen.findByText(/历史记录/)).toBeInTheDocument()
   thesis = '刷新后的论点'; invalidateAll()
   expect(await screen.findByText('刷新后的论点')).toBeInTheDocument()
-})
-
-describe('ResearchCards in A 股', () => {
-  afterEach(() => setMarket('us'))
-  it('条件文案与最新收盘带人民币符号', async () => {
-    setMarket('cn')
-    stubResearch([card({ research_id: 1, ticker: '600089.SH', condition: { kind: 'close_above', level: '12', ma: null }, last_close: '11.5' })])
-    render(ResearchCards)
-    await screen.findByText('600089.SH')
-    expect(screen.getByText(/收盘站上 ¥12\.00/)).toBeInTheDocument()
-    expect(screen.getAllByText('¥11.50').length).toBeGreaterThan(0)
-    expect(screen.queryByText(/\$/)).toBeNull()
-  })
 })

@@ -2,16 +2,15 @@
   import { onDestroy, onMount, tick, untrack, type Snippet } from 'svelte'
   import * as Sheet from '$lib/ui/sheet/index'
   import { parseHash } from '$lib/router'
-  import type { MarketCode } from '$lib/markets.svelte'
   import type { ChatListItem, TodayCounts } from '$lib/stores/types'
   import { layout, toggleDrawer, type DrawerPane } from './layout.svelte'
   import LeftRail from './LeftRail.svelte'
   import TopBar from './TopBar.svelte'
   import Drawer from './Drawer.svelte'
 
-  let { title, session, counts, chats, currentChatId, onNewChat, onOpenSettings, onMarketChange, center, drawerPane }: {
+  let { title, session, counts, chats, currentChatId, onNewChat, onOpenSettings, center, drawerPane }: {
     title: string; session: string | null; counts: TodayCounts | null; chats: ChatListItem[]; currentChatId: string | null
-    onNewChat(): void; onOpenSettings(): void; onMarketChange(code: MarketCode): void; center: Snippet; drawerPane: Snippet<[pane: DrawerPane]>
+    onNewChat(): void; onOpenSettings(): void; center: Snippet; drawerPane: Snippet<[pane: DrawerPane]>
   } = $props()
   let route = $state(parseHash(typeof location === 'undefined' ? '' : location.hash))
   let navOpen = $state(false)
@@ -90,7 +89,7 @@
 <div class="flex h-dvh min-h-0 w-full overflow-hidden bg-background text-foreground">
   {#if !layout.narrow}<div class="shrink-0 border-r">{@render rail()}</div>{/if}
   <div class="flex min-w-0 flex-1 flex-col">
-    <TopBar drawerHidden={layout.narrow && chatSheetDismissed} {title} {session} onToggleDrawer={openDrawer} onOpenNav={openNav} {onOpenSettings} {onMarketChange} />
+    <TopBar drawerHidden={layout.narrow && chatSheetDismissed} {title} {session} onToggleDrawer={openDrawer} onOpenNav={openNav} {onOpenSettings} />
     <div class="flex min-h-0 flex-1">
       <div class="min-w-0 flex-1 overflow-y-auto bg-card">{@render center()}</div>
       {#if !layout.narrow}<Drawer {drawerPane} />{/if}

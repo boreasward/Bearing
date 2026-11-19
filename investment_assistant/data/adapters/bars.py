@@ -2,13 +2,13 @@
 from __future__ import annotations
 
 import math
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any, Callable
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 
-import investment_assistant.core.market as market
 from investment_assistant.data import fetch_policy
 from investment_assistant.data.calendar import add_trading_days, is_trading_day
 from investment_assistant.core.constants import BACKUP_FILL_SESSIONS
@@ -17,8 +17,9 @@ from investment_assistant.data.adapter_types import Rows, Source
 from investment_assistant.data.adapter_support import make_adapter, receipt
 from investment_assistant.data.sources import stooq
 
-# Daily bars settle after the close (the market profile's ``settled``; the US has one hour of slack past the 16:00
-# close, which also covers 13:00 early closes).
+NY = ZoneInfo('America/New_York')
+# Daily bars settle after the 16:00 close; one hour of slack also covers 13:00 early closes.
+SESSION_SETTLED = time(17, 0)
 _SIX = Decimal('0.000001')
 
 # (ticker, start, end_exclusive) -> DataFrame with Open/High/Low/Close/Adj Close/Volume/Stock Splits
@@ -88,12 +89,12 @@ def normalize_history(df: pd.DataFrame) -> tuple[list[dict[str, Any]], list[date
 
 
 def latest_closed_session(now: datetime) -> date:
-    """Most recent session of the current market whose daily bar has settled at ``now``."""
+    """Most recent NYSE session whose daily bar has settled at ``now``."""
     if now.tzinfo is None or now.utcoffset() is None:
         raise ValueError('now must be timezone-aware')
-    local = now.astimezone(market.tz())
+    local = now.astimezone(NY)
     today = local.date()
-    if is_trading_day(today) and local.time() >= market.current().settled:
+    if is_trading_day(today) and local.time() >= SESSION_SETTLED:
         return today
     return add_trading_days(today, -1)
 

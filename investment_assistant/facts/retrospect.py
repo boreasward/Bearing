@@ -7,14 +7,13 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
-import investment_assistant.core.market as market
 from investment_assistant.config import AssistantConfig
 from investment_assistant.data import repo as data_repo
 from investment_assistant.data.calendar import add_trading_days, trading_days_between
 from investment_assistant.execution.account import ledger
 from investment_assistant.execution.basis import bars_as_of, price_as_of
 from investment_assistant.execution.plan_line import ENDED
-from investment_assistant.execution.retrospect import plan_record, rule_stats, week_bounds, weekly_summary
+from investment_assistant.execution.retrospect import NY, plan_record, rule_stats, week_bounds, weekly_summary
 from investment_assistant.facts import plan_repo
 from investment_assistant.facts import repo as facts_repo
 from investment_assistant.facts import rotation as facts_rotation
@@ -94,8 +93,8 @@ def _asof_ledger(conn, *, session: date, through: date, cutoff_at: datetime) -> 
     日历日在 ``through``（含）之前生效的（周内拆股不回灌进周初快照）；收盘价照 ``facts.account.account_view``
     的同一读法，再换到 ``through`` 那天的口径——读到的收盘已含截止时间之前的全部拆股
     （``execution.basis``），股数却只算到 ``through``，两者要在同一口径下相乘。"""
-    trades = [trade for trade in facts_repo.list_trades(conn) if trade["executed_at"].astimezone(market.tz()).date() <= through]
-    flows = [flow for flow in plan_repo.cash_flows(conn) if flow["effective_at"].astimezone(market.tz()).date() <= through]
+    trades = [trade for trade in facts_repo.list_trades(conn) if trade["executed_at"].astimezone(NY).date() <= through]
+    flows = [flow for flow in plan_repo.cash_flows(conn) if flow["effective_at"].astimezone(NY).date() <= through]
     closes: dict[str, Decimal] = {}
     splits: dict[str, list] = {}
     for ticker in sorted({trade["ticker"] for trade in trades}):

@@ -4,7 +4,6 @@ import { createRawSnippet, tick } from 'svelte'
 import Shell from './Shell.svelte'
 import { layout, toggleDrawer, type DrawerPane } from './layout.svelte'
 import type { ChatListItem } from '$lib/stores/types'
-import { setMarket } from '$lib/markets.svelte'
 
 let mediaChange: (() => void) | undefined
 function media(narrow: boolean) {
@@ -19,13 +18,13 @@ const chat = (chat_id: string, last_message_at: string, title = ''): ChatListIte
 })
 const props = () => ({ title: '新对话', session: null, counts: { actions: 2, holdings: 3, pending: 4, watching: 5 },
   chats: [chat('today', '2026-11-08T16:30:00Z', '今天的对话'), chat('week', '2026-11-08T16:00:00Z', '本周的对话'), chat('old', '2026-11-01T12:00:00Z')],
-  currentChatId: 'today', onNewChat: vi.fn(), onOpenSettings: vi.fn(), onMarketChange: vi.fn(), center, drawerPane })
+  currentChatId: 'today', onNewChat: vi.fn(), onOpenSettings: vi.fn(), center, drawerPane })
 beforeEach(() => {
   localStorage.clear(); location.hash = '#account'
   Object.assign(layout, { navCollapsed: false, navSegment: 'quick', drawer: 'dash', narrow: false })
   media(false)
 })
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); setMarket('us') })
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers() })
 
 describe('workbench Shell', () => {
   it('renders seven real links, counts, current route and injected content', () => {
@@ -178,31 +177,4 @@ it('chat dismissal resolves for closed Sheets, desktop, and teardown during clos
   await desktop.component.dismissForChat()
   expect(layout.drawer).toBe('dash')
   expect(screen.getByRole('complementary', { name:'侧览' })).toBeVisible()
-})
-
-describe('workbench Shell market switch', () => {
-  it('顶栏开关在「数据截至」之后', () => {
-    render(Shell, { ...props(), session: '2026-11-06' })
-    const top = screen.getByRole('banner')
-    const since = within(top).getByText('数据截至 2026-11-06')
-    const switchButton = within(top).getByRole('button', { name: '美股' })
-    expect(switchButton).toHaveAttribute('aria-pressed', 'true')
-    expect(since.compareDocumentPosition(switchButton) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  })
-  it('点另一个市场把代码交给 onMarketChange', async () => {
-    const input = props(); render(Shell, input)
-    await fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: 'A 股' }))
-    expect(input.onMarketChange).toHaveBeenCalledWith('cn')
-  })
-  it('A 股下左栏链接带 cn 前缀，开关落在 A 股', async () => {
-    setMarket('cn'); location.hash = '#cn/today'
-    render(Shell, props())
-    const nav = screen.getByRole('navigation', { name: '快捷入口' })
-    expect(within(nav).getAllByRole('link').map(a => a.getAttribute('href')))
-      .toEqual(['#cn/today', '#cn/account', '#cn/market', '#cn/plans', '#cn/research', '#cn/retrospect', '#cn/jobs'])
-    expect(within(nav).getByRole('link', { name: /今日/ })).toHaveAttribute('aria-current', 'page')
-    expect(within(screen.getByRole('banner')).getByRole('button', { name: 'A 股' })).toHaveAttribute('aria-pressed', 'true')
-    await fireEvent.click(screen.getByRole('button', { name: '对话' }))
-    expect(screen.getByRole('link', { name: '今天的对话' })).toHaveAttribute('href', '#cn/chat/today')
-  })
 })

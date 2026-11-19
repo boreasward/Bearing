@@ -1,8 +1,6 @@
 <script lang="ts">
   import { onDestroy, tick } from 'svelte'
   import { get, post } from '$lib/api'
-  import { activeMarket, marketHeaders } from '$lib/markets.svelte'
-  import { hrefOf } from '$lib/router'
   import { chats, invalidateAll } from '$lib/stores'
   import { isMutatingTool } from '$lib/views/tool-write'
   import { Button } from '$lib/ui/button/index'
@@ -93,7 +91,7 @@
       const created = await post<{ chat_id: string }>('/api/chats', {})
       await load(created.chat_id)
       selected = created.chat_id
-      location.hash = hrefOf({ kind: 'chat', chatId: created.chat_id }, activeMarket.code)
+      location.hash = `#chat/${encodeURIComponent(created.chat_id)}`
       invalidateAll()
       return created.chat_id
     } catch (cause) {
@@ -121,7 +119,7 @@
       active = { chatId: id, controller, turn }
       let wrote = false
       try {
-        const response = await fetch(`/api/chats/${encodeURIComponent(id)}/messages`, { method: 'POST', headers: { Accept: 'text/event-stream', 'Content-Type': 'application/json', ...marketHeaders() }, body: JSON.stringify({ text }), signal: controller.signal })
+        const response = await fetch(`/api/chats/${encodeURIComponent(id)}/messages`, { method: 'POST', headers: { Accept: 'text/event-stream', 'Content-Type': 'application/json' }, body: JSON.stringify({ text }), signal: controller.signal })
         if (!response.ok) {
           const data = await response.json().catch(() => null) as { error?: string } | null
           conv.notice = busyText(data?.error ?? `HTTP ${response.status}`)

@@ -1,8 +1,7 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/svelte'
 import JobsPane from './JobsPane.svelte'
 import { loadWorkbench } from '$lib/views/workbench-fixtures'
-import { setMarket } from '$lib/markets.svelte'
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 it('shows last four, next Beijing time, statuses and research/weekly', async () => {
  await loadWorkbench(); const { container } = render(JobsPane, { onBring:vi.fn() })
@@ -26,17 +25,4 @@ it('keeps repeated sessions distinct and ignores previous-week weekly reports at
  expect(screen.getByText(/2026-11-09 至 2026-11-13/)).toBeInTheDocument()
  expect(screen.getByText('本周还没有周报')).toBeInTheDocument()
  vi.useRealTimers()
-})
-
-describe('JobsPane in A 股', () => {
- afterEach(() => { setMarket('us'); vi.useRealTimers() })
- it('本周窗口按北京日期算', async () => {
-  setMarket('cn')
-  vi.useFakeTimers({ toFake:['Date'] }); vi.setSystemTime(new Date('2026-11-09T00:30:00Z'))
-  await loadWorkbench(); render(JobsPane, { onBring:vi.fn() })
-  expect(screen.getByText(/2026-11-09 至 2026-11-13/)).toBeInTheDocument()
-  cleanup(); setMarket('us')
-  render(JobsPane, { onBring:vi.fn() })
-  expect(screen.getByText(/2026-11-02 至 2026-11-06/)).toBeInTheDocument()
- })
 })

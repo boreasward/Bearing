@@ -9,8 +9,6 @@ import json
 import sys
 from typing import TYPE_CHECKING
 
-import investment_assistant.core.market as market
-
 if TYPE_CHECKING:
     from investment_assistant.runtime.base import RuntimeSpec
 
@@ -97,12 +95,11 @@ def _settings(args) -> int:
         return 2
 
 
-def build_parser() -> argparse.ArgumentParser:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m investment_assistant.daily",
         description="每日任务：采集与事实计算、计划复查、简报会话与推送；运行时设置的管理。",
     )
-    parser.add_argument("--market", choices=market.codes(), default="us", help="市场（缺省 us），写在子命令之前")
     commands = parser.add_subparsers(dest="command", required=True)
     run = commands.add_parser("run", help="跑一次每日任务（默认先采集）")
     run.add_argument("--no-collect", action="store_true", help="跳过采集，直接用库里已有的数据")
@@ -118,12 +115,7 @@ def build_parser() -> argparse.ArgumentParser:
     set_parser.add_argument("--runtime", choices=["pi", "fake"], required=True)
     set_parser.add_argument("--provider", required=True)
     set_parser.add_argument("--model", required=True)
-    return parser
-
-
-def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
-    market.set_process_market(args.market)
+    args = parser.parse_args(argv)
     return _run(args) if args.command == "run" else _settings(args)
 
 

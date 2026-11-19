@@ -1,25 +1,12 @@
 import type { AccountRow, TodayAction, PlanCardData as LegacyPlanCardData, PlanPosition, ResearchCardData, Retrospect } from '$lib/home/types'
 export type { Retrospect, ResearchCardData } from '$lib/home/types'
 
-export interface TomorrowRow {
-  kind: 'buy' | 'sell' | 'stop_set' | 'stop_raise' | 'stop_qty'
-  ticker: string
-  text: string
-  plan_id?: number
-  limit?: string
-  shares?: number | string
-  quantity?: string
-  stop?: string
-}
-export interface TomorrowData { lines: string[]; rows: TomorrowRow[]; unchanged_stops: number }
 export interface TodayCounts { actions: number; holdings: number; pending: number; watching: number }
 export interface TodayData {
   session: string | null
   cutoff_at: string
   actions: (Omit<TodayAction, 'quantity'> & { quantity: string })[]
   counts: TodayCounts
-  /** A-share only: the host-built "tomorrow before the open" list; the US response has no such key. */
-  tomorrow?: TomorrowData
   account: Omit<AccountRow, 'cash' | 'equity'> & { cash: string | null; equity: string | null }
 }
 export interface ChatListItem {
@@ -49,9 +36,7 @@ export interface MarketData {
     above_50: number; above_200: number; pct_50: number | null; pct_200: number | null
     new_highs: number; new_lows: number
   }
-  /** US market; the A-share market sends `benchmark_ret20` instead (the CSI 300). */
-  spy_ret20?: number | null
-  benchmark_ret20?: number | null
+  spy_ret20: number | null
   etf_table: { etf: string; ret20: number | null; rs20: number | null; rs60: number | null; state: string | null }[]
   macro: Record<string, { value: number; obs_date: string; change: number | null; change_from: string | null } | null>
   watch: WatchRow[]

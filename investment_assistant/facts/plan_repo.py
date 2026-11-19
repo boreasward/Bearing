@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from datetime import date
-from decimal import Decimal
 
 from investment_assistant.core.dbutil import _all, _one, _plan_json
 
@@ -156,40 +155,6 @@ def update_plan(conn, plan_id: int, **fields) -> dict:
     )
     assert saved is not None  # the plan row is always there
     return saved
-
-
-def confirmed_quantity_supported(conn) -> bool:
-    """Whether ``v3_plans.confirmed_stop_quantity`` (migration 038) exists in the current schema. The US code paths
-    record the quantity too (spec §9.4) and can run before 038 does, so the helpers below check this first."""
-    return conn.execute(
-        "SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() "
-        "AND table_name = 'v3_plans' AND column_name = 'confirmed_stop_quantity'"
-    ).fetchone() is not None
-
-
-def set_confirmed_quantity(conn, plan_id: int, quantity: Decimal | None) -> None:
-    """The share count of the stop order the user confirmed; kept out of PLAN_COLUMNS. A no-op without the column."""
-    if not confirmed_quantity_supported(conn):
-        return
-    conn.execute("UPDATE v3_plans SET confirmed_stop_quantity = %s WHERE id = %s", (quantity, plan_id))
-
-
-def confirmed_quantities(conn, plan_ids: list[int]) -> dict[int, Decimal | None]:
-    """Confirmed stop-order quantity per plan id; an unset or unknown id (or a schema without the column) maps to None."""
-    if not confirmed_quantity_supported(conn):
-        return {plan_id: None for plan_id in plan_ids}
-    found = dict(conn.execute("SELECT id, confirmed_stop_quantity FROM v3_plans WHERE id = ANY(%s)",
-                              (list(plan_ids),)).fetchall())
-    return {plan_id: found.get(plan_id) for plan_id in plan_ids}
-
-
-def scale_confirmed_quantity(conn, plan_id: int, factor: Decimal) -> None:
-    """A bonus or capitalisation issue multiplies the confirmed quantity; an unset quantity stays unset, and a schema
-    without the column has nothing to scale."""
-    if not confirmed_quantity_supported(conn):
-        return
-    conn.execute("UPDATE v3_plans SET confirmed_stop_quantity = confirmed_stop_quantity * %s "
-                 "WHERE id = %s AND confirmed_stop_quantity IS NOT NULL", (factor, plan_id))
 
 
 def plan(conn, plan_id: int) -> dict | None:

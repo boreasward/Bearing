@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeAll, vi } from 'vitest'
-import { fmtBeijing, moneyText, nowInNewYork, newYorkIso, nowInZone, zonedIso, todayInZone } from './format'
+import { fmtBeijing, moneyText, nowInNewYork, newYorkIso } from './format'
 
 beforeAll(() => {
   // 尽量把测试环境固定在非北京时区，验证 fmtBeijing 不跟浏览器时区走
@@ -66,28 +66,5 @@ describe('moneyText', () => {
     expect(moneyText(undefined)).toBe('')
     expect(moneyText('')).toBe('')
     expect(moneyText('n/a')).toBe('n/a')
-  })
-})
-
-describe('按市场时区的格式函数', () => {
-  it('moneyText 用传入的符号', () => {
-    expect(moneyText('-12.345', '¥')).toBe('-¥12.35'); expect(moneyText(3)).toBe('$3.00')
-    expect(moneyText('-0.001', '¥')).toBe('¥0.00'); expect(moneyText('', '¥')).toBe(''); expect(moneyText('n/a', '¥')).toBe('n/a')
-  })
-  it('上海时区没有夏令时，偏移固定 +08:00', () => {
-    expect(zonedIso('2026-11-12', '09:31', 'Asia/Shanghai')).toBe('2026-11-12T09:31:00+08:00')
-    expect(zonedIso('2026-07-01', '15:00', 'Asia/Shanghai')).toBe('2026-07-01T15:00:00+08:00')
-    expect(zonedIso('2026-11-12', '25', 'Asia/Shanghai')).toBe('2026-11-12T25')
-  })
-  it('纽约包装函数与按时区的版本一致', () => {
-    expect(zonedIso('2026-03-08', '01:30', 'America/New_York')).toBe(newYorkIso('2026-03-08', '01:30'))
-    expect(zonedIso('2026-11-01', '00:30', 'America/New_York')).toBe('2026-11-01T00:30:00-04:00')
-    const at = new Date('2026-11-09T00:30:00Z')
-    expect(nowInZone('America/New_York', at)).toEqual(nowInNewYork(at))
-    expect(nowInZone('Asia/Shanghai', at)).toEqual({ date: '2026-11-09', time: '08:30' })
-  })
-  it('todayInZone 按该时区取日期', () => {
-    const at = new Date('2026-11-09T00:30:00Z')
-    expect(todayInZone('America/New_York', at)).toBe('2026-11-08'); expect(todayInZone('Asia/Shanghai', at)).toBe('2026-11-09')
   })
 })

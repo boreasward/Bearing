@@ -5,8 +5,8 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
-import investment_assistant.core.market as market
 from investment_assistant.core.texts import quantity_value
 from investment_assistant.data import repo as data_repo
 from investment_assistant.data.identity import stock_id
@@ -31,15 +31,8 @@ from investment_assistant.toolsurface.validation import (
 )
 
 ENSURE_FAMILIES = ("bars", "news", "sec_filings", "earnings", "fundamentals")
-CN_ENSURE_FAMILIES = ("bars", "news", "announcements", "earnings", "fundamentals")
-
-
-def ensure_families() -> tuple[str, ...]:
-    """The current market's five families for `ensure_data` (the US value is ``ENSURE_FAMILIES``)."""
-    return ENSURE_FAMILIES if market.current().code == "us" else CN_ENSURE_FAMILIES
-
-
 SIDE_TEXT = {"buy": "买入", "sell": "卖出"}
+NY = ZoneInfo("America/New_York")
 ADOPTED_THESIS = "补录持仓，没有入场论点"
 EXIT_TEXT = {
     "initial_stop": "初始止损",
@@ -139,7 +132,7 @@ def _respond(conn, env: ToolEnv, trade: dict, *, transition: bool) -> dict:
             plan = _adopt(conn, env, ticker, opening_request_id=trade["request_id"])
         elif plan["status"] == "pending":
             sentences = deviations(plan=plan, price=trade["price"], quantity=trade["quantity"])
-            started = trade["executed_at"].astimezone(market.tz()).date()
+            started = trade["executed_at"].astimezone(NY).date()
             plan = plan_repo.update_plan(conn, plan["id"], status="open", start_session=started, reviewed_through=None)
             plan_repo.insert_event(
                 conn,
@@ -384,7 +377,7 @@ def ensure_data(env: ToolEnv, *, ticker: str) -> dict:
     try:
         stock_id(ticker)
     except ValueError:
-        raise ValueError("invalid_ticker: 非美股代码" if market.current().code == "us" else "invalid_ticker") from None
+        raise ValueError("invalid_ticker: 非美股代码") from None
     now = datetime.now(UTC)
     rows = facts_collect.collect_extra(
         [ticker],
@@ -393,7 +386,7 @@ def ensure_data(env: ToolEnv, *, ticker: str) -> dict:
         run_id=facts_collect.new_run_id(now),
         trigger="manual_family",
         cfg=env.cfg,
-        families=ensure_families(),
+        families=ENSURE_FAMILIES,
     )
     cov = coverage(rows)
     return {"families": cov["families"], "lines": coverage_lines(cov)}

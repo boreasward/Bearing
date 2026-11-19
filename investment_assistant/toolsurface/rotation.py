@@ -7,7 +7,6 @@ the sell quantity, B's share count and B's levels."""
 
 from __future__ import annotations
 
-import investment_assistant.core.market as market_profile
 from investment_assistant.core.texts import quantity_value
 from investment_assistant.execution.rotation import SINGLE_READS, VERDICT_TEXT, VERDICTS, sell_quantity
 from investment_assistant.facts import plan_repo, rotation_repo
@@ -188,12 +187,9 @@ def save_rotation(
                 raise ValueError(f"no_holding_read: 引用里需有一次以 {holding['ticker']} 为参数的单只股票读取")
             if not thesis or not invalidation:
                 raise ValueError("invalid_argument: 半仓或全仓需同时带 B 的 thesis 与 invalidation")
-            lot = market_profile.current().lot_size
             try:
-                sell = sell_quantity(verdict, holding["position"]["quantity"], lot)
+                sell = sell_quantity(verdict, holding["position"]["quantity"])
             except ValueError:
-                if lot > 1:
-                    raise ValueError(f"half_needs_two_lots: 持仓不足 {2 * lot} 股，不能半仓换") from None
                 raise ValueError("half_needs_two_shares: 持仓不足 2 股，不能半仓换") from None
             funding = {
                 "rotation_id": None,

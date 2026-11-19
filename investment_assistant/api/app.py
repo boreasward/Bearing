@@ -10,7 +10,6 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from investment_assistant.api import auth
-from investment_assistant.api.market import MarketMiddleware
 
 
 class CompatJSONResponse(JSONResponse):
@@ -39,8 +38,7 @@ def create_app() -> FastAPI:
         default_response_class=CompatJSONResponse,
     )
 
-    # 先加的在内层：市场中间件在内、认证在外，未认证的请求到不了市场中间件（也就不读 X-Market）。
-    app.add_middleware(MarketMiddleware)
+    # Add auth middleware
     app.add_middleware(AuthMiddleware)
 
     @app.exception_handler(StarletteHTTPException)
@@ -73,8 +71,6 @@ def create_app() -> FastAPI:
         page_routes.research.router,
         page_routes.retrospect.router,
         page_routes.market.router,
-        page_routes.markets.router,
-        page_routes.names.router,
         page_routes.runs.router,
     ):
         app.include_router(page_router)

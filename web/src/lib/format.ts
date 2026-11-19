@@ -24,59 +24,43 @@ export function localMidnightIso(value: string): string {
   return `${y}-${m}-${d}T00:00:00${sign}${hh}:${mm}`
 }
 
-/** The current date and time in an IANA zone (`YYYY-MM-DD` / `HH:MM`) — the defaults of the trade date/time
- * controls. Trades happen on the market's exchange, so the page works in that market's time whatever the browser zone is. */
-export function nowInZone(timeZone: string, now: Date = new Date()): { date: string; time: string } {
+/** The current New York date and time (`YYYY-MM-DD` / `HH:MM`) — the defaults of the trade date/time controls.
+ * Trades happen on US exchanges, so the page works in New York time whatever the browser zone is. */
+export function nowInNewYork(now: Date = new Date()): { date: string; time: string } {
   const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+    timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit',
     hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
   }).formatToParts(now)
   const get = (t: string) => parts.find((p) => p.type === t)?.value ?? ''
   return { date: `${get('year')}-${get('month')}-${get('day')}`, time: `${get('hour')}:${get('minute')}` }
 }
 
-/** The zone's current calendar date (`YYYY-MM-DD`). */
-export function todayInZone(timeZone: string, now: Date = new Date()): string {
-  return nowInZone(timeZone, now).date
-}
-
-/** The current New York date and time (`YYYY-MM-DD` / `HH:MM`). */
-export function nowInNewYork(now: Date = new Date()): { date: string; time: string } {
-  return nowInZone('America/New_York', now)
-}
-
-/** `${date}T${time}:00±offset` with the zone's offset at that date and time: the offset is read via
+/** `${date}T${time}:00±offset` with the New York offset of that date and time: the offset is read via
  * `Intl`'s `timeZoneName: 'longOffset'` (`GMT-05:00` → `-05:00`), first from the date's noon-UTC instant
  * and then re-checked at the exact wall-clock instant — DST switches at 02:00 local, so times before the
- * switch on a switch day keep the old offset (New York: 2026-03-08 01:30 → -05:00, 2026-11-01 00:30 → -04:00;
- * Shanghai has no DST, always +08:00). Malformed input is passed through unchanged (no invented offset)
- * so the server names the problem. */
-export function zonedIso(date: string, time: string, timeZone: string): string {
+ * switch on a switch day keep the old offset (2026-03-08 01:30 → -05:00, 2026-11-01 00:30 → -04:00).
+ * Malformed input is passed through unchanged (no invented offset) so the server names the problem. */
+export function newYorkIso(date: string, time: string): string {
   const d = date.trim()
   const t = time.trim()
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !/^\d{2}:\d{2}$/.test(t)) return `${d}T${t}`
   const [y, m, day] = d.split('-').map(Number)
   const [hh, mm] = t.split(':').map(Number)
-  // 以「日期正午 UTC」的偏移为初值，换算成 UTC 瞬间后复核；
-  // 夏令时一年只切两次、每次 1 小时，两轮迭代必收敛
+  // 以「日期正午 UTC」的偏移为初值（正午 UTC 在美东仍是同一天），换算成 UTC 瞬间后复核；
+  // 纽约一年只切两次、每次 1 小时，两轮迭代必收敛
   const wall = Date.UTC(y, m - 1, day, hh, mm)
-  let offset = offsetMs(new Date(Date.UTC(y, m - 1, day, 12)), timeZone)
+  let offset = nyOffsetMs(new Date(Date.UTC(y, m - 1, day, 12)))
   for (let i = 0; i < 2; i += 1) {
-    const refined = offsetMs(new Date(wall - offset), timeZone)
+    const refined = nyOffsetMs(new Date(wall - offset))
     if (refined === offset) break
     offset = refined
   }
   return `${d}T${t}:00${offsetText(offset)}`
 }
 
-/** `zonedIso` in New York time. */
-export function newYorkIso(date: string, time: string): string {
-  return zonedIso(date, time, 'America/New_York')
-}
-
-/** The zone's UTC offset in milliseconds at that instant, via `Intl`'s `longOffset` name. */
-function offsetMs(at: Date, timeZone: string): number {
-  const parts = new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'longOffset' })
+/** The New York UTC offset in milliseconds at that instant, via `Intl`'s `longOffset` name. */
+function nyOffsetMs(at: Date): number {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', timeZoneName: 'longOffset' })
     .formatToParts(at)
   const match = /^GMT([+-])(\d{2}):(\d{2})$/.exec(parts.find((p) => p.type === 'timeZoneName')?.value ?? '')
   if (!match) return 0
@@ -92,12 +76,11 @@ function offsetText(ms: number): string {
   return `${sign}${String(Math.floor(magnitude / 60)).padStart(2, '0')}:${String(magnitude % 60).padStart(2, '0')}`
 }
 
-/** Two decimals with the market's currency symbol (`$` by default; `-$12.34` when negative); empty stays empty,
- * unparseable text is shown as it was. */
-export function moneyText(raw: string | number | null | undefined, symbol = '$'): string {
+/** Two decimals with the `$` prefix (`-$12.34` when negative); empty stays empty, unparseable text is shown as it was. */
+export function moneyText(raw: string | number | null | undefined): string {
   if (raw === null || raw === undefined || raw === '') return ''
   const n = Number(raw)
   if (!Number.isFinite(n)) return String(raw)
   const fixed = Math.abs(n).toFixed(2)
-  return n < 0 && Number(fixed) !== 0 ? `-${symbol}${fixed}` : `${symbol}${fixed}`
+  return n < 0 && Number(fixed) !== 0 ? `-$${fixed}` : `$${fixed}`
 }

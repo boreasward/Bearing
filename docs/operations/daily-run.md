@@ -1,8 +1,7 @@
-# 每日任务（v3.1；v3.2 增研究复查与周报；v3.3 增换仓比较；v3.4 增 `--market` 与 A 股每日任务）
+# 每日任务（v3.1；v3.2 增研究复查与周报；v3.3 增换仓比较）
 
 一个 LaunchAgent 在北京时间 11:30（周二至周六，美股收盘后的早晨）触发一条命令 `python -m investment_assistant.daily run`。
-v3.4 阶段二起 A 股另有一份每日任务：`python -m investment_assistant.daily --market cn run`，周一至周五北京时间 19:00（A 股收盘之后），由另一个 LaunchAgent 触发（代码已落地，**尚未安装**，见下文「A 股每日任务」）。
-本文是它们的运维说明：它做什么、怎么装、重跑与补查的行为、简报落在哪、预算与重试、故障排查；末尾是本版验收条款与测试的对照表。
+本文是它的运维说明：它做什么、怎么装、重跑与补查的行为、简报落在哪、预算与重试、故障排查；末尾是本版验收条款与测试的对照表。
 
 ## 一天做五件事（spec §5；v3.2 第 3 步加研究复查、周末日加周报）
 
@@ -13,7 +12,7 @@ v3.4 阶段二起 A 股另有一份每日任务：`python -m investment_assistan
 5. **简报会话**（agent）：按当天待办逐项给结论；完成后合成最终简报，写库、写文件、发 Discord。每周最后一个交易日的运行在最终简报之后另算一份周报（宿主算，见下文「周报」）。
 
 第 5 步失败或超时不影响前四步的产物：最终简报里宿主算出的内容照常，agent 的部分写「未完成」和原因。
-数据库不可达或基准 SPY 当期日线缺失时写一份只有原因的错误简报并推送一次通知（A 股的基准是沪深 300，另有「交易日历未更新到 {年} 年」一种原因，见下文「A 股每日任务」）；此时若有持仓，第一行是「今天无法检查止损」加原因。错误日不产出周报、下次运行也不补（页面的复盘块是现算的，那一周的汇总照常能看）。
+数据库不可达或基准 SPY 当期日线缺失时写一份只有原因的错误简报并推送一次通知；此时若有持仓，第一行是「今天无法检查止损」加原因。错误日不产出周报、下次运行也不补（页面的复盘块是现算的，那一周的汇总照常能看）。
 没有选定模型（设置三项为空）时前四步照常，不启动会话，简报保持草稿、页脚写「未选定模型，二次确认未做」；周报照常产出并推送（它全是宿主算的）。
 
 ## 命令行与退出码
@@ -38,66 +37,6 @@ v3.4 阶段二起 A 股另有一份每日任务：`python -m investment_assistan
 | 2 | 参数错误或数据库不可用（stderr 有原因） |
 | 3 | 已有运行时会话在跑（锁被占，见「故障排查」） |
 
-## 按市场运行（v3.4）
-
-`daily` 顶层有 `--market`（`us` 或 `cn`，缺省 `us`），**写在子命令之前**，解析完立刻设成这个进程的市场，之后的数据库连接、日历、时区、配置、目录与简报文字都读该市场的档案：
-
-```bash
-.venv/bin/python -m investment_assistant.daily run                       # 美股，与以前完全一样
-.venv/bin/python -m investment_assistant.daily --market cn run           # A 股：连 schema cn，目录在 cn/ 子目录
-.venv/bin/python -m investment_assistant.daily --market cn settings show # 设置也是每个市场各一份
-```
-
-- **美股的 LaunchAgent 与安装步骤不变**，仍是周二至周六 11:30、不带 `--market`。A 股的每日任务另有模板与独立的 Label，两个互不影响，见下文「A 股每日任务」。`facts`、`toolsurface`、`data.registry`、`derivation.indicators` 的 `--market` 同理（`facts --market cn run`、`toolsurface --market cn …`，同样写在子命令之前，`toolsurface` 没有子命令）。
-- **A 股的表要先建**：`cn` 的表没建全时 `--market cn` 的命令会因缺表退出（数据库不可用，退出码 2），建法见 [migrations-and-backup.md](migrations-and-backup.md#v34-阶段一两套表与上线第-1-2-步及执行记录)；阶段二的迁移 038 要对两套表都执行，见 [migrations-and-backup.md](migrations-and-backup.md#038-与-v34-阶段二上线-r0-与-r1需用户授权未执行)。**真实库上 038 与 A 股的数据都还没有，在 R0–R3 完成之前不要在真实库上手动跑 `--market cn run`**。
-- **简报与草稿、工作目录按市场分开**：A 股的草稿与简报在 `briefs/cn/`（见下文「简报与草稿文件在哪」），简报会话与页面对话的工作目录在运行目录下的 `cn/briefs/<交易日>/attempt-N/` 与 `cn/chats/<对话编号>/`，同一天两个市场不会撞名。
-- **`pi.lock` 仍是全机一把**：位置固定在 `INVESTMENT_ASSISTANT_RUNTIME_BASE` 下，不随市场变；两个市场的简报会话与页面对话共用它，同一时刻只有一个 Pi 进程，遇到锁的表现不变（`daily run` 退出码 3、页面提问 409）。美股 11:30 与 A 股 19:00 相隔很远，一般不会撞锁；A 股的运行若因后移或重跑与页面对话重叠，退出码 3 时稍后重跑即可。
-- **配置**：配置文件的 `markets.cn` 一节叠在基础配置之上（`v3`、`workbench` 与 `notify` 三段，没写的项用 A 股的默认值）；美股读基础配置、忽略 `markets`。A 股的键与默认值见 [v3-facts.md](v3-facts.md#a-股的配置键v34-阶段二)。页面「定时任务」面板按请求的市场读这份配置推算下次运行，A 股一侧显示的周几与时刻只是推算，**LaunchAgent 装上之前不代表真有 A 股的定时任务**。
-- **advisory lock**：数据族的锁键在 A 股加 `cn:` 前缀，研究数据的写入锁键也带市场，所以两个市场的采集不会互相等待（美股的键不变）。
-
-## A 股每日任务（v3.4 阶段二）
-
-**状态：代码与测试已落地，LaunchAgent 没有装，真实库没有迁移 038、没有 A 股数据**；上线步骤 R0–R6 见下文，每一步都需要用户单独授权。流程与美股同一条（采集 → 事实计算 → 计划复查与研究复查 → 草稿 → 简报会话与推送，五件事见上文），差异只在下面这些：
-
-- **时间**：周一至周五北京时间 19:00（A 股 15:00 收盘之后；配置 `markets.cn.v3.daily_hour` / `daily_minute` / `daily_weekdays`，缺省就是这个值）。**19:00 是估计值**：A 股的全量采集（约 250 只股票加指数与 ETF，420 个自然日的日线，加公告、新闻、财报披露日、基本面）实测耗时要等 R3 手动跑一遍才知道，按耗时决定是否后移，后移时同步改配置与已安装 plist 的 `StartCalendarInterval`（见下文「LaunchAgent 的安装」）。
-- **数据**：八族——股票池、日线（含停牌）、财报日、行业、宏观（国债期限利差）、新闻、公告、基本面，来源与备源见 [cn-data-sources.md](cn-data-sources.md)。采集并发 `collect_workers` 4、`sec_workers` 2（A 股的缺省，美股仍是 6 与 3）。采集末尾补取关注列表等代码的中文简称。
-- **规则差异**：名单的排序在「触发组先于形态组」之后、「形态档位」之前多一层「科技成长」（申万一级属于 `v3.tech_growth` 清单的先排，只动排序不动筛选，理由行带「科技成长」）；流动性门槛是 20 日均成交额 ≥ 3 亿元；股数向下取整到 100 的整数倍（一手都买不起时计划照存、股数 0，并写明「最多 N 股，不足 100 股一手」）；半仓换的卖出股数同样取整，只有 100 股时拒绝；价位在涨停价上写「当日涨停」、缺前收盘价写「未能判断是否涨跌停」；手续费估计分买卖两边（佣金、卖出印花税、过户费，缺省费率见配置）；T+1：买入当天的持仓收盘跌破止损，指令写成「下一个交易日开盘卖出」，不出买入当天卖出的指令。止损单在 A 股叫**条件单**（长期有效，买卖委托只当天有效），确认挂单时同时记下**确认数量**，部分卖出或送转后数量变了页面提示「条件单数量需改为 N 股」。
-- **复查**：停牌日不算缺日线、不推进 `reviewed_through`（计划有效期照常流逝）、持仓行尾加「（停牌）」、`next_action.kind` 多一种 `suspended`；收盘在跌停价上的止损触及，今日操作与持仓行写「收盘在跌停价（跌停未成交），下一个交易日开盘卖出」，「明天开盘前」的卖出原因写「跌停顺延」；除权除息日的价差不会被当成假的止损触及（日线先换到同一口径再比），除息当天每股现金分红写在该行末尾（「当天除息每股 X 元」）。
-- **简报**：标题、周报与错误简报带「A 股」（`# A 股简报 · 2026-11-12`）；**「明天开盘前」取代「今日操作」**，列买入（限价与股数、计划第几天）、卖出（开盘卖出多少股与原因）、条件单（新设 / 上调 / 改数量，带价位与股数）与没有变化的条件单张数，没有事项时写「没有需要在开盘前处理的事项。」；这一段由宿主算，没选定模型或会话失败的日子草稿与最终稿里也有。页脚前多一段「提醒」：交易日历核对与到期提醒、股票池快照过期；代码旁带中文简称（`600089.SH 特变电工`）。美股简报不加这两段。
-- **推送**：A 股的简报摘要发 Discord signals 频道，地址先取环境变量 **`DISCORD_WEBHOOK_SIGNALS_CN`**，没有再取配置 `markets.cn.notify.webhooks.signals`（与基础配置的 `notify.webhooks` 合并），都没有退到美股的 `DISCORD_WEBHOOK_SIGNALS`（同一个频道，靠标题带「A 股」区分）。配置 `markets.cn.notify.page_base_url`（如 `http://127.0.0.1:8787`）非空时摘要最后加一行 `页面：<base>/#cn/today`；为空不加（美股的推送因此不变）。摘要里「明天开盘前」的各行取代今日操作的行。
-- **错误日**（只有原因的错误简报、退出码 1，推送一次）在美股的「数据库不可达、基准日线缺失」之外，A 股有两种新原因：
-  - **交易日历未覆盖**：原因写「交易日历未更新到 {年} 年」（如「交易日历未更新到 2027 年」）。出现在今天、计划有效期或下一个交易日越过 `sse.json` 覆盖末尾的时候；错误运行的 `session` 取上海时区当天的日期；这一天已做的计划复查随事务回滚、不留半截。处理：更新休市表，见 [cn-data-sources.md](cn-data-sources.md#日历每年更新休市表)，再重跑当天。
-  - **大盘基准当天没有日线**：原因写「基准日线缺失：000300.SH …」。多为数据源当天还没出收盘数据，稍后重跑。
-  - **单只股票取不到数据不算整体失败**，只在覆盖率里算缺。
-- **周报**：周末判定遇到日历未覆盖按「不是周末」处理并写一行警告，不拖垮当天的简报。
-
-### A 股 LaunchAgent 的安装（R5，需用户授权，未执行）
-
-模板在 `scripts/launchd/local.investment-assistant.daily.cn.plist.example`（Label `local.investment-assistant.daily.cn`，周一至周五 19:00，`daily --market cn run --env-file __REPO__/.env`，`--market cn` 必须在 `run` 之前；日志 `daily.cn.stdout.log` / `daily.cn.stderr.log`）。与美股的模板一样要替换 `__REPO__` 与 `__HOME__`，`INVESTMENT_ASSISTANT_RUNTIME_BASE` 必须与页面服务 `.env` 的取值相同（共用 `pi.lock`）：
-
-```bash
-cp scripts/launchd/local.investment-assistant.daily.cn.plist.example \
-   ~/Library/LaunchAgents/local.investment-assistant.daily.cn.plist
-# 把文件里的 __REPO__ 与 __HOME__ 换成本机路径
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.investment-assistant.daily.cn.plist
-```
-
-卸载：`launchctl bootout gui/$(id -u)/local.investment-assistant.daily.cn`。
-
-### A 股上线步骤 R0 到 R6（需用户逐步授权，**未执行**）
-
-总览与 R0–R2 的命令见 [local-service.md](local-service.md#v34-阶段二上线步骤-r0-到-r6需用户逐步授权未执行) 与 [migrations-and-backup.md](migrations-and-backup.md#038-与-v34-阶段二上线-r0-与-r1需用户授权未执行)；本节写 R3 到 R6，每一步等用户说可以再做下一步：
-
-- **R3**（spec §16 第 4 步，需授权）先联网核对真数据的形状，再手动采集：
-  1. `INVESTMENT_ASSISTANT_LIVE_CN=1 .venv/bin/python -m pytest -q tests/test_cn_live.py`（日历逐日比对与比亚迪送转的真数据形状）；按 [cn-data-sources.md](cn-data-sources.md#r3-核对清单手写夹具里所有假设的厂商形状) 的清单逐项核对其余数据源与申万对照表，字段名与夹具不符时回到对应模块改解析函数。
-  2. 手动跑 `.venv/bin/python -m investment_assistant.facts --market cn run`（补齐历史日线：约 250 只股票加指数与 ETF，420 个自然日），**记下采集耗时与各族成功数**（stdout 的 JSON 与 `data_fetch_runs`），核对覆盖率（`coverage` 里每族的 covered / expected）。
-  3. `.venv/bin/python -m investment_assistant.facts --market cn show` 看草稿名单与「科技成长」标记是否合理（电子、计算机、通信、电力设备、医药生物、国防军工的票是否带标记，对照申万对照表）。
-  4. 按耗时决定 19:00 是否后移。
-- **R4**（spec §16 第 5 步，需授权）在 A 股账户页（顶栏切到 A 股）录入期初现金，补录特变电工（股数、成本、止损价），**确认条件单（记下数量）**；核对账户页与券商一致。
-- **R5**（spec §16 第 6 步，需授权）安装 A 股的定时任务：上一节的三步。
-- **R6**（spec §16 第 7 步）连续 3 个交易日按时产出 A 股简报、中间无人工干预之后，更新 [roadmap](../roadmap.md) 与 [CHANGELOG](../../CHANGELOG.md)；**打 tag 与 push 仍需单独授权**。
-- 之后第一件要跟的事：2027 年休市安排公布后补 `config/calendars/sse.json`（2026-12-02 起简报每天提醒），见 [cn-data-sources.md](cn-data-sources.md#日历每年更新休市表)。
-
 ## 专用 Pi 目录与设置命令
 
 简报会话用独立的 Pi 配置目录 `~/.pi-ia`（环境变量 `INVESTMENT_ASSISTANT_PI_DIR` 覆盖；与 [pi-unattended.md](pi-unattended.md) 的实测做法一致），
@@ -113,8 +52,6 @@ v3.2.1 的下次运行推算读取配置 JSON 的 `v3.daily_weekdays`（缺省 `
 `v3.daily_hour`（11）、`v3.daily_minute`（30），按 `Asia/Shanghai` 找严格晚于现在的下一个时刻。
 这些配置仅用于推算，不改变 launchd 的触发时间；修改时间时须同步修改配置和已安装 plist 的 `StartCalendarInterval`，
 否则页面显示的下次运行会与实际触发不一致。星期须为 1–7 的非空整数子集，小时 0–23、分钟 0–59。
-
-（以下是美股的；A 股的模板与 `markets.cn` 的缺省值见上文「A 股 LaunchAgent 的安装」，周一至周五 19:00。）
 
 模板在 `scripts/launchd/local.investment-assistant.daily.plist.example`，安装三步（本机已于 2026-11-07 经用户授权安装）：
 
@@ -151,7 +88,7 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.investment-assista
 
 ## 简报与草稿文件在哪
 
-目录按优先级：配置键 `v3.briefs_dir` → 环境变量 `INVESTMENT_ASSISTANT_RUNTIME_BASE` 下的 `briefs/` → 都没设时仓库本地 `.local/v3/briefs/`（与 [v3-facts.md](v3-facts.md) 的草稿目录一致）。以下是美股的目录；**A 股（v3.4）在同一目录下的 `cn/` 子目录**（如 `briefs/cn/<交易日>.draft.md`），简报会话的工作目录在 `<运行目录>/cn/briefs/<交易日>/attempt-N/`。
+目录按优先级：配置键 `v3.briefs_dir` → 环境变量 `INVESTMENT_ASSISTANT_RUNTIME_BASE` 下的 `briefs/` → 都没设时仓库本地 `.local/v3/briefs/`（与 [v3-facts.md](v3-facts.md) 的草稿目录一致）。
 
 - `<交易日>.draft.md`：第 4 步的草稿（十一段简报去掉 agent 部分，开头写「二次确认未完成」；v3.2 起「待入场计划」之后多一段「研究」）；
 - `<交易日>.md`：最终简报（含 agent 结论与页脚的运行时、模型、token 用量与耗时）；
@@ -161,7 +98,7 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.investment-assista
 
 ## Discord 通道
 
-- 简报摘要发 **signals** 频道；地址取配置 `notify.webhooks.signals`，缺省环境变量 `DISCORD_WEBHOOK_SIGNALS`。A 股（v3.4）先取环境变量 `DISCORD_WEBHOOK_SIGNALS_CN`，再取 `markets.cn.notify.webhooks.signals`，最后退到上面美股的地址；`markets.cn.notify.page_base_url` 非空时多一行页面链接，见「A 股每日任务」。
+- 简报摘要发 **signals** 频道；地址取配置 `notify.webhooks.signals`，缺省环境变量 `DISCORD_WEBHOOK_SIGNALS`。
 - 每个交易日推送一次：顺序是今日操作（有就排第一行）、一句话、持仓操作各一行、新计划与结束的计划各一行、文件位置。
 - 按长度上限分条（每条不超过 1900 字符，超长单行按字符切），由构造保证不超限，不会因超长发不出去。
 - v3.2：研究条件到了的在「新计划」之后加一行「研究 {股票}：条件已到（{条件}）」。
@@ -200,18 +137,15 @@ v3.3 在当天待办里多一种判断（[spec](../specs/2026-11-11-v3.3-account
 ## 故障排查
 
 - **锁文件**：每日任务与页面的每轮对话共用一个运行时锁 `pi.lock`（在 `INVESTMENT_ASSISTANT_RUNTIME_BASE` 下，缺省 `.local/v3/pi.lock`），
-  同一时刻只允许一个 Pi 进程（v3.4 起仍是全机一把，不分市场）。锁被占时 `daily run` 退出码 3，页面提问得到 409。锁用 `flock` 实现，持有进程退出即自动释放；
+  同一时刻只允许一个 Pi 进程。锁被占时 `daily run` 退出码 3，页面提问得到 409。锁用 `flock` 实现，持有进程退出即自动释放；
   怀疑卡死时看锁文件内容（`brief` 或 `chat`，说明谁持有），不要手工删文件。
 - **`stopReason`**：Pi 每轮结束的事件里 `stopReason == "error"`（或 `errorMessage`）时该次尝试记失败，简报行的未完成原因写它；
   最后一条助手消息正常结束（`stop`）而待办未完成时，按预算重试。
 - **一份计划的复查失败**：每份计划一个事务，毒数据只回滚它自己，`facts run` 的 stdout JSON 里 `review.errors` 列出该计划与原因，其余计划照常。
 - **简报一直停在草稿**：通常是没选模型（`settings show` 为 null）或每次尝试都失败；看 `daily.stderr.log` 与简报行的未完成原因。
-- **错误简报（只有原因）**：数据库不可达是退出码 2；基准日线缺失是退出码 1、运行记录 `status=error`，多为数据源当天还没有收盘数据，稍后重跑。A 股另有「交易日历未更新到 {年} 年」：更新 `config/calendars/sse.json` 后重跑，见 [cn-data-sources.md](cn-data-sources.md#日历每年更新休市表)。
-- **A 股数据取不到**：先看 `daily.cn.stderr.log` 与 `data_fetch_runs` 里各族的失败原因；腾讯 / 东方财富 / 巨潮是非官方接口，字段改了表现为解析失败；baostock 连续失败会熔断 120 秒。排查与探活见 [cn-data-sources.md](cn-data-sources.md)。
+- **错误简报（只有原因）**：数据库不可达是退出码 2；基准日线缺失是退出码 1、运行记录 `status=error`，多为数据源当天还没有收盘数据，稍后重跑。
 
 ## 验收对照
-
-v3.4 阶段二的验收（spec §17 的 M1–M20）逐条对应的测试写在 [CHANGELOG](../../CHANGELOG.md) 的 3.4.0 一节，三条用户验收（连续三个交易日、特变电工每天有检查、美股不受影响）属于上线后的 R6，待真实运行。
 
 下表先列 v3.1 spec（[2026-11-06 v3.1 设计](../specs/2026-11-06-v3.1-plan-line-account-and-web-design.md)）§18 的 A1–A22，再列 v3.2 spec（[2026-11-08 v3.2 设计](../specs/2026-11-08-v3.2-retrospect-research-and-page-polish-design.md)）§16 的 B1–B19 与 Review Focus 六条，
 逐条写下「由哪个测试证明」；测试名都实存于仓库，`tests/` 下的为后端、`web/src/` 下的为前端。没有任何测试能证明的（只能真实运行才能证明的）标「待真实运行」。

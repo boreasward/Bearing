@@ -8,9 +8,8 @@ export function formatPrefix(chips: ContextChip[]): string {
 export function parsePrefix(text: string): { chips: ContextChip[]; rest: string } {
   const chips: ContextChip[] = []
   let rest = text
-  // Ticker symbols start with a letter, or are an A-share code (six digits, optionally `.SH` / `.SZ`);
-  // arbitrary bracketed text and numbered lists stay literal.
-  const prefix = /^\[([A-Z][A-Z0-9.\-^=]*|\d{6}(?:\.(?:SH|SZ))?)(?: · (计划|研究) #([1-9]\d*))?\] /
+  // Ticker symbols start with a letter; arbitrary bracketed text and numbered lists stay literal.
+  const prefix = /^\[([A-Z][A-Z0-9.\-^=]*)(?: · (计划|研究) #([1-9]\d*))?\] /
   for (let match = rest.match(prefix); match; match = rest.match(prefix)) {
     const id = match[3] ? Number(match[3]) : null
     if (id !== null && !Number.isSafeInteger(id)) break

@@ -10,7 +10,6 @@
   import RunStatus from './RunStatus.svelte'
   import { fmtBeijing } from '$lib/format'
   import { hrefOf } from '$lib/router'
-  import { activeMarket } from '$lib/markets.svelte'
   import type { RunsData } from '$lib/stores/types'
   type Run = RunsData['runs'][number]
   const runRows = $derived((runs.data?.runs ?? []).map((row, index) => ({ ...row, displayKey: `${row.session}:${row.started_at}:${index}` })))
@@ -24,7 +23,7 @@
 {#snippet facts(row: Run)}<StatusPill domain="run" value={row.status === 'ok' ? 'success' : row.status} /> <MetricValue value={duration(row)} unit="秒" />{/snippet}
 {#snippet brief(row: Run)}<RunStatus brief={row.brief} />{/snippet}
 {#snippet push(row: Run)}简报：{row.brief?.pushed_final_at ? fmtBeijing(row.brief.pushed_final_at) : '未推送'} · 周报：{row.brief?.weekly.pushed_at ? fmtBeijing(row.brief.weekly.pushed_at) : '未推送'}{/snippet}
-{#snippet openBrief(row: Run)}<a class="underline" href={`${hrefOf({ kind:'view', view:'today', id:null }, activeMarket.code)}?session=${encodeURIComponent(row.session)}`}>打开当天简报</a>{/snippet}
+{#snippet openBrief(row: Run)}<a class="underline" href={`${hrefOf({ kind:'view', view:'today', id:null })}?session=${encodeURIComponent(row.session)}`}>打开当天简报</a>{/snippet}
 {#snippet details(row: Run)}
   <div class="grid gap-2 text-xs"><p>模型：{row.brief?.model ?? '未记录'} · 运行方式：{row.brief?.runtime ?? '未记录'}</p><p>简报耗时 <MetricValue value={row.brief?.elapsed_seconds} unit="秒" /></p><pre class="overflow-x-auto whitespace-pre-wrap font-mono">{JSON.stringify(row.brief?.usage ?? {}, null, 2)}</pre></div>
 {/snippet}

@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/svelte'
 import MetricValue from './MetricValue.svelte'
-import { setMarket } from '$lib/markets.svelte'
 
 afterEach(() => cleanup())
 
@@ -82,19 +81,5 @@ describe('MetricValue', () => {
   it('uses tabular numerals', () => {
     const { container } = render(MetricValue, { value: 5 })
     expect(container.querySelector('.tabular-nums')).not.toBeNull()
-  })
-})
-
-describe('MetricValue in A 股', () => {
-  afterEach(() => setMarket('us'))
-  it('currency 用当前市场的符号', () => {
-    setMarket('cn')
-    const { container } = render(MetricValue, { value: -3, currency: true })
-    expect(container.textContent?.trim()).toBe('-¥3.00')
-    cleanup()
-    const raw = render(MetricValue, { value: null, raw: '1234.5', currency: true })
-    expect(raw.container.textContent?.trim()).toBe('¥1234.50')
-    cleanup(); setMarket('us')
-    expect(render(MetricValue, { value: -3, currency: true }).container.textContent?.trim()).toBe('-$3.00')
   })
 })

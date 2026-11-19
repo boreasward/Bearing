@@ -40,14 +40,8 @@ export function research(group: 'watching' | 'ended'): Resource<ResearchData> {
   if (!researchGroups.has(group)) researchGroups.set(group, createResource<ResearchData>(`/api/research?group=${group}`))
   return researchGroups.get(group)!
 }
-function allResources(): Resource<unknown>[] {
-  return [today, market, runs, ...ledgerLimits.values(), account, ...retrospectSelections.values(), briefs, ...briefSessions.values(), chats, ...planGroups.values(), ...researchGroups.values()] as Resource<unknown>[]
-}
 export function invalidateAll(): void {
-  for (const resource of allResources()) resource.invalidate()
-}
-/** Clear every resource created so far (data, errors, requests in flight) without fetching: the market changed, and the
- * old market's numbers must not show while the new ones load. Follow with `invalidateAll()` to refetch what is mounted. */
-export function resetAll(): void {
-  for (const resource of allResources()) resource.reset()
+  for (const resource of [today, market, runs, ...ledgerLimits.values(), account, ...retrospectSelections.values(), briefs, ...briefSessions.values(), chats, ...planGroups.values(), ...researchGroups.values()]) {
+    resource.invalidate()
+  }
 }

@@ -49,8 +49,4 @@
   --chart-1: #22d3ee; --chart-2: #e879f9; --chart-3: #94a3b8; --chart-4: #a3e635; --chart-5: #f472b6;
   --shadow-1: 0 1px 2px rgba(0,0,0,.4); --shadow-2: 0 14px 35px rgba(0,0,0,.5);
 }
-/* 红涨的市场（A 股）：根元素 data-up='red'（lib/markets.svelte.ts 设置）时互换涨跌色。必须排在 dark 块之后：同层级时后者覆盖前者；
-   深色再叠一层 data-theme，层级更高，不被浅色块盖掉。 */
-[data-up='red'] { --up: #dc2626; --down: #15803d; }
-[data-theme='dark'][data-up='red'] { --up: #f87171; --down: #22c55e; }
 .tabular { font-variant-numeric: tabular-nums; }
