@@ -20,9 +20,6 @@ MIN_BARS = 200
 NY = ZoneInfo('America/New_York')
 MARKET_OPEN, MARKET_CLOSE = time(9, 30), time(16, 0)
 
-DAYS_BELOW_MA20 = 3
-BREAKOUT_LOOKBACK = 20
-VOLUME_MULTIPLE = 1.5
 EARNINGS_GAP = 0.03
 DAYS_ABOVE_MA50 = 10
 COST_STOP = 0.08
@@ -52,8 +49,8 @@ class Skip:
     detail: dict[str, Any] = field(default_factory=dict)
 
 
-PRICE_RULES = ('trend_reclaim', 'volume_breakout', 'earnings_gap_up', 'trend_break',
-               'earnings_gap_down', 'position_drawdown', 'abnormal_move', 'plan_stop', 'plan_target')
+PRICE_RULES = ('earnings_gap_up', 'trend_break', 'earnings_gap_down',
+               'position_drawdown', 'abnormal_move', 'plan_stop', 'plan_target')
 
 
 def _r(x: float) -> float:
@@ -107,29 +104,6 @@ class _Series:
 
 def _base(signal_date: date, bars: list[dict[str, Any]], *extra_bars: int) -> dict[str, Any]:
     return {'signal_date': signal_date.isoformat(), 'bar_ids': [*extra_bars, bars[-1]['id']]}
-
-
-def _trend_reclaim(s: _Series, d: date) -> Candidate | None:
-    c, m20, m50, m200 = s.adj[s.t], s.ma(20), s.ma(50), s.ma(200)
-    below = all(s.adj[s.t - k] < s.ma(20, s.t - k) for k in range(1, DAYS_BELOW_MA20 + 1))
-    if c > m50 > m200 and c > m20 and below:
-        return Candidate('trend_reclaim', 'buy', {
-            **_base(d, s.bars), 'values': {'close': c, 'ma20': _r(m20), 'ma50': _r(m50), 'ma200': _r(m200)},
-            'thresholds': {'days_below_ma20': DAYS_BELOW_MA20}})
-    return None
-
-
-def _volume_breakout(s: _Series, d: date) -> Candidate | None:
-    c, m50 = s.adj[s.t], s.ma(50)
-    prior_high = max(s.adj[s.t - BREAKOUT_LOOKBACK: s.t])
-    volumes = [b['volume'] for b in s.bars]
-    avg_volume = sum(volumes[s.t - 50: s.t]) / 50  # prior 50 sessions, excluding T
-    if c > prior_high and volumes[s.t] >= VOLUME_MULTIPLE * avg_volume and c > m50:
-        return Candidate('volume_breakout', 'buy', {
-            **_base(d, s.bars), 'values': {'close': c, 'prior_high': prior_high, 'volume': volumes[s.t],
-                                           'avg_volume_50': _r(avg_volume), 'ma50': _r(m50)},
-            'thresholds': {'lookback': BREAKOUT_LOOKBACK, 'volume_multiple': VOLUME_MULTIPLE}})
-    return None
 
 
 def _earnings_gap(s: _Series, d: date, filing: dict[str, Any]) -> Candidate | None:
@@ -223,7 +197,7 @@ def evaluate(ticker: str, signal_date: date, bars: list[dict[str, Any]], filings
         return {'candidates': candidates, 'skips': skips}
 
     s = _Series(bars)
-    for rule in (_trend_reclaim, _volume_breakout, _trend_break):
+    for rule in (_trend_break,):
         if (c := rule(s, signal_date)) is not None:
             candidates.append(c)
 

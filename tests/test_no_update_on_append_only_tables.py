@@ -95,8 +95,6 @@ def test_scan_sees_the_real_inserts():
         "v3_cash_flows",
         "v3_voids",
         "v3_chat_messages",
-        "v3_research_events",
-        "v3_rotations",
         "v3_checkups",
     }
 

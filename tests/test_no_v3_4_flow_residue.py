@@ -14,7 +14,7 @@ PATTERN = re.compile(
     r"|volume_breakout|trend_reclaim"
 )
 SCANNED = ("investment_assistant/", "web/src/", "agent/", "scripts/", "config/")
-ALLOWED = ("tests/test_no_v3_4_flow_residue.py",)
+ALLOWED = ("tests/test_no_v3_4_flow_residue.py", "web/src/lib/views/tool-catalog.test.ts")
 GONE = (
     "investment_assistant/toolsurface/rotation.py",
     "investment_assistant/toolsurface/research.py",

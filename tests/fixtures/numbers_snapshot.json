@@ -809,16 +809,6 @@
       {
         "detail": {},
         "reason": "insufficient_history",
-        "rule_id": "trend_reclaim"
-      },
-      {
-        "detail": {},
-        "reason": "insufficient_history",
-        "rule_id": "volume_breakout"
-      },
-      {
-        "detail": {},
-        "reason": "insufficient_history",
         "rule_id": "earnings_gap_up"
       },
       {
@@ -1014,94 +1004,6 @@
           "values": {
             "return": -0.1987179487,
             "stdev_20": 3.8634e-06
-          }
-        },
-        "rule_id": "abnormal_move",
-        "rule_version": "1"
-      }
-    ],
-    "skips": []
-  },
-  "rules.evaluate.trend_reclaim": {
-    "candidates": [
-      {
-        "action": "buy",
-        "inputs": {
-          "bar_ids": [
-            244
-          ],
-          "signal_date": "2026-10-22",
-          "thresholds": {
-            "days_below_ma20": 3
-          },
-          "values": {
-            "close": 110.75,
-            "ma20": 107.4,
-            "ma200": 85.7775,
-            "ma50": 104.235
-          }
-        },
-        "rule_id": "trend_reclaim",
-        "rule_version": "1"
-      },
-      {
-        "action": "watch",
-        "inputs": {
-          "bar_ids": [
-            244
-          ],
-          "signal_date": "2026-10-22",
-          "thresholds": {
-            "sigma": 2.5
-          },
-          "values": {
-            "return": 0.0674698795,
-            "stdev_20": 0.0127099392
-          }
-        },
-        "rule_id": "abnormal_move",
-        "rule_version": "1"
-      }
-    ],
-    "skips": []
-  },
-  "rules.evaluate.volume_breakout": {
-    "candidates": [
-      {
-        "action": "buy",
-        "inputs": {
-          "bar_ids": [
-            250
-          ],
-          "signal_date": "2026-10-22",
-          "thresholds": {
-            "lookback": 20,
-            "volume_multiple": 1.5
-          },
-          "values": {
-            "avg_volume_50": 1000.0,
-            "close": 117.45,
-            "ma50": 111.517,
-            "prior_high": 112.7,
-            "volume": 1500
-          }
-        },
-        "rule_id": "volume_breakout",
-        "rule_version": "1"
-      },
-      {
-        "action": "watch",
-        "inputs": {
-          "bar_ids": [
-            250
-          ],
-          "signal_date": "2026-10-22",
-          "thresholds": {
-            "sigma": 2.5
-          },
-          "values": {
-            "return": 0.0421472937,
-            "stdev_20": 0.0018293673
           }
         },
         "rule_id": "abnormal_move",

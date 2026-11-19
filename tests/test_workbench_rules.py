@@ -65,49 +65,6 @@ def test_new_filing_still_evaluated_without_price_history():
     assert ids(result) == ['new_filing']
 
 
-# --- B1 trend_reclaim ---
-
-def uptrend_with_dip(dip_days):
-    closes = [50 + i * 0.25 for i in range(240)]          # steady uptrend, ends ~109.75
-    top = closes[-1]
-    closes += [top - 6] * dip_days + [top + 1]             # dip below MA20, then reclaim on T
-    return closes
-
-
-def test_b1_triggers_after_three_days_below_ma20():
-    result = run(series(uptrend_with_dip(3)))
-    assert 'trend_reclaim' in ids(result, 'buy')
-    cand = next(c for c in result['candidates'] if c.rule_id == 'trend_reclaim')
-    assert cand.inputs['thresholds'] == {'days_below_ma20': 3}
-    assert cand.inputs['bar_ids'] == [244]
-
-
-def test_b1_needs_three_full_days_below():
-    assert 'trend_reclaim' not in ids(run(series(uptrend_with_dip(2))))
-
-
-def test_b1_requires_trend_stack():
-    closes = [150 - i * 0.25 for i in range(240)]
-    closes += [closes[-1] - 3] * 3 + [closes[-1] + 2]
-    assert 'trend_reclaim' not in ids(run(series(closes)))
-
-
-# --- B2 volume_breakout ---
-
-def breakout(volume_multiple):
-    closes = [100 + (i % 5) * 0.1 for i in range(249)] + [105]
-    volumes = [1000] * 249 + [int(1000 * volume_multiple)]
-    return series([c + i * 0.05 for i, c in enumerate(closes)], volumes=volumes)
-
-
-def test_b2_triggers_on_new_high_with_volume():
-    assert 'volume_breakout' in ids(run(breakout(1.5)), 'buy')
-
-
-def test_b2_volume_just_below_threshold():
-    assert 'volume_breakout' not in ids(run(breakout(1.49)))
-
-
 # --- earnings timing ---
 
 @pytest.mark.parametrize('accepted, session', [
@@ -209,7 +166,8 @@ def test_w2_suppressed_when_filing_that_day():
 
 
 def test_every_candidate_carries_rule_version_and_signal_bar():
-    result = run(series(uptrend_with_dip(3)))
+    result = run(series([100] * 250), filings=[earnings(ny(2026, 10, 22, 8))])
+    assert result['candidates']
     for c in result['candidates']:
         assert c.rule_version == '1'
         assert c.inputs['signal_date'] == T.isoformat()
