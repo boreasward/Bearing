@@ -42,6 +42,8 @@
 | 035 | v3.2（spec §11）：新建 `v3_research`（研究记录：股票、论点、状态五值 CHECK、发起交易日、有效期末日、条件 JSON 与文案、结论与理由与引用、`checked_through` / `triggered_session` / `plan_id` / 结束交易日与原因、来源、agent 会话；部分唯一索引 `uq_v3_research_one_watching_per_ticker`：`status = 'watching'` 时每只股票一份）与 `v3_research_events`（只追加的变化记录，形状同 `v3_plan_events`；宿主事件按（研究、交易日、类型）唯一，已加进 `tests/test_no_update_on_append_only_tables.py` 的清单）；`v3_plans` 加 `research_id`（可空，指向研究；`entry_type` 四种由代码的 `ENTRY_TYPES` 保证，无数据库 CHECK）；`v3_briefs` 加 `weekly_md`、`pushed_weekly_at`。只建对象、不动任何旧行、不加种子，`IF EXISTS` / `IF NOT EXISTS` 可重跑。2026-11-09 已在真实库执行，记录见下文 | v3 |
 | 036 | v3.2.1：`v3_tool_calls` 加 `result JSONB`（可空）与 `truncated BOOLEAN NOT NULL DEFAULT FALSE`。历史行 `result` 为 NULL、`truncated` 为 false，不回填；仍只追加。两列均用 `ADD COLUMN IF NOT EXISTS`，可重跑。2026-11-09 已在真实库执行（先于新代码重载），记录见下文 | v3 |
 | 037 | v3.3（spec §11）：新建 `v3_rotations`（换仓记录：交易日、来源 `brief` / `chat`、候选、结论 `hold` / `half` / `full`、选定的 A（计划与股票）、理由、A 的问题、反证、对那笔账的回应、引用、当时摆出的整张比较表 `snapshot`、卖出股数与 B 的股数、`request_id` 唯一；半仓或全仓的约束：A、卖出股数、买入股数都有且 `weakness` 与 `cost_response` 非空；部分唯一索引 `uq_v3_rotations_brief_once`：简报来源每个交易日一行；只追加，已加进 `tests/test_no_update_on_append_only_tables.py` 的清单）；`v3_plans` 加 `sell_quantity`、`rotation_id`、`funded_by_rotation_id`、`stop_quantity_stale`，部分唯一索引 `uq_v3_plans_funded_by_rotation`（一次换仓只供一份 B 的计划），`sell_instruction` 约束放开到 `rotation`，新约束 `v3_plans_rotation_check`（`sell_instruction = 'rotation'` ⇔ 有 `rotation_id` ⇔ 有 `sell_quantity`，三列必须同一条 UPDATE 一起改）；`v3_plan_events` 的事件约束加 `rotation_instruction`、`rotation_withdrawn`、`rotation_superseded`、`stop_quantity_stale`。可重跑（`IF NOT EXISTS`，约束先 `DROP ... IF EXISTS` 再建）；不改任何旧行、不加种子行。对 v3.2 代码无害（只新增表 / 列、放宽约束）。**已在一次性库验证（`tests/test_migration_037.py`）；真实库未执行，需用户单独授权，步骤见下文** | v3 |
+| 038 | v3.4 的 A 股迁移：放宽 `price_bars`、`news_items`、`earnings_dates` 的来源与 `data_fetch_runs` 的数据族约束，`price_bars` 加可空列 `prev_close`、`cash_dividend`，新建 `announcements`、`suspensions`，`v3_plans` 加可空列 `confirmed_stop_quantity`；对美股与 A 股（schema `cn`）两套表都执行。2026-11-12 已在真实库执行。v3.4 已于 2026-11-19 撤销，038 由 039 撤销；文件按「只增不改」保留 | v3.4（已撤销） |
+| 039 | v3.3.2（[spec](../specs/2026-11-19-a-share-removal-design.md) §5.2）：撤销 A 股。单事务、可重跑：`DROP SCHEMA IF EXISTS cn CASCADE`（A 股那套表）；删除 038 加的 `announcements`、`suspensions` 与 `price_bars.prev_close`、`price_bars.cash_dividend`、`v3_plans.confirmed_stop_quantity`；`price_bars.source`（`yfinance`、`stooq`）、`news_items.source`（`yfinance`、`sec_8k`）、`earnings_dates.source`（`yfinance`、`nasdaq`）、`data_fetch_runs.family`（`bars`、`news`、`sec_filings`、`fred`、`universe`、`earnings`、`fundamentals`、`sec_text`、`sector`）四条约束恢复到 038 之前的定义。跑完之后美股表结构与只跑 001–037 时一致（`tests/test_migration_039.py`）。**保护**：删除之前检查美股表，`announcements` / `suspensions` 有行、`prev_close` / `cash_dividend` 有非空值，或四张表里出现只有 038 才允许的取值，就报错中止，整个迁移不生效；A 股那套表有数据是预期的，不拦，靠先整库备份。**已在一次性库验证；真实库未执行，需用户单独授权，步骤见下文** | v3 |
 
 016–031 建出的业务表，除 033 的保留清单外都由 033 删除；033 已于 2026-11-06 在真实库执行，这些表已不在库里。
 
@@ -479,9 +481,71 @@ roadmap 待验收天数按版本顺序中的**当前连续 pending 时期**计�
 - 核对：`v3_rotations` 0 行；索引 `uq_v3_rotations_brief_once`、`uq_v3_plans_funded_by_rotation` 与约束 `v3_rotations_half_full_check`、`v3_plans_rotation_check`、`v3_plans_sell_instruction_check`、`v3_plan_events_event_check` 都在；`v3_plans` 四个新列都在，`stop_quantity_stale` 不可空默认 false；`v3_plans` 仍 7 行；`schema_migrations` 37 行；`facts show` 照常。
 - 回滚点：上面的备份；未使用。
 
+## 039 与 v3.3.2 上线五步（需用户逐步授权，未执行）
+
+**状态：v3.3.2 的代码与测试已在 `main`；下面五步一步都没有执行，每一步需用户单独授权。** 依据 [v3.3.2 设计](../specs/2026-11-19-a-share-removal-design.md) §5.3 与 [实施 plan](../plans/2026-11-19-a-share-removal.md) 的「上线」一节（下文照抄）。038 已于 2026-11-12 在真实库执行，039 撤销它。
+
+**第 2 步执行之前，数据库测试只能指向一次性测试库。** 测试夹具的迁移清单现在包含 039，而 039 里有 `DROP SCHEMA IF EXISTS cn CASCADE`；如果测试的连接串指向真实库，会在备份之前把真实库里 A 股那套表删掉。
+
+第 1–3 步在同一个时段做完，避开北京时间 11:15–12:30。每做完一步，把结果记进本节末的「执行记录」。
+
+**第 1 步：整库备份。**
+
+```bash
+pg_dump -Fc "$INVESTMENT_ASSISTANT_DATABASE_URL" -f .local/v3/backup-before-039.dump
+ls -l .local/v3/backup-before-039.dump && shasum -a 256 .local/v3/backup-before-039.dump
+pg_restore --list .local/v3/backup-before-039.dump > .local/v3/backup-before-039.list
+grep -c ' cn ' .local/v3/backup-before-039.list     # 大于 0：备份里有 A 股的表
+```
+
+这份备份同时是 A 股数据的存档。
+
+**第 2 步：执行迁移 039。** 执行前后各跑一次下面的查询，两次结果必须相同：
+
+```sql
+SELECT (SELECT count(*) FROM price_bars) AS bars, (SELECT count(*) FROM v3_plans) AS plans,
+       (SELECT count(*) FROM v3_trades) AS trades, (SELECT count(*) FROM v3_plan_events) AS events,
+       (SELECT count(*) FROM v3_candidates) AS candidates, (SELECT count(*) FROM v3_runs) AS runs,
+       (SELECT count(*) FROM v3_cash_flows) AS cash_flows;
+```
+
+执行：`.venv/bin/python -m investment_assistant.migrate`（环境变量的加载方式同 037 一节）。预期输出里只有 `039_drop_a_share.sql`。执行后再核对：
+
+```sql
+SELECT to_regnamespace('cn') IS NULL;                         -- t
+SELECT conname, pg_get_constraintdef(oid) FROM pg_constraint  -- 四条的取值与 spec §5.2 一致
+ WHERE conname IN ('price_bars_source_check', 'news_items_source_check',
+                   'earnings_dates_source_check', 'data_fetch_runs_family_check');
+```
+
+**第 3 步：重建前端并重载页面服务。** 操作前先记下今日页与账户页的数字。
+
+```bash
+cd web && npm run build
+launchctl kickstart -k gui/$(id -u)/local.investment-assistant
+launchctl print gui/$(id -u)/local.investment-assistant | grep -E 'state|pid'
+```
+
+核对：首页 200；顶栏没有市场开关；今日页与账户页的数字与操作前一致；打开一个旧的 `#cn/today` 链接，落到首页、不报错。
+
+**第 4 步：清理仓库之外的 A 股产物。** 先列出、给用户看过再删：
+
+```bash
+ls -la .local/cn-workbench
+find "$HOME/Library/Application Support/investment-assistant" -maxdepth 2 -name cn
+```
+
+`.venv` 里的 `baostock`、`xlrd`、`openpyxl` 可以卸载，留着也无害。
+
+**第 5 步：观察。** 下一次美股定时简报照常产出，账户数字不变。通过后：`CHANGELOG.md` 的 3.3.2 填日期，roadmap 第 9 步改为已上线，是否打 `v3.3.2` 标签由用户定，删除本地标签 `pre-a-share-removal`。
+
+**回滚。** 数据库：停服务后 `pg_restore --clean --if-exists -d "$INVESTMENT_ASSISTANT_DATABASE_URL" .local/v3/backup-before-039.dump`（会丢掉备份之后的所有写入）。代码：`git restore --source=pre-a-share-removal --staged --worktree -- .` 后作为一个新提交提交，再重建前端、重载服务。
+
+**执行记录**：（未执行。每做完一步在这里补记日期、命令输出、备份的大小与 sha256、两次行数核对的结果。）
+
 ## 一次性测试库
 
-数据库测试只在设置了 `INVESTMENT_ASSISTANT_TEST_DATABASE_URL` 时运行，每个测试在独立 schema 中建表、结束后删除。永远不要把它指向真实库。夹具（`tests/conftest.py`）的显式迁移清单按顺序应用到 037 为止，所以保留的数据库测试都在已删掉 v2 表、含 v3.2 研究表与周报列、v3.2.1 工具结果列、v3.3 换仓记录与计划新列的 schema 上跑。
+数据库测试只在设置了 `INVESTMENT_ASSISTANT_TEST_DATABASE_URL` 时运行，每个测试在独立 schema 中建表、结束后删除。永远不要把它指向真实库。夹具（`tests/conftest.py`）的显式迁移清单按顺序应用到 039 为止（038 与 039 相互抵消，表结构与 037 之后相同；039 会 `DROP SCHEMA IF EXISTS cn CASCADE`，所以更不能指向真实库），所以保留的数据库测试都在已删掉 v2 表、含 v3.2 研究表与周报列、v3.2.1 工具结果列、v3.3 换仓记录与计划新列的 schema 上跑。
 
 ```bash
 initdb -D <临时目录>/pg/data -U test -A trust --no-locale -E UTF8
