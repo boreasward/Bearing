@@ -230,13 +230,13 @@ class _NoEnv:
         raise AssertionError(f"get_concept must not use env.{name}")
 
 
-def test_get_concept_without_id_lists_the_39_kept_cards():
+def test_get_concept_without_id_lists_the_40_kept_cards():
     from investment_assistant.toolsurface.reads import get_concept
 
     out = get_concept(_NoEnv())  # type: ignore[arg-type]  # 离线测试替身：get_concept 不读 env 的任何字段
     assert out["knowledge_version"] == "knowledge-1" and out["point_in_time"] is False
     ids = [item["id"] for item in out["concepts"]]
-    assert len(ids) == 39 and len(set(ids)) == 39
+    assert len(ids) == 40 and len(set(ids)) == 40
     assert {item["group"] for item in out["concepts"]} == {"indicator", "rule", "plan"}
     assert "plan.stop" in ids and set(out["concepts"][0]) == {"id", "title", "group"}
 
@@ -280,6 +280,7 @@ CHAT_ONLY = {
     "watchlist_add",
     "watchlist_remove",
     "ensure_data",
+    "get_backtest_reference",
 }
 REMOVED = {
     "get_candidates",
@@ -296,13 +297,62 @@ REMOVED = {
 ADDED = {"get_watchlist", "get_checkup", "get_signal_stats"}
 
 
-def test_tool_surface_has_31_tools_with_10_chat_only():
+def test_tool_surface_has_32_tools_with_11_chat_only():
     brief_tools = {tool.name for tool in tool_defs("brief")}
     chat_tools = {tool.name for tool in tool_defs("chat")}
-    assert len(chat_tools) == 31
+    assert len(chat_tools) == 32
     assert chat_tools - brief_tools == CHAT_ONLY
     assert len(brief_tools) == 21
     assert not REMOVED & chat_tools and ADDED <= brief_tools
+
+
+def _chat_env():
+    return make_env(session=SESSION, mode="chat", agent_session="t-backtest", cfg=AssistantConfig(), now=NOW)
+
+
+def test_get_backtest_reference_chat_only(env, v3_tx):
+    from backtest_view_support import seed_run
+
+    from investment_assistant.data import repo as data_repo
+
+    assert "get_backtest_reference" not in {tool.name for tool in tool_defs("brief")}
+    tool = next(tool for tool in tool_defs("chat") if tool.name == "get_backtest_reference")
+    assert tool.input_schema["required"] == ["kind"]
+    assert set(tool.input_schema["properties"]) == {"kind", "ticker", "regime", "industry"}
+    for words in ("只是历史参照", "不是确认或否决的理由", "样本不足时不能当结论"):
+        assert words in tool.description
+    brief_reply = call(env, "get_backtest_reference", {"kind": "pullback_end"})
+    assert brief_reply["error"].startswith("not_available_in_mode")  # 简报模式里没有这个工具
+
+    chat = _chat_env()
+    nothing = call(chat, "get_backtest_reference", {"kind": "pullback_end"})["data"]
+    assert nothing["status"] == "no_run" and nothing["note"] == "还没有回测结果"  # 还没有回测，不报错
+
+    seed_run(v3_tx, through=SESSION)
+    data_repo.insert_sector_classification(
+        v3_tx, {"ticker": "AAPL", "sic": "3674", "sic_description": "x", "group": "电子", "source": "test",
+                "fetched_at": NOW - timedelta(days=1)},
+    )  # fmt: skip
+    v3_tx.commit()
+    by_cell = call(chat, "get_backtest_reference", {"kind": "pullback_end", "regime": "risk_on", "industry": "电子"})
+    assert by_cell["data"]["status"] == "ok" and by_cell["data"]["level_text"] == "回调结束 × 进攻 × 电子"
+    assert by_cell["data"]["run"] == {"id": by_cell["data"]["run"]["id"], "through": "2026-11-04", "stale": False}
+    by_ticker = call(chat, "get_backtest_reference", {"kind": "pullback_end", "ticker": "aapl"})["data"]
+    # 股票自己的行业（电子）与当天的市场环境（中性）：回测里没有「中性」的格子，从行业这一级给
+    assert by_ticker["level"] == "kind_industry" and by_ticker["level_text"] == "回调结束 × 电子"
+    assert by_ticker["stats"]["signals"] == 40 and by_ticker["control"] is not None
+    bad_regime = call(chat, "get_backtest_reference", {"kind": "pullback_end", "regime": "bull"})
+    assert bad_regime["error"].startswith("invalid_argument")
+
+
+def test_get_backtest_reference_rejects_a_holding_signal(env, v3_tx):
+    chat = _chat_env()
+    for kind in ("trend_break", "weakening", "nonsense"):
+        assert call(chat, "get_backtest_reference", {"kind": kind})["error"].startswith("invalid_argument")
+    assert call(chat, "get_backtest_reference", {})["error"].startswith("missing_argument")
+    assert call(chat, "get_backtest_reference", {"kind": "pullback_end", "ticker": "a b"})["error"].startswith(
+        "invalid_ticker"
+    )
 
 
 def test_save_plan_schema_has_no_price_or_share_field():

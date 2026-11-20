@@ -22,6 +22,7 @@ from investment_assistant.execution.plan_levels import cent
 from investment_assistant.execution.plan_line import next_action
 from investment_assistant.execution.positions import PositionError, build
 from investment_assistant.facts import checkup_repo, plan_repo
+from investment_assistant.facts.backtest_view import plan_reference
 from investment_assistant.facts import repo as facts_repo
 from investment_assistant.facts.account import account_view
 from investment_assistant.facts.agenda import agenda
@@ -374,6 +375,7 @@ def brief_view(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConfig
                 "missing_bar": not bars or bars[-1]["price_date"] != session,
                 "signal_kinds": [SIGNAL_TEXT.get(kind, kind) for kind in plan["signal_kinds"] or []],
                 "short_amount": Decimal(str(sizing["short_amount"])) if sizing.get("short_amount") else None,
+                "reference": plan_reference(conn, plan, cutoff_at=cutoff_at, cfg=cfg),
             }
         )
     changes = _changes(conn, session)

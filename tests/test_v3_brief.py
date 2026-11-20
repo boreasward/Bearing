@@ -312,6 +312,96 @@ def test_pending_line_names_the_three_targets_and_the_signal():
     )
 
 
+def _reference(status="ok", **over):
+    """A plan reference in the interface contract's shape (the sample of the plan, 回调结束 × 进攻 × 电子)."""
+    row = {
+        "status": status, "note": None, "run": {"id": 3, "through": "2026-11-19", "stale": False},
+        "kind": "pullback_end", "kind_text": "回调结束", "level": "kind_regime_industry",
+        "level_text": "回调结束 × 进攻 × 电子", "optimistic": False,
+        "stats": {"signals": 132, "filled": 96, "win_rate": "0.430", "avg_r": "0.52"},
+        "control": {"level_text": "进攻 × 电子", "filled": 310, "avg_r": "0.12", "ret20": "0.011", "edge_r": "0.40",
+                    "edge_ret20": "0.020"},
+        "others": [],
+    }  # fmt: skip
+    row.update(over)
+    return row
+
+
+def _under_the_plan(reference):
+    """The lines of the signals section from the pending plan on (the plan's own line first)."""
+    plan = {**view()["pending_plans"][0], "reference": reference}
+    lines = _section(render_brief(view(pending_plans=[plan]), final=True), "新信号与待入场计划").splitlines()
+    start = next(i for i, row in enumerate(lines) if row.startswith("- MSFT（第"))
+    return lines[start + 1 :]
+
+
+def test_pending_plan_gets_one_reference_line():
+    assert _under_the_plan(_reference()) == [
+        "  - 历史参照（回调结束 × 进攻 × 电子，132 次）：胜率 43%，每笔平均 +0.52R，比对照高 0.40R；回测截至 2026-11-19"
+    ]
+    assert _under_the_plan(_reference(optimistic=True)) == [
+        "  - 历史参照（回调结束 × 进攻 × 电子，132 次）：胜率 43%，每笔平均 +0.52R，比对照高 0.40R；"
+        "回测截至 2026-11-19（偏乐观）"
+    ]
+    assert _under_the_plan(_reference(status="stale_params", note="信号参数已变，需要重跑回测", stats=None,
+                                      control=None, level_text=None)) == ["  - 历史参照：信号参数已变，需要重跑回测"]  # fmt: skip
+    assert _under_the_plan(_reference(status="insufficient", note="样本不足", stats=None, control=None,
+                                      level_text=None)) == ["  - 历史参照：样本不足"]  # fmt: skip
+    assert _under_the_plan(_reference(status="no_run", note="还没有回测结果", run=None, stats=None, control=None,
+                                      level_text=None)) == []  # fmt: skip
+
+
+def test_reference_line_signs_and_control_edge():
+    worse = _reference(
+        stats={"signals": 61, "filled": 45, "win_rate": "0.4444", "avg_r": "-0.31"},
+        control={"level_text": "电子", "filled": 90, "avg_r": "-0.05", "ret20": "0.001", "edge_r": "-0.26",
+                 "edge_ret20": "-0.004"},
+        level="kind_industry", level_text="回调结束 × 电子",
+    )  # fmt: skip
+    assert _under_the_plan(worse) == [
+        "  - 历史参照（回调结束 × 电子，61 次）：胜率 44%，每笔平均 -0.31R，比对照低 0.26R；回测截至 2026-11-19"
+    ]
+    even = _reference(
+        stats={"signals": 50, "filled": 40, "win_rate": "0.500", "avg_r": "0.00"},
+        control={"level_text": "全部股票", "filled": 90, "avg_r": "0.00", "ret20": "0.001", "edge_r": "0.00",
+                 "edge_ret20": None},
+    )  # fmt: skip
+    assert _under_the_plan(even)[0].endswith("每笔平均 0.00R，与对照持平；回测截至 2026-11-19")
+    alone = _reference(control=None, level="kind", level_text="回调结束")
+    assert _under_the_plan(alone) == ["  - 历史参照（回调结束，132 次）：胜率 43%，每笔平均 +0.52R；回测截至 2026-11-19"]
+
+
+def test_brief_is_unchanged_without_a_run(v3_tx):
+    """没有回测结果时简报与加这一行之前逐字节相同：待入场计划行之下没有任何新行。"""
+    plan_repo.insert_plan(
+        v3_tx,
+        {
+            "session": SESSION, "ticker": "MSFT", "origin": "brief", "entry_type": "zone_limit",
+            "entry_low": D(300), "entry_high": D(310), "stop": D(290), "target1": D(340), "initial_stop": D(290),
+            "atr": D(6), "levels_source": "host", "max_hold_sessions": 20, "valid_from": SESSION,
+            "valid_until": date(2026, 11, 10), "shares": 20, "sizing": {}, "warnings": [], "thesis": "论点",
+            "invalidation": "作废条件", "counter": "", "refs": [], "agent_session": "t-brief", "status": "pending",
+            "kind": "planned", "signal_kinds": ["pullback_end"], "target2": D(350), "target3": D(365),
+        },
+    )  # fmt: skip
+    v3_tx.commit()
+    run = {"run_id": "run-1", "session": SESSION, "market": {}, "coverage": {"families": {}, "missing_bars": []},
+           "checkups": []}  # fmt: skip
+    kw = {"session": SESSION, "cutoff_at": NOW, "cfg": AssistantConfig(), "run": run}
+    shown = brief_view(v3_tx, **kw)
+    assert shown["pending_plans"][0]["reference"]["status"] == "no_run"
+    stripped = {**shown, "pending_plans": [{k: v for k, v in p.items() if k != "reference"} for p in shown["pending_plans"]]}
+    for final in (False, True):
+        text = render_brief(shown, final=final)
+        assert text == render_brief(stripped, final=final)  # byte for byte
+        assert "历史参照" not in text
+    assert _section(render_brief(shown, final=True), "新信号与待入场计划").splitlines() == [
+        "今天没有新的买入信号。",
+        "- MSFT（第 1 天，回调结束）：入场 300.00–310.00，止损 290.00，目标 340.00/350.00/365.00，20 股，"
+        "有效至 2026-11-10，缺日线，未复查",
+    ]
+
+
 def test_holding_line_has_stop_stage_next_target_trend_and_warning():
     text = render_brief(view(), final=True)
     line = next(row for row in text.splitlines() if row.startswith("- AAPL：继续持有"))

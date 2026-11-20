@@ -39,7 +39,7 @@ REQUIRED_IDS = (
     "rule.abnormal_move",
     "rule.plan_stop",
     "rule.plan_target",
-    # plan (16)
+    # plan (17)
     "plan.ref_price",
     "plan.entry_zone",
     "plan.stop",
@@ -56,6 +56,7 @@ REQUIRED_IDS = (
     "plan.retrospect",
     "plan.signals",
     "plan.watchlist",
+    "plan.backtest",
 )
 
 
@@ -69,9 +70,9 @@ def body_of(catalog, card_id: str) -> str:
 
 
 def test_catalog_loads_and_matches_required_ids(catalog):
-    assert len(REQUIRED_IDS) == 39 and len(set(REQUIRED_IDS)) == 39
+    assert len(REQUIRED_IDS) == 40 and len(set(REQUIRED_IDS)) == 40
     assert set(catalog.concepts) == set(REQUIRED_IDS)
-    assert Counter(card.group for card in catalog.concepts.values()) == {"indicator": 15, "rule": 8, "plan": 16}
+    assert Counter(card.group for card in catalog.concepts.values()) == {"indicator": 15, "rule": 8, "plan": 17}
 
 
 def test_rules_have_cards(catalog):

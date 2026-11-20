@@ -10,7 +10,7 @@ from investment_assistant.core.knowledge import agent_text, catalog
 from investment_assistant.data import repo as data_repo
 from investment_assistant.derivation.indicators import price as price_indicators
 from investment_assistant.execution.plan_line import ACTIVE, ENDED
-from investment_assistant.facts import checkup_repo, plan_repo
+from investment_assistant.facts import backtest_view, checkup_repo, plan_repo
 from investment_assistant.facts import watchlist as watchlist_view
 from investment_assistant.facts import repo as facts_repo
 from investment_assistant.facts.agenda import agenda
@@ -126,6 +126,25 @@ def get_checkup(env: ToolEnv, *, ticker: str) -> dict:
 def get_signal_stats(env: ToolEnv) -> dict:
     """信号计分：每种信号出现过几次、5 / 10 / 20 个交易日后的上涨次数与平均涨跌；不足 10 次标样本不足。"""
     return env.read(lambda conn: watchlist_view.signal_stats(conn, env.cfg))
+
+
+def get_backtest_reference(
+    env: ToolEnv, *, kind: str, ticker: str | None = None, regime: str | None = None, industry: str | None = None
+) -> dict:
+    """某种买入信号的历史参照（回测，v3.6）：给了股票就按它的行业与当天的市场环境查，否则按给的 regime 与 industry 查；
+    从最细一级回退到有数的那一级并写明层级、样本数与回测截止日。只是历史参照，不是确认或否决的理由。"""
+    if not isinstance(kind, str):
+        raise ValueError("invalid_argument: kind 必须是字符串")
+    for name, value in (("regime", regime), ("industry", industry)):
+        if value is not None and not isinstance(value, str):
+            raise ValueError(f"invalid_argument: {name} 必须是字符串")
+    symbol = None if ticker is None else normalize_ticker(ticker)
+    return env.read(
+        lambda conn: backtest_view.reference_of(
+            conn, kind=kind, ticker=symbol, regime=regime, industry=industry, session=env.session,
+            cutoff_at=env.cutoff_at, cfg=env.cfg,
+        )
+    )  # fmt: skip
 
 
 def get_coverage(env: ToolEnv) -> dict:

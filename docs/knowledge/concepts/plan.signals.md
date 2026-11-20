@@ -5,7 +5,7 @@ group: plan
 version: 1
 applies_to: [plan-1]
 summary: "三个买入信号（回调结束、整理突破、超跌企稳）才会出买入计划；两个持仓信号（趋势破坏、形态走弱）只管持仓。全由日线算出，同一份日线两次算出同一结果。"
-related: [plan.watchlist, plan.targets, plan.stop, plan.validity, indicator.atr14, indicator.volume_ratio]
+related: [plan.watchlist, plan.backtest, plan.targets, plan.stop, plan.validity, indicator.atr14, indicator.volume_ratio]
 sources: [investment_assistant/analysis/signals.py, investment_assistant/analysis/swings.py, investment_assistant/analysis/checkup.py, investment_assistant/facts/checkups.py]
 ---
 
@@ -37,5 +37,5 @@ sources: [investment_assistant/analysis/signals.py, investment_assistant/analysi
 
 ## 注意
 
-- 取值（3 日波段、15 日区间、25% 回撤、量比等）是事先定好的默认值，**未经验证**；历史回放属于之后的回测，现在只有上线后实际出现的信号计分。
+- 取值（3 日波段、15 日区间、25% 回撤、量比等）是事先定好的默认值，**未经验证**；历史回放见[历史参照与回测](plan.backtest.md)，上线后实际出现的信号另有信号计分。
 - 信号只说「条件成立」，不是买入建议，也不保证之后上涨。

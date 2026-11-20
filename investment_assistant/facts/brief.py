@@ -12,8 +12,9 @@ view keys consumed here:
   'warning', 'earnings_note' and 'review': {'verdict': 'holds'|'broken'|'unknown', 'reasons': str} (final only)
 - signals: [{'ticker', 'kind_texts', 'close', 'stop', 'outcome', 'outcome_text', 'reason'}] — today's buy signals;
   pending_plans: [{'ticker', 'day', 'entry_low', 'entry_high', 'stop', 'target1', 'target2', 'target3', 'shares',
-  'valid_until', 'missing_bar', 'signal_kinds', 'short_amount'}] — one line each; missing_bar adds 「缺日线，未复查」,
-  short_amount 「钱不够，差 X 美元」
+  'valid_until', 'missing_bar', 'signal_kinds', 'short_amount', 'reference'?}] — one line each; missing_bar adds
+  「缺日线，未复查」, short_amount 「钱不够，差 X 美元」; a 'reference' (facts.backtest_view.plan_reference) adds a
+  「历史参照」 line under it, none for status no_run
 - watchlist: [{'ticker', 'role', 'industry', 'status', 'trend_text', 'signals', 'above', 'below'}] — one line each
 - stats: [{'kind', 'text', 'count', 'sufficient', 'horizons': {'5': {'n', 'wins', 'mean'}}}]
 - account: {'cash', 'equity', 'unrealized_pnl', 'realized_pnl', 'exposure'?} | None
@@ -26,6 +27,7 @@ from __future__ import annotations
 
 import re
 from datetime import date, datetime
+from decimal import ROUND_HALF_UP, Decimal
 
 from investment_assistant.core.texts import NO_EQUITY_TEXT, REGIME_LABEL_TEXT, money_value, price_text, quantity_value
 from investment_assistant.facts.coverage import coverage_lines
@@ -148,6 +150,33 @@ def _shares_text(shares) -> str:
     return NO_EQUITY_TEXT if shares is None else f"{shares} 股"
 
 
+def _signed(value: str) -> str:
+    return f"+{value}" if Decimal(value) > 0 else value
+
+
+def _reference_line(reference: dict | None) -> str | None:
+    """The 「历史参照」 line under a pending plan; None (no line at all) while there is no backtest result."""
+    if reference is None or reference["status"] == "no_run":
+        return None
+    status = reference["status"]
+    if status == "stale_params":
+        return f"  - 历史参照：{reference['note']}"
+    if status != "ok":
+        return "  - 历史参照：样本不足"
+    stats, control = reference["stats"], reference["control"]
+    win_rate = (Decimal(stats["win_rate"]) * 100).quantize(Decimal(1), ROUND_HALF_UP)
+    line = (
+        f"  - 历史参照（{reference['level_text']}，{stats['signals']} 次）：胜率 {win_rate}%，"
+        f"每笔平均 {_signed(stats['avg_r'])}R"
+    )
+    edge = control["edge_r"] if control else None
+    if edge is not None:
+        gap = Decimal(edge)
+        line += "，与对照持平" if gap == 0 else f"，比对照{'高' if gap > 0 else '低'} {abs(gap)}R"
+    line += f"；回测截至 {reference['run']['through']}"
+    return line + ("（偏乐观）" if reference["optimistic"] else "")
+
+
 def _pending_plan_lines(plans: list[dict]) -> list[str]:
     if not plans:
         return ["今天没有待入场计划。"]
@@ -162,6 +191,9 @@ def _pending_plan_lines(plans: list[dict]) -> list[str]:
             + (f"，钱不够，差 {money_value(row['short_amount'])} 美元" if row.get("short_amount") else "")
             + ("，缺日线，未复查" if row.get("missing_bar") else "")
         )
+        reference_line = _reference_line(row.get("reference"))
+        if reference_line is not None:
+            lines.append(reference_line)
     return lines
 
 

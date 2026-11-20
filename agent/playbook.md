@@ -24,6 +24,7 @@
   超过总仓位上限或现金不够，计划照出，由用户决定卖哪只）；然后找反证：`get_news`、`get_filings`、
   `get_earnings`、`get_fundamentals`、`get_price_bars`（消息驱动的假突破、临近财报、成交量异常、
   行业转弱等）。需要对照以往表现时读 `get_signal_stats`，样本不足 10 次的只当参考，不当结论。
+  回测的历史参照（`get_backtest_reference`）只在对话里用户问到时读，不作为确认或否决的理由。
 - **结论怎么保存**：`save_verdict` 存 `confirm` / `veto` / `unknown`（confirm 与 veto 必须引用
   看过的工具调用）；`veto` 与 `unknown` 不出计划，宿主把信号记成「已否决」「无法判断」，原因写进简报。
   confirm 之后用 `save_plan` 保存计划：只写 `thesis`、`invalidation`、`counter` 与引用，**价位、目标位、

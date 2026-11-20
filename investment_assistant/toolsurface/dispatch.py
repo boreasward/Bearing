@@ -219,6 +219,16 @@ _DEFS: tuple[ToolDef, ...] = (
         _schema({"text": _STRING}, ("text",)),
     ),
     ToolDef(
+        "get_backtest_reference",
+        reads.get_backtest_reference,
+        CHAT_ONLY,
+        "读取某种买入信号（kind：pullback_end / range_breakout / oversold_base）的历史回测参照（仅对话模式）：给了 ticker 按它的"
+        "行业与当天的市场环境查，否则可给 regime（risk_on / neutral / risk_off）与 industry；返回用的分组层级、次数、胜率、"
+        "每笔平均 R、盈亏比、比对照高多少、样本数与回测截止日；没有回测结果、信号参数已变或样本不足时写明原因。"
+        "只是历史参照，不是确认或否决的理由；样本不足时不能当结论。",
+        _schema({"kind": _STRING, "ticker": _STRING, "regime": _STRING, "industry": _STRING}, ("kind",)),
+    ),
+    ToolDef(
         "record_cash_flow",
         ledger_tools.record_cash_flow,
         CHAT_ONLY,
