@@ -4,8 +4,9 @@ Everything here reads the daily bars it is given and nothing else: a signal, a p
 day never depends on a bar after that day. The signals of day ``t`` equal what ``analysis.checkup.checkup`` gives on
 the 320 bars ending at ``t`` (the window the daily flow reads), but are taken from one series built once per stock.
 
-A trade row is JSON-ready (ISO dates, prices and ratios as strings, counts as integers) and has the shape of the plan's
-interface contract; ``regime`` / ``industry`` / ``industry_tier`` are added by the caller, who knows the pool.
+A trade row has the shape of the plan's interface contract with Python types (``date``, ``Decimal``, ``int``, ``None``;
+the repository turns them into JSON); ``regime`` / ``industry`` / ``industry_tier`` are added by the caller, who knows
+the pool.
 """
 from __future__ import annotations
 
@@ -24,7 +25,7 @@ from investment_assistant.analysis.signals import (
 )
 from investment_assistant.analysis.swings import swing_points
 from investment_assistant.core.texts import price_value
-from investment_assistant.execution.plan_levels import _cent, validity
+from investment_assistant.execution.plan_levels import cent, validity
 from investment_assistant.execution.retrospect import hypothetical
 from investment_assistant.execution.targets import signal_levels
 
@@ -33,6 +34,10 @@ HIGH_BARS = 252
 RETURN_HORIZONS = (5, 10, 20)
 LEVEL_KEYS = ("entry_low", "entry_high", "stop", "target1", "target2", "target3")
 _ZERO = Decimal(0)
+# Sample sizes of ``facts.factors.industry_strength`` (``_ABOVE_MA_SAMPLES`` and ``_RS_SAMPLES``), repeated here
+# because ``analysis`` may not import ``facts``; ``test_industry_tiers_equal_industry_strength`` keeps them equal.
+ABOVE_MA_SAMPLES = 50
+RS_SAMPLES = 21
 
 
 @dataclass(frozen=True)
@@ -198,40 +203,34 @@ def net_r(result: dict, *, slippage: Decimal) -> Decimal | None:
     if fill is None or stop is None or not sells or fill - stop <= 0:
         return None
     gained = sum((leg["shares"] * (leg["price"] * (1 - slippage) - fill * (1 + slippage)) for leg in sells), _ZERO)
-    return _cent(gained / (sum(leg["shares"] for leg in sells) * (fill - stop)))
+    return cent(gained / (sum(leg["shares"] for leg in sells) * (fill - stop)))
 
 
 # ---------------------------------------------------------------- one row per trade
 
-def _text(value: Decimal, places: str) -> str:
+def _quantize(value: Decimal, places: str) -> Decimal:
     quantized = value.quantize(Decimal(places), ROUND_HALF_UP)
-    return f"{(quantized if quantized else abs(quantized)):f}"  # no "-0.000"
-
-
-def _price(value) -> str | None:
-    return None if value is None else f"{price_value(value):f}"
-
-
-def _day(value: date | None) -> str | None:
-    return None if value is None else value.isoformat()
+    return quantized if quantized else abs(quantized)  # no -0.000
 
 
 def _close(bar: dict) -> Decimal:
     return Decimal(str(bar["close"]))
 
 
-def _return(bars: list[dict], index: int, horizon: int) -> str | None:
+def _return(bars: list[dict], index: int, horizon: int) -> Decimal | None:
     if index + horizon >= len(bars):
         return None
-    return _text(_close(bars[index + horizon]) / _close(bars[index]) - 1, "0.001")
+    return _quantize(_close(bars[index + horizon]) / _close(bars[index]) - 1, "0.001")
 
 
 def trade_row(*, ticker: str, day: dict, plan: dict, result: dict, bars: list[dict], control: bool,
               params: BacktestParams) -> dict:
     """The row of one trade in the shape of the interface contract (no ``regime`` / ``industry`` /
-    ``industry_tier``). ``result`` is ``hypothetical()``'s, or ``{"status": "skipped", "reason": "active_plan", ...}``
-    for a signal that came while the stock's last trade was still on. The features use the bars up to the signal day;
-    the returns are the closes 5, 10 and 20 bars later (None when the bars end sooner)."""
+    ``industry_tier``), with Python types: sessions are ``date``, prices (cents), R and ratios ``Decimal``, counts
+    ``int``, ``None`` where there is no value (the repository turns them into JSON). ``result`` is ``hypothetical()``'s,
+    or ``{"status": "skipped", "reason": "active_plan", ...}`` for a signal that came while the stock's last trade was
+    still on. The features use the bars up to the signal day; the returns are the closes 5, 10 and 20 bars later (None
+    when the bars end sooner)."""
     index, close = day["index"], day["close"]
     walked = {**result, "initial_stop": plan["initial_stop"]}
     r_gross, r_net = net_r(walked, slippage=_ZERO), net_r(walked, slippage=params.slippage)
@@ -239,30 +238,30 @@ def trade_row(*, ticker: str, day: dict, plan: dict, result: dict, bars: list[di
     high = max(Decimal(str(bar["high"])) for bar in bars[max(0, index - HIGH_BARS + 1):index + 1])
     return {
         "ticker": ticker,
-        "session": _day(day["session"]),
+        "session": day["session"],
         "control": control,
         "kinds": list(day["kinds"]),
-        "close": _price(close),
-        "atr": _price(day["atr"]),
-        "levels": {key: _price(plan[key]) for key in LEVEL_KEYS},
+        "close": price_value(close),
+        "atr": price_value(day["atr"]),
+        "levels": {key: price_value(plan[key]) for key in LEVEL_KEYS},
         "status": result["status"],
         "reason": result["reason"],
-        "fill_session": _day(result["fill_session"]),
-        "fill_price": _price(result["fill_price"]),
+        "fill_session": result["fill_session"],
+        "fill_price": price_value(result["fill_price"]),
         "sells": [
-            {"session": _day(leg["session"]), "price": _price(leg["price"]), "shares": int(leg["shares"]),
+            {"session": leg["session"], "price": price_value(leg["price"]), "shares": int(leg["shares"]),
              "reason": leg["reason"]}
             for leg in result["sells"] if leg["reason"] is not None  # an unfinished trade's rest is a mark, not a sale
         ],
-        "exit_session": None if unfinished else _day(result["exit_session"]),
+        "exit_session": None if unfinished else result["exit_session"],
         "exit_reason": result["exit_reason"],
         "sessions_held": result["sessions_held"],
         "stage": result["stage"],
-        "r_gross": None if r_gross is None else f"{r_gross:f}",
-        "r_net": None if r_net is None else f"{r_net:f}",
+        "r_gross": r_gross,
+        "r_net": r_net,
         **{f"ret{n}": _return(bars, index, n) for n in RETURN_HORIZONS},
-        "atr_pct": _text(day["atr"] / close, "0.0001"),
-        "off_high": _text(close / high - 1, "0.001"),
+        "atr_pct": _quantize(day["atr"] / close, "0.0001"),
+        "off_high": _quantize(close / high - 1, "0.001"),
         "trend": day["trend"],
     }
 
@@ -343,7 +342,8 @@ def _closes(bars: list[dict]) -> tuple[dict[date, int], list]:
 
 def regime_by_day(pool_bars: dict[str, list[dict]], days: list[date]) -> dict[date, str]:
     """``regime.label(breadth(pool_bars, day))`` for each day: the moving averages are taken the way ``breadth`` takes
-    them (same slices, same sums) so the label is the same, only the bars are sorted once."""
+    them (same slices, same sums) so the label is the same, only the bars are sorted once. The bars must carry
+    ``adj_close``, which is what ``breadth`` reads."""
     prepared = [_closes(bars) for bars in pool_bars.values()]
     out: dict[date, str] = {}
     for day in days:
@@ -371,7 +371,8 @@ def industry_tiers_by_day(pool_bars: dict[str, list[dict]], spy_bars: list[dict]
                           days: list[date], *, min_group: int) -> dict[date, dict[str, str]]:
     """``{day: {industry: tier}}`` equal to the ``tier`` of every group in ``facts.factors.industry_strength`` on
     that day: share of members above their 50-day mean and median 20-day relative strength against SPY, ranked over
-    the groups with at least ``min_group`` eligible members and cut into thirds. Same arithmetic, bars sorted once."""
+    the groups with at least ``min_group`` eligible members and cut into thirds. Same arithmetic, bars sorted once.
+    The bars (stocks and SPY) must carry ``adj_close``, which is what ``industry_strength`` reads."""
     members: dict[str, int] = {}
     prepared: list[tuple[str, dict[date, int], list]] = []
     for ticker, group in groups.items():
@@ -386,7 +387,7 @@ def industry_tiers_by_day(pool_bars: dict[str, list[dict]], spy_bars: list[dict]
     out: dict[date, dict[str, str]] = {}
     for day in days:
         known = bisect_right(spy_dates, day)
-        spy_ret20 = (spy_closes[known - 1] / spy_closes[known - 21] - 1) if known >= 21 else None
+        spy_ret20 = (spy_closes[known - 1] / spy_closes[known - RS_SAMPLES] - 1) if known >= RS_SAMPLES else None
         eligible: dict[str, int] = {}
         above: dict[str, int] = {}
         rs20s: dict[str, list] = {}
@@ -394,12 +395,12 @@ def industry_tiers_by_day(pool_bars: dict[str, list[dict]], spy_bars: list[dict]
             i = position.get(day)
             if i is None:
                 continue
-            if i + 1 >= 50:
+            if i + 1 >= ABOVE_MA_SAMPLES:
                 eligible[group] = eligible.get(group, 0) + 1
-                if closes[i] > sum(closes[i - 49:i + 1]) / 50:
+                if closes[i] > sum(closes[i + 1 - ABOVE_MA_SAMPLES:i + 1]) / ABOVE_MA_SAMPLES:
                     above[group] = above.get(group, 0) + 1
-            if spy_ret20 is not None and i + 1 >= 21:
-                rs20s.setdefault(group, []).append(closes[i] / closes[i - 20] - 1 - spy_ret20)
+            if spy_ret20 is not None and i + 1 >= RS_SAMPLES:
+                rs20s.setdefault(group, []).append(closes[i] / closes[i + 1 - RS_SAMPLES] - 1 - spy_ret20)
         median = {group: statistics.median(values) for group, values in rs20s.items() if values}
         ranked = sorted(
             (group for group in members if eligible.get(group, 0) >= min_group),

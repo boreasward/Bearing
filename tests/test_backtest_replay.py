@@ -89,15 +89,20 @@ def test_no_lookahead_in_the_outcome():
     bars = walk_bars(6)
     rows = _trades(bars)
     dates = [bar["price_date"] for bar in bars]
-    # a trade that was over before the bars were changed, and long enough that its 20-session return is before it too
-    def held(row):
-        return dates.index(date.fromisoformat(row["exit_session"])) - dates.index(date.fromisoformat(row["session"]))
 
-    row = next(row for row in rows if row["status"] == "exited" and held(row) >= 20)
-    exit_index = dates.index(date.fromisoformat(row["exit_session"]))
-    assert exit_index < len(bars) - 1
-    changed = _trades(_scaled_after(bars, exit_index))
-    assert next(other for other in changed if other["session"] == row["session"]) == row
+    def held(row):
+        return dates.index(row["exit_session"]) - dates.index(row["session"])
+
+    # every trade that was over before the bars are changed, and long enough that its 20-session return is before
+    # the exit too
+    long_ones = [row for row in rows if row["status"] == "exited" and held(row) >= 20]
+    assert long_ones
+    for row in long_ones:
+        exit_index = dates.index(row["exit_session"])
+        if exit_index == len(bars) - 1:
+            continue
+        changed = _trades(_scaled_after(bars, exit_index))
+        assert next(other for other in changed if other["session"] == row["session"]) == row
 
 
 def test_day_context_equals_the_retrospect_context():
@@ -110,9 +115,9 @@ def test_day_context_equals_the_retrospect_context():
     held = [row for row in exited if row["sessions_held"] >= 30 or row["exit_reason"] == "trend_broken"]
     breaks = lows = 0
     for row in held:
-        signal_index = next(i for i, bar in enumerate(bars) if bar["price_date"] == date.fromisoformat(row["session"]))
+        signal_index = next(i for i, bar in enumerate(bars) if bar["price_date"] == row["session"])
         walked = bars[max(0, signal_index - 399):]
-        fill, end = date.fromisoformat(row["fill_session"]), date.fromisoformat(row["exit_session"])
+        fill, end = row["fill_session"], row["exit_session"]
         for i, bar in enumerate(walked):
             if not fill <= bar["price_date"] <= end:
                 continue
@@ -160,15 +165,16 @@ def test_the_window_series_sees_the_swing_points_of_its_window():
 def test_second_signal_while_a_trade_is_open_is_skipped():
     rows = _trades(walk_bars(6))
     skipped = [row for row in rows if row["status"] == "skipped"]
-    assert [row["session"] for row in skipped] == ["2020-06-24", "2020-07-06", "2021-05-11"]
+    assert [row["session"] for row in skipped] == [date(2020, 6, 24), date(2020, 7, 6), date(2021, 5, 11)]
     first = rows[0]
-    assert first["status"] == "exited" and first["session"] == "2020-06-16" and first["exit_session"] == "2020-07-15"
+    assert first["status"] == "exited" and first["session"] == date(2020, 6, 16)
+    assert first["exit_session"] == date(2020, 7, 15)
     for row in skipped:
         assert row["reason"] == "active_plan"
         assert row["fill_session"] is None and row["fill_price"] is None and row["sells"] == []
         assert row["r_gross"] is None and row["r_net"] is None
     # the signal after the trade ended is walked again
-    assert rows[3]["session"] == "2020-10-26" and rows[3]["status"] == "exited"
+    assert rows[3]["session"] == date(2020, 10, 26) and rows[3]["status"] == "exited"
     # a skipped row still carries the plan's levels and the day's features
     assert skipped[0]["levels"]["entry_high"] and skipped[0]["ret5"] is not None
 
@@ -243,7 +249,7 @@ def _hand_row(**over):
 def test_net_r_charges_both_sides():
     bars, day, plan, result = _hand_row()
     row = trade_row(ticker="AAAA", day=day, plan=plan, result=result, bars=bars, control=False, params=PARAMS)
-    assert row["r_gross"] == "2.00" and row["r_net"] == "1.98"
+    assert row["r_gross"] == D("2.00") and row["r_net"] == D("1.98")
     assert net_r({**result, "initial_stop": plan["initial_stop"]}, slippage=D("0.0005")) == D("1.98")
     # a stop-out at the open, partial sales: every leg pays its own slippage; no slippage is the plain R
     legs = [{"session": date(2020, 1, 2), "price": D("110"), "shares": 1, "reason": "target1"},
@@ -268,23 +274,24 @@ def test_features():
            "close": D("120"), "atr": D("2.40"), "levels": [], "trend": "up"}
     _, _, plan, result = _hand_row()
     row = trade_row(ticker="AAAA", day=day, plan=plan, result=result, bars=bars, control=False, params=PARAMS)
-    assert row["atr_pct"] == "0.0200"  # 2.40 / 120
-    assert row["off_high"] == "-0.004"  # 120 / 120.5 - 1
+    assert row["atr_pct"] == D("0.0200")  # 2.40 / 120
+    assert row["off_high"] == D("-0.004")  # 120 / 120.5 - 1
     # 125 / 120 and 130 / 120; the bars end at 135, 20 sessions after day 20 is beyond them
-    assert (row["ret5"], row["ret10"], row["ret20"]) == ("0.042", "0.083", None)
+    assert (row["ret5"], row["ret10"], row["ret20"]) == (D("0.042"), D("0.083"), None)
     assert row["trend"] == "up" and row["kinds"] == ["pullback_end"] and row["control"] is False
-    assert row["close"] == "120.00" and row["atr"] == "2.40" and row["session"] == bars[20]["price_date"].isoformat()
+    assert row["close"] == D("120.00") and row["atr"] == D("2.40") and row["session"] == bars[20]["price_date"]
+    assert str(row["close"]) == "120.00" and str(row["atr"]) == "2.40"  # quantized, not just equal
     # the high is the highest of the last 252 bars up to the day, not later ones
     spike = make_bars([100 + i for i in range(36)], highs=[100.5 + i + (50 if i == 30 else 0) for i in range(36)])
     assert trade_row(ticker="A", day=day, plan=plan, result=result, bars=spike, control=False,
-                     params=PARAMS)["off_high"] == "-0.004"
+                     params=PARAMS)["off_high"] == D("-0.004")
     ranged = make_bars([100 + i for i in range(300)])
     far = {**day, "index": 299, "close": D("399")}
     assert trade_row(ticker="A", day=far, plan=plan, result=result, bars=ranged, control=False,
-                     params=PARAMS)["off_high"] == "-0.001"  # 399 / 399.5 - 1
+                     params=PARAMS)["off_high"] == D("-0.001")  # 399 / 399.5 - 1
     peak = make_bars([100 + i for i in range(300)], highs=[1000 if i == 10 else 100.5 + i for i in range(300)])
     assert trade_row(ticker="A", day=far, plan=plan, result=result, bars=peak, control=False,
-                     params=PARAMS)["off_high"] == "-0.001"  # the spike at 10 is more than 252 bars back
+                     params=PARAMS)["off_high"] == D("-0.001")  # the spike at 10 is more than 252 bars back
 
 
 def test_a_signal_plan_has_no_shares_and_the_daily_levels():
@@ -316,9 +323,9 @@ def test_control_days_are_fixed_by_the_seed():
     assert first == second and first
     sessions = [row["session"] for row in first]
     assert sessions == sorted(sessions)
-    for year in {session[:4] for session in sessions}:
-        assert sum(session.startswith(year) for session in sessions) <= 4
-    assert not set(sessions) & {day.isoformat() for day in _signal_days(bars)}
+    for year in {session.year for session in sessions}:
+        assert sum(session.year == year for session in sessions) <= 4
+    assert not set(sessions) & _signal_days(bars)
     assert all(row["control"] is True and row["kinds"] == [] for row in first)
     other = _controls(bars, params=BacktestParams(control_seed=7))
     assert [row["session"] for row in other] != sessions
@@ -331,26 +338,26 @@ def test_control_days_are_fixed_by_the_seed():
 def test_control_days_are_drawn_from_the_eligible_days_of_each_year():
     bars = walk_bars(6)
     rows = _controls(bars)
-    years = {row["session"][:4] for row in rows}
-    assert years == {"2020", "2021"}  # the first full window ends in 2020; the data ends in 2021
-    assert sum(row["session"].startswith("2020") for row in rows) == 4
-    last = bars[-1]["price_date"].isoformat()
+    years = {row["session"].year for row in rows}
+    assert years == {2020, 2021}  # the first full window ends in 2020; the data ends in 2021
+    assert sum(row["session"].year == 2020 for row in rows) == 4
+    last = bars[-1]["price_date"]
     assert last not in {row["session"] for row in rows}  # a drawn day has a later bar
     # with every candidate a signal day nothing is drawn; with few candidates all of them are
     assert _controls(bars, signal_days={bar["price_date"] for bar in bars}) == []
     late = {bar["price_date"] for bar in bars[:-3]}
     kept = _controls(bars, signal_days=late)
-    assert [row["session"] for row in kept] == [bars[-3]["price_date"].isoformat(), bars[-2]["price_date"].isoformat()]
+    assert [row["session"] for row in kept] == [bars[-3]["price_date"], bars[-2]["price_date"]]
 
 
 def test_control_stop_is_two_atr_below_the_close():
     for row in _controls(walk_bars(6)):
-        close, atr = D(row["close"]), D(row["atr"])
-        assert abs(D(row["levels"]["stop"]) - (close - 2 * atr)) <= D("0.02")  # close and ATR are shown to the cent
-        assert abs(D(row["levels"]["entry_low"]) - (close - atr / 2)) <= D("0.02")
+        close, atr = row["close"], row["atr"]
+        assert abs(row["levels"]["stop"] - (close - 2 * atr)) <= D("0.02")  # close and ATR are shown to the cent
+        assert abs(row["levels"]["entry_low"] - (close - atr / 2)) <= D("0.02")
     wide = _controls(walk_bars(6), params=BacktestParams(control_stop_atr=3))
     assert wide and all(
-        abs(D(row["levels"]["stop"]) - (D(row["close"]) - 3 * D(row["atr"]))) <= D("0.03") for row in wide)
+        abs(row["levels"]["stop"] - (row["close"] - 3 * row["atr"])) <= D("0.03") for row in wide)
 
 
 # ---------------------------------------------------------------- the market and the industries on each day

@@ -1,16 +1,19 @@
 """Group statistics of the backtest trades with level-by-level fallback (v3.6 spec §5.6). Pure functions.
 
-Trade rows are what ``analysis.backtest.trade_row`` gives plus the ``regime`` / ``industry`` the caller adds
-(prices, ratios and R as strings, counts as integers); the numbers they produce are strings too, so a summary
-survives ``json.dumps`` / ``json.loads`` unchanged.
+Trade rows are what ``analysis.backtest.trade_row`` gives plus the ``regime`` / ``industry`` the caller adds, or what
+the repository reads back for them: dates are ``date`` (an ISO string is accepted too) and numbers ``Decimal`` (a
+string or a number is accepted too). The numbers the statistics produce are strings, so a summary survives
+``json.dumps`` / ``json.loads`` unchanged.
 
 A group's numbers use only the trades that have an outcome: ``exited`` and ``not_filled`` rows are its signals,
-``exited`` rows its fills (the sample the threshold is held against); ``unfinished`` and ``skipped`` rows are in
-no number. A group with fewer fills than ``min_sample`` has no numbers at all (``group_stats`` is None).
+``exited`` rows its fills; ``unfinished`` and ``skipped`` rows are in no number. The threshold is held against the
+fills that have a net R (the trades the rates are computed from): a group with fewer than ``min_sample`` of them has
+no numbers at all (``group_stats`` is None).
 """
 from __future__ import annotations
 
 import statistics
+from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
 LEVELS = ("kind_regime_industry", "kind_industry", "kind")
@@ -25,6 +28,14 @@ def _text(value: Decimal | None, places: str) -> str | None:
         return None
     quantized = value.quantize(Decimal(places), ROUND_HALF_UP)
     return f"{(quantized if quantized else abs(quantized)):f}"  # no "-0.00"
+
+
+def _number(value) -> Decimal:
+    return Decimal(str(value))
+
+
+def _date(value) -> date:
+    return value if isinstance(value, date) else date.fromisoformat(value)
 
 
 def _whole(value: Decimal) -> int:
@@ -48,9 +59,11 @@ def _signals(trades: list[dict]) -> list[dict]:
 
 
 def group_stats(trades: list[dict], *, min_sample: int) -> dict | None:
-    """The numbers of one group (shape of the interface contract's ``stats``), None below ``min_sample`` fills.
+    """The numbers of one group (shape of the interface contract's ``stats``), None below ``min_sample`` fills that have
+    a net R.
 
-    ``signals``: trades with an outcome (fills and unfilled plans), ``fill_rate``: fills over those. ``tickers`` and
+    ``signals``: trades with an outcome (fills and unfilled plans), ``fill_rate``: fills over those, ``filled``: the
+    fills (exited trades). ``tickers`` and
     ``months`` (distinct fill months) are over the fills. Win rate, R quartiles, payoff, exits, targets and holding
     days are over the fills; a win is a net R above zero, a loss one at or below zero, and the payoff (average win
     over the absolute average loss) is None without a win, without a loss or with a zero average loss. The longest
@@ -58,13 +71,13 @@ def group_stats(trades: list[dict], *, min_sample: int) -> dict | None:
     signal over the signals that have one (None when none do)."""
     signals = _signals(trades)
     fills = [trade for trade in signals if trade["status"] == "exited"]
-    if len(fills) < min_sample or not fills:
-        return None
     graded = sorted(
         (trade for trade in fills if trade["r_net"] is not None),
-        key=lambda trade: (trade["fill_session"], trade["ticker"], trade["session"]),
+        key=lambda trade: (_date(trade["fill_session"]), trade["ticker"], _date(trade["session"])),
     )
-    rs = [Decimal(trade["r_net"]) for trade in graded]
+    if len(graded) < min_sample or not graded:
+        return None
+    rs = [_number(trade["r_net"]) for trade in graded]
     wins, losses = [r for r in rs if r > 0], [r for r in rs if r <= 0]
     streak = longest = 0
     for r in rs:
@@ -72,18 +85,18 @@ def group_stats(trades: list[dict], *, min_sample: int) -> dict | None:
         longest = max(longest, streak)
     q1, median, q3 = _quartiles(rs) if rs else (None, None, None)
     average_loss = abs(sum(losses, _ZERO) / len(losses)) if losses else None
-    holds = [Decimal(trade["sessions_held"]) for trade in fills if trade["sessions_held"] is not None]
+    holds = [_number(trade["sessions_held"]) for trade in fills if trade["sessions_held"] is not None]
     h1, hm, h3 = _quartiles(holds) if holds else (None, None, None)
     returns = {}
     for horizon in HORIZONS:
-        found = [Decimal(trade[f"ret{horizon}"]) for trade in signals if trade.get(f"ret{horizon}") is not None]
+        found = [_number(trade[f"ret{horizon}"]) for trade in signals if trade.get(f"ret{horizon}") is not None]
         returns[horizon] = _text(sum(found, _ZERO) / len(found), "0.001") if found else None
     return {
         "signals": len(signals),
         "filled": len(fills),
         "fill_rate": _text(Decimal(len(fills)) / len(signals), "0.001"),
         "tickers": len({trade["ticker"] for trade in fills}),
-        "months": len({trade["fill_session"][:7] for trade in fills}),
+        "months": len({(day.year, day.month) for day in (_date(trade["fill_session"]) for trade in fills)}),
         "win_rate": _text(Decimal(len(wins)) / len(rs), "0.001") if rs else None,
         "avg_r": _text(sum(rs, _ZERO) / len(rs), "0.01") if rs else None,
         "median_r": _text(median, "0.01"),
@@ -194,7 +207,7 @@ def summarize(trades: list[dict], controls: list[dict], *, min_sample: int) -> d
                 kinds.append(kind)
             for key in _memberships(kind, row):
                 groups.setdefault(key, []).append(row)
-            years.setdefault((int(row["session"][:4]), kind), []).append(row)
+            years.setdefault((_date(row["session"]).year, kind), []).append(row)
     cells = _stats_by(groups, min_sample)
     control_cells = _control_stats(controls, min_sample)
 
@@ -227,10 +240,10 @@ def summarize(trades: list[dict], controls: list[dict], *, min_sample: int) -> d
         if not signals:
             continue
         fills = [row for row in signals if row["status"] == "exited"]
-        graded = [Decimal(row["r_net"]) for row in fills if row["r_net"] is not None]
+        graded = [_number(row["r_net"]) for row in fills if row["r_net"] is not None]
         by_year.append({
             "year": year, "kind": kind, "signals": len(signals), "filled": len(fills),
-            "avg_r": _text(sum(graded, _ZERO) / len(graded), "0.01") if graded and len(fills) >= min_sample else None,
+            "avg_r": _text(sum(graded, _ZERO) / len(graded), "0.01") if len(graded) >= min_sample and graded else None,
         })
     return {
         "cells": cells,

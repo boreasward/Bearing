@@ -2,6 +2,12 @@
 
 import json
 from datetime import date, timedelta
+from decimal import Decimal
+
+from bars_support import walk_bars
+
+from investment_assistant.analysis.backtest import BacktestParams, ticker_trades
+from investment_assistant.analysis.signals import SignalParams
 
 from investment_assistant.analysis.backtest_stats import group_stats, pick, summarize
 
@@ -70,6 +76,48 @@ def test_below_min_sample_is_none():
     # the plans that never filled do not help the threshold; the threshold is on the fills
     assert group_stats(rows + [_trade(i=i, status="not_filled") for i in range(30, 40)], min_sample=30) is None
     assert group_stats([], min_sample=0) is None
+
+
+def test_the_gate_counts_the_fills_that_have_an_r():
+    rows = [_trade(i=i) for i in range(30)]
+    assert group_stats(rows, min_sample=30) is not None
+    with_gaps = [_trade(i=i, r=None if i < 2 else "1.00") for i in range(30)]  # 30 exited, 2 without a net R
+    assert group_stats(with_gaps, min_sample=30) is None
+    assert group_stats(with_gaps, min_sample=28)["filled"] == 30  # filled stays the number of exited trades
+    assert group_stats(with_gaps, min_sample=28)["win_rate"] == "1.000"
+    summary = summarize(with_gaps, [], min_sample=30)
+    assert summary["cells"] == {} and summary["tables"]["by_year"][0]["avg_r"] is None
+
+
+def _as_the_repository_returns_it(row):
+    """Dates as ``date``, prices, R and ratios as ``Decimal``, nested ones too."""
+    out = dict(row)
+    for key in ("session", "fill_session", "exit_session"):
+        out[key] = date.fromisoformat(row[key]) if row.get(key) else None
+    for key in ("r_net", "ret5", "ret10", "ret20"):
+        out[key] = Decimal(row[key]) if row.get(key) is not None else None
+    return out
+
+
+def test_rows_shaped_like_the_repository_give_the_same_numbers():
+    rows, controls = _group(), _control_rows(35, regime="risk_on", industry="电子")
+    shaped = [_as_the_repository_returns_it(row) for row in rows]
+    shaped_controls = [_as_the_repository_returns_it(row) for row in controls]
+    assert shaped[0]["session"] == date(2020, 1, 1) and shaped[0]["r_net"] == Decimal("-1.00")
+    assert group_stats(shaped, min_sample=30) == group_stats(rows, min_sample=30)
+    summary = summarize(shaped, shaped_controls, min_sample=30)
+    assert summary == summarize(rows, controls, min_sample=30)
+    assert json.loads(json.dumps(summary)) == summary
+
+
+def test_the_rows_of_a_replay_go_straight_into_the_summary():
+    rows = ticker_trades(walk_bars(6), ticker="AAAA", signal_params=SignalParams(), params=BacktestParams())
+    assert isinstance(rows[0]["session"], date) and isinstance(rows[0]["close"], Decimal)
+    for row in rows:
+        row["regime"], row["industry"] = "risk_on", "电子"
+    summary = summarize(rows, [], min_sample=1)
+    assert summary["cells"]["pullback_end||"]["filled"] >= 1
+    assert json.loads(json.dumps(summary)) == summary
 
 
 def test_payoff_is_none_without_losses():
