@@ -137,7 +137,7 @@ def test_backtest_defaults(tmp_path):
     cfg = load_config(tmp_path / "missing.json")
     assert cfg.backtest == BacktestConfig(
         start="2016-01-01", fetch_start="2014-07-01", hold_cap=252, slippage=0.0005, min_sample=30,
-        control_per_year=4, control_stop_atr=2, control_seed=20261120, max_fetch_failure=0.10, stale_days=90,
+        control_per_year=4, control_stop_atr=2.0, control_seed=20261120, max_fetch_failure=0.10, stale_days=90,
     )  # fmt: skip
 
 
@@ -162,6 +162,10 @@ def test_backtest_rejects_a_start_too_close_to_fetch_start(tmp_path):
         {"fetch_start": "soon"},
         {"hold_cap": 0},
         {"min_sample": -1},
+        {"control_stop_atr": 0},
+        {"control_stop_atr": -1.5},
+        {"stale_days": 0},
+        {"stale_days": -5},
         {"control_per_year": 0},
         {"slippage": -0.0001},
         {"slippage": 0.011},
@@ -172,6 +176,10 @@ def test_backtest_rejects_a_start_too_close_to_fetch_start(tmp_path):
 def test_backtest_rejects_bad_values(tmp_path, bad):
     with pytest.raises(ValueError, match="backtest"):
         load_config(_write_json(tmp_path, {"backtest": bad}))
+
+
+def test_backtest_control_stop_atr_keeps_a_fraction(tmp_path):
+    assert load_config(_write_json(tmp_path, {"backtest": {"control_stop_atr": 1.5}})).backtest.control_stop_atr == 1.5
 
 
 def test_backtest_range_edges_are_valid(tmp_path):

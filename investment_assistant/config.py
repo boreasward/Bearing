@@ -91,7 +91,7 @@ class BacktestConfig:
     slippage: float = 0.0005  # taken off the fill price of the buy and of each sell
     min_sample: int = 30  # finished fills a group needs before it shows a win rate
     control_per_year: int = 4  # control days drawn per ticker per calendar year
-    control_stop_atr: int = 2  # control stop, in ATRs under the close
+    control_stop_atr: float = 2.0  # control stop, in ATRs under the close
     control_seed: int = 20261120  # seed of the control sampling
     max_fetch_failure: float = 0.10  # the share of the pool that may fail to fetch
     stale_days: int = 90  # calendar days after which a rerun is suggested
@@ -248,8 +248,8 @@ def _validate_backtest(cfg: BacktestConfig) -> BacktestConfig:
     for name in ("hold_cap", "min_sample", "control_per_year"):
         if getattr(cfg, name) < 1:
             raise ValueError(f"backtest.{name} must be a positive integer")
-    if cfg.control_stop_atr < 1:
-        raise ValueError("backtest.control_stop_atr must be a positive integer")
+    if not cfg.control_stop_atr > 0:
+        raise ValueError("backtest.control_stop_atr must be greater than 0")
     if cfg.stale_days < 1:
         raise ValueError("backtest.stale_days must be a positive integer")
     if not 0 <= cfg.slippage <= 0.01:

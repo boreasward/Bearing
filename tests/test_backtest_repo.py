@@ -69,6 +69,36 @@ def test_replace_bars_refuses_empty_rows(v3_db):
     assert len(backtest_repo.read_bars(conn, "AAA")) == 5
 
 
+def test_replace_bars_failing_midway_keeps_the_old_rows(v3_db):
+    conn = v3_db
+    backtest_repo.replace_bars(conn, "AAA", _bars([2, 3, 4, 5, 6]), fetched_at=FETCHED)
+    conn.commit()
+    broken = [*_bars([9, 10]), {**_bar(date(2026, 11, 11)), "close": None}]  # the NULL fails the NOT NULL check
+    with pytest.raises(Exception):
+        backtest_repo.replace_bars(conn, "AAA", broken, fetched_at=FETCHED)
+    conn.rollback()
+    assert [row["price_date"].day for row in backtest_repo.read_bars(conn, "AAA")] == [2, 3, 4, 5, 6]
+
+
+def test_replace_bars_failing_midway_keeps_the_old_rows_inside_the_callers_transaction(v3_db):
+    conn = v3_db
+    backtest_repo.replace_bars(conn, "AAA", _bars([2, 3]), fetched_at=FETCHED)
+    broken = [_bar(date(2026, 11, 9)), {**_bar(date(2026, 11, 10)), "close": None}]
+    with pytest.raises(Exception):
+        backtest_repo.replace_bars(conn, "AAA", broken, fetched_at=FETCHED)
+    # no rollback: the failed swap undid itself, the caller's transaction is still usable
+    assert [row["price_date"].day for row in backtest_repo.read_bars(conn, "AAA")] == [2, 3]
+
+
+def test_replace_bars_with_a_missing_key_keeps_the_old_rows(v3_db):
+    conn = v3_db
+    backtest_repo.replace_bars(conn, "AAA", _bars([2, 3]), fetched_at=FETCHED)
+    broken = [_bar(date(2026, 11, 9)), {k: v for k, v in _bar(date(2026, 11, 10)).items() if k != "close"}]
+    with pytest.raises(KeyError):
+        backtest_repo.replace_bars(conn, "AAA", broken, fetched_at=FETCHED)
+    assert [row["price_date"].day for row in backtest_repo.read_bars(conn, "AAA")] == [2, 3]
+
+
 def test_replace_bars_does_not_touch_price_bars(v3_db):
     conn = v3_db
     backtest_repo.replace_bars(conn, "AAA", _bars([2, 3]), fetched_at=FETCHED)
@@ -147,6 +177,18 @@ def test_trade_roundtrip_of_a_plan_that_never_filled(v3_db):
     backtest_repo.add_trades(conn, run_id, [sample])
     rows, _ = backtest_repo.ticker_trades(conn, run_id, "AAAA")
     assert {key: rows[0][key] for key in sample} == sample
+
+
+def test_a_sell_leg_with_null_price_or_session_reads_back(v3_db):
+    conn = v3_db
+    run_id = _run(conn)
+    sells = [
+        {"session": None, "price": Decimal("1.5"), "shares": 1, "reason": "cap"},
+        {"session": date(2019, 3, 20), "price": None, "shares": 1, "reason": "cap"},
+    ]
+    backtest_repo.add_trades(conn, run_id, [_trade(sells=sells)])
+    rows, _ = backtest_repo.ticker_trades(conn, run_id, "AAAA")
+    assert rows[0]["sells"] == sells
 
 
 def test_ticker_trades_excludes_controls_and_counts_all(v3_db):

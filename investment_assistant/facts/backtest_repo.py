@@ -36,12 +36,13 @@ def replace_bars(conn, ticker: str, rows: list[dict], *, fetched_at: datetime) -
     """Swap one ticker's bars for ``rows`` in the caller's transaction; an empty ``rows`` raises and deletes nothing."""
     if not rows:
         raise ValueError(f"no bars to store for {ticker}; the stored bars are kept")
-    with conn.cursor() as cur:
+    values = [[ticker, *(row[key] for key in _BAR_KEYS), fetched_at] for row in rows]  # a missing key raises here
+    with conn.transaction(), conn.cursor() as cur:  # atomic on its own: a savepoint inside the caller's transaction
         cur.execute("DELETE FROM v3_backtest_bars WHERE ticker = %s", (ticker,))
         cur.executemany(
             "INSERT INTO v3_backtest_bars (ticker, price_date, open, high, low, close, volume, fetched_at) "
             "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
-            [[ticker, *(row[key] for key in _BAR_KEYS), fetched_at] for row in rows],
+            values,
         )
     return len(rows)
 
@@ -157,7 +158,11 @@ def _decode_trade(row: dict) -> dict:
     if row["levels"] is not None:
         row["levels"] = {key: None if value is None else Decimal(value) for key, value in row["levels"].items()}
     row["sells"] = [
-        {**sell, "session": date.fromisoformat(sell["session"]), "price": Decimal(sell["price"])}
+        {
+            **sell,
+            "session": None if sell.get("session") is None else date.fromisoformat(sell["session"]),
+            "price": None if sell.get("price") is None else Decimal(sell["price"]),
+        }
         for sell in row["sells"]
     ]
     return row

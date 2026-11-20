@@ -27,7 +27,7 @@
     "slippage": 0.0005,
     "min_sample": 30,
     "control_per_year": 4,
-    "control_stop_atr": 2,
+    "control_stop_atr": 2.0,
     "control_seed": 20261120,
     "max_fetch_failure": 0.1,
     "stale_days": 90
