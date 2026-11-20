@@ -8,6 +8,7 @@ the run persisted for the session)."""
 
 from __future__ import annotations
 
+import logging
 from datetime import date, datetime
 from decimal import Decimal
 from zoneinfo import ZoneInfo
@@ -22,7 +23,7 @@ from investment_assistant.execution.plan_levels import cent
 from investment_assistant.execution.plan_line import next_action
 from investment_assistant.execution.positions import PositionError, build
 from investment_assistant.facts import checkup_repo, plan_repo
-from investment_assistant.facts.backtest_view import plan_reference
+from investment_assistant.facts.backtest_view import no_run_reference, plan_reference, visible_run
 from investment_assistant.facts import repo as facts_repo
 from investment_assistant.facts.account import account_view
 from investment_assistant.facts.agenda import agenda
@@ -31,6 +32,7 @@ from investment_assistant.facts.exposure import exposure_row
 from investment_assistant.facts.holdings import holdings_view
 
 _BEIJING = ZoneInfo("Asia/Shanghai")
+log = logging.getLogger(__name__)
 
 # spec §7.4 的次序：第 1–4 条进「今日操作」，第 5 条（继续持有）不进；v3.5：目标位卖出排在全部卖出指令之后、缺日线之前
 ACTION_ORDER = {"stop_hit_unresolved": 0, "sell_next_open": 1, "target_sell": 2, "unchecked": 3, "stop_order": 4}
@@ -267,6 +269,17 @@ def _stats_rows(conn, cfg: AssistantConfig) -> list[dict]:
     return out
 
 
+def _guarded(conn, fn, fallback):
+    """``fn()`` in its own savepoint: whatever it raises (a failed SQL statement included) rolls back only itself and
+    gives ``fallback``, so the backtest can never abort the brief or leave the daily job's transaction aborted."""
+    try:
+        with conn.transaction():
+            return fn()
+    except Exception as exc:  # noqa: BLE001 - the history reference is optional; the brief must still be written
+        log.warning("the backtest reference was left out of the brief: %s", exc)
+        return fallback
+
+
 def brief_view(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConfig, run: dict) -> dict:
     """``render_brief`` 的全部输入；agent 已保存的结论（复查、信号结果、一句话）一并带入。"""
     run = run or {}
@@ -355,9 +368,14 @@ def brief_view(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConfig
     # 待入场计划的当日缺日线标志（spec §6.3 末段）：与 today_actions / 计划卡片同一判定
     # （bars[-1]["price_date"] != session），保证卡片与简报不会各说各话。
     pending_plans = []
+    run_state: list = []  # the visible backtest run, read once for all the plans (and only when there is a plan)
     for plan in active:
         if plan["status"] != "pending":
             continue
+        if not run_state:
+            run_state.append(
+                _guarded(conn, lambda: visible_run(conn, cfg, today=cutoff_at.date()), (None, "no_run"))
+            )
         bars = data_repo.read_bars(conn, plan["ticker"], session, cutoff_at=cutoff_at)
         sizing = plan["sizing"] or {}
         pending_plans.append(
@@ -375,7 +393,11 @@ def brief_view(conn, *, session: date, cutoff_at: datetime, cfg: AssistantConfig
                 "missing_bar": not bars or bars[-1]["price_date"] != session,
                 "signal_kinds": [SIGNAL_TEXT.get(kind, kind) for kind in plan["signal_kinds"] or []],
                 "short_amount": Decimal(str(sizing["short_amount"])) if sizing.get("short_amount") else None,
-                "reference": plan_reference(conn, plan, cutoff_at=cutoff_at, cfg=cfg),
+                "reference": _guarded(
+                    conn,
+                    lambda: plan_reference(conn, plan, cutoff_at=cutoff_at, cfg=cfg, run_state=run_state[0]),
+                    no_run_reference(),
+                ),
             }
         )
     changes = _changes(conn, session)

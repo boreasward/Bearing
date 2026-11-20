@@ -349,6 +349,13 @@ def test_pending_plan_gets_one_reference_line():
                                       level_text=None)) == ["  - 历史参照：样本不足"]  # fmt: skip
     assert _under_the_plan(_reference(status="no_run", note="还没有回测结果", run=None, stats=None, control=None,
                                       level_text=None)) == []  # fmt: skip
+    # a plan that did not come from a buy signal: nothing to say, certainly not 样本不足
+    assert _under_the_plan(_reference(status="insufficient", note="这份计划不是由买入信号生成的", kind=None,
+                                      kind_text=None, stats=None, control=None, level_text=None)) == []  # fmt: skip
+    # an ok reference whose numbers are missing prints nothing rather than failing
+    assert _under_the_plan(_reference(stats={"signals": 5, "filled": 5, "win_rate": None, "avg_r": None})) == []
+    assert _under_the_plan(_reference(stats=None)) == []
+    assert _under_the_plan(_reference(level_text=None)) == []
 
 
 def test_reference_line_signs_and_control_edge():

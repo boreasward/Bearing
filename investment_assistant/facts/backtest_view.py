@@ -157,16 +157,23 @@ def _reference(status: str, *, kind: str | None = None, run: dict | None = None,
     }
 
 
+def no_run_reference(kind: str | None = None) -> dict:
+    """The reference of a plan while there is nothing to show (also what the brief falls back to on any failure)."""
+    return _reference("no_run", kind=kind)
+
+
 def reference_for(
-    conn, *, kinds: list[str], regime: str | None, industry: str | None, cfg: AssistantConfig, today: date
-) -> dict:
+    conn, *, kinds: list[str], regime: str | None, industry: str | None, cfg: AssistantConfig, today: date,
+    run_state: tuple[dict | None, str] | None = None,
+) -> dict:  # fmt: skip
     """The historical reference for a plan's signal ``kinds`` under ``regime`` and ``industry`` (the finest level that
     has numbers, with the level named). ``kinds[0]`` is the main reference, the others go to ``others``, each at the
-    level it can use. A kind that is not a buy signal is an ``invalid_argument``."""
+    level it can use and naming it. A kind that is not a buy signal is an ``invalid_argument``. ``run_state`` is a
+    ``visible_run`` answer the caller already has (a brief with several plans reads the run once)."""
     if not kinds or any(kind not in BUY_KINDS for kind in kinds):
         raise ValueError(f"invalid_argument: kind 必须是 {'、'.join(BUY_KINDS)} 之一")
     main = kinds[0]
-    run, state = visible_run(conn, cfg, today=today)
+    run, state = run_state if run_state is not None else visible_run(conn, cfg, today=today)
     if run is None:
         return _reference("no_run", kind=main)
     info = _run_info(run, cfg, today)
@@ -182,6 +189,8 @@ def reference_for(
             {
                 "kind": kind,
                 "kind_text": _kind_text(kind),
+                "level": other["level"] if other else None,
+                "level_text": _level_text(kind, other["regime"], other["industry"]) if other else None,
                 "signals": other["stats"]["signals"] if other else signals.get(kind, 0),
                 "avg_r": other["stats"]["avg_r"] if other else None,
             }
@@ -202,12 +211,18 @@ def industry_of(conn, ticker: str, *, cutoff_at: datetime) -> str | None:
     return sector.get("group") or None
 
 
-def plan_reference(conn, plan: dict, *, cutoff_at: datetime, cfg: AssistantConfig) -> dict:
+def plan_reference(
+    conn, plan: dict, *, cutoff_at: datetime, cfg: AssistantConfig,
+    run_state: tuple[dict | None, str] | None = None,
+) -> dict:  # fmt: skip
     """The reference shown on a plan card or a brief line: the plan's signal kinds, the market label of the day it
-    was saved and the ticker's industry. A plan that did not come from a buy signal has no cell to look up."""
+    was saved and the ticker's industry. A plan that did not come from a buy signal has no cell to look up
+    (``kind`` is None; the brief prints nothing for it). ``run_state`` is a ``visible_run`` answer the caller already
+    has, so the run (and its summary) is read once for all the plans of a brief."""
     today = cutoff_at.date()
     kinds = [kind for kind in plan.get("signal_kinds") or [] if kind in BUY_KINDS]
-    run, _ = visible_run(conn, cfg, today=today)
+    run_state = run_state if run_state is not None else visible_run(conn, cfg, today=today)
+    run, _ = run_state
     if run is None:
         return _reference("no_run", kind=kinds[0] if kinds else None)
     if not kinds:
@@ -219,6 +234,7 @@ def plan_reference(conn, plan: dict, *, cutoff_at: datetime, cfg: AssistantConfi
         industry=industry_of(conn, plan["ticker"], cutoff_at=cutoff_at),
         cfg=cfg,
         today=today,
+        run_state=run_state,
     )
 
 
@@ -247,7 +263,9 @@ def reference_of(
 # ---------------------------------------------------------------- one ticker's own history
 
 def ticker_history(conn, ticker: str, *, cfg: AssistantConfig, today: date) -> dict:
-    """The ticker's latest ten signal trades in the visible run and how many there are; only stated, no rates."""
+    """The ticker's latest ten signal trades in the visible run and how many there are; only stated, no rates. A
+    stock the run replayed (``report["tickers"]``) that never fired is ``ok`` with no rows; one it did not replay is
+    ``insufficient``."""
     out = {"status": "no_run", "note": STATUS_NOTE["no_run"], "run": None, "total": 0, "rows": []}
     run, state = visible_run(conn, cfg, today=today)
     if run is None:
@@ -257,6 +275,9 @@ def ticker_history(conn, ticker: str, *, cfg: AssistantConfig, today: date) -> d
         return {**out, "status": state, "note": STATUS_NOTE[state]}
     rows, total = backtest_repo.ticker_trades(conn, run["id"], ticker.upper(), limit=HISTORY_LIMIT)
     if total == 0:
+        replayed = (run["report"] or {}).get("tickers")  # the stocks the run replayed; a run without the list: unknown
+        if replayed is not None and ticker.upper() in replayed:
+            return {**out, "status": "ok", "note": None}  # in the run, it just never fired
         return {**out, "status": "insufficient", "note": NOT_IN_RUN_NOTE}
     return {
         **out,

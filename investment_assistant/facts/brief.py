@@ -155,26 +155,31 @@ def _signed(value: str) -> str:
 
 
 def _reference_line(reference: dict | None) -> str | None:
-    """The 「历史参照」 line under a pending plan; None (no line at all) while there is no backtest result."""
-    if reference is None or reference["status"] == "no_run":
+    """The 「历史参照」 line under a pending plan. None (no line at all) while there is no backtest result, for a plan
+    that did not come from a buy signal (``kind`` is None) and for a reference whose numbers are not there."""
+    if reference is None or reference.get("kind") is None or reference["status"] == "no_run":
         return None
     status = reference["status"]
     if status == "stale_params":
         return f"  - 历史参照：{reference['note']}"
     if status != "ok":
         return "  - 历史参照：样本不足"
-    stats, control = reference["stats"], reference["control"]
+    stats, control, run = reference.get("stats"), reference.get("control"), reference.get("run")
+    if not (stats and run and reference.get("level_text") and stats.get("signals") is not None):
+        return None
+    if stats.get("win_rate") is None or stats.get("avg_r") is None or run.get("through") is None:
+        return None
     win_rate = (Decimal(stats["win_rate"]) * 100).quantize(Decimal(1), ROUND_HALF_UP)
     line = (
         f"  - 历史参照（{reference['level_text']}，{stats['signals']} 次）：胜率 {win_rate}%，"
         f"每笔平均 {_signed(stats['avg_r'])}R"
     )
-    edge = control["edge_r"] if control else None
+    edge = control.get("edge_r") if control else None
     if edge is not None:
         gap = Decimal(edge)
         line += "，与对照持平" if gap == 0 else f"，比对照{'高' if gap > 0 else '低'} {abs(gap)}R"
-    line += f"；回测截至 {reference['run']['through']}"
-    return line + ("（偏乐观）" if reference["optimistic"] else "")
+    line += f"；回测截至 {run['through']}"
+    return line + ("（偏乐观）" if reference.get("optimistic") else "")
 
 
 def _pending_plan_lines(plans: list[dict]) -> list[str]:

@@ -73,8 +73,10 @@ def seed_run(conn, cfg: AssistantConfig | None = None, *, trades=None, controls=
     backtest_repo.finish_run(
         conn, run_id, status="done", through=through,
         summary=summarize(trades, controls, min_sample=cfg.backtest.min_sample),
-        report=report or {"failed": ["XXXX"], "errors": {}, "counts": {"signals": len(trades),
-                                                                       "controls": len(controls), "unfinished": 0}},
+        report=report if report is not None else {
+            "failed": ["XXXX"], "errors": {}, "tickers": sorted({row["ticker"] for row in [*trades, *controls]}),
+            "counts": {"signals": len(trades), "controls": len(controls), "unfinished": 0},
+        },
     )  # fmt: skip
     return run_id
 

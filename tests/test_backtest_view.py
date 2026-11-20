@@ -180,11 +180,19 @@ def test_others_lists_the_remaining_kinds(v3_tx):
     out = ref(v3_tx, kinds=["pullback_end", "range_breakout", "oversold_base"])
     assert out["kind"] == "pullback_end"
     assert out["others"] == [
-        {"kind": "range_breakout", "kind_text": "整理突破", "signals": 40, "avg_r": "0.30"},
-        {"kind": "oversold_base", "kind_text": "超跌企稳", "signals": 10, "avg_r": None},  # no usable level
+        {"kind": "range_breakout", "kind_text": "整理突破", "level": "kind_regime_industry",
+         "level_text": "整理突破 × 进攻 × 电子", "signals": 40, "avg_r": "0.30"},
+        {"kind": "oversold_base", "kind_text": "超跌企稳", "level": None, "level_text": None, "signals": 10,
+         "avg_r": None},  # no usable level: no number, no level
     ]
     both = ref(v3_tx, kinds=["pullback_end", "range_breakout"], industry=None)
-    assert both["others"][0]["signals"] == 40  # the level of its own, not the main one's
+    assert both["others"][0]["signals"] == 40 and both["others"][0]["level_text"] == "整理突破"  # each names its own
+    # another kind may sit at another level than the main one
+    trades = [*fills(40), *fills(35, kinds=("range_breakout",), regime="neutral")]
+    seed_run(v3_tx, trades=trades)
+    mixed = ref(v3_tx, kinds=["pullback_end", "range_breakout"], regime="risk_on")
+    assert mixed["level_text"] == "回调结束 × 进攻 × 电子"
+    assert (mixed["others"][0]["level"], mixed["others"][0]["level_text"]) == ("kind_industry", "整理突破 × 电子")
 
 
 def test_kinds_must_be_buy_signals(v3_tx):
@@ -202,6 +210,7 @@ def test_plan_without_signal_kinds(v3_tx):
         out = plan_reference(v3_tx, _plan(signal_kinds=kinds), cutoff_at=NOW, cfg=CFG)
         assert (out["status"], out["note"]) == ("insufficient", "这份计划不是由买入信号生成的")
         assert out["stats"] is None and out["control"] is None and out["run"]["through"] == "2026-11-19"
+        assert out["kind"] is None  # the brief prints no line for such a plan
 
 
 def test_plan_reference_reads_the_market_label_of_the_saving_day_and_the_industry(v3_tx):
@@ -264,6 +273,20 @@ def test_ticker_not_in_the_run(v3_tx):
     out = ticker_history(v3_tx, "ZZZZ", cfg=CFG, today=TODAY)
     assert (out["status"], out["note"], out["total"], out["rows"]) == ("insufficient", "上次回测不含这只股票，重跑后才有", 0, [])
     assert out["run"]["through"] == "2026-11-19"
+
+
+def test_ticker_in_the_run_that_never_fired_is_ok_and_empty(v3_tx):
+    report = {"failed": [], "errors": {}, "tickers": ["AAAA", "QUIET"], "counts": {}}
+    seed_run(v3_tx, trades=[trade(0, ticker="AAAA")], controls=[], report=report)
+    out = ticker_history(v3_tx, "quiet".upper(), cfg=CFG, today=TODAY)
+    assert (out["status"], out["note"], out["total"], out["rows"]) == ("ok", None, 0, [])
+    assert ticker_history(v3_tx, "ZZZZ", cfg=CFG, today=TODAY)["status"] == "insufficient"
+
+
+def test_a_run_without_the_ticker_list_cannot_say_the_ticker_never_fired(v3_tx):
+    seed_run(v3_tx, trades=[trade(0, ticker="AAAA")], controls=[], report={"failed": [], "counts": {}})
+    out = ticker_history(v3_tx, "QUIET", cfg=CFG, today=TODAY)
+    assert (out["status"], out["note"]) == ("insufficient", "上次回测不含这只股票，重跑后才有")
 
 
 # ---------------------------------------------------------------- the backtest page
@@ -339,3 +362,52 @@ def test_a_pending_plan_in_the_brief_carries_the_reference_line(v3_tx):
     assert changed_signals_cfg() != CFG
     stale = brief_view(v3_tx, session=SESSION, cutoff_at=NOW, cfg=changed_signals_cfg(), run=run)
     assert "  - 历史参照：信号参数已变，需要重跑回测" in render_brief(stale, final=True).splitlines()
+
+
+def _brief_with_plans(conn, tickers=("AAAA",), cfg=CFG):
+    for ticker in tickers:
+        plan_repo.insert_plan(conn, _plan(ticker))
+    conn.commit()
+    run = {"run_id": "run-1", "session": SESSION, "market": {"label": "risk_on"},
+           "coverage": {"families": {}, "missing_bars": []}, "checkups": []}  # fmt: skip
+    return brief_view(conn, session=SESSION, cutoff_at=NOW, cfg=cfg, run=run)
+
+
+def test_the_brief_survives_a_broken_summary(v3_tx):
+    """A finished run whose stored summary is malformed leaves the reference out; the brief is still written and the
+    daily job's transaction is not aborted."""
+    _brief_with_plans(v3_tx)  # the pending plan
+    for summary in ({}, {"cells": {}, "controls": {}}, {"cells": {"pullback_end||": {"signals": 1}}, "controls": {},
+                                                          "tables": {"by_kind": []}}):  # fmt: skip
+        run_id = backtest_repo.start_run(v3_tx, params=run_params())
+        backtest_repo.finish_run(v3_tx, run_id, status="done", through=THROUGH, summary=summary, report={})
+        view = _brief_with_plans(v3_tx, ())
+        reference = view["pending_plans"][0]["reference"]
+        assert reference["status"] in ("no_run", "ok") and (reference["status"] == "no_run") == (len(summary) < 3)
+        assert "历史参照" not in render_brief(view, final=True)  # no line, whichever way it failed
+        assert v3_tx.execute("SELECT 1").fetchone() == (1,)  # the transaction is still usable
+
+
+def test_a_failing_sql_read_cannot_abort_the_transaction(v3_tx, monkeypatch):
+    seed_run(v3_tx)
+
+    def broken(conn, *args, **kwargs):
+        conn.execute("SELECT * FROM no_such_table_for_the_test")
+
+    monkeypatch.setattr("investment_assistant.facts.backtest_view.market_label", broken)
+    view = _brief_with_plans(v3_tx)
+    assert view["pending_plans"][0]["reference"]["status"] == "no_run"
+    assert v3_tx.execute("SELECT 1").fetchone() == (1,)
+
+
+def test_the_run_is_read_once_for_all_the_plans_of_a_brief(v3_tx, monkeypatch):
+    seed_run(v3_tx)
+    calls = []
+    real = backtest_repo.latest_done_run
+    monkeypatch.setattr(backtest_repo, "latest_done_run", lambda conn: calls.append(1) or real(conn))
+    view = _brief_with_plans(v3_tx, ("AAAA", "BBBB", "CCCC"))
+    assert [row["reference"]["status"] for row in view["pending_plans"]] == ["ok", "ok", "ok"]
+    assert len(calls) == 1
+    calls.clear()
+    plan_reference(v3_tx, _plan(), cutoff_at=NOW, cfg=CFG)  # the public call without it reads once too
+    assert len(calls) == 1
