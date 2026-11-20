@@ -138,7 +138,64 @@ def _fetch(target, *, session, start, end, deps, now):
             skipped = [day for day in skipped if day != session]
     if not rows:
         raise fetch_policy.FetchError('no valid bars', kind='empty')
-    return Rows(rows, skipped=skipped)
+    older, older_skipped = _older_bars_in_the_new_basis(target, rows, start=start, deps=deps)
+    return Rows([*older, *rows], skipped=[*older_skipped, *skipped])
+
+
+def basis_change(rows, *, known_splits, anchor) -> str | None:
+    """Why the bars stored for this ticker are in another share basis than the fetched ``rows``; None when
+    they agree.
+
+    ``known_splits`` are the ``(day, factor)`` split events the stored bars already carry; ``anchor`` is the
+    stored bar (latest revision) of the oldest fetched date that is stored at all. Two signs, either is enough:
+
+    - a split row the store does not know: the usual shape, the event and the adjusted history arrive together;
+    - the anchor's prices, volume or split factor changed: Yahoo adjusts history the evening *before* the split
+      takes effect and gives the split row only a day later (SNDK 8-for-1, 2026-11-20). ``adj_close`` alone
+      does not count: a dividend rewrites it and leaves the share basis alone.
+
+    With no stored bar to compare with (the ticker comes back after a gap longer than the window) nothing shows
+    that the two agree, which is reason enough."""
+    for row in rows:
+        if row['split_factor'] != 1 and (row['price_date'], row['split_factor']) not in known_splits:
+            return f"{row['price_date']} 有库里还没有的拆股行（比例 {row['split_factor'].normalize():f}）"
+    if anchor is None:
+        return '取回的日期里没有一天是库里已有的，无法核对口径'
+    fetched = next(row for row in rows if row['price_date'] == anchor['price_date'])
+    if repo.raw_bar_differs(anchor, fetched):
+        return f"{anchor['price_date']} 的已存日线与这次取回的不同（开高低收、成交量或拆股比例）"
+    return None
+
+
+def _older_bars_in_the_new_basis(target, rows, *, start, deps):
+    """The bars stored before ``start``, fetched again when ``rows`` moved the share basis: ``(rows, skipped)``.
+
+    The daily window only reaches ``HISTORY_DAYS`` back; a split rewrites every earlier date, so the stored
+    dates the window no longer covers have to follow in the same store transaction — a read of more bars than
+    the window holds (the check-up's 320, the review's 400) would otherwise mix two bases. All or nothing:
+    when the older range cannot be had, or comes back without a date that is stored, this raises and the
+    target stores nothing at all, so the next run sees the same change and tries again. (Inside the window a
+    date Yahoo leaves out one day is fetched again the next; out here this is the only pass.)"""
+    with deps.transaction() as conn:
+        stored = repo.bar_dates_before(conn, target, start)
+        if not stored:
+            return [], []
+        known = set(repo.split_events(conn, target))
+        anchor = repo.oldest_stored_bar(conn, target, [row['price_date'] for row in rows])
+    reason = basis_change(rows, known_splits=known, anchor=anchor)
+    if reason is None:
+        return [], []
+    last = start - timedelta(days=1)
+    try:
+        older, skipped = normalize_history(fetch_history(target, stored[0], last, fetcher=deps.bar_fetcher))
+    except BarsUnavailable:
+        older, skipped = [], []
+    missing = sorted(set(stored) - {row['price_date'] for row in older})
+    if missing:
+        days = '、'.join(day.isoformat() for day in missing[:5]) + (' 等' if len(missing) > 5 else '')
+        raise fetch_policy.FetchError(
+            f'重取 {stored[0]}..{last} 缺 {len(missing)} 天（{days}），本次不入库：{reason}', kind='empty')
+    return older, skipped
 
 
 def fetch_backup(target, *, session, start, end, deps, now):

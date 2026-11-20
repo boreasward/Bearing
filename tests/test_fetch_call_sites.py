@@ -54,6 +54,7 @@ def fake_db(monkeypatch):
         yield object()
 
     monkeypatch.setattr(core_tx, '_tx', tx)
+    monkeypatch.setattr(data_repo, 'bar_dates_before', lambda conn, ticker, day: [])   # nothing stored yet
     monkeypatch.setattr(data_repo, 'store_bars', lambda conn, ticker, rows, *, now, source='yfinance': (
         stored.bars.append((ticker, rows)) or {'inserted': len(rows), 'unchanged': 0}))
     monkeypatch.setattr(data_repo, 'store_news', lambda conn, entries, *, now: (

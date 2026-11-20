@@ -3,10 +3,14 @@
 The convention every reader relies on:
 
 - Bars read at one cutoff (``data.repo.read_bars``) are, as a whole, in the share basis after
-  the last split known at that cutoff: the collector re-fetches history on every run and a
-  split rewrites every earlier date as a new revision.
-- The split events read at the same cutoff (``data.repo.split_events``) are exactly the splits
-  already folded into those bars.
+  the last split known at that cutoff, however many bars the read asks for: the collector
+  re-fetches its window on every run, and when the fetched window is in another basis than the
+  stored bars it re-fetches every earlier stored date too and appends the lot as new revisions
+  in one transaction (``data.adapters.bars.basis_change``).
+- The split events read at the same cutoff (``data.repo.split_events``) are the splits already
+  folded into those bars. One known gap, not handled here: Yahoo adjusts history the evening
+  before a split takes effect and gives the split row only with that day's bar, so for that one
+  run the bars are already in the new basis while the event is not stored yet.
 
 Anything stored when it happened — plan levels before their split adjustment, trade prices,
 a week-start share count — is in the basis of *that day*. To compare the two, move the bars

@@ -265,6 +265,7 @@ def stored(monkeypatch):
         yield object()
 
     monkeypatch.setattr(core_tx, '_tx', tx)
+    monkeypatch.setattr(data_repo, 'bar_dates_before', lambda conn, ticker, day: [])   # nothing stored yet
     monkeypatch.setattr(data_repo, 'store_bars', lambda conn, t, rows, *, now, source='yfinance': {'inserted': len(rows) - 1,
                                                                                    'unchanged': 1})
     monkeypatch.setattr(data_repo, 'store_news', lambda conn, entries, *, now: {'inserted': len(entries),

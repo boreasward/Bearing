@@ -275,6 +275,29 @@ def split_events(conn, ticker: str, *, cutoff_at: datetime | None = None) -> lis
     return [(d, Decimal(f)) for d, f in rows]
 
 
+def bar_dates_before(conn, ticker: str, day: date) -> list[date]:
+    """Every stored bar date of ``ticker`` earlier than ``day`` (any revision), oldest first."""
+    rows = conn.execute('SELECT DISTINCT price_date FROM price_bars WHERE ticker = %s AND price_date < %s '
+                        'ORDER BY price_date', (ticker.upper(), day)).fetchall()
+    return [row[0] for row in rows]
+
+
+def oldest_stored_bar(conn, ticker: str, dates: list[date]) -> dict[str, Any] | None:
+    """The latest revision of the oldest of ``dates`` that is stored for ``ticker``; None when none is."""
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(f"SELECT price_date, {', '.join(BAR_VALUES)} FROM price_bars "
+                    'WHERE ticker = %s AND price_date = ANY(%s) ORDER BY price_date, revision DESC LIMIT 1',
+                    (ticker.upper(), list(dates)))
+        return cur.fetchone()
+
+
+def raw_bar_differs(stored: dict[str, Any], fetched: dict[str, Any]) -> bool:
+    """Whether the two bars differ in anything but ``adj_close`` (prices, volume, split factor; six places).
+
+    A dividend rewrites only ``adj_close``; a split rewrites the prices and the volume of every earlier date."""
+    return _quantized(stored) != _quantized(fetched)
+
+
 _EARNINGS_COLUMNS = 'id, ticker, earnings_date, status, source, fetched_at, created_at'
 
 

@@ -23,6 +23,7 @@ def test_bars_normalization_and_backup_full_pipeline(monkeypatch):
         saved.extend((source, r) for r in rows)
         return {'inserted': len(rows), 'unchanged': 0}
     monkeypatch.setattr(repo, 'store_bars', store)
+    monkeypatch.setattr(repo, 'bar_dates_before', lambda conn, ticker, day: [])   # nothing stored yet
     class Session:
         def __enter__(self): return self
         def __exit__(self, *args): pass
