@@ -4,7 +4,7 @@
 
 ## 当前状态
 
-**v3.6（回测，2026-11-20 起）代码与测试已在 `main`，未上线：迁移 041 没有在真实库执行，页面服务没有重载，所以线上的服务还没有上面的三个 `/api/backtest*` 接口、回测页与对话里的 `get_backtest_reference`。上线步骤（含这里的重建前端与重载）见 [migrations-and-backup.md](migrations-and-backup.md#041-与-v36-上线六步未执行)，回测的命令与运维见 [backtest.md](backtest.md)。**
+**v3.6（回测）2026-11-20 重载上线，观察中：迁移 041 已在真实库执行，回测日线与第一次回测运行已做，`npm run build` 重建 `web/dist`（HEAD `7faeb73`）、`launchctl kickstart -k` 重启服务（22:50，pid 58777 → 81074，状态 running），首页 200。** 线上页面核对过：回测页有运行信息、固定的三句说明、四张表，超跌企稳每行「偏乐观」，实盘列写「样本不足」（还没有实盘信号被计分）；关注页 NVDA 有历史块（最近 10 条，共 37 条，回测截至 2026-11-19）；「工具」面板写 32 个工具、列出「历史参照」；控制台无错误。接口：`/api/backtest` 回 `ok`（run 2）；`/api/backtest/reference` 按 `kind` 与 `ticker` 查回 `ok`，按 `plan_id=8`（不是由买入信号生成的旧计划）查回 `insufficient`，不带参数回 400；`/api/backtest/history?ticker=FER` 回 `ok`。**没有核对到的：**真实计划卡上的参照块（没有待入场计划，三份持仓是 v3.5 之前的计划）；经过模型的对话工具（页面里新开对话发了一个问题，模型调用被用户的模型网关回 404，那里选中的模型提供方被关了，与回测无关，对话列表里留下一个标题为「新对话」的对话；改为直接只读调用工具函数，回 `ok`、数字相同）。下一次定时简报（2026-11-21 11:30）也还没观察。执行记录见 [migrations-and-backup.md](migrations-and-backup.md#041-与-v36-上线第-1-5-步已执行第-6-步待观察)，回测的命令与运维见 [backtest.md](backtest.md)。
 
 **v3.5（关注名单与趋势体检）2026-11-20 上线：迁移 040 执行后 `npm run build` 重建 `web/dist`、`launchctl kickstart -k` 重启服务（09:48，pid 58777），首页 200、`/api/account` 与操作前只差总仓位上限（60% → 80%）、`/api/research` 404、左栏有「关注」页；执行记录见 [migrations-and-backup.md](migrations-and-backup.md#040-与-v35-上线第-1-3-步已执行第-4-步待定时任务完成)。** 页面对话重载后还没有实际发一轮确认。
 

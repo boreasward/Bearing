@@ -6,7 +6,7 @@ v3 第 1 步交付两样东西：每天跑一次的**事实任务**（采集八�
 
 > **v3.5 起本文写的流程已被取代**（2026-11-19，代码在 `main`，尚未上线）：事实任务不再「规则算出个股名单」，而是给关注名单与持仓各算一份体检并记信号（见 [daily-run.md](daily-run.md) 的「体检、信号与计划」）；工具面是 31 个；下文里的候选、前 5、名额、研究、换仓的说法与配置键是历史记录，只在明确标了「v3.5 起」的地方是现状。
 
-> **v3.6 起多两条手动命令与一个工具**（2026-11-20，代码在 `main`，尚未上线）：`backtest-fetch`、`backtest-run`（见下一节）与对话模式的 `get_backtest_reference`；配置多一个独立的 `backtest` 段。
+> **v3.6 起多两条手动命令与一个工具**（2026-11-20，代码在 `main`；迁移 041 与两条命令的第一次真实运行、页面服务重载都已在 2026-11-20 完成，观察中）：`backtest-fetch`、`backtest-run`（见下一节）与对话模式的 `get_backtest_reference`；配置多一个独立的 `backtest` 段。
 
 ## 事实任务：两条命令
 
@@ -40,6 +40,8 @@ v3 第 1 步交付两样东西：每天跑一次的**事实任务**（采集八�
 .venv/bin/python -m investment_assistant.facts backtest-fetch [--only-missing]   # 补回测的日线与行业分类
 .venv/bin/python -m investment_assistant.facts backtest-run                      # 重放买入信号并汇总
 ```
+
+输出重定向到文件时命令的进度行是块缓冲的（命令退出前日志一直是空的），要看进度用 `.venv/bin/python -u -m ...` 运行。
 
 退出码：`backtest-fetch` 跑完是 0（有股票取不到也是 0，清单在最后一行 JSON 的 `failed`）；`backtest-run` 的运行 `done` 是 0；回测失败（迁移 041 没执行、取不到日线或重放出错的股票超过池的 10%、SPY 没有日线等）是 1，stderr 写「回测失败：原因」；数据库不可用是 2。
 

@@ -44,8 +44,8 @@
 | 037 | v3.3（spec §11）：新建 `v3_rotations`（换仓记录：交易日、来源 `brief` / `chat`、候选、结论 `hold` / `half` / `full`、选定的 A（计划与股票）、理由、A 的问题、反证、对那笔账的回应、引用、当时摆出的整张比较表 `snapshot`、卖出股数与 B 的股数、`request_id` 唯一；半仓或全仓的约束：A、卖出股数、买入股数都有且 `weakness` 与 `cost_response` 非空；部分唯一索引 `uq_v3_rotations_brief_once`：简报来源每个交易日一行；只追加，已加进 `tests/test_no_update_on_append_only_tables.py` 的清单）；`v3_plans` 加 `sell_quantity`、`rotation_id`、`funded_by_rotation_id`、`stop_quantity_stale`，部分唯一索引 `uq_v3_plans_funded_by_rotation`（一次换仓只供一份 B 的计划），`sell_instruction` 约束放开到 `rotation`，新约束 `v3_plans_rotation_check`（`sell_instruction = 'rotation'` ⇔ 有 `rotation_id` ⇔ 有 `sell_quantity`，三列必须同一条 UPDATE 一起改）；`v3_plan_events` 的事件约束加 `rotation_instruction`、`rotation_withdrawn`、`rotation_superseded`、`stop_quantity_stale`。可重跑（`IF NOT EXISTS`，约束先 `DROP ... IF EXISTS` 再建）；不改任何旧行、不加种子行。对 v3.2 代码无害（只新增表 / 列、放宽约束）。**已在一次性库验证（`tests/test_migration_037.py`）；2026-11-11 经用户授权已在真实库执行，步骤与记录见下文** | v3 |
 | 038 | v3.4 的 A 股迁移：放宽 `price_bars`、`news_items`、`earnings_dates` 的来源与 `data_fetch_runs` 的数据族约束，`price_bars` 加可空列 `prev_close`、`cash_dividend`，新建 `announcements`、`suspensions`，`v3_plans` 加可空列 `confirmed_stop_quantity`；对美股与 A 股（schema `cn`）两套表都执行。2026-11-12 已在真实库执行。v3.4 已于 2026-11-19 撤销，038 由 039 撤销；文件按「只增不改」保留。v3.4 期间真实库操作的执行记录（v3.4 上线前备份的大小与 sha256、阶段一 `migrate --market cn`、038 的 R0 / R1）随运维文档恢复到 `eee5c8c` 的版本而不在本页：038 的 R0 / R1 与阶段一的步骤见 `git show cfd5062:docs/operations/migrations-and-backup.md`，阶段一备份的大小与 sha256 及其执行记录见 `git show cfd5062:docs/operations/local-service.md` | v3.4（已撤销） |
 | 039 | v3.3.2（[spec](../specs/2026-11-19-a-share-removal-design.md) §5.2）：撤销 A 股。单事务、可重跑：`DROP SCHEMA IF EXISTS cn CASCADE`（A 股那套表）；删除 038 加的 `announcements`、`suspensions` 与 `price_bars.prev_close`、`price_bars.cash_dividend`、`v3_plans.confirmed_stop_quantity`；`price_bars.source`（`yfinance`、`stooq`）、`news_items.source`（`yfinance`、`sec_8k`）、`earnings_dates.source`（`yfinance`、`nasdaq`）、`data_fetch_runs.family`（`bars`、`news`、`sec_filings`、`fred`、`universe`、`earnings`、`fundamentals`、`sec_text`、`sector`）四条约束恢复到 038 之前的定义。跑完之后美股表结构与只跑 001–037 时一致（`tests/test_migration_039.py`）。**保护**：删除之前检查美股表，`announcements` / `suspensions` 有行、`prev_close` / `cash_dividend` 有非空值，或四张表里出现只有 038 才允许的取值，就报错中止，整个迁移不生效；A 股那套表有数据是预期的，不拦，靠先整库备份。**已在一次性库验证；2026-11-19 经用户授权已在真实库执行，记录见下文** | v3 |
-| 040 | v3.5（[spec](../specs/2026-11-19-v3.5-watchlist-checkup-design.md) §5.1、§5.4、§5.5、§5.7）：关注名单与每日体检。可重跑（`IF NOT EXISTS`、约束先 `DROP IF EXISTS` 再建，旧数据转换都是条件更新）。`watchlist_items` 加 `industry`、`chain_note`；`v3_plans` 加 `target2`、`target3`、`target_sources`、`stage`（0–3）、`tranche_shares`、`signal_kinds`；`sell_instruction` 约束放开到 `trend_broken`、`target`（`max_hold` 仍在约束里，只是不再产生），`v3_plans_sell_quantity_check` 取代 `v3_plans_rotation_check`（换仓指令仍成对，卖出数量跟 `rotation` / `target` 两种指令走），新增 `v3_plans_targets_check`（目标位严格递增）与 `v3_plans_stage_check`；`v3_plan_events.event` 约束加 `target2_hit`、`target3_hit`、`weakening`；新建 `v3_checkups`（每次运行每只股票一行体检，`UNIQUE (run_id, ticker)`）与 `v3_signals`（每个信号每次出现一行，`UNIQUE (ticker, session, kind)`，之后补第 5、10、20 日涨跌幅与去向）。**三项旧数据转换，只动各自点名的列，不改任何成交、出入金与账户记录**：（1）有效计划（`pending` / `open`）补 `target2`、`target3`：R 取原目标到 `initial_stop` 距离的三分之一，补的两个目标在 3 倍、4 倍风险处（`target_sources` 记 `原目标` / `风险的 3 倍` / `风险的 4 倍`），按分取整，取整后不再满足 目标1 < 目标2 < 目标3 的不转换；`trailing` 的有效计划 `stage` 记 1；（2）还挂着换仓指令的 `open` 计划：先写一条 `rotation_withdrawn` 事件（原因「换仓功能下线（v3.5）」，记下原指令、关联与数量），再清掉 `sell_instruction`、`rotation_id`、`sell_quantity`，没写进事件的不清；（3）观察中的研究并入关注名单（代码转大写去空白；名单没有就加，有而没写理由就补上研究的论点，暂停或归档的恢复为在列），研究改成已放弃并各记一条 `dropped` 事件（原因「并入关注名单（v3.5）」）。研究、换仓记录的表保留只读。**2026-11-19 代码与测试已落地，未在真实库执行**，步骤与对真实库现状的核对见下文 [040 与 v3.5 上线](#040-与-v35-上线需用户逐步授权未执行) | v3.5 |
-| 041 | v3.6（[spec](../specs/2026-11-20-v3.6-backtest-design.md) §5.1、§5.7）：历史回测的存储。可重跑（全是 `CREATE ... IF NOT EXISTS`）。只新增三张表与一个索引，**不改任何已有的表、行或约束**：`v3_backtest_bars`（回测的日线：`ticker, price_date, open, high, low, close, adj_close, volume, fetched_at`，主键 `(ticker, price_date)`；每次补数据对一只股票整段替换；放在自己的表里，不写 `price_bars`）、`v3_backtest_runs`（每次运行一行：`status` 取 `running` / `done` / `failed`，`params` 当时的信号与成本参数，`summary` 汇总，`report` 取数失败与各类计数，`through` 截止日，起止时间）、`v3_backtest_trades`（每个历史信号与每个对照一行，带运行号 `run_id`、`control` 标记、假设计划的价位、成交与各笔卖出、结束原因、扣成本前后的 R、第 5 / 10 / 20 日涨跌幅、信号日的市场环境与行业等特征；索引 `(run_id, ticker, session)`）。**2026-11-20 代码与测试已落地，未在真实库执行**，步骤见下文 [041 与 v3.6 上线](#041-与-v36-上线六步未执行) | v3.6 |
+| 040 | v3.5（[spec](../specs/2026-11-19-v3.5-watchlist-checkup-design.md) §5.1、§5.4、§5.5、§5.7）：关注名单与每日体检。可重跑（`IF NOT EXISTS`、约束先 `DROP IF EXISTS` 再建，旧数据转换都是条件更新）。`watchlist_items` 加 `industry`、`chain_note`；`v3_plans` 加 `target2`、`target3`、`target_sources`、`stage`（0–3）、`tranche_shares`、`signal_kinds`；`sell_instruction` 约束放开到 `trend_broken`、`target`（`max_hold` 仍在约束里，只是不再产生），`v3_plans_sell_quantity_check` 取代 `v3_plans_rotation_check`（换仓指令仍成对，卖出数量跟 `rotation` / `target` 两种指令走），新增 `v3_plans_targets_check`（目标位严格递增）与 `v3_plans_stage_check`；`v3_plan_events.event` 约束加 `target2_hit`、`target3_hit`、`weakening`；新建 `v3_checkups`（每次运行每只股票一行体检，`UNIQUE (run_id, ticker)`）与 `v3_signals`（每个信号每次出现一行，`UNIQUE (ticker, session, kind)`，之后补第 5、10、20 日涨跌幅与去向）。**三项旧数据转换，只动各自点名的列，不改任何成交、出入金与账户记录**：（1）有效计划（`pending` / `open`）补 `target2`、`target3`：R 取原目标到 `initial_stop` 距离的三分之一，补的两个目标在 3 倍、4 倍风险处（`target_sources` 记 `原目标` / `风险的 3 倍` / `风险的 4 倍`），按分取整，取整后不再满足 目标1 < 目标2 < 目标3 的不转换；`trailing` 的有效计划 `stage` 记 1；（2）还挂着换仓指令的 `open` 计划：先写一条 `rotation_withdrawn` 事件（原因「换仓功能下线（v3.5）」，记下原指令、关联与数量），再清掉 `sell_instruction`、`rotation_id`、`sell_quantity`，没写进事件的不清；（3）观察中的研究并入关注名单（代码转大写去空白；名单没有就加，有而没写理由就补上研究的论点，暂停或归档的恢复为在列），研究改成已放弃并各记一条 `dropped` 事件（原因「并入关注名单（v3.5）」）。研究、换仓记录的表保留只读。**2026-11-19 代码与测试已落地，未在真实库执行**，步骤与对真实库现状的核对见下文 [040 与 v3.5 上线](#040-与-v35-上线第-1-3-步已执行第-4-步待定时任务完成) | v3.5 |
+| 041 | v3.6（[spec](../specs/2026-11-20-v3.6-backtest-design.md) §5.1、§5.7）：历史回测的存储。可重跑（全是 `CREATE ... IF NOT EXISTS`）。只新增三张表与一个索引，**不改任何已有的表、行或约束**：`v3_backtest_bars`（回测的日线：`ticker, price_date, open, high, low, close, adj_close, volume, fetched_at`，主键 `(ticker, price_date)`；每次补数据对一只股票整段替换；放在自己的表里，不写 `price_bars`）、`v3_backtest_runs`（每次运行一行：`status` 取 `running` / `done` / `failed`，`params` 当时的信号与成本参数，`summary` 汇总，`report` 取数失败与各类计数，`through` 截止日，起止时间）、`v3_backtest_trades`（每个历史信号与每个对照一行，带运行号 `run_id`、`control` 标记、假设计划的价位、成交与各笔卖出、结束原因、扣成本前后的 R、第 5 / 10 / 20 日涨跌幅、信号日的市场环境与行业等特征；索引 `(run_id, ticker, session)`）。**2026-11-20 代码与测试已落地，同日 22:15 在真实库执行（先于备份，见下文）**，步骤与记录见下文 [041 与 v3.6 上线](#041-与-v36-上线第-1-5-步已执行第-6-步待观察) | v3.6 |
 
 016–031 建出的业务表，除 033 的保留清单外都由 033 删除；033 已于 2026-11-06 在真实库执行，这些表已不在库里。
 
@@ -57,7 +57,7 @@ LangGraph 的检查点表不是迁移建的（v2 时由 `analysis.agent setup` �
 INVESTMENT_ASSISTANT_DATABASE_URL=... .venv/bin/python -m investment_assistant.migrate
 ```
 
-`migrate` 入口按文件名顺序执行未执行过的迁移，并记入 `schema_migrations`，重复运行不做任何事。新库从 001 一路执行到 041（038 与 039 在美股表上相互抵消），最终只剩保留的表。`migrate` 不读 `.env`，连接串要在进程环境里给。
+`migrate` 入口按文件名顺序执行未执行过的迁移，并记入 `schema_migrations`，重复运行不做任何事。**它没有状态或预演（dry-run）选项，也不解析命令行参数：任何调用（包括 `--status` 这样的参数）都会应用待执行的迁移**（2026-11-20 对真实库误用 `--status`，当场执行了 041，见 [041 的记录](#041-与-v36-上线第-1-5-步已执行第-6-步待观察)）。要看哪些迁移待执行，只读查询 `SELECT filename FROM schema_migrations`，与 `migrations/` 里的文件名对一遍。新库从 001 一路执行到 041（038 与 039 在美股表上相互抵消），最终只剩保留的表。`migrate` 不读 `.env`，连接串要在进程环境里给。
 
 ## 真实库：备份后单事务执行
 
@@ -622,22 +622,62 @@ find "$HOME/Library/Application Support/investment-assistant" -maxdepth 2 -name 
 | 4. 手动跑一次事实任务 | 09:49 加载运行环境后执行 `facts run --trigger manual_batch`，116 只股票的日线采集全部成功，但交易日 2026-11-19 的日线数据源还没发布（SPY、QQQ 最新仍是 11-18），按设计写了一条错误运行（「基准日线缺失：SPY: missing_signal_bar」），没有体检、没有信号、没有计划变化，也不推送（`facts run` 不推送）。第一次真实运行改由当天 11:30 的定时任务完成 |
 | 5. 观察 | 2026-11-20 11:30 定时任务按时跑完（11:35 定稿并推送，复查三份持仓都为成立，没有买入信号，GILD 记一次形态走弱），但 116 只里 29 只没拿到 11-19 的日线：数据源在多日窗口里把最后一天的收盘价给成空值，单取那一天却完整；持仓 FER 因此当天没检查止损（实际最低 59.00，高于止损 57.77），CRDO、GOOG、RKLB 没有体检，简报的「日线：116/116」也不实。经用户同意（「修复并补跑」）修了采集（`e8b887b`：当天收盘缺失时单独重取那一天；覆盖只数拿到当天日线的股票；简报金额取到分、复查理由不再出现「。。」），12:01 补跑 `daily run`：116 只全部拿到 11-19 日线，11 只体检全部正常，FER 复查到 11-19，简报已更新（同一交易日只推送一次，补跑没有再推）。之后连着看三个交易日 |
 
-## 041 与 v3.6 上线（六步，未执行）
+## 041 与 v3.6 上线（第 1–5 步已执行，第 6 步待观察）
 
-**状态：2026-11-20 代码与测试已在 `main`，下面六步一步都没有执行，每一步需用户单独授权，子代理不执行。** 依据 [v3.6 设计](../specs/2026-11-20-v3.6-backtest-design.md) §5.10 与 [实施 plan](../plans/2026-11-20-v3.6-backtest.md) 的「上线」一节；回测命令与运行报告的读法见 [backtest.md](backtest.md)。全程避开定时简报的运行时段（北京时间周二至周六 11:15–12:30）。
+**状态：2026-11-20（北京时间 22:15–22:50）经用户授权（一条消息：「完成上线6个步骤」）执行了第 1–5 步。第 1 步的顺序做反了：迁移 041 先于备份执行（误操作，见执行记录）；第 4 步发现回测的成交规则有缺陷，修复后重跑，页面展示的是重跑的那次；第 5 步页面与接口核对通过，但有两项没核对到（见执行记录末尾「没有核对到的」）。第 6 步：文档由这次提交更新；发布没有宣布，要等下一次定时简报（2026-11-21 11:30）和模型提供方恢复后的一次对话核对，打 tag 与推送各需用户另行授权。** 下面各步的说明与回滚写于执行之前，原文保留，每步前面加了执行结果。依据 [v3.6 设计](../specs/2026-11-20-v3.6-backtest-design.md) §5.10 与 [实施 plan](../plans/2026-11-20-v3.6-backtest.md) 的「上线」一节；回测命令与运行报告的读法见 [backtest.md](backtest.md)。全程避开定时简报的运行时段（北京时间周二至周六 11:15–12:30）。
 
 **迁移 041 没执行时，`main` 上的代码照常运行**（与 040 不同，没有「迁移之前不要重载」的限制）：每日任务、简报与页面把回测当作「还没有回测结果」，不报错；只有 `backtest-fetch` 与 `backtest-run` 会因此退出码 1（「数据库还没有执行迁移 041」）。迁移只新建三张表，不改旧表，所以不需要停页面服务，也没有等锁的风险。
 
-1. **备份真实库，执行迁移 041。** `pg_dump -Fc "$INVESTMENT_ASSISTANT_DATABASE_URL" -f .local/v3/backup-before-041.dump`，记大小与 sha256，`pg_restore --list` 可读；前后各查一次 `price_bars`、`v3_plans`、`v3_trades`、`v3_signals`、`sector_classifications` 的行数，再执行 `.venv/bin/python -m investment_assistant.migrate`，预期只有 `041_v3_6_backtest.sql`。核对：三张新表存在（`v3_backtest_bars`、`v3_backtest_runs`、`v3_backtest_trades`），其余表行数与执行前相同。
-2. **补数据：`backtest-fetch`。** 约 515 只池内股票加纳指 100 成员与 SPY 的日线与行业分类，联网，估计 15–25 分钟，中断后用 `--only-missing` 接着跑（见 [backtest.md](backtest.md)）。核对：最后那行 JSON 里取不到的股票清单；`price_bars` 行数不变（回测不写它）；`sector_classifications` 只多不少。
-3. **核对每日流程没变。** 当天或下一个交易日的定时简报照常产出，体检与计划的数字正常（简报里还没有参照那一行）。
-4. **`backtest-run`。** 估计约 3 分钟。核对：命令打印 `status` 为 `done`、`counts` 里的交易行数、`report` 里的失败与出错清单；抽三只关注股票，把回测页上它们的历史信号与日线图对一遍。
-5. **重建前端、重载页面服务。** `cd web && npm run build`，`launchctl kickstart -k gui/$(id -u)/local.investment-assistant`。核对：计划卡的历史参照、关注页体检卡的历史信号、回测页、对话里问一次 `get_backtest_reference`；页面的「工具」面板列出 32 个工具。
-6. **通过后**更新 [roadmap](../roadmap.md) 与 [CHANGELOG](../../CHANGELOG.md)，发布 v3.6.0（是否打 `v3.6.0` 标签由用户定）。
+1. **已执行（顺序做反了：先迁移、后备份）。备份真实库，执行迁移 041。** `pg_dump -Fc "$INVESTMENT_ASSISTANT_DATABASE_URL" -f .local/v3/backup-before-041.dump`，记大小与 sha256，`pg_restore --list` 可读；前后各查一次 `price_bars`、`v3_plans`、`v3_trades`、`v3_signals`、`sector_classifications` 的行数，再执行 `.venv/bin/python -m investment_assistant.migrate`，预期只有 `041_v3_6_backtest.sql`。核对：三张新表存在（`v3_backtest_bars`、`v3_backtest_runs`、`v3_backtest_trades`），其余表行数与执行前相同。
+2. **已执行。补数据：`backtest-fetch`。** 约 515 只池内股票加纳指 100 成员与 SPY 的日线与行业分类，联网，估计 15–25 分钟（实际 22:16–22:34，约 18 分钟），中断后用 `--only-missing` 接着跑（见 [backtest.md](backtest.md)）。核对：最后那行 JSON 里取不到的股票清单；`price_bars` 行数不变（回测不写它）；`sector_classifications` 只多不少。
+3. **夜间能核对的已核对，下一次定时简报未观察。核对每日流程没变。** 当天或下一个交易日的定时简报照常产出，体检与计划的数字正常（简报里还没有参照那一行）。
+4. **已执行（run 1 发现成交规则缺陷，修复后 run 2 是展示的那次）。`backtest-run`。** 估计约 3 分钟（实际 3 分 11 秒）。核对：命令打印 `status` 为 `done`、`counts` 里的交易行数、`report` 里的失败与出错清单；抽三只关注股票，把回测页上它们的历史信号与日线图对一遍（实际抽了 NVDA、MU、RKLB 各最近三个信号，用 `checkup()` 在同一份日线上重算，见执行记录）。
+5. **已执行，核对有两项缺。重建前端、重载页面服务。** `cd web && npm run build`，`launchctl kickstart -k gui/$(id -u)/local.investment-assistant`。核对：计划卡的历史参照、关注页体检卡的历史信号、回测页、对话里问一次 `get_backtest_reference`；页面的「工具」面板列出 32 个工具。
+6. **文档已更新；发布未宣布。** 通过后更新 [roadmap](../roadmap.md) 与 [CHANGELOG](../../CHANGELOG.md)，发布 v3.6.0（是否打 `v3.6.0` 标签由用户定）。现在 CHANGELOG 的标题仍是「3.6.0 - 未发布」；等下一次定时简报（2026-11-21 11:30）照常产出、对话工具经模型核对之后再宣布，打 tag 与推送各需用户另行授权。
 
-**回滚。** 三张表是新增的，旧代码与旧表都不读它们：不想要时可以留着不管；要删就按外键顺序 `DROP TABLE v3_backtest_trades, v3_backtest_runs, v3_backtest_bars`，再删 `schema_migrations` 里 `041_v3_6_backtest.sql` 那一行。`sector_classifications` 里补进去的新股票分类行是只追加的事实，留着无害。整库恢复用上面第 1 步的备份（会丢掉备份之后的写入）。
+**回滚。** 三张表是新增的，旧代码与旧表都不读它们：不想要时可以留着不管；要删就按外键顺序 `DROP TABLE v3_backtest_trades, v3_backtest_runs, v3_backtest_bars`，再删 `schema_migrations` 里 `041_v3_6_backtest.sql` 那一行。`sector_classifications` 里补进去的新股票分类行是只追加的事实，留着无害。整库恢复用备份（会丢掉备份之后的写入）；这次实际的备份是迁移之后取的（见下），里面已经有这三张空表，所以要回到没有这三张表的状态只能用上面的 `DROP TABLE`。
 
-执行记录：尚无。
+**执行记录（2026-11-20 北京时间 22:15–22:50，用户授权「完成上线6个步骤」）**
+
+第 1 步：迁移 041 与备份（顺序做反了）
+
+- 22:15:31 迁移 041 在备份之前被应用，是误操作：操作员运行 `python -m investment_assistant.migrate --status`，本意是列出待执行的迁移；入口忽略命令行参数，直接应用了待执行的迁移。只应用了 `041_v3_6_backtest.sql`（三张新的空表与一个索引，没有改任何已有的表）。已告知用户，用户说继续。
+- 备份紧接着取，在任何后续写入之前：`.local/v3/backup-after-041-before-fetch.dump`，17,385,171 字节，sha256 `b4d63c86f3f915110f53cc1b1ad542755b54e21248b1cfd8e3823095ee418e04`，`pg_restore --list` 可读，36 张表。它与迁移之前的状态只差那三张空表。
+- 行数是迁移之后才查的，不是之前：`price_bars` 44,006（最大 id 44006）、`v3_plans` 8、`v3_trades` 6、`v3_signals` 1、`sector_classifications` 102、`v3_checkups` 22、`v3_runs` 20。迁移之前的行数没有记录；它们没变，依据只是 041 里全是 `CREATE … IF NOT EXISTS`。
+- 教训：`migrate` 没有状态或预演（dry-run）选项，任何调用都会应用待执行的迁移。要看哪些迁移待执行，查 `schema_migrations`（`SELECT filename FROM schema_migrations`），与 `migrations/` 目录里的文件名对一遍。这一条也写在本文「新库」一节与 [getting-started.md](../getting-started.md) 的迁移一节。
+
+第 2 步：`backtest-fetch`，22:16–22:34
+
+- 日线：取了 518 只，没有失败。行业分类：新增 415 只，没有失败，没有留作未分类。
+- `v3_backtest_bars`：518 只、1,536,088 行，2014-07-01 至 2026-11-19；有 5 只不足 320 根日线。
+- `price_bars` 没变：44,006 行，最大 id 44006，对 (id, revision, close) 算的 md5 前后相同。`sector_classifications` 102 → 517。
+- 命令的进度行在输出重定向到文件时是块缓冲的（命令退出之前日志一直是空的）；要看进度就用 `python -u` 运行。
+
+第 3 步：每日流程没变（夜间能核对的部分）
+
+- 每日股票池（纳指 100 文件 ∪ 关注名单）的 102 只股票没有一只多出新的行业分类行；`price_bars` 相同；计划、成交、信号、体检与运行行的行数没变。
+- 还没有观察到的：下一次定时简报（2026-11-21 11:30）。
+
+第 4 步：`backtest-run`
+
+- run 1，22:35：3 分 11 秒跑完，截止 2026-11-19，信号行 21,232、对照 21,616、进行中 72，516 只股票，`failed`、`errors`、`market_missing`、`behind` 都是空。
+- 抽了九个信号（NVDA、MU、RKLB 各最近三个），用 `checkup()` 在同一份日线上重算：信号类型一致。
+- run 1 发现的缺陷：价格跳空到入场区间下方时，计划在区间之下「成交」（信号交易 1,083 笔、对照交易 1,135 笔），风险近乎为零；一笔净 R 到 −56,166，超跌企稳的平均 R 为 −6.32。修复在提交 `7faeb73`（回测只在价格进入入场区间的那天成交，成交价是开盘价夹到区间内；每周复盘保留旧读法）。修复之后：离线 pytest 1093 passed / 596 skipped，一次性库 pytest 1689 passed；前端测试没有重跑，因为 `web/` 下没有文件改动（`40a80d2` 时 574 passed）。
+- run 2，22:46：跑完，截止 2026-11-19，仍是 21,232 / 21,616 / 72；信号行按状态：已结束 15,725、跳过（已有计划）4,947、未成交 488、进行中 72；没有任何一笔在区间之下成交。
+- run 2 按信号类型（信号数 / 已结束 / 胜率 / 平均 R / 盈亏比 / 持有交易日中位数 / 20 日平均涨幅）：回调结束 741 / 713 / 37.4% / 0.01 / 1.71 / 16 / 0.3%；整理突破 6,969 / 6,719 / 43.0% / 0.10 / 1.63 / 18 / 1.0%；超跌企稳 8,790 / 8,570 / 46.2% / 0.16 / 1.58 / 12 / 2.2%。对照：已结束 21,082，平均 R 0.10，20 日平均涨幅 1.4%。
+- run 1 留在表里，状态仍是 `done`，但它记下的参数里没有 `zone_fill`，所以算「参数已变」、不会展示；可见的运行是 run 2。
+- 数字里看到的两件事，作为已知限制写进 [backtest.md](backtest.md)：（a）早年日线几乎不动的股票（ATR 只有 0.02–0.04 美元，见于 FER、FERG）上有少数对照交易的 R 在 −31.6 到 +69.5 之间，对对照平均的影响不到 0.01R；（b）最长连亏是按成交日顺序、数一组里所有股票，市场下跌时许多股票同时止损会连成一条长串（信号类型这一级是 21 / 51 / 68），不是一个只拿一两只的人会经历的连亏。
+
+第 5 步：重建与重载，22:50
+
+- 在 HEAD `7faeb73` 上 `npm run build` 成功，`web/dist/index.html` 非空；`launchctl kickstart -k`：pid 58777 → 81074，状态 running；首页 200。
+- 在线上页面看到的：`#backtest` 有运行信息与参数、成本那一行、固定的三句说明、四张表、超跌企稳每一行的「偏乐观」，实盘列写「样本不足」（还没有任何实盘信号被计分）；`#watch/NVDA` 有历史块（最近 10 条，共 37 条，回测截至 2026-11-19）；「工具」面板写 32 个工具，列出「历史参照」；控制台无错误。
+- 通过接口核对：`/api/backtest` 回 `ok`，run 2；`/api/backtest/reference?kind=pullback_end&ticker=NVDA` 回 `ok`，层级 回调结束 × 电子，已结束 41 笔、平均 R −0.20，对照 电子 已结束 1,291 笔、平均 R 0.15；`/api/backtest/reference?plan_id=8`（不是由买入信号生成的旧计划）回 `insufficient`、`kind` 为空，计划卡上没有参照块；`/api/backtest/history?ticker=FER` 回 `ok`，共 9 条；不带参数的参照路由回 400。
+- 没有核对到的：（a）真实计划卡上的参照块——现在没有待入场计划，三份持仓是 v3.5 之前的计划，没有买入信号类型；（b）经过模型的对话工具——开了一个新对话发了一个问题，模型调用被用户的模型网关回 404（那里选中的模型提供方被关了），与回测无关。改为直接只读调用该工具的函数，对真实库回 `ok`、数字相同；对话模式有 32 个工具，简报模式 21 个、不含它。对话列表里留下一个标题为「新对话」、只有那个失败问题的对话。
+
+第 6 步
+
+- 文档由这次提交更新。发布没有宣布：等下一次定时简报（2026-11-21 11:30）和模型提供方恢复后的对话核对；打 tag 与推送各需用户另行授权。CHANGELOG 的标题仍是「3.6.0 - 未发布」。
 
 ## 一次性测试库
 

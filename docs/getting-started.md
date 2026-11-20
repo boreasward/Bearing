@@ -81,7 +81,7 @@ v2 的写入实现（`upsert_watchlist_item`、`delete_watchlist_item`）曾随�
 INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://... .venv/bin/python -m investment_assistant.migrate
 ```
 
-输出一行 JSON：`{"applied": [...], "count": N}`。新建的空库直接运行上面这条即可，一路应用到 041。**真实库已执行到 040（039 于 2026-11-19、040 于 2026-11-20 经用户授权执行，记录见 [039](operations/migrations-and-backup.md#039-与-v332-上线五步前四步已执行第五步观察中) 与 [040](operations/migrations-and-backup.md#040-与-v35-上线第-1-3-步已执行第-4-步待定时任务完成)）；迁移 041（v3.6 回测）还没有在真实库执行，步骤见 [041 与 v3.6 上线](operations/migrations-and-backup.md#041-与-v36-上线六步未执行)。今后对真实库的迁移仍须先备份、并取得用户单独授权，不要直接执行上面这条。**
+输出一行 JSON：`{"applied": [...], "count": N}`。新建的空库直接运行上面这条即可，一路应用到 041。**`migrate` 没有状态或预演（dry-run）选项，也不解析命令行参数：任何调用（包括 `--status`）都会应用待执行的迁移。要看哪些迁移待执行，只读查询 `SELECT filename FROM schema_migrations`，与 `migrations/` 里的文件名对一遍。** **真实库已执行到 041（039 于 2026-11-19、040 与 041 于 2026-11-20 经用户授权执行，记录见 [039](operations/migrations-and-backup.md#039-与-v332-上线五步前四步已执行第五步观察中)、[040](operations/migrations-and-backup.md#040-与-v35-上线第-1-3-步已执行第-4-步待定时任务完成) 与 [041](operations/migrations-and-backup.md#041-与-v36-上线第-1-5-步已执行第-6-步待观察)；041 是误用 `--status` 时先于备份执行的，记录里写明）。今后对真实库的迁移仍须先备份、并取得用户单独授权，不要直接执行上面这条。**
 
 **`migrate` 在已有 v2 数据的库上会拒绝执行**：033 待执行、且它要删的表里有任何一张存在并且有行时，整个 `migrate` 退出、一条迁移都不应用，需要设置 `INVESTMENT_ASSISTANT_ALLOW_DROP_V2_TABLES=1` 确认；见 [operations/migrations-and-backup.md](operations/migrations-and-backup.md)。
 
@@ -99,7 +99,8 @@ INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://... .venv/bin/python -m investmen
 # MCP 工具面：一个进程服务一个交易日、一种模式（brief / chat），stdio JSON-RPC
 .venv/bin/python -m investment_assistant.toolsurface --session 2026-11-05 --mode brief --agent-session <会话编号> --env-file .env
 
-# 回测（v3.6，手动，不进每日任务；要先执行迁移 041）：补日线与行业分类，再重放信号并汇总
+# 回测（v3.6，手动，不进每日任务；要先执行迁移 041，真实库已执行）：补日线与行业分类，再重放信号并汇总
+# 输出重定向到文件时进度行是块缓冲的，要看进度用 `.venv/bin/python -u -m ...` 运行
 .venv/bin/python -m investment_assistant.facts backtest-fetch [--only-missing]
 .venv/bin/python -m investment_assistant.facts backtest-run
 
