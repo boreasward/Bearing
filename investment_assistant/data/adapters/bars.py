@@ -118,8 +118,24 @@ def fill_from_backup(conn, ticker, *, session, rows, store) -> dict:
     return store(conn, [selected[d] for d in sorted(selected)])
 
 
+def _session_alone(target, session, deps) -> dict | None:
+    """The session's bar fetched on its own, or None when that answer is empty or still incomplete."""
+    try:
+        rows, _ = normalize_history(fetch_history(target, session, session, fetcher=deps.bar_fetcher))
+    except BarsUnavailable:
+        return None
+    return next((row for row in rows if row['price_date'] == session), None)
+
+
 def _fetch(target, *, session, start, end, deps, now):
     rows, skipped = normalize_history(fetch_history(target, start, end, fetcher=deps.bar_fetcher))
+    if start < session <= end and not any(row['price_date'] == session for row in rows):
+        # 2026-11-20：多日窗口里最后一天的收盘价偶尔是空的（29 只股票同时出现），单取那一天却是完整的。
+        # 只为当天补取一次；仍不完整就照旧缺着，不拿邻日填。
+        alone = _session_alone(target, session, deps)
+        if alone is not None:
+            rows = [*rows, alone]
+            skipped = [day for day in skipped if day != session]
     if not rows:
         raise fetch_policy.FetchError('no valid bars', kind='empty')
     return Rows(rows, skipped=skipped)

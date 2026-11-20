@@ -136,7 +136,8 @@ def _holding_lines(holdings: list[dict], *, final: bool) -> list[str]:
         review = row.get("review")
         if final and review:
             verdict = REVIEW_VERDICT_TEXT.get(review.get("verdict"), review.get("verdict"))
-            parts.append(f"复查：{verdict}——{review['reasons']}" if review.get("reasons") else f"复查：{verdict}")
+            reasons = (review.get("reasons") or "").rstrip().rstrip("。")
+            parts.append(f"复查：{verdict}——{reasons}" if reasons else f"复查：{verdict}")
         if not parts and row.get("quantity") is not None:
             parts.append(f"{quantity_value(row['quantity'])} 股，均价 {price_text(row['avg_cost'])}")
         lines.append(f"- {row['ticker']}：" + "，".join(parts) + "。")
@@ -233,7 +234,7 @@ def _account_lines(account: dict | None) -> list[str]:
         return ["还没有账户记录。"]
 
     def show(value) -> str:
-        return "—" if value is None else f"{value}"
+        return "—" if value is None else f"{money_value(value):f}"
 
     lines = [
         (

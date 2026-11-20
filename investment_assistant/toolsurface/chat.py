@@ -411,5 +411,5 @@ def ensure_data(env: ToolEnv, *, ticker: str) -> dict:
         cfg=env.cfg,
         families=ENSURE_FAMILIES,
     )
-    cov = coverage(rows)
+    cov = coverage(rows, session=env.session)
     return {"families": cov["families"], "lines": coverage_lines(cov)}

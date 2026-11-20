@@ -46,3 +46,22 @@ def test_whole_call_failure_and_skip():
     assert 'SEC 申报：整族未取到：登录过期' in lines
     assert '宏观：未拉取：FRED 未配置' in lines
     assert '资讯：8/8' in lines
+
+
+def test_bars_count_only_targets_that_got_the_session_bar():
+    """A fetch that succeeded but stopped before the session is not coverage (2026-11-20: 「日线：116/116」 while
+    29 tickers had no 11-19 bar)."""
+    from datetime import date
+    rows = [{'family': 'bars', 'status': 'success', 'target_count': 3, 'ok_count': 3, 'failures': [],
+             'detail': {'targets': [
+                 {'target': 'AAPL', 'ok': True, 'latest': '2026-11-19'},
+                 {'target': 'FER', 'ok': True, 'latest': '2026-11-18'},
+                 {'target': 'GOOG', 'ok': True, 'latest': '2026-11-18'}]}}]
+    cov = coverage.coverage(rows, session=date(2026, 11, 19))
+    fam = cov['families']['bars']
+    assert (fam['total'], fam['ok']) == (3, 1)
+    assert fam['missing'] == [{'target': 'FER', 'reason': '当天日线缺失（最新 2026-11-18）'},
+                              {'target': 'GOOG', 'reason': '当天日线缺失（最新 2026-11-18）'}]
+    assert cov['missing_bars'] == ['FER', 'GOOG']
+    assert coverage.coverage_lines(cov)[0] == '日线：1/3，缺 FER、GOOG'
+    assert coverage.coverage(rows)['families']['bars']['ok'] == 3      # 不给交易日时照旧

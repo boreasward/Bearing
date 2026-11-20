@@ -643,3 +643,18 @@ def test_brief_has_no_slots_rotation_research_or_old_rule_words():
     text = render_brief(view(), final=True) + render_brief(view(), final=False)
     for word in ("名额", "换仓", "研究", "再次上榜", "规则名单", "适合交易什么", "放量突破", "趋势回踩修复"):
         assert word not in text
+
+
+def test_account_money_is_shown_to_the_cent():
+    account = {"cash": D("3822.920000000000"), "equity": D("8868.429994000000"),
+               "unrealized_pnl": D("-80.670006000000"), "realized_pnl": D("-1685.300000000000")}
+    line = _section(render_brief(view(account=account), final=True), "账户").splitlines()[0]
+    assert line == "- 现金 3822.92，总资产 8868.43，浮动盈亏 -80.67，已实现盈亏 -1685.30"
+
+
+def test_review_reason_ending_with_a_full_stop_is_not_doubled():
+    from investment_assistant.facts.brief import _holding_lines
+    row = {"ticker": "FER", "review": {"verdict": "holds", "reasons": "催化仍在。"}, "quantity": D(23),
+           "avg_cost": D("60.83")}
+    line = _holding_lines([row], final=True)[0]
+    assert line.endswith("复查：成立——催化仍在。") and "。。" not in line

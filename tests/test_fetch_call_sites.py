@@ -529,3 +529,36 @@ def test_row9_discord_webhook_success(server):
     client, waits = webhook(server, '/ok')
     client.send(DiscordChannel.EARNINGS, {'content': 'x'})
     assert server.hits['/ok'] == 1
+
+
+def test_row1_session_close_missing_in_the_range_is_refetched_alone(sleeps, fake_db):
+    """2026-11-20: Yahoo gave the last day's Close as NaN in a multi-day window for 29 tickers, while a one-day
+    window for that same day was complete. The session's bar is fetched again on its own and kept when valid."""
+    calls = []
+
+    def fetcher(ticker, start, end):
+        calls.append((start, end))
+        if start == SESSION:                      # the one-day retry: complete
+            return frame(days=('2026-10-28',))
+        broken = frame()
+        broken.loc[pd.Timestamp('2026-10-28'), 'Close'] = float('nan')
+        return broken
+
+    run = adapter_run('bars', ['NVDA'], session=SESSION, now=NOW, bar_fetcher=fetcher)
+    _, rows, result = run.stored['NVDA']
+    assert [row['price_date'] for row in rows] == [date(2026, 10, 27), SESSION]
+    assert rows.facts['skipped'] == []
+    assert calls[-1] == (SESSION, SESSION + timedelta(days=1))
+    assert item(run, 'NVDA')['latest'] == SESSION.isoformat()
+
+
+def test_row1_session_retry_that_is_still_incomplete_keeps_the_older_rows(sleeps, fake_db):
+    def fetcher(ticker, start, end):
+        broken = frame() if start != SESSION else frame(days=('2026-10-28',))
+        broken.loc[pd.Timestamp('2026-10-28'), 'Close'] = float('nan')
+        return broken
+
+    run = adapter_run('bars', ['NVDA'], session=SESSION, now=NOW, bar_fetcher=fetcher)
+    _, rows, _ = run.stored['NVDA']
+    assert [row['price_date'] for row in rows] == [date(2026, 10, 27)]
+    assert rows.facts['skipped'] == [SESSION]

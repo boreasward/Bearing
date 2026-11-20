@@ -11,10 +11,26 @@ FAMILY_TEXT = {'bars': '日线', 'news': '资讯', 'sec_filings': 'SEC 申报', 
 MISSING_SHOWN = 12       # missing targets listed per family line; the excess becomes 等 N 个
 
 
-def coverage(rows: list[dict]) -> dict:
-    """Merge the run's fetch rows into one per-family record plus the missing-bars tickers."""
+def _stale_bars(row: dict, session) -> list[dict]:
+    """Bars targets whose fetch succeeded but whose latest bar is before ``session`` (the source had no complete
+    bar for the day): not coverage, listed with their latest date."""
+    stale = []
+    for target in (row.get('detail') or {}).get('targets') or []:
+        latest = target.get('latest')
+        if target.get('ok') and latest and str(latest) < session.isoformat():
+            stale.append({'target': target.get('target'), 'reason': f'当天日线缺失（最新 {latest}）'})
+    return stale
+
+
+def coverage(rows: list[dict], *, session=None) -> dict:
+    """Merge the run's fetch rows into one per-family record plus the missing-bars tickers. With ``session``, a
+    bars target only counts when it got that session's bar."""
     families: dict[str, dict] = {}
     for row in rows:
+        if session is not None and row['family'] == 'bars':
+            stale = _stale_bars(row, session)
+            row = {**row, 'ok_count': (row.get('ok_count') or 0) - len(stale),
+                   'failures': [*(row.get('failures') or []), *stale]}
         family = families.setdefault(row['family'], {'total': 0, 'ok': 0, 'missing': [], 'skipped': None})
         family['total'] += row.get('target_count') or 0
         family['ok'] += row.get('ok_count') or 0

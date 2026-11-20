@@ -222,7 +222,7 @@ def run_facts(
             cfg=cfg,
             deps=deps,
         )
-    cov = coverage(fetch_rows)
+    cov = coverage(fetch_rows, session=session)
     # 步骤 4：草稿（宿主部分 + 已保存的结论），再写运行记录与体检
     with core_tx.read_only_tx() as conn:
         view = brief_view(
