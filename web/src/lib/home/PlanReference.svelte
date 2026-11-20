@@ -32,7 +32,7 @@
             {#if data.optimistic}<TonePill tone="warn" text="偏乐观" />{/if}
             {#if data.run?.stale}<span class="text-warn">回测已超过 90 天，建议重跑</span>{/if}
           </p>
-          <p>出现 {stats.signals} 次 · 成交率 {ratioPct(stats.fill_rate)} · 已结束 {stats.filled} 笔</p>
+          <p>出现 {stats.signals} 次 · 成交率 {ratioPct(stats.fill_rate)} · 已结束 {stats.filled} 笔 · 涉及 {stats.tickers} 只股票 · 跨 {stats.months} 个月</p>
           <ul class="flex flex-wrap gap-x-4 gap-y-0.5 tabular-nums">
             <li>胜率 {ratioPct(stats.win_rate)}</li>
             <li>每笔平均 R {plain(stats.avg_r)}</li>

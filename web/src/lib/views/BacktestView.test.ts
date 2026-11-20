@@ -25,14 +25,14 @@ const PAGE: BacktestPage = {
   note: null,
   run: {
     id: 1, through: '2026-11-19', stale: false, start: '2016-01-01', pool_as_of: '2026-11-20', pool_size: 521,
-    failed: ['XXXX'], finished_at: '2026-11-20T17:03:11.521454+08:00',
+    failed: ['XXXX'], errors: ['EEEE', 'FFFF'], market_missing: ['MKT1'], behind: ['LATE'], finished_at: '2026-11-20T17:03:11.521454+08:00',
     counts: { signals: 19210, controls: 22880, unfinished: 37 },
     params: { slippage: '0.0005', hold_cap: 252, valid_sessions: 5, control_stop_atr: '2.0', min_sample: 30 },
   },
   notes: ['数字来自今天的成分股，偏乐观', '不含 agent 二次确认和财报回避', '规则未经样本外验证'],
   by_kind: [
-    { kind: 'pullback_end', kind_text: '回调结束', optimistic: false, stats: STATS, control: CONTROL, live: { count: 4, ret: { '5': '0.025', '10': null, '20': null } } },
-    { kind: 'oversold_base', kind_text: '超跌企稳', optimistic: true, stats: null, control: null, live: { count: 2, ret: { '5': '0.015', '10': null, '20': null } } },
+    { kind: 'pullback_end', kind_text: '回调结束', optimistic: false, stats: STATS, control: CONTROL, live: { count: 14, ret: { '5': '0.025', '10': '0.018', '20': '0.040' }, n: { '5': 14, '10': 12, '20': 3 }, sufficient: { '5': true, '10': true, '20': false } } },
+    { kind: 'oversold_base', kind_text: '超跌企稳', optimistic: true, stats: null, control: null, live: { count: 2, ret: { '5': '0.015', '10': null, '20': null }, n: { '5': 2, '10': 0, '20': 0 }, sufficient: { '5': false, '10': false, '20': false } } },
   ],
   by_kind_regime: [
     { kind: 'pullback_end', regime: 'risk_on', level_text: '回调结束 × 进攻', stats: STATS },
@@ -89,8 +89,8 @@ describe('BacktestView', () => {
     expect(heads).toEqual(expect.arrayContaining(['回测 5 日涨跌', '回测 10 日涨跌', '回测 20 日涨跌', '实盘出现', '实盘 5 日涨跌', '实盘 10 日涨跌', '实盘 20 日涨跌', '对照已结束']))
     const row = within(table).getByRole('row', { name: /回调结束/ })
     const cells = Array.from(row.querySelectorAll('td')).map(td => td.textContent?.replace(/\s+/g, ' ').trim())
-    // 信号类型 | 出现 已结束 成交率 胜率 平均R 盈亏比 持有中位 | 回测 5/10/20 | 实盘出现 | 实盘 5/10/20 | 对照层级 对照已结束 对照平均R 相对对照
-    expect(cells).toEqual(['回调结束', '132', '96', '72.7%', '43.0%', '0.52', '—', '18', '1.2%', '1.9%', '3.1%', '4', '2.5%', '—', '—', '全部股票', '400', '-0.13', '比对照高 0.65 R'])
+    // 信号类型 | 出现 已结束 股票数 月份数 成交率 胜率 平均R 盈亏比 持有中位 | 回测 5/10/20 | 实盘出现 | 实盘 5/10/20 | 对照层级 对照已结束 对照平均R 相对对照
+    expect(cells).toEqual(['回调结束', '132', '96', '41', '37', '72.7%', '43.0%', '0.52', '—', '18', '1.2%', '1.9%', '3.1%', '14', '2.5%（14 次）', '1.8%（12 次）', '样本不足', '全部股票', '400', '-0.13', '比对照高 0.65 R'])
     expect(row).not.toHaveTextContent('偏乐观')
   })
 
@@ -101,9 +101,59 @@ describe('BacktestView', () => {
     const row = within(table).getByRole('row', { name: /超跌企稳/ })
     const cells = Array.from(row.querySelectorAll('td'))
     expect(cells[1]).toHaveTextContent('样本不足')
-    expect(cells[1]).toHaveAttribute('colspan', '10')
-    expect(cells.slice(2).map(td => td.textContent?.trim())).toEqual(['2', '1.5%', '—', '—', '—', '—', '—', '—'])
+    expect(cells[1]).toHaveAttribute('colspan', '12')
+    // 实盘只有 2 次：不够实盘自己的样本规则，三期都只写「样本不足」，不给 1.5%
+    expect(cells.slice(2).map(td => td.textContent?.trim())).toEqual(['2', '样本不足', '样本不足', '样本不足', '—', '—', '—', '—'])
+    expect(row).not.toHaveTextContent('1.5%')
     expect(row).toHaveTextContent('偏乐观')
+  })
+
+  it('实盘某一期样本不够就只写样本不足，够的写平均数和次数', async () => {
+    stub(PAGE)
+    render(BacktestView)
+    const table = await screen.findByRole('table', { name: '按信号类型' })
+    const row = within(table).getByRole('row', { name: /回调结束/ })
+    const cells = Array.from(row.querySelectorAll('td')).map(td => td.textContent?.replace(/\s+/g, ' ').trim() ?? '')
+    const live = cells.slice(14, 17) // 实盘 5 / 10 / 20 日
+    expect(live).toEqual(['2.5%（14 次）', '1.8%（12 次）', '样本不足'])
+    expect(row).not.toHaveTextContent('4.0%') // 20 日只有 3 次已计分，4.0% 不给
+  })
+
+  it('三张分组表都有股票数和月份数两列，数字取自 stats', async () => {
+    stub(PAGE)
+    render(BacktestView)
+    for (const name of ['按信号类型', '信号类型 × 市场环境', '信号类型 × 行业']) {
+      const table = await screen.findByRole('table', { name })
+      const heads = within(table).getAllByRole('columnheader').map(th => th.textContent?.trim())
+      expect(heads, name).toEqual(expect.arrayContaining(['股票数', '月份数']))
+      const first = within(table).getAllByRole('row')[1]
+      const cells = Array.from(first.querySelectorAll('td')).map(td => td.textContent?.trim())
+      expect(cells.slice(1, 5), name).toEqual(['132', '96', '41', '37'])
+    }
+    expect(within(screen.getByRole('table', { name: '按年份' })).queryByRole('columnheader', { name: '股票数' })).toBeNull()
+  })
+
+  it('运行信息列出重放出错、纳指 100 没有日线、日线不是最新的股票', async () => {
+    stub(PAGE)
+    render(BacktestView)
+    const info = await screen.findByRole('region', { name: '运行信息' })
+    const text = info.textContent?.replace(/\s+/g, ' ') ?? ''
+    expect(text).toContain('重放出错 2 只：EEEE、FFFF')
+    expect(text).toContain('纳指 100 里没有日线 1 只：MKT1')
+    expect(text).toContain('日线不是最新 1 只：LATE')
+  })
+
+  it('这三项为空或旧的运行里没有这些字段时不写', async () => {
+    stub({ ...PAGE, run: { ...PAGE.run!, errors: [], market_missing: [], behind: [] } })
+    const first = render(BacktestView)
+    const info = await screen.findByRole('region', { name: '运行信息' })
+    expect(info.textContent).not.toMatch(/重放出错|纳指 100 里没有日线|日线不是最新/)
+    first.unmount()
+    const { errors: _errors, market_missing: _missing, behind: _behind, ...older } = PAGE.run!
+    stub({ ...PAGE, run: older })
+    render(BacktestView)
+    const again = await screen.findByRole('region', { name: '运行信息' })
+    expect(again.textContent).not.toMatch(/重放出错|纳指 100 里没有日线|日线不是最新|undefined/)
   })
 
   it('对照的差值写高、低或持平', async () => {

@@ -53,6 +53,7 @@ describe('PlanReference', () => {
     expect(text).toContain('出现 132 次')
     expect(text).toContain('成交率 72.7%')
     expect(text).toContain('已结束 96 笔')
+    expect(text).toContain('涉及 41 只股票 · 跨 37 个月')
     expect(text).toContain('胜率 43.0%')
     expect(text).toContain('每笔平均 R 0.52')
     expect(text).toContain('盈亏比 2.90')

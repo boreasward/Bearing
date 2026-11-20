@@ -186,11 +186,11 @@ export const FIELD_LABELS: Record<string, string> = {
   "trend": "趋势代码",
   "trend_text": "趋势",
   "kind_text": "信号类型名称",
-  "level": "分组层级代码",
+  "level": "层级",
   "level_text": "分组层级",
   "optimistic": "偏乐观",
   "stats": "汇总",
   "control": "对照",
-  "others": "其他信号",
-  "run": "回测运行"
+  "others": "其他",
+  "run": "运行"
 }

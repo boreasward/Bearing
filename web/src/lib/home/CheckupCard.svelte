@@ -148,6 +148,7 @@
   </PageCard>
 
   <PageCard title="这只股票的历史信号" tag={past?.run ? `回测截至 ${past.run.through}` : undefined}>
+    {#if past?.run?.stale}<p class="text-xs text-warn">回测已超过 90 天，建议重跑</p>{/if}
     <DataBlock state={history.state === 'ready' && past && past.status !== 'ok' ? 'empty' : history.state} message={history.error || past?.note || '没有回测记录'} onRetry={() => void history.load()} skeleton="row">
       {#if past && past.status === 'ok'}
         {#if past.total === 0}

@@ -29,3 +29,7 @@ it('labels every top-level fixture field in Chinese', async () => {
   }
  }
 })
+it('keeps backtest-only wording out of the labels every generic card shares', async () => {
+  const { FIELD_LABELS } = await import('./labels')
+  expect(Object.values(FIELD_LABELS).filter(label => label.includes('回测'))).toEqual([])
+})

@@ -5,13 +5,15 @@
   import { createResource } from '$lib/stores/resource.svelte'
   import { fmtBeijing } from '$lib/format'
   import { DASH, edgeText, plain, ratioPct } from '$lib/home/backtest-text'
-  import type { BacktestPage, BacktestStats } from '$lib/home/types'
+  import type { BacktestLive, BacktestPage, BacktestStats } from '$lib/home/types'
   import PageCard from './PageCard.svelte'
   import ResourceBlock from './ResourceBlock.svelte'
 
   // 回测页（v3.6 spec §5.8）：运行信息、三句固定说明，然后是按信号类型的总表（对照与实盘计分并排）、
-  // 信号类型 × 市场环境、信号类型 × 行业、按年份。每张表都写明分组层级与回测截止日，数字旁是已结束的笔数；
-  // 样本不足的格子只写「样本不足」，不给胜率或平均 R。status 不是 ok 时整页只有 note 和运行信息。
+  // 信号类型 × 市场环境、信号类型 × 行业、按年份。每张表都写明分组层级与回测截止日，数字旁是已结束的笔数，
+  // 三张分组表还给涉及几只股票、跨几个月（信号扎堆时次数不等于独立样本）；
+  // 样本不足的格子只写「样本不足」，不给胜率或平均 R。实盘那几列同理：某一期已计分的次数不够实盘自己的
+  // 样本规则就写「样本不足」，够了才给平均数，旁边是已计分的次数。status 不是 ok 时整页只有 note 和运行信息。
   const page = createResource<BacktestPage>('/api/backtest')
   const data = $derived(page.data)
   const run = $derived(data?.run ?? null)
@@ -19,8 +21,8 @@
   const ready = $derived(data?.status === 'ok')
   const KIND_TEXT: Record<string, string> = { pullback_end: '回调结束', range_breakout: '整理突破', oversold_base: '超跌企稳' }
   const kindText = (kind: string) => data?.by_kind.find(row => row.kind === kind)?.kind_text ?? KIND_TEXT[kind] ?? kind
-  // 总表里回测统计列的个数（含 5 / 10 / 20 日涨跌）：样本不足时一个单元格占满
-  const STAT_COLUMNS = 10
+  // 总表里回测统计列的个数（含股票数、月份数与 5 / 10 / 20 日涨跌）：样本不足时一个单元格占满
+  const STAT_COLUMNS = 12
   const RETURN_DAYS = ['5', '10', '20']
   // 超跌企稳的数字都偏乐观（成分股只取今天的）：凡是它的行都带这个标记
   const optimistic = (kind: string) => kind === 'oversold_base'
@@ -29,6 +31,19 @@
     const n = Number(value)
     return value === null || value === undefined || value === '' || !Number.isFinite(n) ? DASH : `${Number((n * 100).toFixed(3))}%`
   }
+  // 实盘某一期：够样本才给平均数（并写已计分的次数），否则「样本不足」；够了但没算出来写 —
+  const liveCell = (live: BacktestLive, day: string) =>
+    live.sufficient?.[day] ? `${ratioPct(live.ret?.[day])}（${live.n?.[day] ?? 0} 次）` : null
+  // 运行报告里值得说的几类股票：空的不写
+  const problems = $derived.by(() => {
+    const groups: [string, string[] | undefined][] = [
+      ['取不到数据', run?.failed],
+      ['重放出错', run?.errors],
+      ['纳指 100 里没有日线', run?.market_missing],
+      ['日线不是最新', run?.behind],
+    ]
+    return groups.filter((group): group is [string, string[]] => (group[1]?.length ?? 0) > 0)
+  })
   const paramLines = $derived.by(() => {
     const params = (run?.params ?? {}) as Record<string, unknown>
     const known = (key: string) => params[key] !== undefined && params[key] !== null
@@ -44,6 +59,8 @@
 {#snippet statCells(stats: BacktestStats)}
   <Table.Cell class="text-right tabular-nums">{stats.signals}</Table.Cell>
   <Table.Cell class="text-right tabular-nums">{stats.filled}</Table.Cell>
+  <Table.Cell class="text-right tabular-nums">{stats.tickers}</Table.Cell>
+  <Table.Cell class="text-right tabular-nums">{stats.months}</Table.Cell>
   <Table.Cell class="text-right tabular-nums">{ratioPct(stats.fill_rate)}</Table.Cell>
   <Table.Cell class="text-right tabular-nums">{ratioPct(stats.win_rate)}</Table.Cell>
   <Table.Cell class="text-right tabular-nums">{plain(stats.avg_r)}</Table.Cell>
@@ -55,6 +72,8 @@
 {#snippet statHead()}
   <Table.Head class="text-right">出现</Table.Head>
   <Table.Head class="text-right">已结束</Table.Head>
+  <Table.Head class="text-right">股票数</Table.Head>
+  <Table.Head class="text-right">月份数</Table.Head>
   <Table.Head class="text-right">成交率</Table.Head>
   <Table.Head class="text-right">胜率</Table.Head>
   <Table.Head class="text-right">平均 R</Table.Head>
@@ -77,7 +96,7 @@
           {#if run.stale}<p class="text-sm text-warn">回测已超过 90 天，建议重跑</p>{/if}
           <ul class="grid gap-0.5 text-sm text-muted-foreground">
             <li>股票池 {run.pool_size} 只（成分股截至 {run.pool_as_of}）</li>
-            {#if run.failed.length}<li>取不到数据 {run.failed.length} 只：{run.failed.join('、')}</li>{/if}
+            {#each problems as [label, tickers] (label)}<li>{label} {tickers.length} 只：{tickers.join('、')}</li>{/each}
             <li>信号 {run.counts.signals} 次 · 对照 {run.counts.controls} 次 · 未结束 {run.counts.unfinished} 笔</li>
             {#if paramLines.length}<li>参数与成本假设：{paramLines.join(' · ')}</li>{/if}
             <li>完成于 {fmtBeijing(run.finished_at)}</li>
@@ -114,7 +133,10 @@
                   </Table.Cell>
                   {#if row.stats}{@render statCells(row.stats)}{:else}{@render insufficient(STAT_COLUMNS)}{/if}
                   <Table.Cell class="text-right tabular-nums">{row.live.count}</Table.Cell>
-                  {#each RETURN_DAYS as day (day)}<Table.Cell class="text-right tabular-nums">{ratioPct(row.live.ret?.[day])}</Table.Cell>{/each}
+                  {#each RETURN_DAYS as day (day)}
+                    {@const cell = liveCell(row.live, day)}
+                    {#if cell}<Table.Cell class="text-right tabular-nums">{cell}</Table.Cell>{:else}<Table.Cell class="text-right text-muted-foreground">样本不足</Table.Cell>{/if}
+                  {/each}
                   <Table.Cell class="whitespace-nowrap text-xs">{row.control?.level_text ?? DASH}</Table.Cell>
                   <Table.Cell class="text-right tabular-nums">{row.control ? row.control.filled : DASH}</Table.Cell>
                   <Table.Cell class="text-right tabular-nums">{plain(row.control?.avg_r)}</Table.Cell>

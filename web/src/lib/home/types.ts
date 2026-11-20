@@ -528,14 +528,23 @@ export interface BacktestRunInfo extends BacktestRunRef {
   pool_as_of: string
   pool_size: number
   failed: string[]
+  /** 重放出错的股票（只有代码，原因留在运行报告里） */
+  errors: string[]
+  /** 纳指 100 成分股里没有日线、没进市场环境与行业强弱的 */
+  market_missing: string[]
+  /** 日线比大多数股票旧、按手头已有的日线重放的 */
+  behind: string[]
   finished_at: string
   counts: { signals: number; controls: number; unfinished: number }
   params: Record<string, unknown>
 }
 
+/** 实盘信号计分（get_signal_stats）：n 是各期已计分的次数，sufficient 是按实盘自己的样本规则够不够给数字。 */
 export interface BacktestLive {
   count: number
   ret: Record<string, string | null>
+  n: Record<string, number>
+  sufficient: Record<string, boolean>
 }
 
 export interface BacktestKindRow {

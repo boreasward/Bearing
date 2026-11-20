@@ -131,6 +131,21 @@ describe('CheckupCard', () => {
     expect(block.textContent).not.toMatch(/胜率|平均/)
   })
 
+  it('asks for a rerun when the run is more than 90 days old, as the plan card does', async () => {
+    const row = { session: '2025-06-03', kinds_text: ['整理突破'], status: 'exited', status_text: '已结束', r_net: '-1.03', sessions_held: 4, exit_reason_text: '初始止损' }
+    stubHistory({ status: 'ok', note: null, run: { ...RUN, stale: true }, total: 1, rows: [row] })
+    const old = render(CheckupCard, { detail: DETAIL })
+    const block = await screen.findByRole('region', { name: '这只股票的历史信号' })
+    await within(block).findByRole('table')
+    expect(block).toHaveTextContent('回测已超过 90 天，建议重跑')
+    old.unmount()
+    stubHistory({ status: 'ok', note: null, run: RUN, total: 1, rows: [row] })
+    render(CheckupCard, { detail: DETAIL })
+    const fresh = await screen.findByRole('region', { name: '这只股票的历史信号' })
+    await within(fresh).findByRole('table')
+    expect(fresh.textContent).not.toContain('建议重跑')
+  })
+
   it('says so when the stock was replayed but never fired a buy signal', async () => {
     stubHistory({ status: 'ok', note: null, run: RUN, total: 0, rows: [] })
     render(CheckupCard, { detail: DETAIL })
