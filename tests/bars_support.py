@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import random
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -104,3 +105,26 @@ def lower_high_bars(*, run_up_volume: int = 800) -> list[dict]:
     volumes[5:11] = [1500] * 6
     volumes[17:27] = [run_up_volume] * 10
     return make_bars(closes, volumes=volumes)
+
+
+def walk_bars(seed: int, n: int = 720, *, start: date = date(2019, 1, 7)) -> list[dict]:
+    """``n`` sessions of a seeded random walk with drifting regimes (up, flat, down runs of 15 to 60 sessions) and
+    now and then a heavy-volume day, prices to the cent. Same seed, same bars. Seeds 6, 14 and 20 (720 sessions) give each
+    of the three buy signals at least once after the first 320 sessions."""
+    rng = random.Random(seed)
+    price, day, drift, left = 100.0, start, 0.0, 0
+    bars = []
+    for _ in range(n):
+        if left == 0:
+            drift, left = rng.choice([0.004, 0.003, 0.0, -0.003, -0.006, 0.005]), rng.randint(15, 60)
+        left -= 1
+        open_ = price * (1 + rng.gauss(0, 0.004))
+        close = price * (1 + drift + rng.gauss(0, 0.012))
+        high = max(open_, close) * (1 + abs(rng.gauss(0, 0.005)))
+        low = min(open_, close) * (1 - abs(rng.gauss(0, 0.005)))
+        volume = 1_000_000 * (1 + rng.random()) * (rng.choice([1, 1, 1, 2.5]) if rng.random() < 0.15 else 1)
+        volume *= 0.5 if rng.random() < 0.2 else 1
+        bars.append({"price_date": day, "open": _dec(f"{open_:.2f}"), "high": _dec(f"{high:.2f}"),
+                     "low": _dec(f"{low:.2f}"), "close": _dec(f"{close:.2f}"), "volume": Decimal(int(volume))})
+        price, day = close, _next_session(day)
+    return bars

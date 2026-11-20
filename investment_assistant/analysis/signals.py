@@ -322,16 +322,24 @@ def signals_on(bars: list[dict], *, params: SignalParams = SignalParams(), repea
     """
     if not bars:
         return []
-    s, t = Series(bars, params), len(bars) - 1
+    return signals_at(Series(bars, params), len(bars) - 1, repeat_since=repeat_since)
+
+
+def signals_at(s: Series, t: int, *, kinds: tuple[str, ...] | None = None,
+               repeat_since: date | None = None) -> list[dict]:
+    """The signals that appear on session ``t`` of an already built series, with the rules of ``signals_on``
+    (which is this on the last bar). ``kinds`` limits which kinds are evaluated (default: all five)."""
     out: list[dict] = []
     for kind in (*BUY_KINDS, *HOLD_KINDS):
+        if kinds is not None and kind not in kinds:
+            continue
         today = _raw(s, kind, t)
         if isinstance(today, str):
             continue
         since = repeat_since if kind == "trend_break" else None
         if any(
             not isinstance(_raw(s, kind, t - back), str)
-            for back in range(1, params.no_repeat_sessions + 1)
+            for back in range(1, s.p.no_repeat_sessions + 1)
             if since is None or t - back < 0 or s.dates[t - back] >= since
         ):
             continue
