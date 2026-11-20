@@ -3,7 +3,13 @@ from pathlib import Path
 
 import pytest
 
-from investment_assistant.config import AssistantConfig, load_config
+from investment_assistant.config import AssistantConfig, BacktestConfig, load_config
+
+
+def _write_json(tmp_path, payload):
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    return path
 
 
 def test_load_config_uses_runtime_defaults_when_file_missing(tmp_path, monkeypatch):
@@ -125,3 +131,63 @@ def test_v3_daily_schedule_json_arrays_become_tuples(tmp_path, hour, minute, max
     assert cfg.daily_weekdays == (2, 3)
     assert cfg.daily_hour == hour and cfg.daily_minute == minute
     assert cfg.tool_result_max_bytes == max_bytes
+
+
+def test_backtest_defaults(tmp_path):
+    cfg = load_config(tmp_path / "missing.json")
+    assert cfg.backtest == BacktestConfig(
+        start="2016-01-01", fetch_start="2014-07-01", hold_cap=252, slippage=0.0005, min_sample=30,
+        control_per_year=4, control_stop_atr=2, control_seed=20261120, max_fetch_failure=0.10, stale_days=90,
+    )  # fmt: skip
+
+
+def test_backtest_overrides_and_example_file(tmp_path):
+    cfg = load_config(_write_json(tmp_path, {"backtest": {"hold_cap": 100, "slippage": 0.001, "no_such_key": 1}}))
+    assert (cfg.backtest.hold_cap, cfg.backtest.slippage, cfg.backtest.min_sample) == (100, 0.001, 30)
+    example = load_config(Path(__file__).resolve().parents[1] / "config" / "investment-assistant.example.json")
+    assert example.backtest == BacktestConfig()
+
+
+def test_backtest_rejects_a_start_too_close_to_fetch_start(tmp_path):
+    with pytest.raises(ValueError, match=r"backtest\.start"):
+        load_config(_write_json(tmp_path, {"backtest": {"fetch_start": "2015-06-01"}}))  # 214 days before 2016-01-01
+    ok = load_config(_write_json(tmp_path, {"backtest": {"fetch_start": "2014-09-08"}}))  # exactly 480 days
+    assert ok.backtest.fetch_start == "2014-09-08"
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"start": "2016/01/01"},
+        {"fetch_start": "soon"},
+        {"hold_cap": 0},
+        {"min_sample": -1},
+        {"control_per_year": 0},
+        {"slippage": -0.0001},
+        {"slippage": 0.011},
+        {"max_fetch_failure": 0},
+        {"max_fetch_failure": 0.51},
+    ],
+)
+def test_backtest_rejects_bad_values(tmp_path, bad):
+    with pytest.raises(ValueError, match="backtest"):
+        load_config(_write_json(tmp_path, {"backtest": bad}))
+
+
+def test_backtest_range_edges_are_valid(tmp_path):
+    cfg = load_config(_write_json(tmp_path, {"backtest": {"slippage": 0, "max_fetch_failure": 0.5}}))
+    assert (cfg.backtest.slippage, cfg.backtest.max_fetch_failure) == (0, 0.5)
+    assert load_config(_write_json(tmp_path, {"backtest": {"slippage": 0.01}})).backtest.slippage == 0.01
+
+
+def test_backtest_pool_file():
+    root = Path(__file__).resolve().parents[1] / "config" / "universes"
+    pool = json.loads((root / "backtest.json").read_text(encoding="utf-8"))
+    nasdaq = json.loads((root / "nasdaq100.json").read_text(encoding="utf-8"))
+    assert {"name", "as_of", "source", "note", "tickers", "share_classes"} <= set(pool)
+    assert len(pool["tickers"]) == len(set(pool["tickers"]))
+    assert set(nasdaq["tickers"]) <= set(pool["tickers"])
+    assert ["GOOGL", "GOOG"] in pool["share_classes"]
+    for group in pool["share_classes"]:
+        assert len(group) >= 2 and group[0] in pool["tickers"]
+        assert not set(group[1:]) & set(pool["tickers"])  # one ticker per company stays

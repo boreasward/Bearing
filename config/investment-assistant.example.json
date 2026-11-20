@@ -19,5 +19,17 @@
     "watch_cap": 30,
     "signal_horizons": [5, 10, 20],
     "signal_min_sample": 10
+  },
+  "backtest": {
+    "start": "2016-01-01",
+    "fetch_start": "2014-07-01",
+    "hold_cap": 252,
+    "slippage": 0.0005,
+    "min_sample": 30,
+    "control_per_year": 4,
+    "control_stop_atr": 2,
+    "control_seed": 20261120,
+    "max_fetch_failure": 0.1,
+    "stale_days": 90
   }
 }

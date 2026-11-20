@@ -59,6 +59,7 @@ WORKBENCH_MIGRATIONS = (
     "038_v3_4_a_share.sql",
     "039_drop_a_share.sql",
     "040_v3_5_watch_checkup.sql",
+    "041_v3_6_backtest.sql",
 )
 
 
@@ -97,7 +98,7 @@ def _workbench_schema(migrations):
 
 @pytest.fixture
 def workbench_db():
-    """The schema through migration 040 (038 and 039 cancel out, leaving the v3.3 shape plus 040).
+    """The schema through migration 041 (038 and 039 cancel out, leaving the v3.3 shape plus 040 and 041).
 
     The fact tables and the v3_ tables, the v2 tables dropped."""
     yield from _workbench_schema(WORKBENCH_MIGRATIONS)
@@ -105,7 +106,7 @@ def workbench_db():
 
 @pytest.fixture
 def v3_db():
-    """The schema through migration 040 (038 and 039 cancel out, leaving the v3.3 shape plus 040).
+    """The schema through migration 041 (038 and 039 cancel out, leaving the v3.3 shape plus 040 and 041).
 
     v3.5 check-up and signal tables on top of v3.3 rotation records, v3.2 research and tool results, plus 014's
     ``us_research_observations`` (the check-up's valuation reads the financial facts from it)."""
@@ -136,5 +137,14 @@ def v3_tx_before_040(monkeypatch):
     """The v3.4 shape (every migration through 039, 040 not run and not in the ledger) with core.tx.connection swapped
     to it: the database the code meets between the deploy and the go-live of migration 040."""
     for conn in _workbench_schema(("014_us_research.sql", *(m for m in WORKBENCH_MIGRATIONS if m < "040"))):
+        _swap_connection(conn, monkeypatch)
+        yield conn
+
+
+@pytest.fixture
+def v3_tx_before_041(monkeypatch):
+    """The v3.5 shape (every migration through 040, 041 not run and not in the ledger) with core.tx.connection swapped
+    to it: the database the code meets between the deploy and the go-live of migration 041."""
+    for conn in _workbench_schema(("014_us_research.sql", *(m for m in WORKBENCH_MIGRATIONS if m < "041"))):
         _swap_connection(conn, monkeypatch)
         yield conn

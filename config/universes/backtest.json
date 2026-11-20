@@ -1,0 +1,19 @@
+{
+  "name": "backtest",
+  "as_of": "2026-10-22",
+  "source": "nasdaq100.json 的 tickers；标普 500 成分待补",
+  "note": "回测股票池：标普 500 与纳指 100 今日成分的并集；标普 500 的部分待补，目前只有纳指 100 的成分（取自 nasdaq100.json）。每家公司的多类股票只留一只，见 share_classes（每组第一只保留）。手动维护，补齐标普 500 名单后更新 as_of 与来源",
+  "share_classes": [["GOOGL", "GOOG"]],
+  "tickers": [
+    "AAPL", "ABNB", "ADBE", "ADI", "ADP", "ADSK", "AEP", "ALAB", "ALNY", "AMAT",
+    "AMD", "AMGN", "AMZN", "APP", "ARM", "ASML", "AVGO", "AXON", "BKR", "BKNG",
+    "CCEP", "CDNS", "CEG", "CMCSA", "COST", "CPRT", "CRWD", "CRWV", "CSCO", "CSX",
+    "CTAS", "DASH", "DDOG", "DXCM", "EXC", "FANG", "FAST", "FER", "FTNT", "GEHC",
+    "GILD", "GOOGL", "HON", "HONA", "IDXX", "INTC", "INTU", "ISRG", "KDP", "KLAC",
+    "LIN", "LITE", "LRCX", "MAR", "MCHP", "MDLZ", "MELI", "META", "MNST", "MPWR",
+    "MRNA", "MRVL", "MSFT", "MSTR", "MU", "NBIS", "NFLX", "NVDA", "NXPI", "ODFL",
+    "ORLY", "PANW", "PAYX", "PCAR", "PDD", "PEP", "PLTR", "PYPL", "QCOM", "REGN",
+    "RKLB", "ROP", "ROST", "SBUX", "SHOP", "SNDK", "SNPS", "SPCX", "STX", "TER",
+    "TSLA", "TMUS", "TRI", "TTWO", "TXN", "VRTX", "WDAY", "WDC", "WMT", "XEL"
+  ]
+}

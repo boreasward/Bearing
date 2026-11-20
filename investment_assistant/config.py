@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 from dataclasses import dataclass, field, replace
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -80,12 +81,30 @@ class V3Config:
 
 
 @dataclass(frozen=True)
+class BacktestConfig:
+    """v3.6 historical backtest parameters (v3.6 design §5). Fixed values are the spec's, verbatim; dates are
+    ``YYYY-MM-DD`` strings. The signal parameters are ``v3.signals`` and the validity window ``v3.valid_sessions``."""
+
+    start: str = "2016-01-01"  # signals count from the first session after this day
+    fetch_start: str = "2014-07-01"  # where the daily bars are fetched from
+    hold_cap: int = 252  # most sessions a filled trade is held
+    slippage: float = 0.0005  # taken off the fill price of the buy and of each sell
+    min_sample: int = 30  # finished fills a group needs before it shows a win rate
+    control_per_year: int = 4  # control days drawn per ticker per calendar year
+    control_stop_atr: int = 2  # control stop, in ATRs under the close
+    control_seed: int = 20261120  # seed of the control sampling
+    max_fetch_failure: float = 0.10  # the share of the pool that may fail to fetch
+    stale_days: int = 90  # calendar days after which a rerun is suggested
+
+
+@dataclass(frozen=True)
 class AssistantConfig:
     filings: FilingsConfig = field(default_factory=FilingsConfig)
     sec_monitor: SecMonitorConfig = field(default_factory=SecMonitorConfig)
     notify: NotifyConfig = field(default_factory=NotifyConfig)
     workbench: WorkbenchConfig = field(default_factory=WorkbenchConfig)
     v3: V3Config = field(default_factory=V3Config)
+    backtest: BacktestConfig = field(default_factory=BacktestConfig)
 
 
 def load_config(path: str | Path | None = None) -> AssistantConfig:
@@ -119,6 +138,8 @@ def _config_from_dict(data: dict[str, Any]) -> AssistantConfig:
         cfg = replace(cfg, workbench=_validate_workbench(_dataclass_from_dict(data["workbench"], cfg.workbench)))
     if "v3" in data and isinstance(data["v3"], dict):
         cfg = replace(cfg, v3=_validate_v3(_dataclass_from_dict(data["v3"], cfg.v3)))
+    if "backtest" in data and isinstance(data["backtest"], dict):
+        cfg = replace(cfg, backtest=_validate_backtest(_dataclass_from_dict(data["backtest"], cfg.backtest)))
     return cfg
 
 
@@ -213,6 +234,29 @@ def _validate_v3(cfg: V3Config) -> V3Config:
         sector_etfs=tuple(str(etf).strip().upper() for etf in cfg.sector_etfs),
         daily_weekdays=tuple(cfg.daily_weekdays),
     )
+
+
+def _validate_backtest(cfg: BacktestConfig) -> BacktestConfig:
+    days = {}
+    for name in ("start", "fetch_start"):
+        try:
+            days[name] = date.fromisoformat(str(getattr(cfg, name)))
+        except ValueError:
+            raise ValueError(f"backtest.{name} must be a YYYY-MM-DD date") from None
+    if (days["start"] - days["fetch_start"]).days < 480:
+        raise ValueError("backtest.start must be at least 480 days after backtest.fetch_start (320 bars of room)")
+    for name in ("hold_cap", "min_sample", "control_per_year"):
+        if getattr(cfg, name) < 1:
+            raise ValueError(f"backtest.{name} must be a positive integer")
+    if cfg.control_stop_atr < 1:
+        raise ValueError("backtest.control_stop_atr must be a positive integer")
+    if cfg.stale_days < 1:
+        raise ValueError("backtest.stale_days must be a positive integer")
+    if not 0 <= cfg.slippage <= 0.01:
+        raise ValueError("backtest.slippage must be in [0, 0.01]")
+    if not 0 < cfg.max_fetch_failure <= 0.5:
+        raise ValueError("backtest.max_fetch_failure must be in (0, 0.5]")
+    return replace(cfg, start=str(cfg.start), fetch_start=str(cfg.fetch_start))
 
 
 def briefs_dir(cfg: AssistantConfig) -> Path:
