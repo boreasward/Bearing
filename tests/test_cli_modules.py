@@ -153,3 +153,57 @@ def test_indicators_compute_refuses_what_it_cannot_do_honestly(db, capsys):
     assert "indicator_requires_universe" in err and "indicator_requires_sector_etf" in err and "未知指标" in err
     found = indicators_cli.compute_one("atr14", "NVDA", now=NOW)  # no stored bars: insufficient history
     assert found["value"] is None and found["computed_through"] is None
+
+
+# ---------------------------------------------------------------- facts backtest-fetch / backtest-run
+
+
+def test_backtest_commands_exist(monkeypatch, capsys):
+    from investment_assistant.facts import __main__ as facts_cli
+    from investment_assistant.facts import backtest, backtest_data, backtest_repo
+
+    monkeypatch.setattr(facts_cli, "load_dotenv", lambda: None)  # a test never reads the checkout's .env
+
+    @contextmanager
+    def fake_tx():
+        yield object()
+
+    seen = {}
+    monkeypatch.setattr(core_tx, "read_only_tx", fake_tx)
+    monkeypatch.setattr(backtest_repo, "tables_ready", lambda conn: seen.get("ready", True))
+    monkeypatch.setattr(backtest_data, "pool", lambda conn, cfg: {"as_of": "2026-11-20", "tickers": ["AAAA", "BBBB"]})
+    monkeypatch.setattr(backtest_data, "fetch_targets", lambda info: ["SPY", *info["tickers"]])
+    monkeypatch.setattr(backtest_data, "sector_targets", lambda info: list(info["tickers"]))
+    monkeypatch.setattr(backtest_data, "fetch_bars", lambda tickers, **kw: seen.update(bars=(tickers, kw))
+                        or {"fetched": ["SPY", "AAAA"], "failed": {"BBBB": "empty"}})
+    monkeypatch.setattr(backtest_data, "fill_sectors", lambda tickers, **kw: seen.update(sectors=tickers)
+                        or {"added": ["AAAA"], "failed": {}})
+
+    assert facts_cli.main(["backtest-fetch", "--only-missing"]) == 0
+    assert seen["bars"][0] == ["SPY", "AAAA", "BBBB"] and seen["bars"][1]["only_missing"] is True
+    assert seen["sectors"] == ["AAAA", "BBBB"]
+    assert json.loads(capsys.readouterr().out.splitlines()[-1]) == {
+        "bars": {"fetched": 2, "failed": {"BBBB": "empty"}}, "sectors": {"added": 1, "failed": {}}}
+    assert facts_cli.main(["backtest-fetch"]) == 0 and seen["bars"][1]["only_missing"] is False  # the default refetches all
+
+    seen["ready"] = False
+    assert facts_cli.main(["backtest-fetch"]) == 1  # migration 041 not run
+    assert "041" in capsys.readouterr().err
+
+    monkeypatch.setattr(backtest, "run", lambda **kw: {"run_id": 3, "status": "done"})
+    assert facts_cli.main(["backtest-run"]) == 0
+    assert json.loads(capsys.readouterr().out) == {"run_id": 3, "status": "done"}
+
+    def refuse(**kw):
+        raise backtest.BacktestFailed("2 只没有回测日线")
+
+    monkeypatch.setattr(backtest, "run", refuse)
+    assert facts_cli.main(["backtest-run"]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == "" and "2 只没有回测日线" in captured.err and "Traceback" not in captured.err
+
+    def unreachable(**kw):
+        raise core_tx.Unavailable("数据库未配置")
+
+    monkeypatch.setattr(backtest, "run", unreachable)
+    assert facts_cli.main(["backtest-run"]) == 2
