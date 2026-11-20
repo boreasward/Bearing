@@ -26,16 +26,16 @@ function navigate(hash: string) {
 }
 
 describe('app routing', () => {
-  it('opens the default chat inside the shell with seven view destinations', async () => {
+  it('opens the default chat inside the shell with eight view destinations', async () => {
     render(App)
     expect(await screen.findByRole('heading', { name: '新开对话' })).toBeVisible()
     expect(screen.getByLabelText('提问')).toBeVisible()
     const nav = within(screen.getByRole('navigation', { name: '快捷入口' }))
     const destinations = [
       ['今日', '#today'], ['账户', '#account'], ['行情', '#market'],
-      ['计划与持仓', '#plans'], ['关注', '#watch'], ['复盘', '#retrospect'], ['定时任务', '#jobs'],
+      ['计划与持仓', '#plans'], ['关注', '#watch'], ['复盘', '#retrospect'], ['回测', '#backtest'], ['定时任务', '#jobs'],
     ]
-    expect(nav.getAllByRole('link')).toHaveLength(7)
+    expect(nav.getAllByRole('link')).toHaveLength(8)
     for (const [name, href] of destinations) {
       expect(nav.getByRole('link', { name })).toHaveAttribute('href', href)
     }

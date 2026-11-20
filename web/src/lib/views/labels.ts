@@ -6,6 +6,7 @@ export const TOOL_LABELS: Record<ToolName, string> = {
   "ensure_data": "准备数据",
   "get_account": "查询账户",
   "get_agenda": "待办清单",
+  "get_backtest_reference": "历史参照",
   "get_checkup": "单只体检",
   "get_concept": "概念说明",
   "get_coverage": "数据覆盖",
@@ -183,5 +184,13 @@ export const FIELD_LABELS: Record<string, string> = {
   "target_sources": "目标位来源",
   "tranche_shares": "每档股数",
   "trend": "趋势代码",
-  "trend_text": "趋势"
+  "trend_text": "趋势",
+  "kind_text": "信号类型名称",
+  "level": "分组层级代码",
+  "level_text": "分组层级",
+  "optimistic": "偏乐观",
+  "stats": "汇总",
+  "control": "对照",
+  "others": "其他信号",
+  "run": "回测运行"
 }

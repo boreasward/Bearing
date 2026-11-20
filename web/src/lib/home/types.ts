@@ -446,3 +446,114 @@ export function errorText(error: unknown): string {
   const match = message.match(/^[a-z_]+: (.+)$/s)
   return match ? match[1] : message
 }
+
+// GET /api/backtest、/api/backtest/reference、/api/backtest/history（v3.6 plan「接口契约」）。比例、价位、R 是字符串，
+// 次数与天数是整数，没有值是 null；中文一律取接口给的 *_text / note，前端只写「回测已超过 90 天，建议重跑」这一句。
+export type BacktestStatus = 'ok' | 'no_run' | 'stale_params' | 'insufficient'
+
+export interface BacktestRunRef {
+  id: number
+  /** 回测截止日（最后一个有信号的交易日） */
+  through: string
+  /** 回测截止日距今超过 90 个自然日 */
+  stale: boolean
+}
+
+/** 一组的汇总；win_rate 等在没有可算的交易时是 null，页面写「—」。 */
+export interface BacktestStats {
+  signals: number
+  /** 已结束的成交笔数：样本门槛比的是它 */
+  filled: number
+  fill_rate: string | null
+  tickers: number
+  months: number
+  win_rate: string | null
+  avg_r: string | null
+  median_r: string | null
+  q1_r: string | null
+  q3_r: string | null
+  payoff: string | null
+  max_losing_streak: number | null
+  hold_median: number | null
+  hold_q1: number | null
+  hold_q3: number | null
+  exits: Record<string, string | null>
+  targets: Record<string, string | null>
+  ret: Record<string, string | null>
+}
+
+export interface BacktestControl {
+  level_text: string
+  filled: number
+  avg_r: string | null
+  ret20: string | null
+  edge_r: string | null
+  edge_ret20: string | null
+}
+
+export interface BacktestReference {
+  status: BacktestStatus
+  note: string | null
+  run: BacktestRunRef | null
+  kind: string | null
+  kind_text: string | null
+  level: string | null
+  level_text: string | null
+  optimistic: boolean
+  stats: BacktestStats | null
+  control: BacktestControl | null
+  others: { kind: string; kind_text: string; level: string | null; level_text: string | null; signals: number; avg_r: string | null }[]
+}
+
+export interface BacktestHistoryRow {
+  session: string
+  kinds_text: string[]
+  status: string
+  status_text: string
+  r_net: string | null
+  sessions_held: number | null
+  exit_reason_text: string | null
+}
+
+export interface BacktestHistory {
+  status: BacktestStatus
+  note: string | null
+  run: BacktestRunRef | null
+  total: number
+  rows: BacktestHistoryRow[]
+}
+
+export interface BacktestRunInfo extends BacktestRunRef {
+  start: string
+  pool_as_of: string
+  pool_size: number
+  failed: string[]
+  finished_at: string
+  counts: { signals: number; controls: number; unfinished: number }
+  params: Record<string, unknown>
+}
+
+export interface BacktestLive {
+  count: number
+  ret: Record<string, string | null>
+}
+
+export interface BacktestKindRow {
+  kind: string
+  kind_text: string
+  optimistic: boolean
+  stats: BacktestStats | null
+  control: BacktestControl | null
+  live: BacktestLive
+}
+
+export interface BacktestPage {
+  status: BacktestStatus
+  note: string | null
+  run: BacktestRunInfo | null
+  notes: string[]
+  by_kind: BacktestKindRow[]
+  by_kind_regime: { kind: string; regime: string; level_text: string; stats: BacktestStats | null }[]
+  by_kind_industry: { kind: string; industry: string; level_text: string; stats: BacktestStats | null }[]
+  by_year: { year: number; kind: string; signals: number; filled: number; avg_r: string | null }[]
+}

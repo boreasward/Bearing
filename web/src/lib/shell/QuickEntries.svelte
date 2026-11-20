@@ -12,6 +12,7 @@
     { view: 'plans', label: '计划与持仓', icon: 'list' },
     { view: 'watch', label: '关注', icon: 'eye' },
     { view: 'retrospect', label: '复盘', icon: 'history' },
+    { view: 'backtest', label: '回测', icon: 'activity' },
     { view: 'jobs', label: '定时任务', icon: 'clock' },
   ]
   function count(view: ViewName): number | null {

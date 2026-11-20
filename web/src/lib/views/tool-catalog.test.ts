@@ -4,11 +4,11 @@ import { toolsByGroup } from './tool-catalog'
 import { isMutatingTool } from './tool-write'
 
 describe('tool catalog', () => {
-  it('covers every tool exactly once in four groups (31 tools)', () => {
+  it('covers every tool exactly once in four groups (32 tools)', () => {
     const groups = toolsByGroup()
     expect(groups.map(group => group.key)).toEqual(['read', 'plan', 'ledger', 'watch'])
-    expect(groups.map(group => group.tools.length)).toEqual([16, 8, 4, 3])
-    expect(TOOL_NAMES).toHaveLength(31)
+    expect(groups.map(group => group.tools.length)).toEqual([17, 8, 4, 3])
+    expect(TOOL_NAMES).toHaveLength(32)
     const names = groups.flatMap(group => group.tools.map(tool => tool.name))
     expect(new Set(names).size).toBe(names.length)
     expect([...names].sort()).toEqual([...TOOL_NAMES].sort())

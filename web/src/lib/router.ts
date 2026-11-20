@@ -1,4 +1,4 @@
-export type ViewName = 'today' | 'account' | 'market' | 'plans' | 'watch' | 'retrospect' | 'jobs'
+export type ViewName = 'today' | 'account' | 'market' | 'plans' | 'watch' | 'retrospect' | 'backtest' | 'jobs'
 // A view route carries a plan id (`#plans/12`), a ticker (`#watch/AAAA`) or nothing.
 export type Route =
   | { kind: 'chat'; chatId: string | null }
@@ -6,7 +6,7 @@ export type Route =
   | { kind: 'view'; view: 'watch'; id: string | null }
   | { kind: 'gallery' }
 
-const views = new Set<string>(['today', 'account', 'market', 'plans', 'watch', 'retrospect', 'jobs'])
+const views = new Set<string>(['today', 'account', 'market', 'plans', 'watch', 'retrospect', 'backtest', 'jobs'])
 // Tickers start with a letter; the same shape the chat context chips accept.
 const TICKER = /^[A-Z][A-Z0-9.\-^=]*$/
 

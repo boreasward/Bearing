@@ -27,11 +27,11 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers() })
 
 describe('workbench Shell', () => {
-  it('renders seven real links, counts, current route and injected content', () => {
+  it('renders eight real links, counts, current route and injected content', () => {
     render(Shell, props())
     const nav = screen.getByRole('navigation', { name: '快捷入口' })
-    expect(within(nav).getAllByRole('link')).toHaveLength(7)
-    expect(within(nav).getAllByRole('link').map(a => a.getAttribute('href'))).toEqual(['#today', '#account', '#market', '#plans', '#watch', '#retrospect', '#jobs'])
+    expect(within(nav).getAllByRole('link')).toHaveLength(8)
+    expect(within(nav).getAllByRole('link').map(a => a.getAttribute('href'))).toEqual(['#today', '#account', '#market', '#plans', '#watch', '#retrospect', '#backtest', '#jobs'])
     expect(within(nav).getByRole('link', { name: /账户/ })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByLabelText('今日 2 项')).toHaveTextContent('2')
     expect(screen.getByLabelText('计划与持仓 7 项')).toHaveTextContent('7')

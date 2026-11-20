@@ -25,6 +25,7 @@ function setup(empty = false) {
     if (path.startsWith('/api/signals/stats')) return json({ kinds: [] })
     if (path.startsWith('/api/briefs/')) return json({ error: 'no_run' },404)
     if (path.startsWith('/api/briefs?')) return json({ briefs: [] })
+    if (path === '/api/backtest') return json({ status: 'no_run', note: '还没有回测结果', run: null, notes: [], by_kind: [], by_kind_regime: [], by_kind_industry: [], by_year: [] })
     if (path.startsWith('/api/retrospect')) return json({ empty: true, weekly: { week_start:'2026-11-09' } })
     return json({})
   })
@@ -37,7 +38,7 @@ it('default_route_opens_latest_chat', async () => {
   expect(await screen.findByText('最近一段对话')).toBeVisible()
   expect(fetcher.mock.calls.some(([url]) => url === '/api/chats/c1')).toBe(true)
 })
-it.each([['today','今日'],['account','账户'],['market','行情'],['plans','计划与持仓'],['watch','关注'],['retrospect','复盘'],['jobs','定时任务']])('view_routes_render_the_view %s', async (hash,title) => {
+it.each([['today','今日'],['account','账户'],['market','行情'],['plans','计划与持仓'],['watch','关注'],['retrospect','复盘'],['backtest','回测'],['jobs','定时任务']])('view_routes_render_the_view %s', async (hash,title) => {
   location.hash = `#${hash}`; render(Home)
   await waitFor(() => expect(document.querySelector('[data-slot="page-header"]')).toHaveTextContent(title))
 })

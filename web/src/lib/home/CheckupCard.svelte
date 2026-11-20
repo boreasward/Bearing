@@ -5,9 +5,13 @@
   import { moneyText } from '$lib/format'
   import { bringToChat } from '$lib/views/context'
   import PageCard from '$lib/views/PageCard.svelte'
+  import * as Table from '$lib/ui/table/index'
+  import DataBlock from '$lib/ui/domain/DataBlock.svelte'
+  import { createResource } from '$lib/stores/resource.svelte'
   import PlanTargets from './PlanTargets.svelte'
   import SignalStats from './SignalStats.svelte'
-  import type { WatchDetail } from './types'
+  import { plain } from './backtest-text'
+  import type { BacktestHistory, WatchDetail } from './types'
   import { STATUS_TEXT, pctText, planNotes, trendTone } from './watch-tone'
 
   // 单只股票的体检（v3.5 spec §5.9）：结论与理由、关键价位（每个都标来源）、买入计划、背景、该信号的计分。
@@ -22,6 +26,11 @@
   const hasBuySignal = $derived(checkup.signals.some(signal => BUY_KINDS.includes(signal.kind)))
   const above = $derived([...checkup.levels.above].reverse()) // 由远到近，收盘在最后
   const subline = $derived([item.industry, item.chain_note, checkup.role === 'holding' ? '持仓' : null].filter(Boolean).join(' · '))
+
+  // 这只股票自己的历史信号（v3.6 spec §5.8）：只列出来，不给胜率或平均值；一只股票的样本太少，算出来的数字没有意义。
+  const history = createResource<BacktestHistory>(() => `/api/backtest/history?ticker=${encodeURIComponent(checkup.ticker)}`)
+  const past = $derived(history.data)
+  const pastRows = $derived(past?.status === 'ok' ? (past.rows ?? []) : [])
 
   const TIER_TEXT: Record<string, string> = { favorable: '有利', neutral: '中性', unfavorable: '不利', insufficient: '样本不足' }
   const wholePct = (ratio: string | null) => (ratio === null ? '没算' : `${Math.round(Number(ratio) * 100)}%`)
@@ -136,6 +145,40 @@
         {/if}
       </dd>
     </dl>
+  </PageCard>
+
+  <PageCard title="这只股票的历史信号" tag={past?.run ? `回测截至 ${past.run.through}` : undefined}>
+    <DataBlock state={history.state === 'ready' && past && past.status !== 'ok' ? 'empty' : history.state} message={history.error || past?.note || '没有回测记录'} onRetry={() => void history.load()} skeleton="row">
+      {#if past && past.status === 'ok'}
+        {#if past.total === 0}
+          <p class="text-sm text-muted-foreground">回测区间里这只股票没有出现过买入信号</p>
+        {:else}
+          <Table.Root aria-label="历史信号">
+            <Table.Header>
+              <Table.Row>
+                <Table.Head>信号日</Table.Head>
+                <Table.Head>类型</Table.Head>
+                <Table.Head>结果</Table.Head>
+                <Table.Head class="text-right">R</Table.Head>
+                <Table.Head class="text-right">持有天数</Table.Head>
+              </Table.Row>
+            </Table.Header>
+            <Table.Body>
+              {#each pastRows as row, index (index)}
+                <Table.Row>
+                  <Table.Cell class="whitespace-nowrap tabular-nums">{row.session}</Table.Cell>
+                  <Table.Cell>{row.kinds_text.join('、')}</Table.Cell>
+                  <Table.Cell>{row.status_text}{#if row.exit_reason_text}（{row.exit_reason_text}）{/if}</Table.Cell>
+                  <Table.Cell class="text-right tabular-nums">{plain(row.r_net)}</Table.Cell>
+                  <Table.Cell class="text-right tabular-nums">{plain(row.sessions_held)}</Table.Cell>
+                </Table.Row>
+              {/each}
+            </Table.Body>
+          </Table.Root>
+          <p class="text-xs text-muted-foreground">共 {past.total} 次{#if past.total > pastRows.length}，上面是最近 {pastRows.length} 次{/if} · 回测截至 {past.run?.through}</p>
+        {/if}
+      {/if}
+    </DataBlock>
   </PageCard>
 
   <PageCard title="该信号的计分">

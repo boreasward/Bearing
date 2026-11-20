@@ -4,7 +4,7 @@ import { parseHash, hrefOf, type Route } from './router'
 const cases: [string, Route][] = [
   ['#', { kind: 'chat', chatId: null }],
   ['#chat/chat-123', { kind: 'chat', chatId: 'chat-123' }],
-  ...(['today', 'account', 'market', 'plans', 'retrospect', 'jobs'] as const)
+  ...(['today', 'account', 'market', 'plans', 'retrospect', 'backtest', 'jobs'] as const)
     .map(view => [`#${view}`, { kind: 'view', view, id: null }] as [string, Route]),
   ['#watch', { kind: 'view', view: 'watch', id: null }],
   ['#plans/12', { kind: 'view', view: 'plans', id: 12 }],

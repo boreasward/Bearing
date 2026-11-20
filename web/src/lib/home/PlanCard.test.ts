@@ -239,4 +239,23 @@ describe('PlanCard', () => {
     expect(bodies[1].confirmed).toBe(true)
     await waitFor(() => expect(onChanged).toHaveBeenCalled())
   })
+
+  it('pending and open cards fetch the backtest reference; ended cards do not', async () => {
+    const reference = { status: 'no_run', note: '还没有回测结果', run: null, kind: 'pullback_end', kind_text: '回调结束', level: null, level_text: null, optimistic: false, stats: null, control: null, others: [] }
+    const fetcher = vi.fn(async () => json(reference))
+    vi.stubGlobal('fetch', fetcher)
+    const pending = render(PlanCard, { card: PENDING })
+    expect(await screen.findByText('还没有回测结果')).toBeInTheDocument()
+    expect(fetcher).toHaveBeenCalledWith('/api/backtest/reference?plan_id=41', expect.anything())
+    // 历史参照在价位之后
+    const text = pending.container.textContent ?? ''
+    expect(text.indexOf('还没有回测结果')).toBeGreaterThan(text.indexOf('T1 $104.70'))
+    pending.unmount()
+    render(PlanCard, { card: OPEN })
+    expect(await screen.findByText('还没有回测结果')).toBeInTheDocument()
+    cleanup()
+    fetcher.mockClear()
+    render(PlanCard, { card: CLOSED })
+    expect(fetcher).not.toHaveBeenCalled()
+  })
 })

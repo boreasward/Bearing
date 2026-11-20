@@ -8,11 +8,11 @@ afterEach(cleanup)
 describe('ToolsPane', () => {
   it('lists four collapsible groups with counts and every tool', () => {
     render(ToolsPane)
-    expect(screen.getByText('助手在对话里能调用的 31 个工具')).toBeVisible()
-    for (const title of ['看数据 · 16', '计划与持仓 · 8', '账本 · 4', '关注与数据 · 3']) {
+    expect(screen.getByText('助手在对话里能调用的 32 个工具')).toBeVisible()
+    for (const title of ['看数据 · 17', '计划与持仓 · 8', '账本 · 4', '关注与数据 · 3']) {
       expect(screen.getByRole('button', { name: title })).toBeVisible()
     }
-    expect(document.querySelectorAll('code')).toHaveLength(31)
+    expect(document.querySelectorAll('code')).toHaveLength(32)
     expect(screen.getByText('get_market')).toBeVisible()
     expect(screen.getByText('watchlist_remove')).toBeVisible()
   })

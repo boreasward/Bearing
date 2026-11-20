@@ -1,4 +1,4 @@
-"""Export the 31 chat tools' successful payloads from an isolated disposable PostgreSQL schema.
+"""Export the 32 chat tools' successful payloads from an isolated disposable PostgreSQL schema.
 
 Run from the repository root with ``.venv/bin/python -m scripts.dev.export_tool_fixtures``
 and INVESTMENT_ASSISTANT_TEST_DATABASE_URL set to the documented localhost:55433 DB.
@@ -171,6 +171,9 @@ def offline_deps(directory: Path) -> AdapterDeps:
 def export(conn, output: Path, directory: Path) -> int:
     ids = seed(conn)
     conn.commit()
+    # A finished backtest run of the read-side tests' seed, for get_backtest_reference (pullback_end in 进攻 × 电子).
+    _test_module("backtest_view_support").seed_run(conn)
+    conn.commit()
     cfg = AssistantConfig(v3=V3Config(collect_workers=1, sec_workers=1))
     env = make_env(session=SESSION, now=NOW, cfg=cfg, mode="chat", agent_session="fixture-export")
     payloads = {}
@@ -256,6 +259,8 @@ def export(conn, output: Path, directory: Path) -> int:
         patch.object(chat_tools, "datetime", Clock),
     ):
         capture("ensure_data", ticker="NFLX")
+    # Last, so no earlier call's persisted number shifts.
+    capture("get_backtest_reference", kind="pullback_end", regime="risk_on", industry="电子")
     assert set(payloads) == {tool.name for tool in tool_defs("chat")}
     output.mkdir(parents=True, exist_ok=True)
     for name, data in payloads.items():

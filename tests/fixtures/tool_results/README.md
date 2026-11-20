@@ -1,6 +1,6 @@
 # Tool result snapshots
 
-These 31 JSON files contain each tool's successful `data` payload, exported through real tool dispatch against an isolated disposable PostgreSQL schema. Confirmation tools use `confirmed=true` and fixed request IDs. Plan snapshots retain every original database column. The seed holds one open holding (AAPL), one watched stock with a pullback-end signal today whose check-up is stored the way the daily job stores it (MSFT), and one pending plan (NVDA).
+These 32 JSON files contain each tool's successful `data` payload, exported through real tool dispatch against an isolated disposable PostgreSQL schema. Confirmation tools use `confirmed=true` and fixed request IDs. Plan snapshots retain every original database column. The seed holds one open holding (AAPL), one watched stock with a pullback-end signal today whose check-up is stored the way the daily job stores it (MSFT), and one pending plan (NVDA).
 
 Regenerate from the repository root with the documented disposable server on port 55433:
 

@@ -14,6 +14,7 @@
   import { get, post } from '$lib/api'
   import { moneyText } from '$lib/format'
   import { notify } from '$lib/ui/toast'
+  import PlanReference from './PlanReference.svelte'
   import PlanTargets from './PlanTargets.svelte'
   import TradeForm from './TradeForm.svelte'
   import { planNotes } from './watch-tone'
@@ -196,6 +197,7 @@
         {#if card.tranche_shares}<span class="text-xs text-muted-foreground"> · 每档卖出 {card.tranche_shares} 股</span>{/if}
       </p>
     {/if}
+    {#if card.status === 'pending' || card.status === 'open'}<PlanReference planId={card.plan_id} />{/if}
 
     {#if card.status === 'pending'}
       {#if card.valid_until}<p class="text-xs text-muted-foreground">有效至 {card.valid_until}</p>{/if}

@@ -15,6 +15,7 @@
   import PlansView from '$lib/views/PlansView.svelte'
   import WatchView from '$lib/views/WatchView.svelte'
   import RetrospectView from '$lib/views/RetrospectView.svelte'
+  import BacktestView from '$lib/views/BacktestView.svelte'
   import JobsView from '$lib/views/JobsView.svelte'
   import SettingsSheet from '$lib/home/SettingsSheet.svelte'
   let hash = $state(location.hash)
@@ -23,7 +24,7 @@
   let recentChatId = $state<string | null>(null)
   const chatId = $derived(route.kind === 'chat' ? route.chatId ?? chatRows[0]?.chat_id ?? null : recentChatId ?? chatRows[0]?.chat_id ?? null)
   const session = $derived(new URLSearchParams(hash.split('?')[1] ?? '').get('session'))
-  const titles: Record<ViewName, string> = { today:'今日', account:'账户', market:'行情', plans:'计划与持仓', watch:'关注', retrospect:'复盘', jobs:'定时任务' }
+  const titles: Record<ViewName, string> = { today:'今日', account:'账户', market:'行情', plans:'计划与持仓', watch:'关注', retrospect:'复盘', backtest:'回测', jobs:'定时任务' }
   const title = $derived(route.kind === 'view' ? titles[route.view] : chatRows.find(row => row.chat_id === chatId)?.title || '新对话')
   let settingsOpen = $state(false)
   let shell: Shell | undefined = $state()
@@ -71,6 +72,7 @@
       {:else if route.view === 'plans'}<PlansView id={route.id} />
       {:else if route.view === 'watch'}<WatchView ticker={route.id} />
       {:else if route.view === 'retrospect'}<RetrospectView />
+      {:else if route.view === 'backtest'}<BacktestView />
       {:else if route.view === 'jobs'}<div class="p-4"><JobsView /></div>{/if}
     {/if}
   {/snippet}

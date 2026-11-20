@@ -16,6 +16,7 @@ export const TOOL_CATALOG: Record<ToolName, { group: ToolGroupKey; write: ToolWr
   get_watchlist: { group: 'read', write: 'none', summary: '关注名单一览：每只股票（含持仓）的行业、趋势、今天的信号或指令、离最近上下关键价位的距离与计划编号。' },
   get_checkup: { group: 'read', write: 'none', summary: '单只股票当天的体检：趋势与理由、上下关键价位、买入与持仓信号、估值、财报与行业背景。' },
   get_signal_stats: { group: 'read', write: 'none', summary: '信号计分：每种信号出现过几次，5、10、20 个交易日后的上涨次数与平均涨跌；不足 10 次标样本不足。' },
+  get_backtest_reference: { group: 'read', write: 'none', summary: '一种买入信号（或某只股票当天的信号）在历史回测里的表现：样本数、胜率、每笔平均 R、盈亏比，与对照比高多少，并写明分组层级与回测截止日。' },
   get_coverage: { group: 'read', write: 'none', summary: '各类数据当天的覆盖率与缺日线的股票，用来判断数据够不够用。' },
   get_price_bars: { group: 'read', write: 'none', summary: '某只股票最近若干根日线：开高低收与成交量。' },
   get_indicators: { group: 'read', write: 'none', summary: '某只股票当天的指标：收盘、均线、相对强度等。' },

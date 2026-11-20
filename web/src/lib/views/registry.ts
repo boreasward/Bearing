@@ -12,7 +12,7 @@ import TradeCard from './cards/TradeCard.svelte'
 
 export type CallMeta = { tool: string; ref: string | null; session: string | null; calledAt: string | null; write?: 'written' | 'preview' | 'replayed' }
 export type ViewEntry = { component: Component<{ data: unknown; meta: CallMeta }>; title(data: unknown): string }
-export const TOOL_NAMES = ["cancel_plan", "compute_plan_levels", "confirm_stop_order", "ensure_data", "get_account", "get_agenda", "get_checkup", "get_concept", "get_coverage", "get_earnings", "get_filings", "get_fundamentals", "get_indicators", "get_market", "get_news", "get_plans", "get_positions", "get_price_bars", "get_signal_stats", "get_watchlist", "raise_stop", "record_cash_flow", "record_equity", "record_trade", "save_holding_review", "save_plan", "save_summary", "save_verdict", "void_record", "watchlist_add", "watchlist_remove"] as const
+export const TOOL_NAMES = ["cancel_plan", "compute_plan_levels", "confirm_stop_order", "ensure_data", "get_account", "get_agenda", "get_backtest_reference", "get_checkup", "get_concept", "get_coverage", "get_earnings", "get_filings", "get_fundamentals", "get_indicators", "get_market", "get_news", "get_plans", "get_positions", "get_price_bars", "get_signal_stats", "get_watchlist", "raise_stop", "record_cash_flow", "record_equity", "record_trade", "save_holding_review", "save_plan", "save_summary", "save_verdict", "void_record", "watchlist_add", "watchlist_remove"] as const
 export type ToolName = typeof TOOL_NAMES[number]
 
 export const REGISTRY: Record<ToolName, ViewEntry> = {
@@ -22,6 +22,7 @@ export const REGISTRY: Record<ToolName, ViewEntry> = {
   ensure_data: { component: GenericCard, title: () => TOOL_LABELS.ensure_data },
   get_account: { component: AccountCard, title: () => TOOL_LABELS.get_account },
   get_agenda: { component: AgendaCard, title: () => TOOL_LABELS.get_agenda },
+  get_backtest_reference: { component: GenericCard, title: () => TOOL_LABELS.get_backtest_reference },
   get_checkup: { component: GenericCard, title: () => TOOL_LABELS.get_checkup },
   get_concept: { component: GenericCard, title: () => TOOL_LABELS.get_concept },
   get_coverage: { component: GenericCard, title: () => TOOL_LABELS.get_coverage },

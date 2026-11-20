@@ -1,9 +1,19 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, within } from '@testing-library/svelte'
 import CheckupCard from './CheckupCard.svelte'
 import { CHECKUP, DETAIL, PLAN } from './watch-fixtures'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+const stubHistory = (body: unknown) => {
+  const fetcher = vi.fn(async () => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } }))
+  vi.stubGlobal('fetch', fetcher)
+  return fetcher
+}
+const RUN = { id: 1, through: '2026-11-19', stale: false }
 
 describe('CheckupCard', () => {
   it('lists reasons and key levels with their source', () => {
@@ -101,5 +111,36 @@ describe('CheckupCard', () => {
   it('shows the scoring of the signal kinds on the stock', () => {
     render(CheckupCard, { detail: DETAIL })
     expect(screen.getByRole('region', { name: '该信号的计分' })).toHaveTextContent('样本不足')
+  })
+
+  it('lists the stock\'s own historical signals with a count, and no rate or average', async () => {
+    const fetcher = stubHistory({
+      status: 'ok', note: null, run: RUN, total: 14,
+      rows: [
+        { session: '2025-06-03', kinds_text: ['整理突破'], status: 'exited', status_text: '已结束', r_net: '-1.03', sessions_held: 4, exit_reason_text: '初始止损' },
+        { session: '2025-03-11', kinds_text: ['回调结束', '整理突破'], status: 'unfinished', status_text: '进行中', r_net: null, sessions_held: null, exit_reason_text: null },
+      ],
+    })
+    render(CheckupCard, { detail: DETAIL })
+    const block = await screen.findByRole('region', { name: '这只股票的历史信号' })
+    await within(block).findByRole('table')
+    expect(fetcher).toHaveBeenCalledWith('/api/backtest/history?ticker=AAAA', expect.anything())
+    const rows = within(block).getAllByRole('row').slice(1).map(row => row.textContent?.replace(/\s+/g, ' ').trim())
+    expect(rows).toEqual(['2025-06-03 整理突破 已结束（初始止损） -1.03 4', '2025-03-11 回调结束、整理突破 进行中 — —'])
+    expect(block).toHaveTextContent('共 14 次，上面是最近 2 次 · 回测截至 2026-11-19')
+    expect(block.textContent).not.toMatch(/胜率|平均/)
+  })
+
+  it('says so when the stock was replayed but never fired a buy signal', async () => {
+    stubHistory({ status: 'ok', note: null, run: RUN, total: 0, rows: [] })
+    render(CheckupCard, { detail: DETAIL })
+    expect(await screen.findByText('回测区间里这只股票没有出现过买入信号')).toBeInTheDocument()
+    expect(screen.queryByRole('table', { name: '历史信号' })).toBeNull()
+  })
+
+  it('shows the note when the last run does not contain the stock', async () => {
+    stubHistory({ status: 'insufficient', note: '上次回测不含这只股票，重跑后才有', run: RUN, total: 0, rows: [] })
+    render(CheckupCard, { detail: DETAIL })
+    expect(await screen.findByText('上次回测不含这只股票，重跑后才有')).toBeInTheDocument()
   })
 })
