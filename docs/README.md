@@ -8,7 +8,7 @@ v3 重做进行中。旧系统（v2）已在 2026-11-06 移除，仓库里是 v3
 
 | 文档 | 内容 |
 | --- | --- |
-| [roadmap.md](roadmap.md) | v3 路线：一句目标、spec §15.6 第 0–5 步与状态，之后的第 6–10 步（v3.2 至 v3.5）；直接修改维护 |
+| [roadmap.md](roadmap.md) | v3 路线：一句目标、spec §15.6 第 0–5 步与状态，之后的第 6–11 步（v3.2 至 v3.6）；直接修改维护 |
 | [specs/2026-11-05-agent-first-rebuild-design.md](specs/2026-11-05-agent-first-rebuild-design.md) | v3 设计：agent 入口与每日简报、规则草稿、MCP 工具面、页面服务与对话、保留与删除 |
 | [plans/2026-11-05-v3-facts-and-tools.md](plans/2026-11-05-v3-facts-and-tools.md) | v3 第一阶段实施 plan：文档归档、Pi 无人值守可行性验证、事实层与工具面 |
 | [specs/2026-11-06-v2-removal-design.md](specs/2026-11-06-v2-removal-design.md)、[plans/2026-11-06-v2-removal.md](plans/2026-11-06-v2-removal.md) | 提前移除 v2（v3 第 5 步）的设计与实施 plan：保留什么、删什么、迁移 033、与 v3 设计的出入 |
@@ -25,6 +25,8 @@ v3 重做进行中。旧系统（v2）已在 2026-11-06 移除，仓库里是 v3
 | [plans/2026-11-12-v3.4-phase2-a-share-data-and-rules.md](plans/2026-11-12-v3.4-phase2-a-share-data-and-rules.md) | v3.4 阶段二实施 plan（**已撤销**，文件保留在 `plans/`）：A 股的数据来源与日线口径、交易制度差异、人民币钱袋、A 股每日任务与「明天开盘前」、迁移 038 |
 | [specs/2026-11-19-v3.5-watchlist-checkup-design.md](specs/2026-11-19-v3.5-watchlist-checkup-design.md) | v3.5 设计：关注名单、每日体检（趋势状态与关键价位、五个信号、背景）、买入计划只来自买入信号、持仓三个目标位与止损、信号计分、页面与工具、迁移 040 与上线；§7 是起草时替用户做的 16 条决定 |
 | [plans/2026-11-19-v3.5-watchlist-checkup.md](plans/2026-11-19-v3.5-watchlist-checkup.md) | v3.5 实施 plan：迁移与仓储、纯函数层、编排与 API、前端、收尾；代码与测试已落地，上线五步未执行 |
+| [specs/2026-11-20-v3.6-backtest-design.md](specs/2026-11-20-v3.6-backtest-design.md) | v3.6 设计（2026-11-20 用户批准，未开工）：三种买入信号的历史重放、假设计划与推演、对照组、按信号类型 × 市场环境 × 行业的汇总与回退、展示的四处、迁移 041 与上线；§7 是起草时替用户做的 19 条决定 |
+| [plans/2026-11-20-v3.6-backtest.md](plans/2026-11-20-v3.6-backtest.md) | v3.6 实施 plan：纯函数层、迁移与仓储、补数据与运行、读侧与接口、前端、收尾；未开工 |
 | [specs/2026-11-19-a-share-removal-design.md](specs/2026-11-19-a-share-removal-design.md) | v3.3.2 设计：A 股与市场档案移除——整体恢复到 v3.3.0 + v3.3.1 修复、保留的文件、迁移 039 与保护、上线五步 |
 | [plans/2026-11-19-a-share-removal.md](plans/2026-11-19-a-share-removal.md) | v3.3.2 实施 plan：恢复代码树、迁移 039 与测试、文档、收尾；代码与测试已落地，上线五步未执行 |
 | [operations/](operations/) | 运维文档：本机服务（外壳与页面接口）、每日任务、迁移与备份、v3 事实任务与工具面、Pi 无人值守 |
