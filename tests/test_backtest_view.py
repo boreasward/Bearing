@@ -159,6 +159,17 @@ def test_a_changed_cost_or_holding_parameter_also_hides_the_numbers(v3_tx):
     assert ref(v3_tx, cfg=same)["status"] == "ok"  # 0.0005 and "0.0005", 2 and 2.0 are the same value
 
 
+def test_a_run_made_with_the_old_fill_rule_is_stale(v3_tx):
+    for key, value in (("zone_fill", None), ("zone_fill", False)):
+        params = {name: val for name, val in run_params().items() if name != "zone_fill"}
+        if value is not None:
+            params["zone_fill"] = value
+        seed_run(v3_tx, params=params)
+        assert ref(v3_tx)["status"] == "stale_params", (key, value)
+    seed_run(v3_tx)
+    assert ref(v3_tx)["status"] == "ok"
+
+
 def test_min_sample_and_the_sampling_parameters_are_part_of_the_params_check(v3_tx):
     seed_run(v3_tx)
     for backtest in (

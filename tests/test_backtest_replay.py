@@ -361,6 +361,45 @@ def test_a_signal_plan_has_no_shares_and_the_daily_levels():
     assert plan["valid_until"] == bars[day["index"] + 5]["price_date"]
 
 
+def test_every_filled_trade_fills_inside_its_zone_with_positive_risk():
+    checked = 0
+    for seed in SEEDS:
+        bars = walk_bars(seed)
+        for row in _trades(bars) + _controls(bars):
+            if row["fill_price"] is None:
+                continue
+            levels = row["levels"]
+            assert levels["entry_low"] <= row["fill_price"] <= levels["entry_high"], row["session"]
+            assert row["fill_price"] - levels["stop"] > 0, row["session"]
+            checked += 1
+    assert checked > 10
+
+
+def _gap_walk(*, high):
+    """Signal bar 40 (zone 99–101, stop 85), then a gap down to ~90 for the whole window; ``high`` is the high of the
+    first bar after the signal."""
+    closes = [100] * 41 + [90] * 19
+    highs = [101] * 41 + [high] + [91] * 18
+    lows = [99] * 41 + [89] * 19
+    bars = make_bars(closes, highs=highs, lows=lows, opens=[100] * 41 + [90] * 19)
+    plan = {"session": bars[40]["price_date"], "valid_until": bars[45]["price_date"], "entry_low": D("99"),
+            "entry_high": D("101"), "stop": D("85"), "initial_stop": D("85"), "target1": D("110"),
+            "target2": D("120"), "target3": D("130")}
+    context = day_context(bars, SIGNAL)
+    return bars, backtest._walk(bars, {"index": 40}, plan, context, PARAMS)
+
+
+def test_a_gap_down_below_the_zone_is_not_filled_at_the_open():
+    _, result = _gap_walk(high=91)
+    assert (result["status"], result["reason"]) == ("not_filled", "never_in_zone")
+    assert result["fill_price"] is None
+
+
+def test_a_gap_down_whose_high_reaches_the_zone_fills_at_entry_low():
+    bars, result = _gap_walk(high=99.5)
+    assert result["fill_session"] == bars[41]["price_date"] and result["fill_price"] == D("99")
+
+
 # ---------------------------------------------------------------- the control group
 
 def _signal_days(bars):

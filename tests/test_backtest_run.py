@@ -93,6 +93,7 @@ def test_run_writes_trades_and_a_summary(v3_tx, seeded):
     assert done["params"]["start"] == START.isoformat() and done["params"]["pool_size"] == 6
     assert done["params"]["signals"]["swing_k"] == str(sp.swing_k) and done["params"]["hold_cap"] == 252
     assert done["params"]["slippage"] == "0.0005" and done["params"]["valid_sessions"] == 5
+    assert done["params"]["zone_fill"] is True
     assert (done["params"]["min_sample"], done["params"]["control_per_year"], done["params"]["control_seed"]) == (
         3, 4, 20261120)  # fmt: skip
     assert visible_run(v3_tx, CFG, today=date.today())[1] == "ok"  # what a run records is what the reader compares

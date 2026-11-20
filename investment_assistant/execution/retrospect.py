@@ -152,7 +152,9 @@ def deviation_tags(*, plan: dict, events: list[dict], trades: list[dict], bars: 
     return tags
 
 
-def hypothetical(*, plan: dict, bars: list[dict], context, max_sessions: int | None = None) -> dict:
+def hypothetical(
+    *, plan: dict, bars: list[dict], context, max_sessions: int | None = None, zone_fill: bool = False
+) -> dict:
     """「如果照做会怎样」（spec §5.3）：有效期窗口内按 ``low ≤ entry_high`` 成交（价 ``min(open, entry_high)``），
     收盘跌破止损先于成交 → 未成交；成交后逐日用 ``plan_line.holding_check`` 推演分批出场：目标位的三分之一与
     趋势破坏的剩余全部都在下一根日线开盘卖出，``stop_hit`` 当天按 ``min(open, 当日生效止损)`` 卖出剩余；
@@ -165,7 +167,12 @@ def hypothetical(*, plan: dict, bars: list[dict], context, max_sessions: int | N
     结果另带 ``sells``（每一笔卖出 ``{"session", "price", "shares", "reason"}``，股数合计等于总股数；进行中的剩余
     按最后收盘记一笔，``reason`` 为 None）与 ``stage``（到过第几个目标位）。``void_session`` 是成交前收盘跌破止损的那一天
     （每日流程在这天作废计划），其他情况 None。``max_sessions`` 给了的话，成交后持有满这么多个交易日仍未结束，
-    当天收盘卖出剩余，状态 ``exited``、原因 ``cap``。"""
+    当天收盘卖出剩余，状态 ``exited``、原因 ``cap``。
+
+    ``zone_fill``（缺省关，每周复盘照旧）给回测用：只有进过入场区间的那一天才成交（``low ≤ entry_high`` 且
+    ``high ≥ entry_low``，与 ``touched_zone`` 同一读法），成交价是开盘价夹进区间——``min(max(open, entry_low),
+    entry_high)``，所以跳空落在区间下方不会在区间下沿之下成交。没进区间的那天不成交，「收盘跌破止损先于成交」
+    照旧对它生效。成交之后的一切不变。"""
     result: dict = {
         "status": None,
         "reason": None,
@@ -188,8 +195,13 @@ def hypothetical(*, plan: dict, bars: list[dict], context, max_sessions: int | N
             continue
         if bar["price_date"] > end:
             break
-        if bar["low"] <= plan["entry_high"]:
-            result["fill_session"], result["fill_price"] = bar["price_date"], min(bar["open"], plan["entry_high"])
+        if zone_fill:
+            fills = bar["low"] <= plan["entry_high"] and bar["high"] >= plan["entry_low"]
+            price = min(max(bar["open"], plan["entry_low"]), plan["entry_high"])
+        else:
+            fills, price = bar["low"] <= plan["entry_high"], min(bar["open"], plan["entry_high"])
+        if fills:
+            result["fill_session"], result["fill_price"] = bar["price_date"], price
             fill_index = index
             break
         if plan.get("stop") is not None and bar["close"] < plan["stop"]:

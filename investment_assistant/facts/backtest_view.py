@@ -3,7 +3,8 @@
 Everything here reads only the last run that finished ``done`` and degrades quietly: before migration 041 has run, or
 before any run exists, every view answers ``no_run`` and raises nothing (the daily job calls this while it renders
 the brief). A run whose recorded parameters differ from the current configuration is not shown (``stale_params``):
-the numbers would belong to rules that are no longer the rules.
+the numbers would belong to rules that are no longer the rules. That includes a run made before the zone fill (no
+``zone_fill`` in its parameters).
 
 All four views are plain JSON-ready dicts: ratios, prices and R are strings, counts are integers, a missing value is
 None, dates are ISO strings. The shapes are the plan's interface contract."""
@@ -79,6 +80,8 @@ def _params_match(params: dict, cfg: AssistantConfig) -> bool:
         "control_seed": cfg.backtest.control_seed,
         "start": first_session(date.fromisoformat(cfg.backtest.start)).isoformat(),
     }
+    if params.get("zone_fill") is not True:  # a run made with the old fill rule (below the zone) is not shown
+        return False
     return all(key in params and _same(params[key], value) for key, value in scalars.items())
 
 

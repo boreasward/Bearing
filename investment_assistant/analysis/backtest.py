@@ -7,6 +7,9 @@ the 320 bars ending at ``t`` (the window the daily flow reads), but are taken fr
 A trade row has the shape of the plan's interface contract with Python types (``date``, ``Decimal``, ``int``, ``None``;
 the repository turns them into JSON); ``regime`` / ``industry`` / ``industry_tier`` are added by the caller, who knows
 the pool.
+
+A plan fills only on a day the price was inside its entry zone, at the open clamped into the zone (``hypothetical``'s
+``zone_fill``); a gap that opens below the zone is not a fill, since nobody following the plan buys there.
 """
 from __future__ import annotations
 
@@ -275,9 +278,11 @@ def _skipped() -> dict:
 
 def _walk(bars: list[dict], day: dict, plan: dict, context, params: BacktestParams) -> dict:
     """The plan through ``hypothetical()``: bars from 399 before the signal day to the end of the data, at most
-    ``hold_cap`` sessions held."""
+    ``hold_cap`` sessions held. The fill is the zone fill: a plan fills only on a day the price was in its entry zone,
+    at the open clamped into the zone, so a gap below the zone is no fill."""
     return hypothetical(
-        plan=plan, bars=bars[max(0, day["index"] - PRIOR_BARS):], context=context, max_sessions=params.hold_cap
+        plan=plan, bars=bars[max(0, day["index"] - PRIOR_BARS):], context=context, max_sessions=params.hold_cap,
+        zone_fill=True,
     )
 
 

@@ -325,6 +325,51 @@ def test_hypothetical_fill_then_initial_stop_gap_exit():
     }
 
 
+def test_hypothetical_default_fills_below_the_zone_at_the_open():
+    """没给 zone_fill：跳空低于区间也在 min(open, entry_high) 成交（每周复盘的老读法不变）。"""
+    bars = [_bar(date(2026, 11, 3), open_="31.40", high="31.70", low="31.30", close="31.50")]
+    out = retrospect.hypothetical(plan=_plan(status="expired"), bars=bars, context=no_signals)
+    assert out["fill_session"] == date(2026, 11, 3) and out["fill_price"] == D("31.40")
+
+
+def test_zone_fill_a_gap_below_the_zone_that_never_comes_back_is_not_filled():
+    bars = [
+        _bar(date(2026, 11, day), open_="31.40", high="31.70", low="31.30", close="31.50")
+        for day in (3, 4, 5, 6)  # entirely under entry_low 31.80, closes above the stop 31.20
+    ]
+    out = retrospect.hypothetical(plan=_plan(status="expired"), bars=bars, context=no_signals, zone_fill=True)
+    assert (out["status"], out["reason"]) == ("not_filled", "never_in_zone")
+    assert out["fill_session"] is None and out["void_session"] is None
+
+
+def test_zone_fill_open_below_the_zone_with_the_high_reaching_in_fills_at_entry_low():
+    bars = [_bar(date(2026, 11, 3), open_="31.40", high="31.90", low="31.30", close="31.80")]
+    out = retrospect.hypothetical(plan=_plan(status="expired"), bars=bars, context=no_signals, zone_fill=True)
+    assert out["fill_session"] == date(2026, 11, 3) and out["fill_price"] == D("31.80")
+
+
+def test_zone_fill_open_inside_the_zone_fills_at_the_open():
+    bars = [_bar(date(2026, 11, 3), open_="31.95", high="32.30", low="31.70", close="32.00")]
+    out = retrospect.hypothetical(plan=_plan(status="expired"), bars=bars, context=no_signals, zone_fill=True)
+    assert out["fill_price"] == D("31.95")
+
+
+def test_zone_fill_open_above_the_zone_with_the_low_reaching_in_fills_at_entry_high():
+    bars = [_bar(date(2026, 11, 3), open_="32.60", high="32.70", low="32.00", close="32.20")]
+    out = retrospect.hypothetical(plan=_plan(status="expired"), bars=bars, context=no_signals, zone_fill=True)
+    assert out["fill_price"] == D("32.10")
+
+
+def test_zone_fill_a_bar_below_the_zone_closing_under_the_stop_voids_the_plan():
+    bars = [
+        _bar(date(2026, 11, 3), open_="32.50", high="32.80", low="32.30", close="32.60"),
+        _bar(date(2026, 11, 4), open_="31.10", high="31.50", low="30.80", close="31.00"),
+    ]
+    out = retrospect.hypothetical(plan=_plan(status="invalidated"), bars=bars, context=no_signals, zone_fill=True)
+    assert (out["status"], out["reason"]) == ("not_filled", "close_below_stop")
+    assert out["fill_session"] is None and out["void_session"] == date(2026, 11, 4)
+
+
 def test_hypothetical_close_below_stop_before_fill():
     bars = [_bar(date(2026, 11, 3), open_="32.50", high="32.60", low="32.40", close="31.00")]
     out = retrospect.hypothetical(plan=_plan(status="invalidated"), bars=bars, context=no_signals)

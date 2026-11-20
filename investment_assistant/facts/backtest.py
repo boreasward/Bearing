@@ -49,6 +49,7 @@ def _record(cfg: AssistantConfig, params: BacktestParams, info: dict, start: dat
         "pool_size": len(info["tickers"]),
         "min_sample": cfg.backtest.min_sample,
         "signals": {key: str(value) for key, value in dataclasses.asdict(signal_params(cfg)).items()},
+        "zone_fill": True,  # the fill rule: only inside the entry zone; a run without it used the old rule
     }
     for field in dataclasses.fields(params):
         value = getattr(params, field.name)

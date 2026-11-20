@@ -23,7 +23,7 @@ def run_params(cfg: AssistantConfig | None = None) -> dict:
         "min_sample": cfg.backtest.min_sample,
         "signals": {key: str(value) for key, value in dataclasses.asdict(signal_params(cfg)).items()},
         "slippage": "0.0005", "hold_cap": cfg.backtest.hold_cap, "control_per_year": 4, "control_stop_atr": "2.0",
-        "control_seed": 20261120, "valid_sessions": cfg.v3.valid_sessions, "window": 320,
+        "control_seed": 20261120, "valid_sessions": cfg.v3.valid_sessions, "window": 320, "zone_fill": True,
     }  # fmt: skip
 
 
