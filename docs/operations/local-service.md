@@ -4,7 +4,7 @@
 
 ## 当前状态
 
-**v3.5（关注名单与趋势体检）的代码与测试已在 `main`（2026-11-19），尚未上线：没有备份、没有对真实库执行迁移 040、没有重建 `web/dist`、没有重载页面服务，每一步需用户单独授权，见 [v3.5 上线五步](#v35-上线五步未执行)。** 在上线之前，常驻的页面服务进程仍是重载时的代码（v3.3.2 的页面与接口）；但页面对话每轮会从磁盘起新的工具面进程，磁盘上已是 v3.5 的代码，与未迁移的真实库对不上，所以上线之前页面对话里的工具可能报错。下面这一段是 v3.3.2 上线时的状态，原文保留。
+**v3.5（关注名单与趋势体检）2026-11-20 上线：迁移 040 执行后 `npm run build` 重建 `web/dist`、`launchctl kickstart -k` 重启服务（09:48，pid 58777），首页 200、`/api/account` 与操作前只差总仓位上限（60% → 80%）、`/api/research` 404、左栏有「关注」页；执行记录见 [migrations-and-backup.md](migrations-and-backup.md#040-与-v35-上线第-1-3-步已执行第-4-步待定时任务完成)。** 页面对话重载后还没有实际发一轮确认。
 
 **服务在运行（v3.3 已于 2026-11-11 上线：迁移 037 已执行、页面服务已重载，观察中，见下文 [v3.3 上线五步](#v33-上线五步第-1-4-步已执行第-5-步观察中)）。** 2026-11-06 移除 v2 之前曾 `launchctl bootout` 停掉旧服务；2026-11-07 v3.1 上线时经用户授权重新 `bootstrap`，页面与 `/api/...` 接口在 `http://127.0.0.1:8787/` 对外。2026-11-09 v3.2 上线：迁移 035 执行后 `npm run build` 重建 `web/dist`、`launchctl kickstart -k` 重启服务；冒烟时 `/api/research`（两组）、`/api/research/{id}`（不存在 404 `unknown_research`）、`/api/retrospect`（空库 `empty` 为真、周界 2026-11-02–11-06）与非法参数的 400 都符合契约，首页「研究」「复盘」两块渲染、控制台无错误。同日 v3.2.1 上线：迁移 036 执行后重建 `web/dist` 并 `kickstart -k` 重启，首页换成三栏工作台；执行记录见下文 [v3.2.1 上线四步](#v321-上线四步2026-11-09-已执行)。2026-11-10 v3.2.2 上线：重建 `web/dist` 并 `kickstart -k` 重启，「今日」「账户」换成卡片、抽屉加「工具」面板；执行记录见下文 [v3.2.2 上线两步](#v322-上线两步2026-11-10-已执行)。v3.4（多市场与 A 股）已于 2026-11-19 撤销：v3.3.2 当天上线，迁移 039 执行后 `npm run build` 重建 `web/dist`、`launchctl kickstart -k` 重启服务（13:35，pid 72276），首页 200、`/api/account` 与操作前逐字节相同、`/api/markets` 404、顶栏没有市场开关；执行记录见 [migrations-and-backup.md](migrations-and-backup.md#039-与-v332-上线五步前四步已执行第五步观察中)。重载之前约一小时（12:32–13:35）页面对话拿不到工具（旧进程给工具面传 `--market`，磁盘上恢复后的工具面不认），已随重载结束。
 每日任务另有一个 LaunchAgent `local.investment-assistant.daily`（同日安装，见 [daily-run.md](daily-run.md)）；两者的 `INVESTMENT_ASSISTANT_RUNTIME_BASE` 都是 `~/Library/Application Support/investment-assistant`，共用其下的 `pi.lock`。
@@ -43,7 +43,7 @@
 
 ## v3.5 上线五步（未执行）
 
-依据 [v3.5 设计](../specs/2026-11-19-v3.5-watchlist-checkup-design.md) §5.10 与 [实施 plan](../plans/2026-11-19-v3.5-watchlist-checkup.md) 的「上线」一节；每一步需用户单独授权，子代理不执行。步骤全文（备份、迁移 040、前后行数核对、对真实库现状的核对、回滚）与执行记录在 [migrations-and-backup.md](migrations-and-backup.md#040-与-v35-上线需用户逐步授权未执行)，这里只写与本机服务有关的两步：
+依据 [v3.5 设计](../specs/2026-11-19-v3.5-watchlist-checkup-design.md) §5.10 与 [实施 plan](../plans/2026-11-19-v3.5-watchlist-checkup.md) 的「上线」一节；每一步需用户单独授权，子代理不执行。步骤全文（备份、迁移 040、前后行数核对、对真实库现状的核对、回滚）与执行记录在 [migrations-and-backup.md](migrations-and-backup.md#040-与-v35-上线第-1-3-步已执行第-4-步待定时任务完成)，这里只写与本机服务有关的两步：
 
 3. **重建前端并重载页面服务**（迁移 040 执行之后）：`cd web && npm run build`，`launchctl kickstart -k gui/$(id -u)/local.investment-assistant`。核对：首页 200；顶栏入口有「关注」、没有「研究」；`#watch` 能列出名单上每只股票的体检；账户数字与上线前的快照一致，总仓位上限显示 80%；页面的「工具」面板列出 31 个工具；对话里 `get_watchlist` 能调到。
 4. **手动跑一次事实任务**：`.venv/bin/python -m investment_assistant.facts run`，名单上每只股票都有体检、草稿的标题齐全（草稿九个标题：「一句话」由 agent 写、只在最终简报里，「今日操作」只在有操作时出现，见 [CHANGELOG](../../CHANGELOG.md) 3.5.0 实施记录第 11 条）；不调模型。

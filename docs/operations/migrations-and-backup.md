@@ -571,9 +571,9 @@ find "$HOME/Library/Application Support/investment-assistant" -maxdepth 2 -name 
 | 4. 清理仓库之外的 A 股产物 | 2026-11-19 下午，先列给用户看、用户授权（「授权删除」）后删除 4 个文件（约 36 KB）及其空目录：`.local/cn-workbench/names.json`、`.local/cn-workbench/universe/2026-11-12.json`、`.local/cn-workbench/universe/2026-11-13.json`、运行目录下的 `briefs/cn/2026-11-12.draft.md`。删除后 `.local/cn-workbench/` 与 `briefs/cn/` 都不存在，运行目录下搜不到名为 `cn` 的目录；`~/Library/LaunchAgents` 里只有 `local.investment-assistant.plist` 与 `local.investment-assistant.daily.plist`。`.venv` 里的 `baostock`、`xlrd`、`openpyxl` 没有卸载（留着无害） |
 | 5. 观察 | 进行中：等下一次美股定时简报（2026-11-20 11:30） |
 
-## 040 与 v3.5 上线（需用户逐步授权，未执行）
+## 040 与 v3.5 上线（第 1–3 步已执行，第 4 步待定时任务完成）
 
-**状态：v3.5.0 的代码与测试已在 `main`（2026-11-19）；迁移 040 没有在真实库执行，没有备份，没有重建 `web/dist`，没有重载页面服务。下面五步每一步需用户单独授权，子代理与脚本不得代做；每做完一步，把结果记进本节末的「执行记录」。** 依据 [v3.5 设计](../specs/2026-11-19-v3.5-watchlist-checkup-design.md) §5.10 与 [实施 plan](../plans/2026-11-19-v3.5-watchlist-checkup.md) 的「上线」一节（下文照抄）。
+**状态：2026-11-20 经用户授权（「1–4 步一并授权」）做了账户快照与第 1–3 步，核对通过；第 4 步手动事实任务因当天日线还没发布而出了错误运行（见执行记录），改由当天 11:30 的定时任务完成第一次真实运行；第 5 步观察中。下面的步骤说明写于执行之前，原文保留。** 依据 [v3.5 设计](../specs/2026-11-19-v3.5-watchlist-checkup-design.md) §5.10 与 [实施 plan](../plans/2026-11-19-v3.5-watchlist-checkup.md) 的「上线」一节（下文照抄）。
 
 **迁移 040 执行之前，`main` 上的代码与真实库的表结构对不上**（缺 `v3_checkups`、`v3_signals` 与 `v3_plans` 的新列）：不要在迁移之前把页面服务重载到这份代码，也不要让定时任务从这个工作树运行；数据库测试同样只能指向一次性测试库。
 
@@ -610,16 +610,16 @@ find "$HOME/Library/Application Support/investment-assistant" -maxdepth 2 -name 
 
 **上线之后与旧数据的关系**：三份有效计划的第二、第三目标位是转换补出来的（来源写「风险的 3 倍」「风险的 4 倍」），第一目标位沿用原目标；止损不动，之后按新规则逐日走。用户说过可能先清仓，那样这条用不上。
 
-**执行记录**（尚无；每步执行后在此追加一行：日期时间、授权原话、结果与核对）
+**执行记录（2026-11-20 北京时间 09:47–09:51，用户授权「1–4 步一并授权」）**
 
 | 步骤 | 结果 |
 | --- | --- |
-| 之前：账户快照 | 未执行 |
-| 1. 整库备份 | 未执行 |
-| 2. 执行迁移 040 | 未执行 |
-| 3. 重建前端并重载 | 未执行 |
-| 4. 手动跑一次事实任务 | 未执行 |
-| 5. 观察 | 未开始 |
+| 之前：账户快照 | 09:47 `GET /api/account` 200，存为 `.local/v3/before-040-account.json`（2,123 字节）。没有每日任务或 `facts run` 在跑。运行配置 `config/local.json` 只有 `filings`、`sec_monitor`、`watchlist` 三节，没有写 `workbench.total_cap`，用新默认值 0.8 |
+| 1. 整库备份 | `.local/v3/backup-before-040.dump`（17,155,699 字节，sha256 `be886ed680e28ef7adc006aa55dc067a5575c08aafe831a677127a837f815008`）；`pg_restore --list` 可读，清单存为 `backup-before-040.list`，`public` 的表数据 31 项 |
+| 2. 执行迁移 040 | 用 `PGOPTIONS='-c lock_timeout=10s'` 执行，输出 `{"applied": ["040_v3_5_watch_checkup.sql"], "count": 1}`（`.local/v3/migrate-040.txt`）。行数前后（`before-040.txt`、`after-040.txt`）：计划 8、成交 6、计划事件 40、出入金 2、关注名单 8、研究 2、日线 42,681 均不变；研究事件 4 → 5；`schema_migrations` 39 → 40。三份有效计划补上第二、第三目标位，来源「原目标 / 风险的 3 倍 / 风险的 4 倍」，`stop` 与 `target1` 不变、`stage` 0：GILD 188.98 / 200.02 / 211.07，FER 68.63 / 72.25 / 75.87，REGN 1114.45 / 1192.80 / 1271.14。SNDK 的研究改为已放弃（理由「并入关注名单（v3.5）」），名单项仍是 `active`、已有理由不变。`v3_checkups`、`v3_signals` 两张表已建。执行前那条逐份计划的查询因 `trailing` 是保留字写错没跑成，执行前的价位以前一天的只读核对与备份为准 |
+| 3. 重建前端并重载 | 09:48 `npm run build` 成功；`launchctl kickstart -k` 后 `state = running`、pid 58777；首页 200；`/api/account` 与快照只差总仓位上限一项（`cap` 0.6 → 0.8、`room` 247.07 → 2035.00），其余逐字相同；`/api/research` 404；`/api/watchlist` 200（11 只，按 2026-11-18 的日线现算体检，趋势、关键价位、背景都有值，例如 MSFT、REGN 有 PE，GILD、NVDA 的 PE 为「无数据」）；`/api/signals/stats` 200（三类都是 0 次、样本不足）；浏览器里左栏有「关注」、没有「研究」，控制台无错误。页面对话没有实际发一轮 |
+| 4. 手动跑一次事实任务 | 09:49 加载运行环境后执行 `facts run --trigger manual_batch`，116 只股票的日线采集全部成功，但交易日 2026-11-19 的日线数据源还没发布（SPY、QQQ 最新仍是 11-18），按设计写了一条错误运行（「基准日线缺失：SPY: missing_signal_bar」），没有体检、没有信号、没有计划变化，也不推送（`facts run` 不推送）。第一次真实运行改由当天 11:30 的定时任务完成 |
+| 5. 观察 | 进行中：看 2026-11-20 11:30 的定时简报（第一次按新规则复查三份持仓）；之后连着看三个交易日 |
 
 ## 一次性测试库
 

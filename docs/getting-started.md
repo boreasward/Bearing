@@ -80,7 +80,7 @@ v2 的写入实现（`upsert_watchlist_item`、`delete_watchlist_item`）曾随�
 INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://... .venv/bin/python -m investment_assistant.migrate
 ```
 
-输出一行 JSON：`{"applied": [...], "count": N}`。新建的空库直接运行上面这条即可，一路应用到 040。**真实库已执行到 039（039 于 2026-11-19 经用户授权执行，记录见 [operations/migrations-and-backup.md](operations/migrations-and-backup.md#039-与-v332-上线五步前四步已执行第五步观察中)）；迁移 040（v3.5）还没有在真实库执行，步骤见 [040 与 v3.5 上线](operations/migrations-and-backup.md#040-与-v35-上线需用户逐步授权未执行)。今后对真实库的迁移仍须先备份、并取得用户单独授权，不要直接执行上面这条。**
+输出一行 JSON：`{"applied": [...], "count": N}`。新建的空库直接运行上面这条即可，一路应用到 040。**真实库已执行到 039（039 于 2026-11-19 经用户授权执行，记录见 [operations/migrations-and-backup.md](operations/migrations-and-backup.md#039-与-v332-上线五步前四步已执行第五步观察中)）；迁移 040（v3.5）还没有在真实库执行，步骤见 [040 与 v3.5 上线](operations/migrations-and-backup.md#040-与-v35-上线第-1-3-步已执行第-4-步待定时任务完成)。今后对真实库的迁移仍须先备份、并取得用户单独授权，不要直接执行上面这条。**
 
 **`migrate` 在已有 v2 数据的库上会拒绝执行**：033 待执行、且它要删的表里有任何一张存在并且有行时，整个 `migrate` 退出、一条迁移都不应用，需要设置 `INVESTMENT_ASSISTANT_ALLOW_DROP_V2_TABLES=1` 确认；见 [operations/migrations-and-backup.md](operations/migrations-and-backup.md)。
 

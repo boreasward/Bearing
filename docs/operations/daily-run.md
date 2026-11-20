@@ -112,7 +112,7 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.investment-assista
 
 ## 体检、信号与计划（v3.5）
 
-[spec](../specs/2026-11-19-v3.5-watchlist-checkup-design.md) §5；迁移 040 与上线步骤见 [migrations-and-backup.md](migrations-and-backup.md#040-与-v35-上线需用户逐步授权未执行)（代码已在 `main`，**真实库尚未迁移，下面写的是上线之后的做法**）。取代了 v3.1–v3.3 的筛选、前 5、名额、换仓比较与研究复查。
+[spec](../specs/2026-11-19-v3.5-watchlist-checkup-design.md) §5；迁移 040 与上线步骤见 [migrations-and-backup.md](migrations-and-backup.md#040-与-v35-上线第-1-3-步已执行第-4-步待定时任务完成)（代码已在 `main`，**真实库尚未迁移，下面写的是上线之后的做法**）。取代了 v3.1–v3.3 的筛选、前 5、名额、换仓比较与研究复查。
 
 ### 简报的章节
 
