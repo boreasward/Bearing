@@ -6,6 +6,7 @@ mirror this. A point is only known ``k`` sessions after it happened, so the resu
 """
 from __future__ import annotations
 
+from datetime import date
 from decimal import Decimal
 
 
@@ -20,3 +21,16 @@ def swing_points(bars: list[dict], *, k: int = 3) -> dict[str, list[dict]]:
         if lows[i] < min(lows[i - k:i]) and lows[i] <= min(lows[i + 1:i + k + 1]):
             out["lows"].append({"index": i, "date": bars[i]["price_date"], "price": lows[i]})
     return out
+
+
+def swing_low_since(history: list[dict], since: date | None, k: int) -> Decimal | None:
+    """The latest swing low confirmed after ``since`` (the confirming bar is ``k`` sessions after the low);
+    None when ``since`` is None or none has been confirmed since."""
+    if since is None:
+        return None
+    lows = [
+        point["price"]
+        for point in swing_points(history, k=k)["lows"]
+        if history[point["index"] + k]["price_date"] > since  # 确认那天晚于 since
+    ]
+    return lows[-1] if lows else None

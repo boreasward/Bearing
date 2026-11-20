@@ -53,6 +53,7 @@ SIGNAL_KIND_TEXT = {
 }
 NOMINAL_SHARES = 3  # 计划没有股数（没提供账户资金）时，假设结果按 3 股演示三分之一的分批
 TARGET_EVENTS = ("target_hit", "target2_hit", "target3_hit")
+TARGET_SELL_REASON = {"target_hit": "target1", "target2_hit": "target2", "target3_hit": "target3"}
 
 
 def _tag(code: str, sessions: int | None = None) -> dict:
@@ -151,15 +152,19 @@ def deviation_tags(*, plan: dict, events: list[dict], trades: list[dict], bars: 
     return tags
 
 
-def hypothetical(*, plan: dict, bars: list[dict], context) -> dict:
+def hypothetical(*, plan: dict, bars: list[dict], context, max_sessions: int | None = None) -> dict:
     """「如果照做会怎样」（spec §5.3）：有效期窗口内按 ``low ≤ entry_high`` 成交（价 ``min(open, entry_high)``），
     收盘跌破止损先于成交 → 未成交；成交后逐日用 ``plan_line.holding_check`` 推演分批出场：目标位的三分之一与
     趋势破坏的剩余全部都在下一根日线开盘卖出，``stop_hit`` 当天按 ``min(open, 当日生效止损)`` 卖出剩余；
     日线用完 → 进行中，剩余按最后一根收盘算。R 倍数是各笔卖出的盈亏合计除以（股数 × 初始风险）。
 
-    ``context(history, since)`` 由事实层给：``{"trend_break": 原因 | None, "swing_low", "atr"}``，
-    ``since`` 是推演到第三目标位的那天（之前为 None）。替换 / 取消 / 否决与财报作废一概不理——假设的意思就是
-    这份计划没被动过。"""
+    ``context(history, since, start)`` 由事实层给：``{"trend_break": 原因 | None, "swing_low", "atr"}``，
+    ``since`` 是推演到第三目标位的那天（之前为 None），``start`` 是成交日（趋势破坏的「不重复」只往回数到它，
+    与每日复查同一读法）。替换 / 取消 / 否决与财报作废一概不理——假设的意思就是这份计划没被动过。
+
+    结果另带 ``sells``（每一笔卖出 ``{"session", "price", "shares", "reason"}``，股数合计等于总股数；进行中的剩余
+    按最后收盘记一笔，``reason`` 为 None）与 ``stage``（到过第几个目标位）。``max_sessions`` 给了的话，成交后
+    持有满这么多个交易日仍未结束，当天收盘卖出剩余，状态 ``exited``、原因 ``cap``。"""
     result: dict = {
         "status": None,
         "reason": None,
@@ -170,6 +175,8 @@ def hypothetical(*, plan: dict, bars: list[dict], context) -> dict:
         "exit_reason": None,
         "sessions_held": None,
         "r_multiple": None,
+        "sells": [],
+        "stage": 0,
     }
     start, end = validity_window(plan)
     ordered = sorted(bars, key=lambda bar: bar["price_date"])
@@ -196,14 +203,17 @@ def hypothetical(*, plan: dict, bars: list[dict], context) -> dict:
     held = total  # 还没卖掉的股数
     gained = Decimal(0)  # 各笔卖出的（卖价 − 成交价）× 股数
 
-    def sell(shares: int, price: Decimal) -> None:
+    def sell(shares: int, price: Decimal, session: date, reason: str | None) -> None:
         nonlocal held, gained
         gained += (price - fill) * shares
         held -= shares
+        if shares:
+            result["sells"].append({"session": session, "price": price, "shares": shares, "reason": reason})
 
     def finish(*, status, exit_session, exit_price, exit_reason, sessions) -> dict:
-        sell(held, exit_price)
+        sell(held, exit_price, exit_session, exit_reason)
         result.update(
+            stage=sim["stage"],
             status=status,
             exit_session=exit_session,
             exit_price=exit_price,
@@ -224,21 +234,24 @@ def hypothetical(*, plan: dict, bars: list[dict], context) -> dict:
         "target2": plan.get("target2"),
         "target3": plan.get("target3"),
     }
-    pending_sell = 0  # 昨天到目标位的卖出，今天开盘成交
+    pending_sells: list[tuple[int, str]] = []  # 昨天到目标位的卖出（股数, 原因），今天开盘成交
     pending_exit = False  # 昨天的趋势破坏：今天开盘卖出剩余
     third_day = None
+    counted_day, sessions = result["fill_session"], 0  # 持有的交易日数逐日累加：与 held_sessions 同值，不必每天重数
     for index in range(fill_index, len(ordered)):
         bar = ordered[index]
         day = bar["price_date"]
-        sessions = held_sessions(result["fill_session"], day)
+        sessions += held_sessions(counted_day, day)
+        counted_day = day
         if pending_exit:
             return finish(
                 status="exited", exit_session=day, exit_price=bar["open"], exit_reason="trend_broken", sessions=sessions
             )
-        if pending_sell:
-            sell(min(pending_sell, held), bar["open"])
-            pending_sell, sim["sell_instruction"], sim["sell_quantity"] = 0, None, None
-        seen = context(ordered[: index + 1], third_day)
+        for shares, reason in pending_sells:
+            sell(min(shares, held), bar["open"], day, reason)
+        if pending_sells:
+            pending_sells, sim["sell_instruction"], sim["sell_quantity"] = [], None, None
+        seen = context(ordered[: index + 1], third_day, result["fill_session"])
         check = holding_check(
             plan=sim,
             bar=bar,
@@ -260,7 +273,9 @@ def hypothetical(*, plan: dict, bars: list[dict], context) -> dict:
             )
         for event in check["events"]:
             if event["event"] in TARGET_EVENTS:
-                pending_sell += int(event["after"].get("sell_shares") or 0)
+                shares = int(event["after"].get("sell_shares") or 0)
+                if shares:
+                    pending_sells.append((shares, TARGET_SELL_REASON[event["event"]]))
                 if event["event"] == "target3_hit":
                     third_day = day
         pending_exit = "sell_instruction" in names
@@ -271,13 +286,17 @@ def hypothetical(*, plan: dict, bars: list[dict], context) -> dict:
             sell_instruction=check["sell_instruction"],
             sell_quantity=check["sell_quantity"],
         )
+        if max_sessions is not None and sessions >= max_sessions:  # 持有满上限：当天收盘卖出剩余
+            return finish(
+                status="exited", exit_session=day, exit_price=bar["close"], exit_reason="cap", sessions=sessions
+            )
     last = ordered[-1]  # 日线用完还没离场 → 进行中，剩余按最后一根收盘算浮动 R
     return finish(
         status="unfinished",
         exit_session=last["price_date"],
         exit_price=last["close"],
         exit_reason=None,
-        sessions=held_sessions(result["fill_session"], last["price_date"]),
+        sessions=sessions,
     )
 
 

@@ -9,6 +9,7 @@ from decimal import Decimal
 
 from investment_assistant.analysis.checkup import signal_reason
 from investment_assistant.analysis.signals import signals_on
+from investment_assistant.analysis.swings import swing_low_since
 from investment_assistant.config import AssistantConfig
 from investment_assistant.data import repo as data_repo
 from investment_assistant.data.calendar import add_trading_days, trading_days_between
@@ -20,7 +21,6 @@ from investment_assistant.execution.retrospect import NY, plan_record, rule_stat
 from investment_assistant.facts import checkup_repo, plan_repo
 from investment_assistant.facts import repo as facts_repo
 from investment_assistant.facts.checkups import signal_params, watch_industries
-from investment_assistant.facts.review import swing_low_since
 
 BARS_LIMIT = 400  # 单次读的日线根数上限；窗口+持有尾巴装得下（F6）
 HOLD_TAIL_SESSIONS = 120  # 假设结果最多往有效期之后推演这么多个交易日：老计划的复盘结果不随后续日线无限漂移
@@ -47,10 +47,11 @@ def _bar_end(plan: dict, session: date) -> date:
 
 def _signal_context(params):
     """The day's trend break, the swing low after the third target and the ATR for ``hypothetical``: the same
-    readings the daily review passes to ``holding_check``."""
+    readings the daily review passes to ``holding_check``. ``start`` is the fill day: the trend break's no-repeat
+    look-back stops there, as in the daily review, so a raw break before the buy cannot swallow the first one after."""
 
-    def context(history: list[dict], since: date | None) -> dict:
-        found = {signal["kind"]: signal for signal in signals_on(history, params=params)}
+    def context(history: list[dict], since: date | None, start: date | None = None) -> dict:
+        found = {signal["kind"]: signal for signal in signals_on(history, params=params, repeat_since=start)}
         return {
             "trend_break": signal_reason(found["trend_break"]) if "trend_break" in found else None,
             "swing_low": swing_low_since(history, since, params.swing_k),

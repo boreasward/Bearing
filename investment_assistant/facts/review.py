@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 
 from investment_assistant.analysis.checkup import LEVEL_TEXT, checkup, signal_reason
 from investment_assistant.analysis.signals import signals_on
-from investment_assistant.analysis.swings import swing_points
+from investment_assistant.analysis.swings import swing_low_since
 from investment_assistant.config import AssistantConfig
 from investment_assistant.core.texts import price_text
 from investment_assistant.data import repo as data_repo
@@ -207,19 +207,6 @@ def _review_one(
 def _decimal_bar(bar: dict) -> dict:
     """The day's bar with Decimal prices: ``read_bars`` gives floats, the stop and target arithmetic compares exactly."""
     return {**bar, **{key: Decimal(str(bar[key])) for key in ("open", "high", "low", "close")}}
-
-
-def swing_low_since(history: list[dict], since: date | None, k: int) -> Decimal | None:
-    """The latest swing low confirmed after ``since`` (the confirming bar is ``k`` sessions after the low);
-    None when ``since`` is None or none has been confirmed since."""
-    if since is None:
-        return None
-    lows = [
-        point["price"]
-        for point in swing_points(history, k=k)["lows"]
-        if history[point["index"] + k]["price_date"] > since  # 确认那天晚于 since
-    ]
-    return lows[-1] if lows else None
 
 
 def _swing_low_after_target3(conn, plan: dict, history: list[dict], k: int) -> Decimal | None:

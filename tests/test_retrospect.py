@@ -40,7 +40,7 @@ def _plan(**over):
     return row
 
 
-def no_signals(history, since):
+def no_signals(history, since, start):
     """The check-up readings of a quiet day: no trend break, no swing low after the third target."""
     return {"trend_break": None, "swing_low": None, "atr": D("1.00")}
 
@@ -310,6 +310,8 @@ def test_hypothetical_fill_then_initial_stop_gap_exit():
     ]
     out = retrospect.hypothetical(plan=plan, bars=bars, context=no_signals)
     assert out == {
+        "sells": [{"session": date(2026, 11, 4), "price": D("31.00"), "shares": 100, "reason": "initial_stop"}],
+        "stage": 0,
         "status": "exited",
         "reason": None,
         "fill_session": date(2026, 11, 3),
@@ -362,7 +364,7 @@ def test_hypothetical_all_three_targets_then_the_trail_follows_the_swing_low():
     """到第三目标位那天起，止损抬到第二目标位；之后确认的波段低点（context 给）下方 0.25 ATR 再抬。"""
     seen = []
 
-    def context(history, since):
+    def context(history, since, start):
         seen.append(since)
         low = D("36.50") if since is not None else None
         return {"trend_break": None, "swing_low": low, "atr": D("1.00")}
@@ -383,7 +385,7 @@ def test_hypothetical_all_three_targets_then_the_trail_follows_the_swing_low():
 
 
 def test_hypothetical_trend_break_sells_the_rest_at_the_next_open():
-    def context(history, since):
+    def context(history, since, start):
         broke = history[-1]["price_date"] == date(2026, 11, 4)
         return {"trend_break": "趋势破坏：x" if broke else None, "swing_low": None, "atr": D("1.00")}
 
@@ -425,6 +427,100 @@ def test_hypothetical_unfinished_marks_to_last_close():
     assert out["status"] == "unfinished" and out["reason"] is None
     assert out["exit_session"] == date(2026, 11, 5) and out["exit_price"] == D("33.00")
     assert out["sessions_held"] == 2 and out["r_multiple"] == D("1.25")
+
+
+def _staged_bars():
+    """90 股：第 2 天到第一目标位，第 3 天开盘卖 30 并到第二目标位，第 4 天开盘卖 30，当天最低触及抬高后的止损 34.00。"""
+    return [
+        _bar(date(2026, 11, 3), open_="32.00", high="32.50", low="31.90", close="32.00"),
+        _bar(date(2026, 11, 4), open_="32.50", high="34.20", low="32.40", close="34.00"),  # 第一目标位，止损抬到成本
+        _bar(date(2026, 11, 5), open_="34.30", high="35.20", low="33.00", close="35.00"),  # 开盘卖 30；第二目标位，止损抬到 34
+        _bar(date(2026, 11, 6), open_="35.10", high="35.30", low="33.90", close="34.50"),  # 开盘卖 30；低点触及止损
+    ]
+
+
+def test_hypothetical_returns_each_sell_and_the_stage():
+    out = retrospect.hypothetical(plan=_staged_plan(), bars=_staged_bars(), context=no_signals)
+    assert [sell["reason"] for sell in out["sells"]] == ["target1", "target2", "trailing_stop"]
+    assert [(sell["session"], sell["price"], sell["shares"]) for sell in out["sells"]] == [
+        (date(2026, 11, 5), D("34.30"), 30),
+        (date(2026, 11, 6), D("35.10"), 30),
+        (date(2026, 11, 6), D("34.00"), 30),  # min(开盘 35.10, 当日生效止损 34.00)
+    ]
+    assert sum(sell["shares"] for sell in out["sells"]) == 90
+    assert out["stage"] == 2 and out["exit_reason"] == "trailing_stop"
+    gained = 30 * (D("34.30") - 32) + 30 * (D("35.10") - 32) + 30 * (D("34.00") - 32)
+    assert out["r_multiple"] == (gained / (90 * D("0.80"))).quantize(D("0.01"))
+
+
+def test_hypothetical_passes_the_fill_session_to_context():
+    starts = []
+
+    def context(history, since, start):
+        starts.append(start)
+        return {"trend_break": None, "swing_low": None, "atr": D("1.00")}
+
+    out = retrospect.hypothetical(plan=_staged_plan(), bars=_staged_bars(), context=context)
+    assert out["fill_session"] == date(2026, 11, 3)
+    assert starts and set(starts) == {out["fill_session"]}
+
+
+def test_hypothetical_stops_at_max_sessions():
+    bars = [
+        _bar(date(2026, 11, day), open_="32.00", high="32.30", low="31.80", close="32.00" if day != 10 else "32.05")
+        for day in (3, 4, 5, 6, 9, 10, 11, 12)  # 一直横着走，第 5 个持有日是 11-10
+    ]
+    out = retrospect.hypothetical(plan=_staged_plan(), bars=bars, context=no_signals, max_sessions=5)
+    assert out["status"] == "exited" and out["exit_reason"] == "cap"
+    assert out["sessions_held"] == 5 and out["exit_session"] == date(2026, 11, 10)
+    assert out["exit_price"] == D("32.05")  # 那天的收盘
+    assert [(sell["reason"], sell["shares"]) for sell in out["sells"]] == [("cap", 90)]
+    uncapped = retrospect.hypothetical(plan=_staged_plan(), bars=bars, context=no_signals)
+    assert uncapped["status"] == "unfinished" and uncapped["sessions_held"] == 7
+
+
+def test_existing_keys_unchanged_when_max_sessions_is_none():
+    """同一份输入（与 test_hypothetical_staged_exits… 相同）去掉新键之后，与改动前的固定结果逐键相等。"""
+    bars = [
+        _bar(date(2026, 11, 3), open_="32.00", high="32.50", low="31.90", close="32.00"),
+        _bar(date(2026, 11, 4), open_="32.50", high="34.20", low="32.40", close="34.00"),
+        _bar(date(2026, 11, 5), open_="34.30", high="34.50", low="33.00", close="34.00"),
+        _bar(date(2026, 11, 6), open_="33.00", high="33.20", low="31.90", close="32.10"),
+    ]
+    out = retrospect.hypothetical(plan=_staged_plan(), bars=bars, context=no_signals, max_sessions=None)
+    assert {key: value for key, value in out.items() if key not in ("sells", "stage")} == {
+        "status": "exited",
+        "reason": None,
+        "fill_session": date(2026, 11, 3),
+        "fill_price": D("32.00"),
+        "exit_session": date(2026, 11, 6),
+        "exit_price": D("32.00"),
+        "exit_reason": "trailing_stop",
+        "sessions_held": 3,
+        "r_multiple": D("0.96"),
+    }
+
+
+def test_a_break_before_the_fill_does_not_swallow_the_first_break_after_it():
+    """每日复查里趋势破坏的「10 日内不重复」只往回数到买入当天：买入前 5 个交易日有一次原始破位，买入后第 3 天
+    再破位，那天的读数仍给出趋势破坏（假设推演传成交日，与每日复查一致）。"""
+    from investment_assistant.analysis.signals import SignalParams
+    from investment_assistant.facts.retrospect import _signal_context
+    from bars_support import make_bars, uptrend_closes
+
+    # 波段低点在 64（最低 138.5，67 确认）；之后涨到 150 再回落，第 X 天收盘 137 跌破；反弹后第 Y 天再跌到 134
+    fill_index = 90
+    x, y = fill_index - 5, fill_index + 3
+    closes = uptrend_closes((74, 150), (x - 1, 141))
+    closes += [D("137")] + [D("140") + k for k in range(1, y - x)] + [D("134")]
+    bars = make_bars(closes)
+    assert len(bars) == y + 1
+    fill_session = bars[fill_index]["price_date"]
+    context = _signal_context(SignalParams())
+    after_fill = context(bars, None, fill_session)
+    assert after_fill["trend_break"] is not None  # 买入后第一次破位
+    assert context(bars, None, None)["trend_break"] is None  # 不传成交日：买入前的那次把它吞了
+    assert context(bars[:x + 1], None, fill_session)["trend_break"] is not None  # 买入前那次本身是原始破位
 
 
 def test_plan_record_origin_kinds_and_groups():
