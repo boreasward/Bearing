@@ -4,7 +4,7 @@
   import TonePill from '$lib/ui/domain/TonePill.svelte'
   import { createResource } from '$lib/stores/resource.svelte'
   import { fmtBeijing } from '$lib/format'
-  import { DASH, plain, ratioPct } from '$lib/home/backtest-text'
+  import { DASH, edgeText, plain, ratioPct } from '$lib/home/backtest-text'
   import type { BacktestPage, BacktestStats } from '$lib/home/types'
   import PageCard from './PageCard.svelte'
   import ResourceBlock from './ResourceBlock.svelte'
@@ -19,8 +19,26 @@
   const ready = $derived(data?.status === 'ok')
   const KIND_TEXT: Record<string, string> = { pullback_end: '回调结束', range_breakout: '整理突破', oversold_base: '超跌企稳' }
   const kindText = (kind: string) => data?.by_kind.find(row => row.kind === kind)?.kind_text ?? KIND_TEXT[kind] ?? kind
-  // 总表里统计列的个数：样本不足时一个单元格占满
-  const STAT_COLUMNS = 7
+  // 总表里回测统计列的个数（含 5 / 10 / 20 日涨跌）：样本不足时一个单元格占满
+  const STAT_COLUMNS = 10
+  const RETURN_DAYS = ['5', '10', '20']
+  // 超跌企稳的数字都偏乐观（成分股只取今天的）：凡是它的行都带这个标记
+  const optimistic = (kind: string) => kind === 'oversold_base'
+  // 滑点是比例字符串（"0.0005"），写成每边的百分数（0.05%）
+  const slipText = (value: unknown) => {
+    const n = Number(value)
+    return value === null || value === undefined || value === '' || !Number.isFinite(n) ? DASH : `${Number((n * 100).toFixed(3))}%`
+  }
+  const paramLines = $derived.by(() => {
+    const params = (run?.params ?? {}) as Record<string, unknown>
+    const known = (key: string) => params[key] !== undefined && params[key] !== null
+    return [
+      known('slippage') ? `滑点（每边）${slipText(params.slippage)}` : null,
+      known('hold_cap') ? `持有上限（交易日）${params.hold_cap}` : null,
+      known('valid_sessions') ? `有效期（交易日）${params.valid_sessions}` : null,
+      known('control_stop_atr') ? `对照止损（ATR）${params.control_stop_atr}` : null,
+    ].filter((line): line is string => line !== null)
+  })
 </script>
 
 {#snippet statCells(stats: BacktestStats)}
@@ -31,6 +49,7 @@
   <Table.Cell class="text-right tabular-nums">{plain(stats.avg_r)}</Table.Cell>
   <Table.Cell class="text-right tabular-nums">{plain(stats.payoff)}</Table.Cell>
   <Table.Cell class="text-right tabular-nums">{plain(stats.hold_median)}</Table.Cell>
+  {#each RETURN_DAYS as day (day)}<Table.Cell class="text-right tabular-nums">{ratioPct(stats.ret?.[day])}</Table.Cell>{/each}
 {/snippet}
 
 {#snippet statHead()}
@@ -41,6 +60,7 @@
   <Table.Head class="text-right">平均 R</Table.Head>
   <Table.Head class="text-right">盈亏比</Table.Head>
   <Table.Head class="text-right">持有中位（天）</Table.Head>
+  {#each RETURN_DAYS as day (day)}<Table.Head class="text-right">回测 {day} 日涨跌</Table.Head>{/each}
 {/snippet}
 
 {#snippet insufficient(span: number)}
@@ -59,6 +79,7 @@
             <li>股票池 {run.pool_size} 只（成分股截至 {run.pool_as_of}）</li>
             {#if run.failed.length}<li>取不到数据 {run.failed.length} 只：{run.failed.join('、')}</li>{/if}
             <li>信号 {run.counts.signals} 次 · 对照 {run.counts.controls} 次 · 未结束 {run.counts.unfinished} 笔</li>
+            {#if paramLines.length}<li>参数与成本假设：{paramLines.join(' · ')}</li>{/if}
             <li>完成于 {fmtBeijing(run.finished_at)}</li>
           </ul>
           {#if data.notes.length}
@@ -77,11 +98,12 @@
               <Table.Row>
                 <Table.Head>信号类型</Table.Head>
                 {@render statHead()}
-                <Table.Head>对照层级</Table.Head>
-                <Table.Head class="text-right">对照平均 R</Table.Head>
-                <Table.Head class="text-right">比对照高（R）</Table.Head>
                 <Table.Head class="text-right">实盘出现</Table.Head>
-                <Table.Head class="text-right">实盘 20 日涨幅</Table.Head>
+                {#each RETURN_DAYS as day (day)}<Table.Head class="text-right">实盘 {day} 日涨跌</Table.Head>{/each}
+                <Table.Head>对照层级</Table.Head>
+                <Table.Head class="text-right">对照已结束</Table.Head>
+                <Table.Head class="text-right">对照平均 R</Table.Head>
+                <Table.Head>相对对照</Table.Head>
               </Table.Row>
             </Table.Header>
             <Table.Body>
@@ -91,11 +113,12 @@
                     {row.kind_text}{#if row.optimistic}{' '}<TonePill tone="warn" text="偏乐观" />{/if}
                   </Table.Cell>
                   {#if row.stats}{@render statCells(row.stats)}{:else}{@render insufficient(STAT_COLUMNS)}{/if}
-                  <Table.Cell class="whitespace-nowrap text-xs">{row.control?.level_text ?? DASH}</Table.Cell>
-                  <Table.Cell class="text-right tabular-nums">{plain(row.control?.avg_r)}</Table.Cell>
-                  <Table.Cell class="text-right tabular-nums">{plain(row.control?.edge_r)}</Table.Cell>
                   <Table.Cell class="text-right tabular-nums">{row.live.count}</Table.Cell>
-                  <Table.Cell class="text-right tabular-nums">{ratioPct(row.live.ret['20'])}</Table.Cell>
+                  {#each RETURN_DAYS as day (day)}<Table.Cell class="text-right tabular-nums">{ratioPct(row.live.ret?.[day])}</Table.Cell>{/each}
+                  <Table.Cell class="whitespace-nowrap text-xs">{row.control?.level_text ?? DASH}</Table.Cell>
+                  <Table.Cell class="text-right tabular-nums">{row.control ? row.control.filled : DASH}</Table.Cell>
+                  <Table.Cell class="text-right tabular-nums">{plain(row.control?.avg_r)}</Table.Cell>
+                  <Table.Cell class="whitespace-nowrap text-xs">{edgeText('', row.control?.edge_r, ' R', value => Number(value).toFixed(2)) ?? DASH}</Table.Cell>
                 </Table.Row>
               {/each}
             </Table.Body>
@@ -110,7 +133,7 @@
             <Table.Body>
               {#each data.by_kind_regime as row (`${row.kind}|${row.regime}`)}
                 <Table.Row>
-                  <Table.Cell class="whitespace-nowrap">{row.level_text}</Table.Cell>
+                  <Table.Cell class="whitespace-nowrap">{row.level_text}{#if optimistic(row.kind)}{' '}<TonePill tone="warn" text="偏乐观" />{/if}</Table.Cell>
                   {#if row.stats}{@render statCells(row.stats)}{:else}{@render insufficient(STAT_COLUMNS)}{/if}
                 </Table.Row>
               {/each}
@@ -126,7 +149,7 @@
             <Table.Body>
               {#each data.by_kind_industry as row (`${row.kind}|${row.industry}`)}
                 <Table.Row>
-                  <Table.Cell class="whitespace-nowrap">{row.level_text}</Table.Cell>
+                  <Table.Cell class="whitespace-nowrap">{row.level_text}{#if optimistic(row.kind)}{' '}<TonePill tone="warn" text="偏乐观" />{/if}</Table.Cell>
                   {#if row.stats}{@render statCells(row.stats)}{:else}{@render insufficient(STAT_COLUMNS)}{/if}
                 </Table.Row>
               {/each}
@@ -149,7 +172,7 @@
               {#each data.by_year as row (`${row.year}|${row.kind}`)}
                 <Table.Row>
                   <Table.Cell class="tabular-nums">{row.year}</Table.Cell>
-                  <Table.Cell>{kindText(row.kind)}</Table.Cell>
+                  <Table.Cell>{kindText(row.kind)}{#if optimistic(row.kind)}{' '}<TonePill tone="warn" text="偏乐观" />{/if}</Table.Cell>
                   <Table.Cell class="text-right tabular-nums">{row.signals}</Table.Cell>
                   <Table.Cell class="text-right tabular-nums">{row.filled}</Table.Cell>
                   {#if row.avg_r === null}

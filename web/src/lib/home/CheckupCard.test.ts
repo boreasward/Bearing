@@ -143,4 +143,16 @@ describe('CheckupCard', () => {
     render(CheckupCard, { detail: DETAIL })
     expect(await screen.findByText('上次回测不含这只股票，重跑后才有')).toBeInTheDocument()
   })
+
+  it('history without a run does not print undefined', async () => {
+    stubHistory({
+      status: 'ok', note: null, run: null, total: 1,
+      rows: [{ session: '2025-06-03', kinds_text: ['整理突破'], status: 'exited', status_text: '已结束', r_net: '-1.03', sessions_held: 4, exit_reason_text: '初始止损' }],
+    })
+    render(CheckupCard, { detail: DETAIL })
+    const block = await screen.findByRole('region', { name: '这只股票的历史信号' })
+    await within(block).findByRole('table')
+    expect(block.textContent).not.toContain('undefined')
+    expect(block).toHaveTextContent('共 1 次')
+  })
 })

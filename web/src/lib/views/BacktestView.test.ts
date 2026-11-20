@@ -26,21 +26,27 @@ const PAGE: BacktestPage = {
   run: {
     id: 1, through: '2026-11-19', stale: false, start: '2016-01-01', pool_as_of: '2026-11-20', pool_size: 521,
     failed: ['XXXX'], finished_at: '2026-11-20T17:03:11.521454+08:00',
-    counts: { signals: 19210, controls: 22880, unfinished: 37 }, params: {},
+    counts: { signals: 19210, controls: 22880, unfinished: 37 },
+    params: { slippage: '0.0005', hold_cap: 252, valid_sessions: 5, control_stop_atr: '2.0', min_sample: 30 },
   },
   notes: ['数字来自今天的成分股，偏乐观', '不含 agent 二次确认和财报回避', '规则未经样本外验证'],
   by_kind: [
     { kind: 'pullback_end', kind_text: '回调结束', optimistic: false, stats: STATS, control: CONTROL, live: { count: 4, ret: { '5': '0.025', '10': null, '20': null } } },
-    { kind: 'oversold_base', kind_text: '超跌企稳', optimistic: true, stats: null, control: null, live: { count: 0, ret: { '5': null, '10': null, '20': null } } },
+    { kind: 'oversold_base', kind_text: '超跌企稳', optimistic: true, stats: null, control: null, live: { count: 2, ret: { '5': '0.015', '10': null, '20': null } } },
   ],
   by_kind_regime: [
     { kind: 'pullback_end', regime: 'risk_on', level_text: '回调结束 × 进攻', stats: STATS },
     { kind: 'pullback_end', regime: 'neutral', level_text: '回调结束 × 中性', stats: null },
+    { kind: 'oversold_base', regime: 'risk_on', level_text: '超跌企稳 × 进攻', stats: STATS },
   ],
-  by_kind_industry: [{ kind: 'pullback_end', industry: '电子', level_text: '回调结束 × 电子', stats: STATS }],
+  by_kind_industry: [
+    { kind: 'pullback_end', industry: '电子', level_text: '回调结束 × 电子', stats: STATS },
+    { kind: 'oversold_base', industry: '电子', level_text: '超跌企稳 × 电子', stats: STATS },
+  ],
   by_year: [
     { year: 2020, kind: 'pullback_end', signals: 37, filled: 37, avg_r: '0.30' },
     { year: 2021, kind: 'pullback_end', signals: 3, filled: 3, avg_r: null },
+    { year: 2022, kind: 'oversold_base', signals: 50, filled: 40, avg_r: '0.10' },
   ],
 }
 
@@ -75,20 +81,75 @@ describe('BacktestView', () => {
     expect(container.textContent).toContain('按年份')
   })
 
-  it('总表里对照与实盘计分并排，空值写 —', async () => {
+  it('总表里回测的 5、10、20 日涨跌与实盘计分并排，空值写 —', async () => {
     stub(PAGE)
     render(BacktestView)
     const table = await screen.findByRole('table', { name: '按信号类型' })
+    const heads = within(table).getAllByRole('columnheader').map(th => th.textContent?.trim())
+    expect(heads).toEqual(expect.arrayContaining(['回测 5 日涨跌', '回测 10 日涨跌', '回测 20 日涨跌', '实盘出现', '实盘 5 日涨跌', '实盘 10 日涨跌', '实盘 20 日涨跌', '对照已结束']))
     const row = within(table).getByRole('row', { name: /回调结束/ })
     const cells = Array.from(row.querySelectorAll('td')).map(td => td.textContent?.replace(/\s+/g, ' ').trim())
-    expect(cells).toContain('96')        // 已结束笔数
-    expect(cells).toContain('43.0%')     // 胜率
-    expect(cells).toContain('0.52')      // 平均 R
-    expect(cells).toContain('—')         // 盈亏比为空
-    expect(cells).toContain('全部股票')   // 对照的层级
-    expect(cells).toContain('0.65')      // 比对照高
-    expect(cells).toContain('4')         // 实盘出现次数
-    expect(within(table).getByText('偏乐观')).toBeInTheDocument()
+    // 信号类型 | 出现 已结束 成交率 胜率 平均R 盈亏比 持有中位 | 回测 5/10/20 | 实盘出现 | 实盘 5/10/20 | 对照层级 对照已结束 对照平均R 相对对照
+    expect(cells).toEqual(['回调结束', '132', '96', '72.7%', '43.0%', '0.52', '—', '18', '1.2%', '1.9%', '3.1%', '4', '2.5%', '—', '—', '全部股票', '400', '-0.13', '比对照高 0.65 R'])
+    expect(row).not.toHaveTextContent('偏乐观')
+  })
+
+  it('样本不足的一行：回测列并成一格，实盘数字照常显示', async () => {
+    stub(PAGE)
+    render(BacktestView)
+    const table = await screen.findByRole('table', { name: '按信号类型' })
+    const row = within(table).getByRole('row', { name: /超跌企稳/ })
+    const cells = Array.from(row.querySelectorAll('td'))
+    expect(cells[1]).toHaveTextContent('样本不足')
+    expect(cells[1]).toHaveAttribute('colspan', '10')
+    expect(cells.slice(2).map(td => td.textContent?.trim())).toEqual(['2', '1.5%', '—', '—', '—', '—', '—', '—'])
+    expect(row).toHaveTextContent('偏乐观')
+  })
+
+  it('对照的差值写高、低或持平', async () => {
+    const page = (edge: string | null) => ({ ...PAGE, by_kind: [{ ...PAGE.by_kind[0], control: { ...CONTROL, edge_r: edge } }] })
+    stub(page('-0.13'))
+    const first = render(BacktestView)
+    const kindRow = async () => within(await screen.findByRole('table', { name: '按信号类型' })).getByRole('row', { name: /回调结束/ })
+    const low = await kindRow()
+    expect(low).toHaveTextContent('比对照低 0.13 R')
+    expect(low).not.toHaveTextContent('比对照高')
+    first.unmount()
+    stub(page('0.00'))
+    const second = render(BacktestView)
+    expect(await kindRow()).toHaveTextContent('与对照持平')
+    second.unmount()
+  })
+
+  it('超跌企稳的每一张表、每一行都标偏乐观，别的类型不标', async () => {
+    stub(PAGE)
+    render(BacktestView)
+    await screen.findByRole('region', { name: '运行信息' })
+    for (const [name, label] of [['信号类型 × 市场环境', /超跌企稳 × 进攻/], ['信号类型 × 行业', /超跌企稳 × 电子/], ['按年份', /2022/]] as const) {
+      const table = screen.getByRole('table', { name })
+      expect(within(table).getByRole('row', { name: label })).toHaveTextContent('偏乐观')
+      for (const row of within(table).getAllByRole('row').slice(1)) {
+        if (!/超跌企稳|2022/.test(row.textContent ?? '')) expect(row).not.toHaveTextContent('偏乐观')
+      }
+    }
+  })
+
+  it('运行信息写出参数与成本假设', async () => {
+    stub(PAGE)
+    render(BacktestView)
+    const info = await screen.findByRole('region', { name: '运行信息' })
+    const text = info.textContent?.replace(/\s+/g, ' ') ?? ''
+    expect(text).toContain('滑点（每边）0.05%')
+    expect(text).toContain('持有上限（交易日）252')
+    expect(text).toContain('有效期（交易日）5')
+    expect(text).toContain('对照止损（ATR）2.0')
+  })
+
+  it('ok 但没有 run 时日期那一处什么都不写，不出现 undefined', async () => {
+    stub({ ...PAGE, run: null })
+    const { container } = render(BacktestView)
+    await screen.findByRole('table', { name: '按信号类型' })
+    expect(container.textContent).not.toContain('undefined')
   })
 
   it('样本不足的格子写「样本不足」', async () => {

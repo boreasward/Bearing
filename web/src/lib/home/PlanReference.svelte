@@ -28,7 +28,7 @@
         <div class="grid gap-1.5 rounded-md border border-border p-2 text-sm">
           <p class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
             <span class="font-medium text-foreground">历史参照</span>
-            <span>{data.level_text} · 回测截至 {data.run?.through}</span>
+            <span>{data.level_text}{#if data.run}{' · '}回测截至 {data.run.through}{/if}</span>
             {#if data.optimistic}<TonePill tone="warn" text="偏乐观" />{/if}
             {#if data.run?.stale}<span class="text-warn">回测已超过 90 天，建议重跑</span>{/if}
           </p>
@@ -48,7 +48,7 @@
             </p>
           {/if}
           {#if data.others.length}
-            <p class="text-xs text-muted-foreground">计划里的其他信号（各按自己能用的最细分组，回测截至 {data.run?.through}）</p>
+            <p class="text-xs text-muted-foreground">计划里的其他信号（各按自己能用的最细分组{#if data.run}{'，'}回测截至 {data.run.through}{/if}）</p>
             <ul class="grid gap-0.5 text-xs" aria-label="计划里的其他信号">
               {#each data.others as other (other.kind)}
                 <li>

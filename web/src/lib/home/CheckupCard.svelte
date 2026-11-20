@@ -175,7 +175,7 @@
               {/each}
             </Table.Body>
           </Table.Root>
-          <p class="text-xs text-muted-foreground">共 {past.total} 次{#if past.total > pastRows.length}，上面是最近 {pastRows.length} 次{/if} · 回测截至 {past.run?.through}</p>
+          <p class="text-xs text-muted-foreground">共 {past.total} 次{#if past.total > pastRows.length}，上面是最近 {pastRows.length} 次{/if}{#if past.run}{' · '}回测截至 {past.run.through}{/if}</p>
         {/if}
       {/if}
     </DataBlock>

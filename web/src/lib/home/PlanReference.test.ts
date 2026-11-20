@@ -110,6 +110,14 @@ describe('PlanReference', () => {
     expect(container.querySelector('[data-slot="data-block"]')).toBeNull()
   })
 
+  it('ok 但没有 run 时不写 undefined', async () => {
+    stub({ ...OK, run: null })
+    const { container } = render(PlanReference, { planId: 41 })
+    await screen.findByText(/回调结束 × 进攻 × 电子/)
+    expect(container.textContent).not.toContain('undefined')
+    expect(container.textContent).not.toContain('回测截至')
+  })
+
   it('取数失败不影响外层', async () => {
     stub({ error: 'unknown_plan' }, 404)
     const { container } = render(PlanReference, { planId: 41 })
