@@ -27,6 +27,8 @@ KEPT = (
     "investment_assistant.analysis.background",
     "investment_assistant.analysis.regime",
     "investment_assistant.analysis.pool",
+    "investment_assistant.analysis.backtest",
+    "investment_assistant.analysis.backtest_stats",
     "investment_assistant.execution.plan_levels",
     "investment_assistant.execution.entry_rules",
     "investment_assistant.execution.positions",
