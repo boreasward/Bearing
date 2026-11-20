@@ -88,6 +88,7 @@ def test_run_writes_trades_and_a_summary(v3_tx, seeded):
         "count(*) FILTER (WHERE industry_tier IS NULL) FROM v3_backtest_trades WHERE run_id = %s", (done["id"],)
     ).fetchone()
     assert labels == (0, 0, 0)  # every row has its day's market temperature, industry and industry tier
+    assert done["report"]["market_missing"] == [] and done["report"]["tickers"] == sorted(tickers)
     assert done["params"]["start"] == START.isoformat() and done["params"]["pool_size"] == 6
     assert done["params"]["signals"]["swing_k"] == str(sp.swing_k) and done["params"]["hold_cap"] == 252
     assert done["params"]["slippage"] == "0.0005" and done["params"]["valid_sessions"] == 5
@@ -162,6 +163,7 @@ def test_one_bad_ticker_is_reported_not_fatal(v3_tx, seeded, monkeypatch):
 
     done = backtest_repo.latest_done_run(v3_tx)
     assert result["status"] == "done" and done["id"] == result["run_id"]
+    assert done["report"]["tickers"] == sorted(set(tickers) - {tickers[7]})  # the bad one was not replayed
     assert list(done["report"]["errors"]) == [tickers[7]] and "bars do not line up" in done["report"]["errors"][tickers[7]]
     assert v3_tx.execute("SELECT count(*) FROM v3_backtest_trades WHERE ticker = %s", (tickers[7],)).fetchone()[0] == 0
     assert v3_tx.execute("SELECT count(DISTINCT ticker) FROM v3_backtest_trades").fetchone()[0] == 19
@@ -179,6 +181,37 @@ def test_too_many_bad_tickers_fail_the_run(v3_tx, seeded, monkeypatch):
         run(cfg=CFG, now=NOW, progress=lambda _: None)
 
     assert v3_tx.execute("SELECT status FROM v3_backtest_runs").fetchone()[0] == "failed"
+    assert backtest_repo.latest_done_run(v3_tx) is None
+
+
+def test_market_members_without_bars_are_listed_in_the_report(v3_tx, seeded, monkeypatch):
+    tickers = seeded(6)
+    monkeypatch.setattr(
+        backtest_data, "load_universe", lambda: SimpleNamespace(tickers=(*tickers, "ZZMK", "AAMK")))  # no bars for these
+
+    result = run(cfg=CFG, now=NOW, progress=lambda _: None)
+
+    assert result["status"] == "done"
+    assert backtest_repo.latest_done_run(v3_tx)["report"]["market_missing"] == ["AAMK", "ZZMK"]
+
+
+def test_a_failure_that_cannot_be_recorded_is_said_not_swallowed(v3_tx, seeded, monkeypatch):
+    seeded(10, missing=names(10)[:2])
+    real = backtest_repo.finish_run
+
+    def broken(conn, run_id, *, status, **kwargs):
+        if status == "failed":
+            raise RuntimeError("connection lost")
+        return real(conn, run_id, status=status, **kwargs)
+
+    monkeypatch.setattr(backtest_repo, "finish_run", broken)
+    lines = []
+
+    with pytest.raises(BacktestFailed, match="2 只没有回测日线"):  # the original failure still reaches the caller
+        run(cfg=CFG, now=NOW, progress=lines.append)
+
+    run_id = v3_tx.execute("SELECT id FROM v3_backtest_runs").fetchone()[0]
+    assert any(f"运行 {run_id} " in line and "connection lost" in line for line in lines)
     assert backtest_repo.latest_done_run(v3_tx) is None
 
 

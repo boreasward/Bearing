@@ -7,6 +7,7 @@ appends ``sector_classifications`` rows for stocks that have none."""
 
 from __future__ import annotations
 
+import copy
 import json
 from datetime import date, datetime
 from pathlib import Path
@@ -136,6 +137,7 @@ def fill_sectors(tickers: list[str], *, cfg: AssistantConfig, now: datetime, dep
     if deps is None:
         deps = adapter_deps_from_service(core_tx.Deps(), transaction=core_tx._tx, config=cfg,
                                          sleep=data_collect.FETCH_SLEEP)
+    deps = copy.copy(deps)  # the caller's object stays as it is
     deps.filing_source = sec_source(deps)  # one source for the run: the SEC ticker table is read once
     groups = json.loads((CONFIG_DIR / "sic_groups.json").read_text())
     overrides = json.loads((CONFIG_DIR / "sector_overrides.json").read_text())

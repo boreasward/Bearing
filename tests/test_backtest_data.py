@@ -113,10 +113,23 @@ def test_fill_sectors_only_asks_for_the_unclassified(v3_tx):
     put_sector(v3_tx, "AAAA", "电子")
     put_sector(v3_tx, "BBBB", None)  # asked before and unclassified: not asked again
     deps = sec_deps({"AAAA": "3674", "BBBB": "3674", "CCCC": "2834"})  # DDDD is not in the SEC table
+    source, attributes = deps.filing_source, dict(vars(deps))
+
+    guarded = []
+
+    class Locked(type(deps)):  # any assignment onto the caller's object fails the call (a copy of it is free)
+        def __setattr__(self, name, value):
+            if guarded and self is guarded[0]:
+                raise AssertionError(f"fill_sectors assigned {name} onto the caller's deps")
+            super().__setattr__(name, value)
+
+    deps = Locked(**attributes)
+    guarded.append(deps)
     lines = []
 
     out = backtest_data.fill_sectors(["AAAA", "BBBB", "CCCC", "DDDD"], cfg=CFG, now=NOW, deps=deps, progress=lines.append)
 
+    assert deps.filing_source is source and vars(deps) == attributes  # and nothing changed on it
     assert deps.filing_source.asked == ["CCCC"]
     assert out["added"] == ["CCCC"] and list(out["failed"]) == ["DDDD"]
     sectors = data_repo.latest_sectors(v3_tx, ["AAAA", "BBBB", "CCCC", "DDDD"], cutoff_at=NOW)

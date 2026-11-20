@@ -73,13 +73,14 @@ def _through(last_days: list[date]) -> date:
     return max(counts, key=lambda day: (counts[day], day))
 
 
-def _fail(run_id: int, report: dict) -> None:
-    """Mark the run failed; never lets its own trouble hide the error that got us here."""
+def _fail(run_id: int, report: dict, progress) -> None:
+    """Mark the run failed; never raises, so its own trouble cannot hide the error that got us here (it is said
+    through ``progress`` instead, and the run row stays ``running``, invisible like any unfinished run)."""
     try:
         with core_tx._tx() as conn:
             backtest_repo.finish_run(conn, run_id, status="failed", through=None, summary=None, report=report)
-    except Exception:  # noqa: BLE001 - the original failure is what the caller must see
-        pass
+    except Exception as exc:  # noqa: BLE001 - the original failure is what the caller must see
+        progress(f"回测运行 {run_id} 无法标记为失败：{type(exc).__name__}: {sanitize_reason(exc)}")
 
 
 def run(*, cfg: AssistantConfig, now: datetime, progress=print) -> dict:
@@ -101,15 +102,18 @@ def run(*, cfg: AssistantConfig, now: datetime, progress=print) -> dict:
         sectors = data_repo.latest_sectors(conn, sorted({*info["tickers"], *market}), cutoff_at=now)
         run_id = backtest_repo.start_run(conn, params=_record(cfg, params, info, start))
     tickers = info["tickers"]
-    report: dict = {"failed": [], "errors": {}, "counts": {"signals": 0, "controls": 0, "unfinished": 0}}
+    report: dict = {
+        "failed": [], "market_missing": [], "tickers": [], "errors": {},
+        "counts": {"signals": 0, "controls": 0, "unfinished": 0},
+    }  # fmt: skip
     try:
         return _run(run_id, cfg=cfg, params=params, sp=sp, start=start, tickers=tickers, market=market, have=have,
                     sectors=sectors, report=report, progress=progress)
     except BacktestFailed as exc:
-        _fail(run_id, {**report, "reason": str(exc)})
+        _fail(run_id, {**report, "reason": str(exc)}, progress)
         raise
     except BaseException as exc:  # an interrupt or a crash: the run must not stay "running"
-        _fail(run_id, {**report, "reason": f"{type(exc).__name__}: {sanitize_reason(exc)}"})
+        _fail(run_id, {**report, "reason": f"{type(exc).__name__}: {sanitize_reason(exc)}"}, progress)
         raise
 
 
@@ -118,6 +122,7 @@ def _run(run_id: int, *, cfg, params, sp, start, tickers, market, have, sectors,
     if not tickers:
         raise BacktestFailed("股票池是空的")
     report["failed"] = [ticker for ticker in tickers if ticker not in have]
+    report["market_missing"] = sorted(ticker for ticker in market if ticker not in have)  # left out of the market inputs
     if len(report["failed"]) / len(tickers) > bt.max_fetch_failure:
         raise BacktestFailed(
             f"{len(tickers)} 只股票里有 {len(report['failed'])} 只没有回测日线，超过 {bt.max_fetch_failure:.0%}；"
@@ -140,6 +145,7 @@ def _run(run_id: int, *, cfg, params, sp, start, tickers, market, have, sectors,
     signals: list[dict] = []
     controls: list[dict] = []
     last_days: list[date] = []
+    replayed: list[str] = []
     for position, ticker in enumerate(present, start=1):
         try:
             with core_tx.read_only_tx() as conn:
@@ -163,6 +169,7 @@ def _run(run_id: int, *, cfg, params, sp, start, tickers, market, have, sectors,
             continue
         signals.extend(found)
         controls.extend(drawn)
+        replayed.append(ticker)
         progress(f"[{position}/{len(present)}] {ticker} 信号 {len(found)} 对照 {len(drawn)}")
     if len(report["errors"]) / len(tickers) > bt.max_fetch_failure:
         raise BacktestFailed(
@@ -170,6 +177,7 @@ def _run(run_id: int, *, cfg, params, sp, start, tickers, market, have, sectors,
             + "、".join(sorted(report["errors"])[:10]))
     if not last_days:
         raise BacktestFailed("没有一只股票重放成功")
+    report["tickers"] = sorted(replayed)  # the stocks that were in the run: bars present, replayed without error
 
     through = _through(last_days)
     report["counts"] = {
