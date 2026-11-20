@@ -163,8 +163,9 @@ def hypothetical(*, plan: dict, bars: list[dict], context, max_sessions: int | N
     与每日复查同一读法）。替换 / 取消 / 否决与财报作废一概不理——假设的意思就是这份计划没被动过。
 
     结果另带 ``sells``（每一笔卖出 ``{"session", "price", "shares", "reason"}``，股数合计等于总股数；进行中的剩余
-    按最后收盘记一笔，``reason`` 为 None）与 ``stage``（到过第几个目标位）。``max_sessions`` 给了的话，成交后
-    持有满这么多个交易日仍未结束，当天收盘卖出剩余，状态 ``exited``、原因 ``cap``。"""
+    按最后收盘记一笔，``reason`` 为 None）与 ``stage``（到过第几个目标位）。``void_session`` 是成交前收盘跌破止损的那一天
+    （每日流程在这天作废计划），其他情况 None。``max_sessions`` 给了的话，成交后持有满这么多个交易日仍未结束，
+    当天收盘卖出剩余，状态 ``exited``、原因 ``cap``。"""
     result: dict = {
         "status": None,
         "reason": None,
@@ -177,6 +178,7 @@ def hypothetical(*, plan: dict, bars: list[dict], context, max_sessions: int | N
         "r_multiple": None,
         "sells": [],
         "stage": 0,
+        "void_session": None,
     }
     start, end = validity_window(plan)
     ordered = sorted(bars, key=lambda bar: bar["price_date"])
@@ -192,6 +194,7 @@ def hypothetical(*, plan: dict, bars: list[dict], context, max_sessions: int | N
             break
         if plan.get("stop") is not None and bar["close"] < plan["stop"]:
             result["status"], result["reason"] = "not_filled", "close_below_stop"
+            result["void_session"] = bar["price_date"]
             return result
     if fill_index is None:
         result["status"], result["reason"] = "not_filled", "never_in_zone"

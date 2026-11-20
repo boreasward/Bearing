@@ -159,6 +159,27 @@ def test_a_changed_cost_or_holding_parameter_also_hides_the_numbers(v3_tx):
     assert ref(v3_tx, cfg=same)["status"] == "ok"  # 0.0005 and "0.0005", 2 and 2.0 are the same value
 
 
+def test_min_sample_and_the_sampling_parameters_are_part_of_the_params_check(v3_tx):
+    seed_run(v3_tx)
+    for backtest in (
+        dataclasses.replace(CFG.backtest, min_sample=20),
+        dataclasses.replace(CFG.backtest, control_per_year=5),
+        dataclasses.replace(CFG.backtest, control_seed=1),
+        dataclasses.replace(CFG.backtest, start="2017-01-01"),
+    ):
+        assert ref(v3_tx, cfg=dataclasses.replace(CFG, backtest=backtest))["status"] == "stale_params", backtest
+    # the run records the first session on or after the configured start (2016-01-01 is a holiday)
+    on_the_holiday = dataclasses.replace(CFG, backtest=dataclasses.replace(CFG.backtest, start="2016-01-02"))
+    assert ref(v3_tx, cfg=on_the_holiday)["status"] == "ok"  # still the session of 2016-01-04
+    # a run recorded without one of these keys cannot be said to match
+    for key in ("min_sample", "control_per_year", "control_seed", "start"):
+        params = {name: value for name, value in run_params().items() if name != key}
+        seed_run(v3_tx, params=params)
+        assert ref(v3_tx)["status"] == "stale_params", key
+    seed_run(v3_tx)  # the newest complete run is visible again
+    assert ref(v3_tx)["status"] == "ok"
+
+
 def test_run_older_than_90_days_is_flagged_not_hidden(v3_tx):
     seed_run(v3_tx, through=TODAY - timedelta(days=91))
     old = ref(v3_tx)
@@ -305,9 +326,10 @@ def test_backtest_view_tables_and_notes(v3_tx):
     assert (page["status"], page["note"]) == ("ok", None)
     assert page["notes"] == ["数字来自今天的成分股，偏乐观", "不含 agent 二次确认和财报回避", "规则未经样本外验证"]
     run = page["run"]
-    assert list(run) == ["id", "through", "stale", "start", "pool_as_of", "pool_size", "failed", "finished_at",
-                         "counts", "params"]  # fmt: skip
-    assert (run["id"], run["through"], run["stale"], run["start"]) == (run_id, "2026-11-19", False, "2016-01-01")
+    assert list(run) == ["id", "through", "stale", "start", "pool_as_of", "pool_size", "failed", "errors",
+                         "market_missing", "behind", "finished_at", "counts", "params"]  # fmt: skip
+    assert (run["errors"], run["market_missing"], run["behind"]) == ([], [], [])
+    assert (run["id"], run["through"], run["stale"], run["start"]) == (run_id, "2026-11-19", False, "2016-01-04")
     assert (run["pool_as_of"], run["pool_size"], run["failed"]) == ("2026-11-20", 521, ["XXXX"])
     assert run["counts"] == {"signals": 50, "controls": 40, "unfinished": 0}
     assert run["params"]["slippage"] == "0.0005" and run["params"]["signals"]["swing_k"] == "3"
@@ -318,9 +340,15 @@ def test_backtest_view_tables_and_notes(v3_tx):
     assert list(pullback) == ["kind", "kind_text", "optimistic", "stats", "control", "live"]
     assert pullback["kind_text"] == "回调结束" and pullback["optimistic"] is False
     assert pullback["stats"]["signals"] == 40 and pullback["control"]["level_text"] == "全部股票"
-    assert pullback["live"] == {"count": 4, "ret": {"5": "0.025", "10": None, "20": None}}
+    assert pullback["live"] == {
+        "count": 4, "ret": {"5": "0.025", "10": None, "20": None},
+        "n": {"5": 4, "10": 0, "20": 0}, "sufficient": {"5": False, "10": False, "20": False},
+    }  # 4 signals are under the live score's own 10-signal rule: the mean is there, the page must not show it
     assert by_kind["range_breakout"]["stats"] is None and by_kind["range_breakout"]["control"] is None
-    assert by_kind["range_breakout"]["live"] == {"count": 0, "ret": {"5": None, "10": None, "20": None}}
+    assert by_kind["range_breakout"]["live"] == {
+        "count": 0, "ret": {"5": None, "10": None, "20": None},
+        "n": {"5": 0, "10": 0, "20": 0}, "sufficient": {"5": False, "10": False, "20": False},
+    }
 
     cells = {(row["kind"], row["regime"]): row for row in page["by_kind_regime"]}
     assert cells[("pullback_end", "risk_on")]["level_text"] == "回调结束 × 进攻"
@@ -335,6 +363,50 @@ def test_backtest_view_tables_and_notes(v3_tx):
     assert first == {"year": 2020, "kind": "pullback_end", "signals": first["signals"], "filled": first["filled"],
                      "avg_r": first["avg_r"]}  # fmt: skip
     assert {row["kind"] for row in page["by_year"]} == {"pullback_end", "range_breakout"}
+
+
+def test_live_score_carries_its_sample_size_and_the_sufficient_rule(v3_tx):
+    """The live columns come with the number of scored signals per horizon and whether the live score's own sample
+    rule (``signal_min_sample``, ``facts.watchlist.signal_stats``) is met, so the page can refuse a thin mean."""
+    seed_run(v3_tx)
+    signals = checkup_repo.insert_signals(
+        v3_tx,
+        [{"ticker": f"L{i}", "session": date(2026, 9, 1) + timedelta(days=i), "kind": "pullback_end",
+          "close": D("100")} for i in range(12)],
+    )  # fmt: skip
+    for position, row in enumerate(signals):
+        checkup_repo.set_return(v3_tx, row["id"], 5, D("0.01"))  # all twelve scored at 5 days
+        if position < 3:
+            checkup_repo.set_return(v3_tx, row["id"], 20, D("0.05"))  # only three at 20 days
+    live = {row["kind"]: row["live"] for row in backtest_view(v3_tx, cfg=CFG, today=TODAY)["by_kind"]}["pullback_end"]
+    assert live["count"] == 12
+    assert live["n"] == {"5": 12, "10": 0, "20": 3}
+    assert live["ret"] == {"5": "0.010", "10": None, "20": "0.050"}
+    assert live["sufficient"] == {"5": True, "10": False, "20": False}  # 12 signals, but 3 scored at 20 days
+    lower = dataclasses.replace(CFG, v3=dataclasses.replace(CFG.v3, signal_min_sample=3))
+    low = {row["kind"]: row["live"] for row in backtest_view(v3_tx, cfg=lower, today=TODAY)["by_kind"]}["pullback_end"]
+    assert low["sufficient"] == {"5": True, "10": False, "20": True}  # the threshold is the live score's, not ours
+
+
+def test_backtest_view_run_lists_what_the_report_says_went_wrong(v3_tx):
+    report = {
+        "failed": ["XXXX"], "errors": {"ZZZZ": "bars do not line up", "BBBB": "boom"}, "market_missing": ["MKT2", "MKT1"],
+        "behind": ["LATE", "ALSO"], "tickers": ["AAAA"], "counts": {"signals": 40, "controls": 40, "unfinished": 0},
+    }
+    seed_run(v3_tx, report=report)
+    run = backtest_view(v3_tx, cfg=CFG, today=TODAY)["run"]
+    assert run["failed"] == ["XXXX"]
+    assert run["errors"] == ["BBBB", "ZZZZ"]  # the tickers only, sorted: the reasons stay in the report
+    assert run["market_missing"] == ["MKT1", "MKT2"] and run["behind"] == ["ALSO", "LATE"]
+
+
+def test_backtest_view_run_tolerates_a_report_without_these_keys(v3_tx):
+    seed_run(v3_tx, report={"failed": ["XXXX"], "tickers": ["AAAA"], "counts": {}})  # an older run
+    run = backtest_view(v3_tx, cfg=CFG, today=TODAY)["run"]
+    assert (run["failed"], run["errors"], run["market_missing"], run["behind"]) == (["XXXX"], [], [], [])
+    seed_run(v3_tx, report={})
+    run = backtest_view(v3_tx, cfg=CFG, today=TODAY)["run"]
+    assert (run["failed"], run["errors"], run["market_missing"], run["behind"]) == ([], [], [], [])
 
 
 def test_backtest_view_rows_with_a_control(v3_tx):

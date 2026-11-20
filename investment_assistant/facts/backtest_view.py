@@ -11,14 +11,15 @@ None, dates are ISO strings. The shapes are the plan's interface contract."""
 from __future__ import annotations
 
 import dataclasses
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from investment_assistant.analysis.backtest_stats import pick
 from investment_assistant.analysis.signals import BUY_KINDS, SIGNAL_TEXT
 from investment_assistant.config import AssistantConfig
-from investment_assistant.core.texts import REGIME_LABEL_TEXT
+from investment_assistant.core.texts import CONTROL_ALL_TEXT, REGIME_LABEL_TEXT
 from investment_assistant.data import repo as data_repo
+from investment_assistant.data.calendar import is_trading_day
 from investment_assistant.facts import backtest_repo
 from investment_assistant.facts import repo as facts_repo
 from investment_assistant.facts.checkups import signal_params
@@ -38,7 +39,6 @@ EXIT_REASON_TEXT = {
     "trend_broken": "趋势破坏",
     "cap": "到上限",
 }
-CONTROL_ALL_TEXT = "全部股票"
 OPTIMISTIC_KIND = "oversold_base"
 HISTORY_LIMIT = 10
 _HORIZONS = ("5", "10", "20")
@@ -55,6 +55,13 @@ def _same(stored, current) -> bool:
         return str(stored) == str(current)
 
 
+def first_session(day: date) -> date:
+    """The first trading day on or after ``day``: where a run's signals start, and what its params record."""
+    while not is_trading_day(day):
+        day += timedelta(days=1)
+    return day
+
+
 def _params_match(params: dict, cfg: AssistantConfig) -> bool:
     current = {key: str(value) for key, value in dataclasses.asdict(signal_params(cfg)).items()}
     stored = params.get("signals")
@@ -67,6 +74,10 @@ def _params_match(params: dict, cfg: AssistantConfig) -> bool:
         "hold_cap": cfg.backtest.hold_cap,
         "valid_sessions": cfg.v3.valid_sessions,
         "control_stop_atr": cfg.backtest.control_stop_atr,
+        "min_sample": cfg.backtest.min_sample,
+        "control_per_year": cfg.backtest.control_per_year,
+        "control_seed": cfg.backtest.control_seed,
+        "start": first_session(date.fromisoformat(cfg.backtest.start)).isoformat(),
     }
     return all(key in params and _same(params[key], value) for key, value in scalars.items())
 
@@ -302,20 +313,30 @@ def ticker_history(conn, ticker: str, *, cfg: AssistantConfig, today: date) -> d
 # ---------------------------------------------------------------- the backtest page
 
 def _live(conn, cfg: AssistantConfig) -> dict[str, dict]:
-    """The signal score of the live system (``get_signal_stats``) by kind: its count and mean return per horizon."""
+    """The signal score of the live system (``get_signal_stats``) by kind: its count, and per horizon the mean return,
+    the number of signals scored and whether that is enough to show. The rule is the live score's own
+    (``signal_min_sample``): the kind has to be ``sufficient`` there, and the horizon must have that many scored
+    signals itself, since the mean is taken over those."""
     from investment_assistant.facts import watchlist as watchlist_view  # lazy: facts.watchlist imports facts.view
 
     live = {}
     for row in watchlist_view.signal_stats(conn, cfg)["kinds"]:
+        horizons = {h: row["horizons"].get(h) or {} for h in _HORIZONS}
+        scored = {h: horizons[h].get("n") or 0 for h in _HORIZONS}
         live[row["kind"]] = {
             "count": row["count"],
-            "ret": {h: _three_places((row["horizons"].get(h) or {}).get("mean")) for h in _HORIZONS},
+            "ret": {h: _three_places(horizons[h].get("mean")) for h in _HORIZONS},
+            "n": scored,
+            "sufficient": {h: row["sufficient"] and scored[h] >= cfg.v3.signal_min_sample for h in _HORIZONS},
         }
     return live
 
 
 def _empty_live() -> dict:
-    return {"count": 0, "ret": dict.fromkeys(_HORIZONS)}
+    return {
+        "count": 0, "ret": dict.fromkeys(_HORIZONS), "n": dict.fromkeys(_HORIZONS, 0),
+        "sufficient": dict.fromkeys(_HORIZONS, False),
+    }
 
 
 def _page_run(run: dict, info: dict) -> dict:
@@ -326,6 +347,9 @@ def _page_run(run: dict, info: dict) -> dict:
         "pool_as_of": params.get("pool_as_of"),
         "pool_size": params.get("pool_size"),
         "failed": list(report.get("failed") or []),
+        "errors": sorted(report.get("errors") or []),  # the tickers whose replay failed (the reasons stay in the report)
+        "market_missing": sorted(report.get("market_missing") or []),
+        "behind": sorted(report.get("behind") or []),
         "finished_at": run["finished_at"].isoformat() if run["finished_at"] else None,
         "counts": {"signals": 0, "controls": 0, "unfinished": 0, **(report.get("counts") or {})},
         "params": params,

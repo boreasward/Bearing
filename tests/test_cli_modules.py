@@ -207,3 +207,28 @@ def test_backtest_commands_exist(monkeypatch, capsys):
 
     monkeypatch.setattr(backtest, "run", unreachable)
     assert facts_cli.main(["backtest-run"]) == 2
+
+
+def test_backtest_fetch_with_an_unreadable_pool_file_exits_one_with_a_one_line_reason(monkeypatch, capsys, tmp_path):
+    from investment_assistant.facts import __main__ as facts_cli
+    from investment_assistant.facts import backtest_data, backtest_repo
+
+    monkeypatch.setattr(facts_cli, "load_dotenv", lambda: None)
+
+    @contextmanager
+    def fake_tx():
+        yield object()
+
+    monkeypatch.setattr(core_tx, "read_only_tx", fake_tx)
+    monkeypatch.setattr(backtest_repo, "tables_ready", lambda conn: True)
+    for content in (None, "not json", '{"as_of": "2026-11-20"}'):  # missing, damaged, without the tickers
+        path = tmp_path / "backtest.json"
+        path.unlink(missing_ok=True)
+        if content is not None:
+            path.write_text(content, encoding="utf-8")
+        monkeypatch.setattr(backtest_data, "POOL_FILE", path)
+        assert facts_cli.main(["backtest-fetch"]) == 1
+        captured = capsys.readouterr()
+        assert captured.out == "" and "Traceback" not in captured.err
+        assert captured.err.startswith("回测失败：") and "backtest pool file" in captured.err
+        assert len(captured.err.strip().splitlines()) == 1

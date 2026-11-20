@@ -321,6 +321,7 @@ def test_hypothetical_fill_then_initial_stop_gap_exit():
         "exit_reason": "initial_stop",
         "sessions_held": 1,
         "r_multiple": D("-1.25"),  # (31.00 − 32.00) / (32.00 − 31.20)
+        "void_session": None,
     }
 
 
@@ -329,6 +330,26 @@ def test_hypothetical_close_below_stop_before_fill():
     out = retrospect.hypothetical(plan=_plan(status="invalidated"), bars=bars, context=no_signals)
     assert out["status"] == "not_filled" and out["reason"] == "close_below_stop"
     assert out["fill_session"] is None and out["r_multiple"] is None
+    assert out["void_session"] == date(2026, 11, 3)  # the day the close broke the stop: the daily flow voids the plan then
+
+
+def test_hypothetical_void_session_is_the_first_close_below_the_stop_and_only_before_a_fill():
+    bars = [
+        _bar(date(2026, 11, 3), open_="32.50", high="32.80", low="32.30", close="32.60"),
+        _bar(date(2026, 11, 4), open_="32.50", high="32.60", low="32.40", close="31.05"),  # as the test above: a close under the stop that never traded in the zone
+        _bar(date(2026, 11, 5), open_="32.50", high="32.60", low="32.40", close="30.60"),
+    ]
+    out = retrospect.hypothetical(plan=_plan(status="invalidated"), bars=bars, context=no_signals)
+    assert (out["status"], out["reason"], out["void_session"]) == ("not_filled", "close_below_stop", date(2026, 11, 4))
+    filled = retrospect.hypothetical(plan=_plan(status="expired"), bars=[
+        _bar(date(2026, 11, 3), open_="32.00", high="32.50", low="31.90", close="32.00"),
+        _bar(date(2026, 11, 4), open_="32.00", high="32.10", low="31.00", close="31.05"),
+    ], context=no_signals)
+    assert filled["fill_session"] == date(2026, 11, 3) and filled["void_session"] is None
+    never = retrospect.hypothetical(plan=_plan(status="expired"), bars=[
+        _bar(date(2026, 11, day), open_="32.50", high="32.80", low="32.30", close="32.60") for day in (3, 4)
+    ], context=no_signals)
+    assert never["reason"] == "never_in_zone" and never["void_session"] is None
 
 
 def test_hypothetical_never_in_zone():
@@ -489,6 +510,7 @@ def test_existing_keys_unchanged_when_max_sessions_is_none():
     ]
     out = retrospect.hypothetical(plan=_staged_plan(), bars=bars, context=no_signals, max_sessions=None)
     assert {key: value for key, value in out.items() if key not in ("sells", "stage")} == {
+        "void_session": None,
         "status": "exited",
         "reason": None,
         "fill_session": date(2026, 11, 3),

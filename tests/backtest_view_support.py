@@ -19,7 +19,7 @@ def run_params(cfg: AssistantConfig | None = None) -> dict:
     """The params a run records (the shape ``facts.backtest`` writes): signal parameters as strings, costs, pool."""
     cfg = cfg or AssistantConfig()
     return {
-        "start": "2016-01-01", "fetch_start": cfg.backtest.fetch_start, "pool_as_of": "2026-11-20", "pool_size": 521,
+        "start": "2016-01-04", "fetch_start": cfg.backtest.fetch_start, "pool_as_of": "2026-11-20", "pool_size": 521,
         "min_sample": cfg.backtest.min_sample,
         "signals": {key: str(value) for key, value in dataclasses.asdict(signal_params(cfg)).items()},
         "slippage": "0.0005", "hold_cap": cfg.backtest.hold_cap, "control_per_year": 4, "control_stop_atr": "2.0",

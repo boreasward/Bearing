@@ -29,7 +29,9 @@ import re
 from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 
-from investment_assistant.core.texts import NO_EQUITY_TEXT, REGIME_LABEL_TEXT, money_value, price_text, quantity_value
+from investment_assistant.core.texts import (
+    CONTROL_ALL_TEXT, NO_EQUITY_TEXT, REGIME_LABEL_TEXT, money_value, price_text, quantity_value,
+)
 from investment_assistant.facts.coverage import coverage_lines
 from investment_assistant.facts.exposure import exposure_text
 
@@ -154,9 +156,24 @@ def _signed(value: str) -> str:
     return f"+{value}" if Decimal(value) > 0 else value
 
 
+def _own_control_level(reference: dict) -> str | None:
+    """What the control would be called at the reference's own level: the level text without its signal kind
+    (``回调结束 × 进攻 × 电子`` → ``进攻 × 电子``), ``全部股票`` for the kind alone (``facts.backtest_view`` names the
+    control the same way). None when the reference does not say."""
+    kind_text, level_text = reference.get("kind_text"), reference.get("level_text")
+    if not kind_text or not level_text:
+        return None
+    if level_text == kind_text:
+        return CONTROL_ALL_TEXT
+    prefix = f"{kind_text} × "
+    return level_text[len(prefix):] if level_text.startswith(prefix) else None
+
+
 def _reference_line(reference: dict | None) -> str | None:
     """The 「历史参照」 line under a pending plan. None (no line at all) while there is no backtest result, for a plan
-    that did not come from a buy signal (``kind`` is None) and for a reference whose numbers are not there."""
+    that did not come from a buy signal (``kind`` is None) and for a reference whose numbers are not there. When the
+    control fell back further than the signal group (a coarser level), the line names the level it is compared with:
+    「比对照（全部股票）高 0.40R」."""
     if reference is None or reference.get("kind") is None or reference["status"] == "no_run":
         return None
     status = reference["status"]
@@ -177,7 +194,10 @@ def _reference_line(reference: dict | None) -> str | None:
     edge = control.get("edge_r") if control else None
     if edge is not None:
         gap = Decimal(edge)
-        line += "，与对照持平" if gap == 0 else f"，比对照{'高' if gap > 0 else '低'} {abs(gap)}R"
+        own = _own_control_level(reference)
+        fell_back = own is not None and control.get("level_text") not in (None, own)  # the control is coarser
+        named = f"（{control['level_text']}）" if fell_back else ""
+        line += "，与对照持平" if gap == 0 else f"，比对照{named}{'高' if gap > 0 else '低'} {abs(gap)}R"
     line += f"；回测截至 {run['through']}"
     return line + ("（偏乐观）" if reference.get("optimistic") else "")
 

@@ -22,6 +22,9 @@ REGIME_LABEL_TEXT: dict[str, str] = {
     "insufficient": "样本不足",
 }
 
+# 回测对照组退到「不分市场环境与行业」时的名字（facts.backtest_view 写进对照的 level_text，简报按它判断对照退了几级）
+CONTROL_ALL_TEXT = "全部股票"
+
 # 计划没有算出股数时面向用户的固定文案（v3.1 spec §8.3）
 NO_EQUITY_TEXT = "未提供账户资金，未算股数"
 

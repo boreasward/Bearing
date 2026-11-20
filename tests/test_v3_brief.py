@@ -378,6 +378,28 @@ def test_reference_line_signs_and_control_edge():
     assert _under_the_plan(alone) == ["  - 历史参照（回调结束，132 次）：胜率 43%，每笔平均 +0.52R；回测截至 2026-11-19"]
 
 
+def test_reference_line_names_the_control_level_when_it_fell_back_further_than_the_signal_group():
+    def fell_back(edge, control_level, **over):
+        control = {"level_text": control_level, "filled": 90, "avg_r": "0.12", "ret20": None, "edge_r": edge,
+                   "edge_ret20": None}  # fmt: skip
+        return _reference(control=control, **over)
+
+    assert _under_the_plan(fell_back("0.40", "全部股票")) == [
+        "  - 历史参照（回调结束 × 进攻 × 电子，132 次）：胜率 43%，每笔平均 +0.52R，比对照（全部股票）高 0.40R；"
+        "回测截至 2026-11-19"
+    ]
+    assert "比对照（电子）低 0.26R；" in _under_the_plan(fell_back("-0.26", "电子"))[0]
+    # the control at the reference's own level reads as before, whatever that level is
+    assert "，比对照高 0.40R；" in _under_the_plan(fell_back("0.40", "进攻 × 电子"))[0]
+    kind_industry = {"level": "kind_industry", "level_text": "回调结束 × 电子"}
+    assert "，比对照低 0.26R；" in _under_the_plan(fell_back("-0.26", "电子", **kind_industry))[0]
+    assert "比对照（全部股票）低 0.26R；" in _under_the_plan(fell_back("-0.26", "全部股票", **kind_industry))[0]
+    alone = {"level": "kind", "level_text": "回调结束"}
+    assert "，比对照高 0.40R；" in _under_the_plan(fell_back("0.40", "全部股票", **alone))[0]
+    # a tie keeps the plain wording (it names no direction to qualify)
+    assert "，与对照持平；" in _under_the_plan(fell_back("0.00", "全部股票"))[0]
+
+
 def test_brief_is_unchanged_without_a_run(v3_tx):
     """没有回测结果时简报与加这一行之前逐字节相同：待入场计划行之下没有任何新行。"""
     plan_repo.insert_plan(

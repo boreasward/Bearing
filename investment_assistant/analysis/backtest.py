@@ -284,8 +284,10 @@ def _walk(bars: list[dict], day: dict, plan: dict, context, params: BacktestPara
 def ticker_trades(bars: list[dict], *, ticker: str, signal_params: SignalParams, params: BacktestParams,
                   level_text: dict[str, str] = LEVEL_TEXT, start: date | None = None) -> list[dict]:
     """Every signal trade of one stock, ascending by signal day (``start`` as in ``replay_signals``). A signal on or
-    before the end of the previous trade (its expiry, when that one never filled), or while it is still on, is a row
-    with status ``skipped`` and reason ``active_plan`` and is not walked."""
+    before the end of the previous trade, or while it is still on, is a row with status ``skipped`` and reason
+    ``active_plan`` and is not walked. A plan that never filled holds the stock until its expiry, or until the day the
+    close broke its stop (``void_session``: the daily flow voids the plan that day and a later signal gets a new one).
+    A plan that has not filled while the bars end before its expiry is ``unfinished``: nothing is known yet."""
     context = day_context(bars, signal_params)
     rows: list[dict] = []
     busy_until: date | None = None
@@ -296,8 +298,14 @@ def ticker_trades(bars: list[dict], *, ticker: str, signal_params: SignalParams,
             result = _skipped()
         else:
             result = _walk(bars, day, plan, context, params)
+            if (result["status"], result["reason"]) == ("not_filled", "never_in_zone") and (
+                    bars[-1]["price_date"] < plan["valid_until"]):
+                result = {**result, "status": "unfinished", "reason": None}  # the validity window is not over yet
             on = result["status"] == "unfinished"
-            busy_until = plan["valid_until"] if result["status"] == "not_filled" else result["exit_session"]
+            if result["status"] == "not_filled":
+                busy_until = result.get("void_session") or plan["valid_until"]
+            else:
+                busy_until = result["exit_session"]
         rows.append(
             trade_row(ticker=ticker, day=day, plan=plan, result=result, bars=bars, control=False, params=params))
     return rows

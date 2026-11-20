@@ -231,6 +231,62 @@ def test_an_unfilled_plan_blocks_until_its_expiry_and_an_unfinished_one_for_good
     assert rows[3]["exit_session"] is None and rows[3]["sells"] == []  # an unfinished trade has no exit and no sale yet
 
 
+def _never_in_zone():
+    return {"status": "not_filled", "reason": "never_in_zone", "fill_session": None, "fill_price": None,
+            "exit_session": None, "exit_price": None, "exit_reason": None, "sessions_held": None,
+            "r_multiple": None, "sells": [], "stage": 0}
+
+
+def _fake_days(bars, indices):
+    return [
+        {"index": index, "session": bars[index]["price_date"], "kinds": ["range_breakout"], "stop": D("98"),
+         "close": D("101"), "atr": D("2"), "levels": [], "trend": "up"}
+        for index in indices
+    ]
+
+
+def test_a_plan_voided_before_it_filled_blocks_only_until_the_void_day(monkeypatch):
+    bars = make_bars([100 + i % 3 for i in range(60)])
+    monkeypatch.setattr(backtest, "replay_signals", lambda *args, **kwargs: _fake_days(bars, range(40, 45)))
+    walked = []
+
+    def walk(bars_, day, plan, context, params):
+        walked.append(day["index"])
+        # the close broke the stop the day after the signal, long before the plan's five sessions are up
+        return {**_never_in_zone(), "reason": "close_below_stop", "void_session": bars[day["index"] + 1]["price_date"]}
+
+    monkeypatch.setattr(backtest, "_walk", walk)
+    rows = _trades(bars)
+    # signals on 40..44: the plan of 40 is void on day 41 (that day's signal is still skipped), 42 gets its own plan
+    assert [row["status"] for row in rows] == ["not_filled", "skipped", "not_filled", "skipped", "not_filled"]
+    assert [row["reason"] for row in rows] == [
+        "close_below_stop", "active_plan", "close_below_stop", "active_plan", "close_below_stop"]  # fmt: skip
+    assert walked == [40, 42, 44]
+
+
+def test_a_void_day_that_is_not_given_falls_back_to_the_expiry(monkeypatch):
+    bars = make_bars([100 + i % 3 for i in range(60)])
+    monkeypatch.setattr(backtest, "replay_signals", lambda *args, **kwargs: _fake_days(bars, (40, 42, 46)))
+    monkeypatch.setattr(backtest, "_walk", lambda *args: {**_never_in_zone(), "reason": "close_below_stop"})
+    rows = _trades(bars)
+    assert [row["status"] for row in rows] == ["not_filled", "skipped", "not_filled"]  # valid through day 45
+
+
+def test_a_signal_whose_window_runs_past_the_last_bar_is_unfinished_not_unfilled(monkeypatch):
+    bars = make_bars([100 + i % 3 for i in range(60)])
+    monkeypatch.setattr(backtest, "_walk", lambda *args: _never_in_zone())
+    monkeypatch.setattr(backtest, "replay_signals", lambda *args, **kwargs: _fake_days(bars, (40, 56, 59)))
+    rows = _trades(bars)
+    # 40: its window (to day 45) is inside the data, a real "never in the zone"; 56: valid through day 61, the data
+    # ends at 59, so nothing is known yet; 59: the unfinished plan still holds the stock
+    assert [(row["status"], row["reason"]) for row in rows] == [
+        ("not_filled", "never_in_zone"), ("unfinished", None), ("skipped", "active_plan")]  # fmt: skip
+    assert rows[1]["fill_session"] is None and rows[1]["exit_session"] is None and rows[1]["r_net"] is None
+    # the window of day 54 ends exactly on the last bar: complete
+    monkeypatch.setattr(backtest, "replay_signals", lambda *args, **kwargs: _fake_days(bars, (54,)))
+    assert [(row["status"], row["reason"]) for row in _trades(bars)] == [("not_filled", "never_in_zone")]
+
+
 def _hand_row(**over):
     bars = make_bars([100 + i for i in range(40)])
     day = {"index": 10, "session": bars[10]["price_date"], "kinds": ["pullback_end"], "stop": D("95"),

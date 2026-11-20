@@ -48,13 +48,16 @@ def _backtest_fetch(args) -> int:
     from investment_assistant.facts.backtest import BacktestFailed
 
     cfg, now = load_config(), datetime.now(UTC)
-    with core_tx.read_only_tx() as conn:
-        if not backtest_repo.tables_ready(conn):
-            raise BacktestFailed('数据库还没有执行迁移 041')
-        info = backtest_data.pool(conn, cfg)
+    try:
+        with core_tx.read_only_tx() as conn:
+            if not backtest_repo.tables_ready(conn):
+                raise BacktestFailed('数据库还没有执行迁移 041')
+            info = backtest_data.pool(conn, cfg)
+        targets = backtest_data.fetch_targets(info)
+    except ValueError as exc:  # an unreadable pool file or Nasdaq 100 file: say why in a line, not a traceback
+        raise BacktestFailed(str(exc)) from exc
     print(f'股票池 {len(info["tickers"])} 只（名单日期 {info["as_of"]}）')
-    bars = backtest_data.fetch_bars(backtest_data.fetch_targets(info), cfg=cfg, now=now,
-                                    only_missing=args.only_missing)
+    bars = backtest_data.fetch_bars(targets, cfg=cfg, now=now, only_missing=args.only_missing)
     sectors = backtest_data.fill_sectors(backtest_data.sector_targets(info), cfg=cfg, now=now)
     print(json.dumps({'bars': {'fetched': len(bars['fetched']), 'failed': bars['failed']},
                       'sectors': {'added': len(sectors['added']), 'failed': sectors['failed']}}, ensure_ascii=False))

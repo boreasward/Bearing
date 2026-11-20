@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import dataclasses
 from collections import Counter
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 
 import investment_assistant.core.tx as core_tx
 from investment_assistant.analysis.backtest import (
@@ -21,19 +21,13 @@ from investment_assistant.config import AssistantConfig
 from investment_assistant.core.constants import BENCHMARK
 from investment_assistant.core.redact import sanitize_reason
 from investment_assistant.data import repo as data_repo
-from investment_assistant.data.calendar import is_trading_day
 from investment_assistant.facts import backtest_data, backtest_repo
+from investment_assistant.facts.backtest_view import first_session
 from investment_assistant.facts.checkups import CHECKUP_BARS, signal_params
 
 
 class BacktestFailed(RuntimeError):
     """The run could not produce a result; the message says why (the run row, if there is one, is marked failed)."""
-
-
-def _first_session(day: date) -> date:
-    while not is_trading_day(day):
-        day += timedelta(days=1)
-    return day
 
 
 def _backtest_params(cfg: AssistantConfig) -> BacktestParams:
@@ -89,7 +83,7 @@ def run(*, cfg: AssistantConfig, now: datetime, progress=print) -> dict:
     bars or fail to replay, or when the benchmark has none."""
     bt = cfg.backtest
     params, sp = _backtest_params(cfg), signal_params(cfg)
-    start = _first_session(date.fromisoformat(bt.start))
+    start = first_session(date.fromisoformat(bt.start))
     with core_tx._tx() as conn:
         if not backtest_repo.tables_ready(conn):
             raise BacktestFailed("数据库还没有执行迁移 041")
@@ -103,7 +97,7 @@ def run(*, cfg: AssistantConfig, now: datetime, progress=print) -> dict:
         run_id = backtest_repo.start_run(conn, params=_record(cfg, params, info, start))
     tickers = info["tickers"]
     report: dict = {
-        "failed": [], "market_missing": [], "tickers": [], "errors": {},
+        "failed": [], "market_missing": [], "tickers": [], "errors": {}, "behind": [],
         "counts": {"signals": 0, "controls": 0, "unfinished": 0},
     }  # fmt: skip
     try:
@@ -146,6 +140,7 @@ def _run(run_id: int, *, cfg, params, sp, start, tickers, market, have, sectors,
     controls: list[dict] = []
     last_days: list[date] = []
     replayed: list[str] = []
+    last_of: dict[str, date] = {}
     for position, ticker in enumerate(present, start=1):
         try:
             with core_tx.read_only_tx() as conn:
@@ -170,6 +165,7 @@ def _run(run_id: int, *, cfg, params, sp, start, tickers, market, have, sectors,
         signals.extend(found)
         controls.extend(drawn)
         replayed.append(ticker)
+        last_of[ticker] = last_days[-1]
         progress(f"[{position}/{len(present)}] {ticker} 信号 {len(found)} 对照 {len(drawn)}")
     if len(report["errors"]) / len(tickers) > bt.max_fetch_failure:
         raise BacktestFailed(
@@ -180,6 +176,7 @@ def _run(run_id: int, *, cfg, params, sp, start, tickers, market, have, sectors,
     report["tickers"] = sorted(replayed)  # the stocks that were in the run: bars present, replayed without error
 
     through = _through(last_days)
+    report["behind"] = sorted(ticker for ticker, day in last_of.items() if day < through)  # replayed on what they have
     report["counts"] = {
         "signals": len(signals),
         "controls": len(controls),

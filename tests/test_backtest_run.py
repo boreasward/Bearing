@@ -16,6 +16,7 @@ from investment_assistant.config import AssistantConfig, BacktestConfig
 from investment_assistant.facts import backtest as backtest_module
 from investment_assistant.facts import backtest_data, backtest_repo
 from investment_assistant.facts.backtest import BacktestFailed, run
+from investment_assistant.facts.backtest_view import visible_run
 from investment_assistant.facts.checkups import CHECKUP_BARS, signal_params
 from investment_assistant.facts.job import run_facts
 
@@ -92,6 +93,9 @@ def test_run_writes_trades_and_a_summary(v3_tx, seeded):
     assert done["params"]["start"] == START.isoformat() and done["params"]["pool_size"] == 6
     assert done["params"]["signals"]["swing_k"] == str(sp.swing_k) and done["params"]["hold_cap"] == 252
     assert done["params"]["slippage"] == "0.0005" and done["params"]["valid_sessions"] == 5
+    assert (done["params"]["min_sample"], done["params"]["control_per_year"], done["params"]["control_seed"]) == (
+        3, 4, 20261120)  # fmt: skip
+    assert visible_run(v3_tx, CFG, today=date.today())[1] == "ok"  # what a run records is what the reader compares
     kinds = {key.split("|")[0] for key in done["summary"]["cells"] if key.endswith("||")}
     assert kinds and all(pick(done["summary"], kind=kind, regime=None, industry=None) for kind in kinds)
     assert len(lines) > 6  # a line of progress per stock
@@ -193,6 +197,28 @@ def test_market_members_without_bars_are_listed_in_the_report(v3_tx, seeded, mon
 
     assert result["status"] == "done"
     assert backtest_repo.latest_done_run(v3_tx)["report"]["market_missing"] == ["AAMK", "ZZMK"]
+
+
+def test_stocks_replayed_on_stale_bars_are_listed_as_behind(v3_tx, seeded):
+    tickers = seeded(6)
+    put_bars(v3_tx, tickers[4], bars_of(SEEDS[4])[:-3])  # its last bar is three sessions before the others'
+    put_bars(v3_tx, tickers[1], bars_of(SEEDS[1])[:-1])
+    v3_tx.commit()
+
+    result = run(cfg=CFG, now=NOW, progress=lambda _: None)
+
+    done = backtest_repo.latest_done_run(v3_tx)
+    assert result["status"] == "done" and done["through"] == bars_of(6)[-1]["price_date"]
+    assert done["report"]["behind"] == sorted([tickers[1], tickers[4]])
+    assert done["report"]["tickers"] == sorted(tickers)  # they were replayed, on what they have
+
+
+def test_no_stock_behind_gives_an_empty_list(v3_tx, seeded):
+    seeded(6)
+
+    run(cfg=CFG, now=NOW, progress=lambda _: None)
+
+    assert backtest_repo.latest_done_run(v3_tx)["report"]["behind"] == []
 
 
 def test_a_failure_that_cannot_be_recorded_is_said_not_swallowed(v3_tx, seeded, monkeypatch):
