@@ -6,6 +6,8 @@ v3 第 1 步交付两样东西：每天跑一次的**事实任务**（采集八�
 
 > **v3.5 起本文写的流程已被取代**（2026-11-19，代码在 `main`，尚未上线）：事实任务不再「规则算出个股名单」，而是给关注名单与持仓各算一份体检并记信号（见 [daily-run.md](daily-run.md) 的「体检、信号与计划」）；工具面是 31 个；下文里的候选、前 5、名额、研究、换仓的说法与配置键是历史记录，只在明确标了「v3.5 起」的地方是现状。
 
+> **v3.6 起多两条手动命令与一个工具**（2026-11-20，代码在 `main`，尚未上线）：`backtest-fetch`、`backtest-run`（见下一节）与对话模式的 `get_backtest_reference`；配置多一个独立的 `backtest` 段。
+
 ## 事实任务：两条命令
 
 ```bash
@@ -29,6 +31,17 @@ v3 第 1 步交付两样东西：每天跑一次的**事实任务**（采集八�
 | 2 | 数据库不可用（stderr 有原因，不写任何记录） |
 
 `v3_runs` 只追加：重复跑产生新的运行记录；草稿文件按交易日命名，同一交易日最新的运行覆盖文件内容。
+
+## 回测的两条命令（v3.6）
+
+同一个入口还有两条手动命令，不进每日任务、不占运行锁、不写 `price_bars`（说明、耗时、退出码与运行报告的读法见 [backtest.md](backtest.md)）：
+
+```bash
+.venv/bin/python -m investment_assistant.facts backtest-fetch [--only-missing]   # 补回测的日线与行业分类
+.venv/bin/python -m investment_assistant.facts backtest-run                      # 重放买入信号并汇总
+```
+
+退出码：`backtest-fetch` 跑完是 0（有股票取不到也是 0，清单在最后一行 JSON 的 `failed`）；`backtest-run` 的运行 `done` 是 0；回测失败（迁移 041 没执行、取不到日线或重放出错的股票超过池的 10%、SPY 没有日线等）是 1，stderr 写「回测失败：原因」；数据库不可用是 2。
 
 ## 草稿文件在哪
 
@@ -67,6 +80,25 @@ v3 第 1 步交付两样东西：每天跑一次的**事实任务**（采集八�
 
 `workbench.total_cap`（总仓位上限）不在 `v3` 节：v3.5 起缺省 0.8（v3.3 起 0.6、原 1.0），范围 (0, 1]，见 [getting-started.md](../getting-started.md)。
 
+### `backtest` 配置段（v3.6）
+
+回测的参数在配置文件的 `backtest` 段（与 `v3` 并列），键全部可选，缺省即 spec 的固定取值（`config.py` 的 `BacktestConfig`；示例见 `config/investment-assistant.example.json`）。日期是 `YYYY-MM-DD` 字符串；有效期用 `v3.valid_sessions`，信号参数用 `v3.signals`，不在这一段重复。
+
+| 键 | 默认 | 含义 |
+| --- | --- | --- |
+| `start` | `2016-01-01` | 信号从这天之后的第一个交易日起算 |
+| `fetch_start` | `2014-07-01` | 日线取数起点；`start` 至少比它晚 480 天（保证第一天已有 320 根日线），否则载入时报错 |
+| `hold_cap` | 252 | 成交后最多持有的交易日数，到了按收盘价卖出剩余部分（正整数） |
+| `slippage` | 0.0005 | 买入和每笔卖出各扣成交价的这个比例；范围 [0, 0.01] |
+| `min_sample` | 30 | 一组已结束且有 R 的成交笔数门槛，不足不给胜率与平均 R（正整数） |
+| `control_per_year` | 4 | 对照组每只股票每个日历年抽几天（正整数） |
+| `control_stop_atr` | 2.0 | 对照组止损在收盘下方几个 ATR（浮点数，大于 0） |
+| `control_seed` | 20261120 | 对照组抽样的种子，同样的输入抽到同样的日子 |
+| `max_fetch_failure` | 0.10 | 池里没有日线、或重放出错的股票占比上限，超过这次运行失败；范围 (0, 0.5] |
+| `stale_days` | 90 | 最近一次运行的截止日距今超过这么多个自然日，提示重跑（正整数） |
+
+其中信号参数、`slippage`、`hold_cap`、`control_stop_atr` 与 `v3.valid_sessions` 与最近一次运行记下的不一致时，计划与简报不再显示参照（见 [backtest.md](backtest.md) 的「什么时候要重跑」）。
+
 采集并发的实现是 `data.registry.run_adapter` 新增的 `workers` 参数：缺省 1，与改动前的逐个拉取完全等价，
 旧调用不受影响；只有事实任务按 `collect_workers` / `sec_workers` 传入。
 
@@ -92,7 +124,8 @@ v3 第 1 步交付两样东西：每天跑一次的**事实任务**（采集八�
   --session 2026-11-05 --mode brief --agent-session <会话编号> [--env-file .env]
 ```
 
-- **31 个工具（v3.5 起；v3.3 至 v3.4 为 38 个）**：简报模式 21 个，对话模式 31 个（多出的 10 个只在 `chat` 模式可用：`record_trade`、`record_equity`（对账）、`record_cash_flow`、`confirm_stop_order`、`raise_stop`、`cancel_plan`、`void_record`、`watchlist_add`、`watchlist_remove`、`ensure_data`；`tests` 里按 `tool_defs(mode)` 数得出）。页面「工具」面板分四组：读 16、计划 8、账本 4、关注 3。
+- **32 个工具（v3.6 起；v3.5 为 31 个，v3.3 至 v3.4 为 38 个）**：简报模式 21 个，对话模式 32 个（多出的 11 个只在 `chat` 模式可用：`record_trade`、`record_equity`（对账）、`record_cash_flow`、`confirm_stop_order`、`raise_stop`、`cancel_plan`、`void_record`、`watchlist_add`、`watchlist_remove`、`ensure_data`，以及 v3.6 的 `get_backtest_reference`；`tests` 里按 `tool_defs(mode)` 数得出）。页面「工具」面板分四组：读 17、计划 8、账本 4、关注 3。
+  - v3.6 新增一个读工具：`get_backtest_reference`（仅对话模式）：入参 `kind`（`pullback_end` / `range_breakout` / `oversold_base`，必填）与可选的 `ticker`、`regime`（`risk_on` / `neutral` / `risk_off`）、`industry`；给了 `ticker` 就按它的行业与当天的市场环境查，否则按给的 `regime` 与 `industry` 查。返回用的分组层级（写明回退到了哪一级）、次数、胜率、每笔平均 R、盈亏比、比对照高多少、样本数与回测截止日；没有回测结果、信号参数已变或样本不足时写明原因（`status` 为 `no_run` / `stale_params` / `insufficient`）。它只是历史参照：`agent/playbook.md` 写明它只在对话里用户问到时读，不作为二次确认的确认或否决的理由（确认与否决仍只依据新闻、公告、财报日、基本面里的反证）。
   - v3.5 新增三个读工具：`get_watchlist`（名单一览）、`get_checkup`（单只股票的体检，没有存下的就现算、不写库）、`get_signal_stats`（按信号类型汇总的计分）；`watchlist_add` 加 `industry`、`chain_note`；`get_positions` 每行加 `stage` 与 `next_target`。
   - v3.5 去掉十个：`get_candidates`、`continue_plan`、`revise_plan`、`get_rotation_table`、`save_rotation`、`withdraw_rotation`、`start_research`、`conclude_research`、`drop_research`、`get_research`。`save_plan` 的入参只有 `ticker`、`thesis`、`invalidation`、`entry_type`、`counter`、`refs`：价位与股数由宿主按买入信号算（`compute_plan_levels` 返回宿主算好的入场区间、止损、三个目标位及来源、股数、风险与「钱不够」），带 `levels`、`stop`、`target1..3`、`shares`、`quantity`、`max_hold_sessions` 被拒绝（`invalid_argument`）；当天没有每日任务记在案的买入信号被拒绝（`no_signal`；`compute_plan_levels` 同样，所以名单与持仓之外的股票即使日线是信号形状也不能出计划）；确认之后 `save_plan` 因已有计划、财报、买不起或 `plan_blocked` 被拒时，当天的信号结果记 `unknown`（原因是拒绝的代码与说明），议程里算做完。简报模式下 `save_verdict` 与 `save_plan` 的范围是持仓、待入场计划与当天有买入信号的股票，读工具不受限。
   - 下面按版本记录的新增与改动里，v3.5 去掉的工具与行为不再有效（`continue_plan`、`revise_plan`、研究、换仓、名额与替换，以及计划的最长持有天数）。

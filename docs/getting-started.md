@@ -44,6 +44,7 @@ cd web && npm install && npm run build && cd ..
 
 - `v3`：事实任务与体检的参数，全部可选，缺省即 spec 冻结值；每个键的含义与默认值见 [operations/v3-facts.md](operations/v3-facts.md)（`collect_workers`、`sec_workers`、`min_group`、`sector_etfs`、`valid_sessions`、`briefs_dir` 等）。v3.5 新增 `watch_cap`（30，关注名单上限）、`signal_horizons`（`[5, 10, 20]`，信号计分的交易日期限）、`signal_min_sample`（10，样本不足的线）与可选的 `signals`（覆盖信号阈值）；**删除了十五个键**：`top_n`、`pending_cap`、`replay_sessions`、`hold_sessions`、`min_triggers`、`win_hi`、`win_lo`、`max_hold_default`、`trail_atr`、`research_sessions`、`research_entry_atr` 与四个 `rotation_*`，配置文件里还带着它们不会报错（载入时忽略）。
 - `workbench`：`risk_pct`（默认 0.01）、`single_cap`（0.25）、`total_cap`（**0.8**，v3.5 起由 0.6 改为 0.8；v3.3 起曾由 1.0 改为 0.6：持仓总市值占总资产的上限；买入计划按风险与单只上限出股数，不再被它压低，超出时标「钱不够」；本机 `config/local.json` 没有设这个键，改默认值即生效，**设了的话上线时要一起改成 0.8**），计算计划股数时的仓位参数。
+- `backtest`（v3.6）：回测的参数，全部可选，缺省即 spec 的固定取值（`start`、`fetch_start`、`hold_cap`、`slippage`、`min_sample`、`control_per_year`、`control_stop_atr`、`control_seed`、`max_fetch_failure`、`stale_days`）；每个键的含义与范围见 [operations/v3-facts.md](operations/v3-facts.md)。回测的股票池在 `config/universes/backtest.json`（标普 500 与纳指 100 的今日成分，手动维护）。
 - `filings`：`forms`（默认 10-Q、10-K）、`output_dir`；`sec_monitor`、`notify`：库里保留的 SEC 监控与 Discord 发送通道读取，目前没有入口调用。
 
 纳指 100 的成分在 `config/universes/nasdaq100.json`（相对运行目录，请在仓库根目录运行命令），v3.5 起只用来采集日线、算市场温度与行业强弱，不再产生候选；关注名单读数据库表 `watchlist_items`。
@@ -74,13 +75,13 @@ v2 的写入实现（`upsert_watchlist_item`、`delete_watchlist_item`）曾随�
 
 ## 建库
 
-迁移文件在 `migrations/`（001–040），`migrate` 入口按文件名顺序执行未执行过的迁移，并记入 `schema_migrations`，重复运行不做任何事：
+迁移文件在 `migrations/`（001–041），`migrate` 入口按文件名顺序执行未执行过的迁移，并记入 `schema_migrations`，重复运行不做任何事：
 
 ```bash
 INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://... .venv/bin/python -m investment_assistant.migrate
 ```
 
-输出一行 JSON：`{"applied": [...], "count": N}`。新建的空库直接运行上面这条即可，一路应用到 040。**真实库已执行到 039（039 于 2026-11-19 经用户授权执行，记录见 [operations/migrations-and-backup.md](operations/migrations-and-backup.md#039-与-v332-上线五步前四步已执行第五步观察中)）；迁移 040（v3.5）还没有在真实库执行，步骤见 [040 与 v3.5 上线](operations/migrations-and-backup.md#040-与-v35-上线第-1-3-步已执行第-4-步待定时任务完成)。今后对真实库的迁移仍须先备份、并取得用户单独授权，不要直接执行上面这条。**
+输出一行 JSON：`{"applied": [...], "count": N}`。新建的空库直接运行上面这条即可，一路应用到 041。**真实库已执行到 040（039 于 2026-11-19、040 于 2026-11-20 经用户授权执行，记录见 [039](operations/migrations-and-backup.md#039-与-v332-上线五步前四步已执行第五步观察中) 与 [040](operations/migrations-and-backup.md#040-与-v35-上线第-1-3-步已执行第-4-步待定时任务完成)）；迁移 041（v3.6 回测）还没有在真实库执行，步骤见 [041 与 v3.6 上线](operations/migrations-and-backup.md#041-与-v36-上线六步未执行)。今后对真实库的迁移仍须先备份、并取得用户单独授权，不要直接执行上面这条。**
 
 **`migrate` 在已有 v2 数据的库上会拒绝执行**：033 待执行、且它要删的表里有任何一张存在并且有行时，整个 `migrate` 退出、一条迁移都不应用，需要设置 `INVESTMENT_ASSISTANT_ALLOW_DROP_V2_TABLES=1` 确认；见 [operations/migrations-and-backup.md](operations/migrations-and-backup.md)。
 
@@ -98,6 +99,10 @@ INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://... .venv/bin/python -m investmen
 # MCP 工具面：一个进程服务一个交易日、一种模式（brief / chat），stdio JSON-RPC
 .venv/bin/python -m investment_assistant.toolsurface --session 2026-11-05 --mode brief --agent-session <会话编号> --env-file .env
 
+# 回测（v3.6，手动，不进每日任务；要先执行迁移 041）：补日线与行业分类，再重放信号并汇总
+.venv/bin/python -m investment_assistant.facts backtest-fetch [--only-missing]
+.venv/bin/python -m investment_assistant.facts backtest-run
+
 # 每日任务：采集、体检与信号、计划复查、简报会话与推送（五件事见 operations/daily-run.md）
 .venv/bin/python -m investment_assistant.daily run
 .venv/bin/python -m investment_assistant.daily settings show    # 运行时与模型设置（show / options / set）
@@ -107,8 +112,9 @@ INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://... .venv/bin/python -m investmen
 ```
 
 - `facts run` 的参数、退出码、草稿位置与实测耗时见 [operations/v3-facts.md](operations/v3-facts.md)；`toolsurface` 的两条运维要求也在那里，Pi 客户端的接法见 [operations/pi-unattended.md](operations/pi-unattended.md)。
+- 回测的两条命令、耗时、退出码、运行报告的读法与什么时候要重跑见 [operations/backtest.md](operations/backtest.md)。
 - `daily run` 的退出码、同日重跑与补查、预算与重试、LaunchAgent 的安装见 [operations/daily-run.md](operations/daily-run.md)。
-- `start.command` 启动的服务托管页面（今日操作与简报、账户、行情、计划与持仓、关注、复盘、定时任务、对话，另有设置面板与只读的工具面板）及其 `/api/...` 接口；接口清单与认证见 [operations/local-service.md](operations/local-service.md)。打开 `http://127.0.0.1:8787`。
+- `start.command` 启动的服务托管页面（今日操作与简报、账户、行情、计划与持仓、关注、复盘、回测、定时任务、对话，另有设置面板与只读的工具面板）及其 `/api/...` 接口；接口清单与认证见 [operations/local-service.md](operations/local-service.md)。打开 `http://127.0.0.1:8787`。
 - 组件画廊只在开发模式可用：`cd web && npm run dev`，再打开 `#_ui`。
 
 ## 测试
