@@ -86,6 +86,16 @@ def test_041_creates_three_tables_and_touches_nothing_else(at_040):
     }  # fmt: skip
 
 
+def test_041_bars_table_has_adj_close(at_040):
+    conn = at_040
+    _run_041(conn)
+    row = conn.execute(
+        "SELECT is_nullable, data_type FROM information_schema.columns "
+        "WHERE table_schema = current_schema() AND table_name = 'v3_backtest_bars' AND column_name = 'adj_close'"
+    ).fetchone()
+    assert row == ("NO", "numeric")
+
+
 def test_041_is_reentrant(at_040):
     conn = at_040
     _run_041(conn)

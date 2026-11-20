@@ -13,7 +13,7 @@ FETCHED = datetime(2026, 11, 20, 3, 0, tzinfo=timezone.utc)
 def _bar(day, close="10.5"):
     close = Decimal(close)
     return {
-        "price_date": day, "open": close - 1, "high": close + 1, "low": close - 2, "close": close, "volume": 1000,
+        "price_date": day, "open": close - 1, "high": close + 1, "low": close - 2, "close": close, "adj_close": close - Decimal("0.25"), "volume": 1000,
     }  # fmt: skip
 
 
@@ -90,10 +90,11 @@ def test_replace_bars_failing_midway_keeps_the_old_rows_inside_the_callers_trans
     assert [row["price_date"].day for row in backtest_repo.read_bars(conn, "AAA")] == [2, 3]
 
 
-def test_replace_bars_with_a_missing_key_keeps_the_old_rows(v3_db):
+@pytest.mark.parametrize("missing", ["close", "adj_close"])
+def test_replace_bars_with_a_missing_key_keeps_the_old_rows(v3_db, missing):
     conn = v3_db
     backtest_repo.replace_bars(conn, "AAA", _bars([2, 3]), fetched_at=FETCHED)
-    broken = [_bar(date(2026, 11, 9)), {k: v for k, v in _bar(date(2026, 11, 10)).items() if k != "close"}]
+    broken = [_bar(date(2026, 11, 9)), {k: v for k, v in _bar(date(2026, 11, 10)).items() if k != missing}]
     with pytest.raises(KeyError):
         backtest_repo.replace_bars(conn, "AAA", broken, fetched_at=FETCHED)
     assert [row["price_date"].day for row in backtest_repo.read_bars(conn, "AAA")] == [2, 3]
@@ -110,9 +111,10 @@ def test_read_bars_ascending_decimal(v3_db):
     backtest_repo.replace_bars(conn, "AAA", _bars([6, 2, 4]), fetched_at=FETCHED)
     rows = backtest_repo.read_bars(conn, "AAA")
     assert [row["price_date"] for row in rows] == [date(2026, 11, 2), date(2026, 11, 4), date(2026, 11, 6)]
-    assert set(rows[0]) == {"price_date", "open", "high", "low", "close", "volume"}
+    assert set(rows[0]) == {"price_date", "open", "high", "low", "close", "adj_close", "volume"}
     assert rows[0]["close"] == Decimal("10.5") and isinstance(rows[0]["close"], Decimal)
     assert isinstance(rows[0]["open"], Decimal) and rows[0]["volume"] == 1000
+    assert rows[0]["adj_close"] == Decimal("10.25") and isinstance(rows[0]["adj_close"], Decimal)
     assert backtest_repo.read_bars(conn, "ZZZ") == []
 
 

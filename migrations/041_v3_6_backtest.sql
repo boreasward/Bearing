@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS v3_backtest_bars (
   high       NUMERIC NOT NULL,
   low        NUMERIC NOT NULL,
   close      NUMERIC NOT NULL,
+  adj_close  NUMERIC NOT NULL,
   volume     BIGINT NOT NULL CHECK (volume >= 0),
   fetched_at TIMESTAMPTZ NOT NULL,
   PRIMARY KEY (ticker, price_date)

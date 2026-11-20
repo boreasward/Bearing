@@ -14,7 +14,7 @@ from typing import Any
 from investment_assistant.core.dbutil import _all, _one, _plan_json
 
 _TABLES = ("v3_backtest_bars", "v3_backtest_runs", "v3_backtest_trades")
-_BAR_KEYS = ("price_date", "open", "high", "low", "close", "volume")
+_BAR_KEYS = ("price_date", "open", "high", "low", "close", "adj_close", "volume")
 _TRADE_COLUMNS = (
     "ticker", "session", "control", "kinds", "close", "atr", "levels", "status", "reason", "fill_session",
     "fill_price", "sells", "exit_session", "exit_reason", "sessions_held", "stage", "r_gross", "r_net", "ret5",
@@ -33,25 +33,28 @@ def tables_ready(conn) -> bool:
 
 
 def replace_bars(conn, ticker: str, rows: list[dict], *, fetched_at: datetime) -> int:
-    """Swap one ticker's bars for ``rows`` in the caller's transaction; an empty ``rows`` raises and deletes nothing."""
+    """Swap one ticker's bars for ``rows`` (each with ``price_date``, ``open``, ``high``, ``low``, ``close``,
+    ``adj_close`` and ``volume``) in the caller's transaction; an empty ``rows`` or a row missing a key raises and
+    deletes nothing."""
     if not rows:
         raise ValueError(f"no bars to store for {ticker}; the stored bars are kept")
     values = [[ticker, *(row[key] for key in _BAR_KEYS), fetched_at] for row in rows]  # a missing key raises here
     with conn.transaction(), conn.cursor() as cur:  # atomic on its own: a savepoint inside the caller's transaction
         cur.execute("DELETE FROM v3_backtest_bars WHERE ticker = %s", (ticker,))
         cur.executemany(
-            "INSERT INTO v3_backtest_bars (ticker, price_date, open, high, low, close, volume, fetched_at) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+            "INSERT INTO v3_backtest_bars (ticker, price_date, open, high, low, close, adj_close, volume, fetched_at) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
             values,
         )
     return len(rows)
 
 
 def read_bars(conn, ticker: str) -> list[dict]:
-    """One ticker's stored bars, oldest first, in the daily-bar shape."""
+    """One ticker's stored bars, oldest first, in the daily-bar shape (keys ``price_date``, ``open``, ``high``,
+    ``low``, ``close``, ``adj_close``, ``volume``; ``adj_close`` is what breadth and industry strength read)."""
     return _all(
         conn,
-        "SELECT price_date, open, high, low, close, volume FROM v3_backtest_bars WHERE ticker = %s "
+        "SELECT price_date, open, high, low, close, adj_close, volume FROM v3_backtest_bars WHERE ticker = %s "
         "ORDER BY price_date",
         (ticker,),
     )
