@@ -4,7 +4,7 @@
 
 ## [3.6.0] - 未发布
 
-回测（[设计 spec](docs/specs/2026-11-20-v3.6-backtest-design.md)、[实施 plan](docs/plans/2026-11-20-v3.6-backtest.md)、[运维说明](docs/operations/backtest.md)）。v3.5 的三个买入信号和三个目标位的卖法取值都是事先定的，没有验证过，信号计分头几周又是空的；用户要的是买入计划旁边有一段「同类情形在历史上的表现」作参照，由自己决定跟不跟。单只股票每种信号 15 个月里只出现 0 到 5 次，得不出胜率，所以参照来自别的股票上相似的情形，按信号类型、市场环境、行业分组。**代码与测试已提交到 `main`（2026-11-20）；上线未开始：迁移 041 没有在真实库执行，没有取过回测的日线，没有跑过回测，页面服务没有重载。三套全量测试与整个改动的终审尚未运行，结果由收尾处补在本条里。**
+回测（[设计 spec](docs/specs/2026-11-20-v3.6-backtest-design.md)、[实施 plan](docs/plans/2026-11-20-v3.6-backtest.md)、[运维说明](docs/operations/backtest.md)）。v3.5 的三个买入信号和三个目标位的卖法取值都是事先定的，没有验证过，信号计分头几周又是空的；用户要的是买入计划旁边有一段「同类情形在历史上的表现」作参照，由自己决定跟不跟。单只股票每种信号 15 个月里只出现 0 到 5 次，得不出胜率，所以参照来自别的股票上相似的情形，按信号类型、市场环境、行业分组。**代码与测试已提交到 `main`（2026-11-20）；上线未开始：迁移 041 没有在真实库执行，没有取过回测的日线，没有跑过回测，页面服务没有重载。三套全量测试与整个改动的终审已做，结果见本条的「验证」。**
 
 ### 改了什么
 
@@ -71,7 +71,8 @@ spec §7 替用户做了 19 条决定。下面是实施中遇到、spec 与 plan
 ### 测试
 
 - 新增的测试文件：`tests/test_backtest_replay.py`、`test_backtest_stats.py`、`test_backtest_repo.py`、`test_backtest_data.py`、`test_backtest_run.py`、`test_backtest_view.py`、`test_api_backtest.py`、`test_migration_041.py`，另有 `test_retrospect.py`、`test_v3_brief.py`、`test_v3_tools_read.py`、`test_config.py`、`test_cli_modules.py`、`test_knowledge_catalog.py` 里的补充（前端部分的测试随前端提交）；一次性库的夹具清单加到 041，并有「迁移 041 之前」的夹具守着没有迁移时每日流程照常。
-- **三套全量结果与整个改动的终审：待收尾处运行后填入，目前没有任何一套全量跑过的数字可写。**
+- **三套全量结果**（2026-11-20，在 `40a80d2`，终审修复之后）：离线 pytest 1084 passed / 595 skipped / 1 warning（已有的 starlette DeprecationWarning）；一次性库 pytest 1679 passed / 0 skipped / 1 warning；前端 75 个文件 / 574 个测试通过，`vite build` 构建到临时目录通过。终审修复之前跑过一轮（在 `de21ee5` 与文档提交之上）：两套 pytest 各有同一个失败——`tests/test_v3_import_boundary.py` 的白名单里没有两个新的回测纯函数模块（plan 没列这个守卫），`9bb4111` 补上。
+- **整个改动的终审**（一轮，范围 `a64f21d..9bb4111`）：没有必须修的严重问题；两条应修（回测页的实盘计分均值没带它自己的样本规则；概念卡写了界面上没有的「涉及几只股票、跨几个月」）和一批小项在一轮修复里做完（`f715112`、`ae149c3`、`40a80d2`），见上面第 14 条。修复之后没有再派复审，由编排者看差异并重跑三套全量。
 
 ## [3.5.0] - 未发布
 
