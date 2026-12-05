@@ -1,0 +1,8 @@
+[Unit]
+Description=Investment assistant daily run
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/docker exec investment-assistant python -m investment_assistant.daily run

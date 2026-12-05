@@ -1,0 +1,16 @@
+.git
+.venv
+.env
+.local
+**/__pycache__
+**/*.pyc
+node_modules
+web/node_modules
+web/src
+tests
+docs
+reports
+*.md
+!agent/playbook.md
+!agent/instructions.md
+deploy

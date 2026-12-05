@@ -1,0 +1,10 @@
+[Unit]
+Description=Investment assistant daily run at 11:30 Asia/Shanghai
+
+[Timer]
+OnCalendar=Tue..Sat *-*-* 11:30:00
+Timezone=Asia/Shanghai
+Persistent=true
+
+[Install]
+WantedBy=timers.target
