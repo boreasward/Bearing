@@ -4,8 +4,14 @@ process per run, pinned to one trading session, one mode and one agent-session i
 from __future__ import annotations
 
 import json
+import sys
 from datetime import date
 from pathlib import Path
+
+
+def _python(repo_root: Path) -> Path:
+    venv_python = Path(repo_root) / ".venv" / "bin" / "python"
+    return venv_python if venv_python.is_file() else Path(sys.executable)
 
 
 def write(
@@ -39,7 +45,7 @@ def write(
     config = {
         "mcpServers": {
             "ia": {
-                "command": str(repo_root / ".venv" / "bin" / "python"),
+                "command": str(_python(repo_root)),
                 "args": args,
                 "cwd": str(repo_root),
                 "exposure": "direct",
