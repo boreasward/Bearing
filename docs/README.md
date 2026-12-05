@@ -29,6 +29,8 @@ v3 重做进行中。旧系统（v2）已在 2026-11-06 移除，仓库里是 v3
 | [plans/2026-11-20-v3.6-backtest.md](plans/2026-11-20-v3.6-backtest.md) | v3.6 实施 plan：纯函数层、迁移与仓储、补数据与运行、读侧与接口、前端、收尾；代码与测试已落地，上线第 1–5 步已于 2026-11-20 执行 |
 | [specs/2026-11-19-a-share-removal-design.md](specs/2026-11-19-a-share-removal-design.md) | v3.3.2 设计：A 股与市场档案移除——整体恢复到 v3.3.0 + v3.3.1 修复、保留的文件、迁移 039 与保护、上线五步 |
 | [plans/2026-11-19-a-share-removal.md](plans/2026-11-19-a-share-removal.md) | v3.3.2 实施 plan：恢复代码树、迁移 039 与测试、文档、收尾；代码与测试已落地，上线五步未执行 |
+| [specs/2026-12-05-go-react-migration-design.md](specs/2026-12-05-go-react-migration-design.md) | v4 迁移设计：后端迁到 Go（gin + gorm、go-yfinance）、前端迁到 React + TypeScript，`backend/` 与 `frontend/`、新旧并存与反向代理、金样 / 接口快照 / 工具定义 / 影子运行等对齐手段、七期分期与各期验收；§9 是起草时替用户做的 10 条决定 |
+| [plans/2026-12-05-go-react-migration.md](plans/2026-12-05-go-react-migration.md) | v4 第 0 期实施 plan：后端配置与迁移、HTTP 服务与分层守护、前端地基、契约导出、go-yfinance 对照、收尾；未开工 |
 | [operations/](operations/) | 运维文档：本机服务（外壳与页面接口）、每日任务、迁移与备份、v3 事实任务与工具面、Pi 无人值守 |
 | [design-system.md](design-system.md) | 设计标准：原则、令牌（浅 / 深取值）、布局、状态词汇与语气、数据块五态、组件清单与 API、交互、图标与图表、文案；组件画廊在 `npm run dev` → `#_ui`（v3 保留的组件层仍以它为标准，spec §15.1） |
 | [getting-started.md](getting-started.md) | v3 的上手指南：安装、配置（`.env` 与配置文件）、建库、运行（`facts`、`toolsurface`、`daily`、外壳服务与页面）、三套测试 |
