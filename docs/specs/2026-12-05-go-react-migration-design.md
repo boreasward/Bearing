@@ -356,3 +356,70 @@ flowchart LR
 - 接口快照里哪些字段算易变字段、怎么抹平。
 - `datasource/yahoo` 对 go-yfinance 错误的映射细节。
 - React 组件的拆分粒度（以设计标准的组件清单为参照）。
+
+## 11. 修订（2026-12-06）：后端按领域拆成多个服务
+
+用户审阅后改了一条：**后端可以拆成多个领域服务**。这条推翻 §9 第 1 条和 §2 非目标里的"不做微服务拆分"；§4.1 的分层规则仍然适用，但它约束的是每个服务内部。执行方式也改了：交给 herdr-team 流水线（pm → architect → coder → qa，关口由用户在面板里审批），不再按 §7 原定由子代理逐个 Task 做。
+
+### 11.1 服务划分
+
+一个 Go module（仍是 `github.com/boreasward/Bearing/backend`，单仓），每个领域服务是一个独立进程、一个可执行文件。服务边界按现有 Python 包的层次划，一张表只归一个服务写：
+
+| 服务 | 管什么（对应 Python） | 写哪些表（大类） | 哪一期出现 |
+| --- | --- | --- | --- |
+| `gateway` | 对外唯一入口：Basic Auth、`/healthz`、托管 `frontend/dist`、按路由表把 `/api/*` 转给领域服务或 Python（`api/server.py` 的路由与鉴权部分） | 不碰库 | 第 0 期（取代原 `ia server`） |
+| `marketdata` | 外部数据采集：Yahoo（go-yfinance）、SEC、FRED、Nasdaq、股票池（`data/`） | 日线、资讯、财报日、抓取记录等原料表 | 第 0 期骨架 + Yahoo 封装；第 3 期接管采集 |
+| `research` | 指标、信号、体检、事实任务、回测、只读视图（`derivation/`、`analysis/`、`facts/`、回测） | 体检、事实、回测结果等派生表 | 第 1 期（只读接口）、第 3 期（事实任务） |
+| `portfolio` | 计划、账户、成交、复盘（`execution/` 与账户相关接口） | 计划、账本、账户、复盘等 | 第 1 期（只读）、第 2 期（写操作） |
+| `agent` | Pi 子进程、MCP 工具面（`agent mcp` 子命令走 stdio）、对话 SSE、简报（`runtime/`、`toolsurface/`、chat） | 对话、运行记录、简报 | 第 4 期 |
+| `scheduler` | 每日任务编排与 Discord 通知（`daily/`、`notify/`）：按顺序调用各服务的接口 | 每日任务设置与运行记录 | 第 5 期 |
+
+另有运维命令 `ia`（`ia migrate`、`ia yahoo-compare` 等），不常驻。
+
+```mermaid
+flowchart LR
+  B[浏览器] --> GW[gateway :8790]
+  GW -->|已迁移| MD[marketdata :8791]
+  GW -->|已迁移| RS[research :8792]
+  GW -->|已迁移| PF[portfolio :8793]
+  GW -->|已迁移| AG[agent :8794]
+  GW -->|未迁移| PY[Python FastAPI :8787]
+  SC[scheduler :8795] --> MD
+  SC --> RS
+  SC --> AG
+  AG --> RS
+  AG --> PF
+  RS --> MD
+  MD --> DB[(PostgreSQL)]
+  RS --> DB
+  PF --> DB
+  AG --> DB
+  SC --> DB
+  PY --> DB
+  CLI[ia migrate] --> DB
+```
+
+### 11.2 规则
+
+1. **目录**：`backend/cmd/<服务>/main.go` 一个服务一个入口，`backend/cmd/ia/` 是运维命令；`backend/internal/<服务>/` 下各自有 `handler/`、`service/`、`repository/`、`model/`（gin + gorm 的常规分层）。跨服务共用的放 `backend/internal/platform/`（config、db、httpx、lock、内部 HTTP 服务器与客户端的公共部分）和 `backend/internal/domain/`（纯函数，可被多个服务导入）。每个服务对外的接口类型与 Go 客户端放 `backend/internal/clients/<服务>/`。
+2. **服务之间不互相导入**：`internal/<服务甲>` 不得导入 `internal/<服务乙>`，只能经 `internal/clients/<服务乙>` 走 HTTP。`archtest` 加这条检查。
+3. **一个库，一套迁移**：仍是同一个 PostgreSQL、同一套根目录 `migrations/`，只有 `ia migrate` 改库结构；不按服务拆库或拆 schema。每张表只归一个服务写，归属登记在 `backend/OWNERSHIP.md`。跨领域读默认走归属服务的接口；确有必要直接读库的只读查询，同样登记在 `OWNERSHIP.md`。
+4. **端口与地址**：`gateway` 读 `IA_SERVER_PORT`（默认 8790，第 5 期接管 8787）；领域服务只监听 `127.0.0.1`，地址由 `IA_<服务>_ADDR` 指定（默认 `127.0.0.1:8791`–`8795`，见上图）。内部接口不做鉴权（只监听回环地址），鉴权只在 `gateway`。
+5. **网关路由表**：`gateway` 按显式的路由表把每个 `/api/...` 路由转给某个领域服务；不在表里的转给 Python（`IA_PYTHON_UPSTREAM`）。某个接口迁完，就把它在表里的去向从 Python 改成对应服务。§5 的新旧并存方式不变，只是 `ia server` 换成 `gateway` 加领域服务。
+6. **运行时锁**：`pi.lock` 归 `agent`；其他服务不起 Pi。
+7. **部署**：开发时用一个脚本（`backend/scripts/dev.sh` 或同类）一次起全部已有服务；LaunchAgent、systemd、Docker compose 的改动放到第 5 期。
+
+### 11.3 对第 0 期的影响
+
+- 原 `ia server` 改成 `gateway` 服务（`cmd/gateway`、`internal/gateway`），行为与原 plan 的 Task 2 相同：鉴权、`/healthz`、静态、代理、503/502 的错误体。第 0 期路由表只有"全部转 Python"这一种去向。
+- 新增 `marketdata` 服务骨架：`cmd/marketdata`、`/internal/healthz`；Yahoo 封装放 `internal/marketdata/datasource/yahoo/`，对照闸门（§6.5）不变。
+- `ia` 只保留 `migrate`、`yahoo-compare` 两个子命令。
+- `archtest` 多一条"服务之间不互相导入"。
+- 原 plan 的 Task 1、3、4、5 内容照用，路径按上面调整；Task 拆分由 herdr-team 的 architect 重新给出。
+
+### 11.4 替用户做的决定（补充）
+
+11. 拆成 `gateway`、`marketdata`、`research`、`portfolio`、`agent`、`scheduler` 六个服务，另加运维命令 `ia`。
+12. 单仓、单 module、单库、单套迁移；不按服务拆库，表归属靠登记与审查守。
+13. 服务间只用内部 HTTP（JSON），不引入消息队列或 gRPC。
+14. 内部接口只监听回环地址、不鉴权。

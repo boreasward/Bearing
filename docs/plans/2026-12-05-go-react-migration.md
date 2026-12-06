@@ -463,3 +463,12 @@ git add -A && git commit -m "docs(v4): phase 0 of the Go + React migration: gett
 ## 第 1–6 期的 plan
 
 每期开工时以 spec §7 为准另写一份 plan（`docs/plans/YYYY-MM-DD-go-react-migration-phase-N.md`），沿用本 plan 的 Global Constraints，并按项目约定按层合并 Task（迁移与仓储、纯函数层、编排与 API、前端、收尾）。第 1–2 期（接口 + 页面）与第 3 期（采集与计算）文件不重叠，可以并行开工。
+
+## 修订（2026-12-06）
+
+用户审阅后决定：后端按领域拆成多个服务（spec §11），并改由 herdr-team 流水线执行第 0 期。本 plan 的 Task 1、3、4、5 内容照用，按 spec §11.3 调整路径：
+
+- Task 2 的 `ia server` 改为 `gateway` 服务（`backend/cmd/gateway`、`backend/internal/gateway/`），测试与 Review Focus 第 1、2、4、5 条不变；`ia` 只留 `migrate`、`yahoo-compare`。
+- Task 5 的 Yahoo 封装放 `backend/internal/marketdata/datasource/yahoo/`，并新增 `marketdata` 服务骨架（`backend/cmd/marketdata`，`GET /internal/healthz`，默认监听 `127.0.0.1:8791`）。
+- `archtest` 加"`internal/<服务甲>` 不得导入 `internal/<服务乙>`"；新增 `backend/OWNERSHIP.md`（第 0 期只有表头和说明）。
+- Task 划分以 herdr-team 运行里 architect 写的 `tasks.json` 为准。

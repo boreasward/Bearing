@@ -1,25 +1,25 @@
 # backend（Go，迁移中）
 
-v4 迁移的 Go 后端：gin + gorm，一个可执行文件 `ia`，子命令逐期取代 `investment_assistant/` 下的各个 Python 入口。整体方案见 [迁移设计](../docs/specs/2026-12-05-go-react-migration-design.md)，第 0 期的实施步骤见 [plan](../docs/plans/2026-12-05-go-react-migration.md)。
+v4 迁移的 Go 后端：gin + gorm，单仓单 module，**按领域拆成多个服务**（每个服务一个进程），逐期取代 `investment_assistant/` 下的各个 Python 入口。整体方案见 [迁移设计](../docs/specs/2026-12-05-go-react-migration-design.md)（服务划分在 §11），第 0 期的实施步骤见 [plan](../docs/plans/2026-12-05-go-react-migration.md)。
 
-**现状（2026-12-05）**：只有本说明，第 0 期尚未开工。线上仍是 Python 版。
+**现状（2026-12-06）**：只有本说明，第 0 期尚未开工。线上仍是 Python 版。
 
-计划中的目录（spec §4.1）：
+计划中的目录（spec §11.2）：
 
 ```text
-cmd/ia/                 main 与子命令（migrate、server、facts、daily、mcp）
-internal/config/        读 .env 与 config/*.json，键名与 Python 一致
-internal/platform/      db（gorm、迁移执行器）、httpx（出站抓取）、lock（pi.lock）
-internal/model/         gorm 结构体，对应现有表
-internal/repository/    gorm 查询
-internal/datasource/    yahoo（go-yfinance 封装）、sec、fred、nasdaq、universe
-internal/domain/        纯函数：指标、信号、体检、计划、账户、复盘、回测
-internal/service/       编排：采集、事实任务、视图、回测、每日任务、对话
-internal/handler/       gin handler
-internal/router/        路由、中间件、反向代理、静态文件
-internal/mcp/           MCP stdio 工具面
-internal/runtime/       Pi 子进程
-internal/notify/        Discord
+cmd/gateway/            对外唯一入口：鉴权、静态、按路由表转发（未迁移的转 Python）
+cmd/marketdata/         外部数据采集（Yahoo 经 go-yfinance、SEC、FRED、Nasdaq、股票池）
+cmd/research/           指标、信号、体检、事实任务、回测、只读视图
+cmd/portfolio/          计划、账户、成交、复盘
+cmd/agent/              Pi 子进程、MCP 工具面、对话、简报
+cmd/scheduler/          每日任务编排与 Discord 通知
+cmd/ia/                 运维命令：migrate、yahoo-compare
+internal/<服务>/        各服务自己的 handler / service / repository / model
+internal/clients/<服务>/ 各服务对外接口的类型与 Go 客户端（服务之间只经它调用）
+internal/platform/      config、db（gorm、迁移执行器）、httpx、lock 等共用部分
+internal/domain/        纯函数，可被多个服务共用
+internal/archtest/      分层与"服务之间不互相导入"的检查
+OWNERSHIP.md            每张表归哪个服务写
 ```
 
-库结构只由仓库根目录 `migrations/*.sql` 定义，不用 gorm AutoMigrate。
+库结构只由仓库根目录 `migrations/*.sql` 定义，只有 `ia migrate` 改库结构，不用 gorm AutoMigrate。
