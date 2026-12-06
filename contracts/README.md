@@ -96,3 +96,19 @@ HERMES_DASHBOARD_PORT=8797 INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://test@1
 ```bash
 .venv/bin/python -m scripts.contracts.export_mcp
 ```
+
+## Yahoo 参照：`yahoo/`
+
+线上采集用的那套函数在导出时从 Yahoo 拿到的数据，Go 的 Yahoo 客户端与它逐项对照。需要联网；本机访问 Yahoo 要走代理时设 `HTTPS_PROXY`。不连数据库。
+
+```bash
+HTTPS_PROXY=http://127.0.0.1:1082 .venv/bin/python -m scripts.contracts.export_yahoo
+```
+
+| 文件 | 来源 | 内容 |
+| --- | --- | --- |
+| `bars_{NVDA,AAPL,KO,ARM}.json` | `bars.fetch_history` + `normalize_history` | 2016-01-01（ARM 自上市日）到最近一个已收盘交易日的日线：`{"ticker","start","end","last_session","exported_at","skipped":[日期],"bars":[{"date","open","high","low","close","adj_close","volume","split_factor"}]}`，价格与拆股系数是 6 位小数字符串 |
+| `earnings.json` | `earnings.fetch_next` | `{"today","exported_at","items":{代码: 日期或 null}}`，`today` 是导出时的本机日期 |
+| `news.json` | `news.fetch_yfinance` + `normalize_yfinance` | `{"exported_at","news_count":20,"items":{代码:[{"title","url","publisher","published_at"}]}}` |
+
+财报日与资讯覆盖 10 只：`AAPL MSFT NVDA AMZN GOOGL META TSLA AVGO KO ARM`。这些数据随时间变化（复权价在分红后整段改写），所以导出后要尽快对照；全部股票取到才写文件，中途失败时旧文件原样保留。yfinance 的缓存写在仓库内被忽略的 `.local/yfinance-cache/`。
