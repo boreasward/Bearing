@@ -15,6 +15,20 @@
 
 PostgreSQL 是唯一的状态存储；外部数据来自 yfinance、SEC EDGAR、FRED。
 
+## v4 迁移（进行中）
+
+后端正在迁到 Go（按领域拆成多个服务），页面迁到 React + TypeScript，分七期进行；**线上跑的仍是 Python 与 Svelte 版**。
+
+```mermaid
+flowchart LR
+  B[浏览器] --> G["gateway :8790（Go）"]
+  G -->|/ 与 /assets/| D["frontend/dist（React 空壳）"]
+  G -->|/api/*| PY["Python 页面服务 :8787"]
+  M["marketdata :8791（Go，只有健康检查）"]
+```
+
+第 0 期（地基与闸门，2026-12-06 代码与测试落地）交付了 `ia migrate`、`gateway`、`marketdata` 骨架、React 空壳和 [contracts/](contracts/README.md) 里的对照标准答案。**go-yfinance 对照闸门未通过**：只有复权收盘价对不上，原因是 Yahoo 的返回值自身在抖动，见 [对照记录](docs/operations/go-yfinance-parity.md)；裁决之前不开始写 Go 的采集。入口：[backend](backend/README.md)、[frontend](frontend/README.md)、[迁移设计](docs/specs/2026-12-05-go-react-migration-design.md)。
+
 ## 快速开始
 
 ```bash
@@ -30,7 +44,7 @@ v3 各步骤与进度见 [docs/roadmap.md](docs/roadmap.md)；设计见 [docs/sp
 
 ## 测试
 
-三套：离线 pytest、一次性库 pytest、前端 `npm test && npm run build`，命令见[上手指南的测试一节](docs/getting-started.md#测试)。
+现有系统三套：离线 pytest、一次性库 pytest、前端 `npm test && npm run build`，命令见[上手指南的测试一节](docs/getting-started.md#测试)；v4 的 Go 与 React 测试见[同一指南的 Go 与 React 一节](docs/getting-started.md#go-与-reactv4-迁移中)。
 
 ## 文档
 

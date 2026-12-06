@@ -11,7 +11,7 @@ v4 迁移的 Go 后端：gin + gorm，单仓单 module，**按领域拆成多个
 ```text
 cmd/gateway/                  对外唯一入口
 cmd/marketdata/               外部数据采集服务（第 0 期只有健康检查）
-cmd/ia/                       运维命令（不常驻）
+cmd/ia/                       运维命令（不常驻）：migrate、yahoo-compare
 internal/gateway/             鉴权、路由表、反向代理、静态文件
 internal/marketdata/          marketdata 服务；datasource/yahoo/ 是 go-yfinance 的唯一入口，yahooparity/ 是它的对照
 internal/archtest/            结构规则检查

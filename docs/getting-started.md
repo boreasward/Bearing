@@ -136,6 +136,38 @@ cd web && npm test && npm run build
 
 `INVESTMENT_ASSISTANT_TEST_DATABASE_URL` **必须指向一次性库，永远不要指向真实库**；搭建方法见 [operations/migrations-and-backup.md](operations/migrations-and-backup.md#一次性测试库)。
 
+## Go 与 React（v4 迁移中）
+
+只在开发 v4 时需要；日常使用仍是上面的 Python 与 `web/`。细节见 [backend](../backend/README.md) 与 [frontend](../frontend/README.md)。
+
+安装：
+
+- Go 1.23（`go.mod` 固定 `go 1.23`；命令带 `GOTOOLCHAIN=local`，不让工具链被自动抬高）
+- Node.js 22 或更新版本
+
+```bash
+cd frontend && npm ci && npm run build && cd ..
+cd backend && GOTOOLCHAIN=local go build ./... && cd ..
+```
+
+运行（在仓库内任意目录读仓库根的 `.env`，变量表见 backend 的说明）：
+
+```bash
+cd backend && go run ./cmd/ia migrate        # 与 python -m investment_assistant.migrate 共用账本
+backend/scripts/dev.sh                       # gateway :8790 与 marketdata :8791；页面接口转给 Python :8787
+cd frontend && npm run dev                   # 可选：Vite 开发服务器
+```
+
+测试：
+
+```bash
+cd backend && go vet ./... && go test ./...  # 数据库测试读 INVESTMENT_ASSISTANT_TEST_DATABASE_URL，未设时跳过
+cd frontend && npm test && npm run build
+.venv/bin/python -m pytest -q scripts/contracts   # 导出脚本自带的测试，不在默认测试路径里
+```
+
+联网的 go-yfinance 对照不在 `go test ./...` 里，怎么跑见 [对照记录](operations/go-yfinance-parity.md)。
+
 ## 常见问题
 
 - **`facts` 退出码 2「数据库不可用」**：没有设置 `INVESTMENT_ASSISTANT_DATABASE_URL`、数据库连不上，或事实表缺失（`price_bars`、`news_items`、`news_item_tickers`、`filings`、`earnings_dates`、`watchlist_items`、`macro_observations` 缺一张就判不可用）。迁移不会自动执行。
