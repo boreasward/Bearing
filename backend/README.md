@@ -9,9 +9,12 @@ v4 迁移的 Go 后端：gin + gorm，单仓单 module，**按领域拆成多个
 ## 目录
 
 ```text
+cmd/gateway/                  对外唯一入口
 cmd/ia/                       运维命令（不常驻）
+internal/gateway/             鉴权、路由表、反向代理、静态文件
 internal/platform/config/     读进程环境与仓库根 .env
 internal/platform/db/         gorm 连接、迁移执行器；dbtest/ 是测试用的临时 schema
+internal/platform/httpserver/ 回环地址检查、信号与优雅退出
 ```
 
 之后的期次按 spec §11.2 增加 `cmd/<服务>`、`internal/<服务>/{handler,service,repository,model}`、`internal/clients/<服务>`、`internal/domain`。
@@ -51,6 +54,33 @@ INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://... go run ./cmd/ia migrate
 - `033_drop_v2_tables.sql` 待执行且它要删的表里有数据时，一个文件都不执行；先按 [迁移与备份](../docs/operations/migrations-and-backup.md) 备份，再设 `INVESTMENT_ASSISTANT_ALLOW_DROP_V2_TABLES=1`。
 - 成功时输出 `{"applied":[…],"count":N}`。
 - 迁移目录不存在时报错（不会当作「没有待执行的迁移」）。
+
+## `gateway`（默认 `127.0.0.1:8790`）
+
+```bash
+cd backend
+go run ./cmd/gateway
+```
+
+对外唯一入口，不连数据库。启动时打印监听地址与代理上游；收到 SIGINT / SIGTERM 后 5 秒内退出（还开着的流会被掐断）。
+
+```mermaid
+flowchart TD
+  R[请求] --> H{GET /healthz?}
+  H -- 是 --> OK["200 {status:ok}（不鉴权）"]
+  H -- 否 --> A{Basic Auth<br/>未设密码则放行}
+  A -- 失败 --> U["401 {error:unauthorized}"]
+  A -- 通过 --> T{路由表命中?}
+  T -- 是 --> P["反向代理<br/>上游不通 → 502 {error:upstream_unavailable}"]
+  T -- 否 --> S{"GET / 或 /assets/ ?"}
+  S -- 是 --> ST["静态文件<br/>未构建 → 503 frontend_not_built；越界 → 403"]
+  S -- 否 --> N["404 {error:not found}"]
+```
+
+- **路由表**在 `internal/gateway/routes.go` 的 `Routes`，第 0 期只有一条：`/api/` → Python 上游（`IA_PYTHON_UPSTREAM`）。某个接口迁完，就在表里加一条更长的前缀指向对应服务；`gateway` 自己不写业务接口。
+- **代理**原样转发方法、路径、查询串、请求头（含 `Authorization`，所以浏览器只认证一次）与请求体，响应逐段刷出（SSE）；上游中途断开时客户端连接也被掐断，不会看起来像正常结束。
+- **鉴权与绑定地址**的规则与 Python 版相同：非回环地址要同时设 `HERMES_DASHBOARD_ALLOW_PUBLIC` 与密码。
+- **静态文件**来自 `IA_STATIC_DIR`（先在 `frontend/` 执行 `npm run build`）；只提供 `/` 与 `/assets/`。
 
 ## 测试
 

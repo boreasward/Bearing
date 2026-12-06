@@ -1,0 +1,67 @@
+// Package gateway is the only public entry point: it authenticates, hosts the built frontend and forwards /api/ to the
+// service the route table names. It has no business handlers and never touches the database.
+package gateway
+
+import (
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/url"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/boreasward/Bearing/backend/internal/platform/config"
+)
+
+// New builds the gateway. GET /healthz needs no authentication; everything else goes, in order, through Basic Auth,
+// the route table, the static files and the final 404.
+func New(cfg config.Config) (*gin.Engine, error) {
+	python, err := parseUpstream(cfg.PythonUpstream)
+	if err != nil {
+		return nil, fmt.Errorf("IA_PYTHON_UPSTREAM: %w", err)
+	}
+	proxies := map[Target]http.Handler{TargetPython: newProxy(python)}
+
+	engine := gin.New()
+	engine.RedirectTrailingSlash = false
+	engine.RedirectFixedPath = false
+	engine.HandleMethodNotAllowed = false
+	engine.Use(recovery())
+	engine.GET("/healthz", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) })
+	// Everything else is one NoRoute chain, so the route table is the only place destinations are decided and no gin
+	// wildcard can conflict with it.
+	engine.NoRoute(basicAuth(cfg.Server), func(c *gin.Context) {
+		if target, found := Resolve(c.Request.Method, c.Request.URL.Path); found {
+			proxies[target].ServeHTTP(c.Writer, c.Request)
+			c.Writer.WriteHeaderNow() // an empty upstream 404 must not get gin's own 404 body appended
+			return
+		}
+		if serveStatic(c, cfg.StaticDir) {
+			return
+		}
+		notFound(c)
+	})
+	return engine, nil
+}
+
+func notFound(c *gin.Context) { c.JSON(http.StatusNotFound, gin.H{"error": "not found"}) }
+
+func parseUpstream(raw string) (*url.URL, error) {
+	parsed, err := url.Parse(raw)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+		return nil, fmt.Errorf("an http(s) URL is required, got %q", raw)
+	}
+	return parsed, nil
+}
+
+// recovery is gin.Recovery except that http.ErrAbortHandler keeps propagating: the reverse proxy panics with it when
+// an upstream stream breaks off, and the client's connection must then be cut rather than closed as if complete.
+func recovery() gin.HandlerFunc {
+	return gin.CustomRecoveryWithWriter(nil, func(c *gin.Context, recovered any) {
+		if recovered == http.ErrAbortHandler {
+			panic(recovered)
+		}
+		slog.Error("panic in gateway", "path", c.Request.URL.Path, "error", recovered)
+		c.AbortWithStatus(http.StatusInternalServerError)
+	})
+}
