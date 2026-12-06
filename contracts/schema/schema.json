@@ -1,0 +1,3878 @@
+{
+  "tables": {
+    "data_fetch_runs": {
+      "columns": [
+        [
+          "id",
+          "bigint",
+          false,
+          "nextval('data_fetch_runs_id_seq'::regclass)"
+        ],
+        [
+          "family",
+          "text",
+          false,
+          null
+        ],
+        [
+          "job",
+          "text",
+          false,
+          null
+        ],
+        [
+          "trigger",
+          "text",
+          false,
+          null
+        ],
+        [
+          "run_id",
+          "text",
+          true,
+          null
+        ],
+        [
+          "scope",
+          "text",
+          false,
+          null
+        ],
+        [
+          "ticker",
+          "text",
+          true,
+          null
+        ],
+        [
+          "session",
+          "date",
+          true,
+          null
+        ],
+        [
+          "status",
+          "text",
+          false,
+          null
+        ],
+        [
+          "target_count",
+          "integer",
+          false,
+          null
+        ],
+        [
+          "ok_count",
+          "integer",
+          false,
+          null
+        ],
+        [
+          "failures",
+          "jsonb",
+          false,
+          "'[]'::jsonb"
+        ],
+        [
+          "detail",
+          "jsonb",
+          false,
+          "'{}'::jsonb"
+        ],
+        [
+          "started_at",
+          "timestamp with time zone",
+          false,
+          null
+        ],
+        [
+          "finished_at",
+          "timestamp with time zone",
+          false,
+          null
+        ],
+        [
+          "created_at",
+          "timestamp with time zone",
+          false,
+          "now()"
+        ]
+      ],
+      "constraints": [
+        [
+          "data_fetch_runs_check",
+          "c",
+          "CHECK (((scope = 'ticker'::text) = (ticker IS NOT NULL)))"
+        ],
+        [
+          "data_fetch_runs_check1",
+          "c",
+          "CHECK (((ok_count >= 0) AND (ok_count <= target_count)))"
+        ],
+        [
+          "data_fetch_runs_family_check",
+          "c",
+          "CHECK ((family = ANY (ARRAY['bars'::text, 'news'::text, 'sec_filings'::text, 'fred'::text, 'universe'::text, 'earnings'::text, 'fundamentals'::text, 'sec_text'::text, 'sector'::text])))"
+        ],
+        [
+          "data_fetch_runs_pkey",
+          "p",
+          "PRIMARY KEY (id)"
+        ],
+        [
+          "data_fetch_runs_status_check",
+          "c",
+          "CHECK ((status = ANY (ARRAY['success'::text, 'partial'::text, 'failed'::text, 'skipped'::text])))"
+        ],
+        [
+          "data_fetch_runs_target_count_check",
+          "c",
+          "CHECK ((target_count >= 0))"
+        ],
+        [
+          "data_fetch_runs_trigger_check",
+          "c",
+          "CHECK ((trigger = ANY (ARRAY['scheduled'::text, 'manual_batch'::text, 'manual_family'::text, 'manual_research'::text, 'data_request'::text])))"
+        ]
+      ],
+      "indexes": [
+        [
+          "data_fetch_runs_pkey",
+          "CREATE UNIQUE INDEX data_fetch_runs_pkey ON {schema}.data_fetch_runs USING btree (id)"
+        ],
+        [
+          "idx_data_fetch_runs_family",
+          "CREATE INDEX idx_data_fetch_runs_family ON {schema}.data_fetch_runs USING btree (family, created_at DESC)"
+        ]
+      ]
+    },
+    "earnings_dates": {
+      "columns": [
+        [
+          "id",
+          "uuid",
+          false,
+          "gen_random_uuid()"
+        ],
+        [
+          "ticker",
+          "text",
+          false,
+          null
+        ],
+        [
+          "earnings_date",
+          "date",
+          true,
+          null
+        ],
+        [
+          "status",
+          "text",
+          false,
+          null
+        ],
+        [
+          "source",
+          "text",
+          false,
+          "'yfinance'::text"
+        ],
+        [
+          "fetched_at",
+          "timestamp with time zone",
+          false,
+          null
+        ],
+        [
+          "created_at",
+          "timestamp with time zone",
+          false,
+          "now()"
+        ]
+      ],
+      "constraints": [
+        [
+          "earnings_dates_check",
+          "c",
+          "CHECK (((status = 'known'::text) = (earnings_date IS NOT NULL)))"
+        ],
+        [
+          "earnings_dates_pkey",
+          "p",
+          "PRIMARY KEY (id)"
+        ],
+        [
+          "earnings_dates_source_check",
+          "c",
+          "CHECK ((source = ANY (ARRAY['yfinance'::text, 'nasdaq'::text])))"
+        ],
+        [
+          "earnings_dates_status_check",
+          "c",
+          "CHECK ((status = ANY (ARRAY['known'::text, 'unknown'::text])))"
+        ]
+      ],
+      "indexes": [
+        [
+          "earnings_dates_pkey",
+          "CREATE UNIQUE INDEX earnings_dates_pkey ON {schema}.earnings_dates USING btree (id)"
+        ],
+        [
+          "idx_earnings_dates_ticker",
+          "CREATE INDEX idx_earnings_dates_ticker ON {schema}.earnings_dates USING btree (ticker, fetched_at DESC)"
+        ]
+      ]
+    },
+    "feature_flag_changes": {
+      "columns": [
+        [
+          "id",
+          "bigint",
+          false,
+          "nextval('feature_flag_changes_id_seq'::regclass)"
+        ],
+        [
+          "flag",
+          "text",
+          true,
+          null
+        ],
+        [
+          "enabled_before",
+          "boolean",
+          true,
+          null
+        ],
+        [
+          "enabled_after",
+          "boolean",
+          false,
+          null
+        ],
+        [
+          "reason",
+          "text",
+          false,
+          null
+        ],
+        [
+          "request_id",
+          "uuid",
+          false,
+          null
+        ],
+        [
+          "created_at",
+          "timestamp with time zone",
+          false,
+          "clock_timestamp()"
+        ]
+      ],
+      "constraints": [
+        [
+          "feature_flag_changes_flag_check",
+          "c",
+          "CHECK ((flag = ANY (ARRAY['backup_sources'::text, 'company_researcher'::text, 'portfolio_manager'::text, 'optimize_proposals'::text])))"
+        ],
+        [
+          "feature_flag_changes_pkey",
+          "p",
+          "PRIMARY KEY (id)"
+        ],
+        [
+          "feature_flag_changes_reason_check",
+          "c",
+          "CHECK (((length(reason) >= 1) AND (length(reason) <= 300)))"
+        ],
+        [
+          "feature_flag_changes_request_id_key",
+          "u",
+          "UNIQUE (request_id)"
+        ]
+      ],
+      "indexes": [
+        [
+          "feature_flag_changes_pkey",
+          "CREATE UNIQUE INDEX feature_flag_changes_pkey ON {schema}.feature_flag_changes USING btree (id)"
+        ],
+        [
+          "feature_flag_changes_request_id_key",
+          "CREATE UNIQUE INDEX feature_flag_changes_request_id_key ON {schema}.feature_flag_changes USING btree (request_id)"
+        ]
+      ]
+    },
+    "filings": {
+      "columns": [
+        [
+          "id",
+          "bigint",
+          false,
+          "nextval('filings_id_seq'::regclass)"
+        ],
+        [
+          "ticker",
+          "text",
+          false,
+          null
+        ],
+        [
+          "form",
+          "text",
+          false,
+          null
+        ],
+        [
+          "filing_date",
+          "date",
+          false,
+          null
+        ],
+        [
+          "accession_number",
+          "text",
+          false,
+          null
+        ],
+        [
+          "primary_document",
+          "text",
+          false,
+          null
+        ],
+        [
+          "file_path",
+          "text",
+          false,
+          null
+        ],
+        [
+          "run_id",
+          "text",
+          true,
+          null
+        ],
+        [
+          "downloaded_at",
+          "timestamp with time zone",
+          false,
+          "now()"
+        ],
+        [
+          "created_at",
+          "timestamp with time zone",
+          false,
+          "now()"
+        ],
+        [
+          "accepted_at",
+          "timestamp with time zone",
+          true,
+          null
+        ],
+        [
+          "items",
+          "text[]",
+          true,
+          null
+        ]
+      ],
+      "constraints": [
+        [
+          "filings_accession_number_primary_document_key",
+          "u",
+          "UNIQUE (accession_number, primary_document)"
+        ],
+        [
+          "filings_pkey",
+          "p",
+          "PRIMARY KEY (id)"
+        ]
+      ],
+      "indexes": [
+        [
+          "filings_accession_number_primary_document_key",
+          "CREATE UNIQUE INDEX filings_accession_number_primary_document_key ON {schema}.filings USING btree (accession_number, primary_document)"
+        ],
+        [
+          "filings_pkey",
+          "CREATE UNIQUE INDEX filings_pkey ON {schema}.filings USING btree (id)"
+        ],
+        [
+          "idx_filings_date",
+          "CREATE INDEX idx_filings_date ON {schema}.filings USING btree (filing_date DESC)"
+        ],
+        [
+          "idx_filings_ticker_date",
+          "CREATE INDEX idx_filings_ticker_date ON {schema}.filings USING btree (ticker, filing_date DESC)"
+        ]
+      ]
+    },
+    "macro_observations": {
+      "columns": [
+        [
+          "id",
+          "bigint",
+          false,
+          "nextval('macro_observations_id_seq'::regclass)"
+        ],
+        [
+          "series_id",
+          "text",
+          false,
+          null
+        ],
+        [
+          "obs_date",
+          "date",
+          false,
+          null
+        ],
+        [
+          "value",
+          "numeric(18,6)",
+          false,
+          null
+        ],
+        [
+          "fetched_at",
+          "timestamp with time zone",
+          false,
+          null
+        ],
+        [
+          "created_at",
+          "timestamp with time zone",
+          false,
+          "now()"
+        ]
+      ],
+      "constraints": [
+        [
+          "macro_observations_pkey",
+          "p",
+          "PRIMARY KEY (id)"
+        ]
+      ],
+      "indexes": [
+        [
+          "idx_macro_observations_series",
+          "CREATE INDEX idx_macro_observations_series ON {schema}.macro_observations USING btree (series_id, obs_date DESC, fetched_at DESC)"
+        ],
+        [
+          "macro_observations_pkey",
+          "CREATE UNIQUE INDEX macro_observations_pkey ON {schema}.macro_observations USING btree (id)"
+        ]
+      ]
+    },
+    "news_item_tickers": {
+      "columns": [
+        [
+          "news_item_id",
+          "bigint",
+          false,
+          null
+        ],
+        [
+          "ticker",
+          "text",
+          false,
+          null
+        ]
+      ],
+      "constraints": [
+        [
+          "news_item_tickers_news_item_id_fkey",
+          "f",
+          "FOREIGN KEY (news_item_id) REFERENCES news_items(id)"
+        ],
+        [
+          "news_item_tickers_pkey",
+          "p",
+          "PRIMARY KEY (news_item_id, ticker)"
+        ]
+      ],
+      "indexes": [
+        [
+          "idx_news_item_tickers_ticker",
+          "CREATE INDEX idx_news_item_tickers_ticker ON {schema}.news_item_tickers USING btree (ticker)"
+        ],
+        [
+          "news_item_tickers_pkey",
+          "CREATE UNIQUE INDEX news_item_tickers_pkey ON {schema}.news_item_tickers USING btree (news_item_id, ticker)"
+        ]
+      ]
+    },
+    "news_items": {
+      "columns": [
+        [
+          "id",
+          "bigint",
+          false,
+          "nextval('news_items_id_seq'::regclass)"
+        ],
+        [
+          "source",
+          "text",
+          false,
+          null
+        ],
+        [
+          "title",
+          "text",
+          false,
+          null
+        ],
+        [
+          "url",
+          "text",
+          false,
+          null
+        ],
+        [
+          "publisher",
+          "text",
+          true,
+          null
+        ],
+        [
+          "published_at",
+          "timestamp with time zone",
+          true,
+          null
+        ],
+        [
+          "fetched_at",
+          "timestamp with time zone",
+          false,
+          null
+        ],
+        [
+          "content_hash",
+          "text",
+          false,
+          null
+        ],
+        [
+          "created_at",
+          "timestamp with time zone",
+          false,
+          "now()"
+        ]
+      ],
+      "constraints": [
+        [
+          "news_items_pkey",
+          "p",
+          "PRIMARY KEY (id)"
+        ],
+        [
+          "news_items_source_check",
+          "c",
+          "CHECK ((source = ANY (ARRAY['yfinance'::text, 'sec_8k'::text])))"
+        ],
+        [
+          "news_items_source_url_key",
+          "u",
+          "UNIQUE (source, url)"
+        ]
+      ],
+      "indexes": [
+        [
+          "news_items_pkey",
+          "CREATE UNIQUE INDEX news_items_pkey ON {schema}.news_items USING btree (id)"
+        ],
+        [
+          "news_items_source_url_key",
+          "CREATE UNIQUE INDEX news_items_source_url_key ON {schema}.news_items USING btree (source, url)"
+        ]
+      ]
+    },
+    "price_bars": {
+      "columns": [
+        [
+          "id",
+          "bigint",
+          false,
+          "nextval('price_bars_id_seq'::regclass)"
+        ],
+        [
+          "ticker",
+          "text",
+          false,
+          null
+        ],
+        [
+          "price_date",
+          "date",
+          false,
+          null
+        ],
+        [
+          "open",
+          "numeric(18,6)",
+          false,
+          null
+        ],
+        [
+          "high",
+          "numeric(18,6)",
+          false,
+          null
+        ],
+        [
+          "low",
+          "numeric(18,6)",
+          false,
+          null
+        ],
+        [
+          "close",
+          "numeric(18,6)",
+          false,
+          null
+        ],
+        [
+          "volume",
+          "bigint",
+          false,
+          null
+        ],
+        [
+          "adj_close",
+          "numeric(18,6)",
+          false,
+          null
+        ],
+        [
+          "split_factor",
+          "numeric(18,6)",
+          false,
+          "1"
+        ],
+        [
+          "source",
+          "text",
+          false,
+          "'yfinance'::text"
+        ],
+        [
+          "revision",
+          "integer",
+          false,
+          null
+        ],
+        [
+          "fetched_at",
+          "timestamp with time zone",
+          false,
+          null
+        ],
+        [
+          "created_at",
+          "timestamp with time zone",
+          false,
+          "now()"
+        ]
+      ],
+      "constraints": [
+        [
+          "price_bars_pkey",
+          "p",
+          "PRIMARY KEY (id)"
+        ],
+        [
+          "price_bars_revision_check",
+          "c",
+          "CHECK ((revision >= 1))"
+        ],
+        [
+          "price_bars_source_check",
+          "c",
+          "CHECK ((source = ANY (ARRAY['yfinance'::text, 'stooq'::text])))"
+        ],
+        [
+          "price_bars_split_factor_check",
+          "c",
+          "CHECK ((split_factor > (0)::numeric))"
+        ],
+        [
+          "price_bars_ticker_price_date_revision_key",
+          "u",
+          "UNIQUE (ticker, price_date, revision)"
+        ],
+        [
+          "price_bars_volume_check",
+          "c",
+          "CHECK ((volume >= 0))"
+        ]
+      ],
+      "indexes": [
+        [
+          "idx_price_bars_lookup",
+          "CREATE INDEX idx_price_bars_lookup ON {schema}.price_bars USING btree (ticker, price_date DESC, revision DESC)"
+        ],
+        [
+          "price_bars_pkey",
+          "CREATE UNIQUE INDEX price_bars_pkey ON {schema}.price_bars USING btree (id)"
+        ],
+        [
+          "price_bars_ticker_price_date_revision_key",
+          "CREATE UNIQUE INDEX price_bars_ticker_price_date_revision_key ON {schema}.price_bars USING btree (ticker, price_date, revision)"
+        ]
+      ]
+    },
+    "schema_migrations": {
+      "columns": [
+        [
+          "filename",
+          "text",
+          false,
+          null
+        ],
+        [
+          "applied_at",
+          "timestamp with time zone",
+          false,
+          "now()"
+        ]
+      ],
+      "constraints": [
+        [
+          "schema_migrations_pkey",
+          "p",
+          "PRIMARY KEY (filename)"
+        ]
+      ],
+      "indexes": [
+        [
+          "schema_migrations_pkey",
+          "CREATE UNIQUE INDEX schema_migrations_pkey ON {schema}.schema_migrations USING btree (filename)"
+        ]
+      ]
+    },
+    "sector_classifications": {
+      "columns": [
+        [
+          "id",
+          "bigint",
+          false,
+          "nextval('sector_classifications_id_seq'::regclass)"
+        ],
+        [
+          "ticker",
+          "text",
+          false,
+          null
+        ],
+        [
+          "sic",
+          "text",
+          true,
+          null
+        ],
+        [
+          "sic_description",
+          "text",
+          true,
+          null
+        ],
+        [
+          "group",
+          "text",
+          true,
+          null
+        ],
+        [
+          "source",
+          "text",
+          false,
+          null
+        ],
+        [
+          "fetched_at",
+          "timestamp with time zone",
+          false,
+          null
+        ],
+        [
+          "created_at",
+          "timestamp with time zone",
+          false,
+          "clock_timestamp()"
+        ]
+      ],
+      "constraints": [
+        [
+          "sector_classifications_pkey",
+          "p",
+          "PRIMARY KEY (id)"
+        ]
+      ],
+      "indexes": [
+        [
+          "idx_sector_classifications_ticker",
+          "CREATE INDEX idx_sector_classifications_ticker ON {schema}.sector_classifications USING btree (ticker, fetched_at DESC)"
+        ],
+        [
+          "sector_classifications_pkey",
+          "CREATE UNIQUE INDEX sector_classifications_pkey ON {schema}.sector_classifications USING btree (id)"
+        ]
+      ]
+    },
+    "us_research_collection_state": {
+      "columns": [
+        [
+          "security_id",
+          "text",
+          false,
+          null
+        ],
+        [
+          "dataset",
+          "text",
+          false,
+          null
+        ],
+        [
+          "status",
+          "text",
+          false,
+          null
+        ],
+        [
+          "attempted_at",
+          "timestamp with time zone",
+          false,
+          null
+        ],
+        [
+          "succeeded_at",
+          "timestamp with time zone",
+          true,
+          null
+        ],
+        [
+          "row_count",
+          "integer",
+          false,
+          "0"
+        ],
+        [
+          "error",
+          "text",
+          true,
+          null
+        ],
+        [
+          "details",
+          "jsonb",
+          false,
+          "'{}'::jsonb"
+        ],
+        [
+          "last_success_details",
+          "jsonb",
+          false,
+          "'{}'::jsonb"
+        ]
+      ],
+      "constraints": [
+        [
+          "us_research_collection_state_pkey",
+          "p",
+          "PRIMARY KEY (security_id, dataset)"
+        ]
+      ],
+      "indexes": [
+        [
+          "us_research_collection_state_pkey",
+          "CREATE UNIQUE INDEX us_research_collection_state_pkey ON {schema}.us_research_collection_state USING btree (security_id, dataset)"
+        ]
+      ]
+    },
+    "us_research_observations": {
+      "columns": [
+        [
+          "id",
+          "bigint",
+          false,
+          "nextval('us_research_observations_id_seq'::regclass)"
+        ],
+        [
+          "security_id",
+          "text",
+          false,
+          null
+        ],
+        [
+          "dataset",
+          "text",
+          false,
+          null
+        ],
+        [
+          "natural_key",
+          "text",
+          false,
+          null
+        ],
+        [
+          "revision",
+          "text",
+          false,
+          null
+        ],
+        [
+          "content_hash",
+          "text",
+          false,
+          null
+        ],
+        [
+          "payload",
+          "jsonb",
+          false,
+          null
+        ],
+        [
+          "source_url",
+          "text",
+          true,
+          null
+        ],
+        [
+          "source_hash",
+          "text",
+          true,
+          null
+        ],
+        [
+          "disclosed_at",
+          "timestamp with time zone",
+          true,
+          null
+        ],
+        [
+          "first_seen_at",
+          "timestamp with time zone",
+          false,
+          "now()"
+        ],
+        [
+          "last_seen_at",
+          "timestamp with time zone",
+          false,
+          "now()"
+        ]
+      ],
+      "constraints": [
+        [
+          "us_research_observations_pkey",
+          "p",
+          "PRIMARY KEY (id)"
+        ],
+        [
+          "us_research_observations_security_id_dataset_natural_key_re_key",
+          "u",
+          "UNIQUE (security_id, dataset, natural_key, revision)"
+        ]
+      ],
+      "indexes": [
+        [
+          "us_research_observations_lookup",
+          "CREATE INDEX us_research_observations_lookup ON {schema}.us_research_observations USING btree (security_id, dataset, natural_key, first_seen_at DESC, id DESC)"
+        ],
+        [
+          "us_research_observations_pkey",
+          "CREATE UNIQUE INDEX us_research_observations_pkey ON {schema}.us_research_observations USING btree (id)"
+        ],
+        [
+          "us_research_observations_security_id_dataset_natural_key_re_key",
+          "CREATE UNIQUE INDEX us_research_observations_security_id_dataset_natural_key_re_key ON {schema}.us_research_observations USING btree (security_id, dataset, natural_key, revision)"
+        ]
+      ]
+    },
+    "v3_backtest_bars": {
+      "columns": [
+        [
+          "ticker",
+          "text",
+          false,
+          null
+        ],
+        [
+          "price_date",
+          "date",
+          false,
+          null
+        ],
+        [
+          "open",
+          "numeric",
+          false,
+          null
+        ],
+        [
+          "high",
+          "numeric",
+          false,
+          null
+        ],
+        [
+          "low",
+          "numeric",
+          false,
+          null
+        ],
+        [
+          "close",
+          "numeric",
+          false,
+          null
+        ],
+        [
+          "adj_close",
+          "numeric",
+          false,
+          null
+        ],
+        [
+          "volume",
+          "bigint",
+          false,
+          null
+        ],
+        [
+          "fetched_at",
+          "timestamp with time zone",
+          false,
+          null
+        ]
+      ],
+      "constraints": [
+        [
+          "v3_backtest_bars_pkey",
+          "p",
+          "PRIMARY KEY (ticker, price_date)"
+        ],
+        [
+          "v3_backtest_bars_volume_check",
+          "c",
+          "CHECK ((volume >= 0))"
+        ]
+      ],
+      "indexes": [
+        [
+          "v3_backtest_bars_pkey",
+          "CREATE UNIQUE INDEX v3_backtest_bars_pkey ON {schema}.v3_backtest_bars USING btree (ticker, price_date)"
+        ]
+      ]
+    },
+    "v3_backtest_runs": {
+      "columns": [
+        [
+          "id",
+          "bigint",
+          false,
+          "nextval('v3_backtest_runs_id_seq'::regclass)"
+        ],
+        [
+          "status",
+          "text",
+          false,
+          null
+        ],
+        [
+          "params",
+          "jsonb",
+          false,
+          null
+        ],
+        [
+          "summary",
+          "jsonb",
+          true,
+          null
+        ],
+        [
+          "report",
+          "jsonb",
+          true,
+          null
+        ],
+        [
+          "through",
+          "date",
+          true,
+          null
+        ],
+        [
+          "started_at",
+          "timestamp with time zone",
+          false,
+          "now()"
+        ],
+        [
+          "finished_at",
+          "timestamp with time zone",
+          true,
+          null
+        ]
+      ],
+      "constraints": [
+        [
+          "v3_backtest_runs_pkey",
+          "p",
+          "PRIMARY KEY (id)"
+        ],
+        [
+          "v3_backtest_runs_status_check",
+          "c",
+          "CHECK ((status = ANY (ARRAY['running'::text, 'done'::text, 'failed'::text])))"
+        ]
+      ],
+      "indexes": [
+        [
+          "v3_backtest_runs_pkey",
+          "CREATE UNIQUE INDEX v3_backtest_runs_pkey ON {schema}.v3_backtest_runs USING btree (id)"
+        ]
+      ]
+    },
+    "v3_backtest_trades": {
+      "columns": [
+        [
+          "id",
+          "bigint",
+          false,
+          "nextval('v3_backtest_trades_id_seq'::regclass)"
+        ],
+        [
+          "run_id",
+          "bigint",
+          false,
+          null
+        ],
+        [
+          "ticker",
+          "text",
+          false,
+          null
+        ],
+        [
+          "session",
+          "date",
+          false,
+          null
+        ],
+        [
+          "control",
+          "boolean",
+          false,
+          "false"
+        ],
+        [
+          "kinds",
+          "text[]",
+          false,
+          "'{}'::text[]"
+        ],
+        [
+          "close",
+          "numeric",
+          false,
+          null
+        ],
+        [
+          "atr",
+          "numeric",
+          true,
+          null
+        ],
+        [
+          "levels",
+          "jsonb",
+          true,
+          null
+        ],
+        [
+          "status",
+          "text",
+          false,
+          null
+        ],
+        [
+          "reason",
+          "text",
+          true,
+          null
+        ],
+        [
+          "fill_session",
+          "date",
+          true,
+          null
+        ],
+        [
+          "fill_price",
+          "numeric",
+          true,
+          null
+        ],
+        [
+          "sells",
+          "jsonb",
+          false,
+          "'[]'::jsonb"
+        ],
+        [
+          "exit_session",
+          "date",
+          true,
+          null
+        ],
+        [
+          "exit_reason",
+          "text",
+          true,
+          null
+        ],
+        [
+          "sessions_held",
+          "integer",
+          true,
+          null
+        ],
+        [
+          "stage",
+          "smallint",
+          true,
+          null
+        ],
+        [
+          "r_gross",
+          "numeric",
+          true,
+          null
+        ],
+        [
+          "r_net",
+          "numeric",
+          true,
+          null
+        ],
+        [
+          "ret5",
+          "numeric",
+          true,
+          null
+        ],
+        [
+          "ret10",
+          "numeric",
+          true,
+          null
+        ],
+        [
+          "ret20",
+          "numeric",
+          true,
+          null
+        ],
+        [
+          "regime",
+          "text",
+          true,
+          null
+        ],
+        [
+          "industry",
+          "text",
+          true,
+          null
+        ],
+        [
+          "industry_tier",
+          "text",
+          true,
+          null
+        ],
+        [
+          "atr_pct",
+          "numeric",
+          true,
+          null
+        ],
+        [
+          "off_high",
+          "numeric",
+          true,
+          null
+        ],
+        [
+          "trend",
+          "text",
+          true,
+          null
+        ]
+      ],
+      "constraints": [
+        [
+          "v3_backtest_trades_pkey",
+          "p",
+          "PRIMARY KEY (id)"
+        ],
+        [
+          "v3_backtest_trades_run_id_fkey",
+          "f",
+          "FOREIGN KEY (run_id) REFERENCES v3_backtest_runs(id)"
+        ],
+        [
+          "v3_backtest_trades_stage_check",
+          "c",
+          "CHECK (((stage IS NULL) OR ((stage >= 0) AND (stage <= 3))))"
+        ],
+        [
+          "v3_backtest_trades_status_check",
+          "c",
+          "CHECK ((status = ANY (ARRAY['exited'::text, 'unfinished'::text, 'not_filled'::text, 'skipped'::text])))"
+        ]
+      ],
+      "indexes": [
+        [
+          "idx_v3_backtest_trades_run_ticker_session",
+          "CREATE INDEX idx_v3_backtest_trades_run_ticker_session ON {schema}.v3_backtest_trades USING btree (run_id, ticker, session)"
+        ],
+        [
+          "v3_backtest_trades_pkey",
+          "CREATE UNIQUE INDEX v3_backtest_trades_pkey ON {schema}.v3_backtest_trades USING btree (id)"
+        ]
+      ]
+    },
+    "v3_briefs": {
+      "columns": [
+        [
+          "id",
+          "bigint",
+          false,
+          "nextval('v3_briefs_id_seq'::regclass)"
+        ],
+        [
+          "session",
+          "date",
+          false,
+          null
+        ],
+        [
+          "run_id",
+          "text",
+          true,
+          null
+        ],
+        [
+          "status",
+          "text",
+          false,
+          null
+        ],
+        [
+          "error",
+          "text",
+          true,
+          null
+        ],
+        [
+          "draft_md",
+          "text",
+          false,
+          "''::text"
+        ],
+        [
+          "final_md",
+          "text",
+          true,
+          null
+        ],
+        [
+          "summary",
+          "text",
+          true,
+          null
+        ],
+        [
+          "agenda",
+          "jsonb",
+          false,
+          "'{}'::jsonb"
+        ],
+        [
+          "runtime",
+          "text",
+          true,
+          null
+        ],
+        [
+          "provider",
+          "text",
+          true,
+          null
+        ],
+        [
+          "model",
+          "text",
+          true,
+          null
+        ],
+        [
+          "usage",
+          "jsonb",
+          false,
+          "'{}'::jsonb"
+        ],
+        [
+          "elapsed_seconds",
+          "integer",
+          true,
+          null
+        ],
+        [
+          "pushed_error_at",
+          "timestamp with time zone",
+          true,
+          null
+        ],
+        [
+          "pushed_final_at",
+          "timestamp with time zone",
+          true,
+          null
+        ],
+        [
+          "created_at",
+          "timestamp with time zone",
+          false,
+          "clock_timestamp()"
+        ],
+        [
+          "updated_at",
+          "timestamp with time zone",
+          false,
+          "clock_timestamp()"
+        ],
+        [
+          "weekly_md",
+          "text",
+          true,
+          null
+        ],
+        [
+          "pushed_weekly_at",
+          "timestamp with time zone",
+          true,
+          null
+        ]
+      ],
+      "constraints": [
+        [
+          "v3_briefs_pkey",
+          "p",
+          "PRIMARY KEY (id)"
+        ],
+        [
+          "v3_briefs_run_id_fkey",
+          "f",
+          "FOREIGN KEY (run_id) REFERENCES v3_runs(run_id)"
+        ],
+        [
+          "v3_briefs_session_key",
+          "u",
+          "UNIQUE (session)"
+        ],
+        [
+          "v3_briefs_status_check",
+          "c",
+          "CHECK ((status = ANY (ARRAY['draft'::text, 'final'::text, 'error'::text])))"
+        ]
+      ],
+      "indexes": [
+        [
+          "v3_briefs_pkey",
+          "CREATE UNIQUE INDEX v3_briefs_pkey ON {schema}.v3_briefs USING btree (id)"
+        ],
+        [
+          "v3_briefs_session_key",
+          "CREATE UNIQUE INDEX v3_briefs_session_key ON {schema}.v3_briefs USING btree (session)"
+        ]
+      ]
+    },
+    "v3_candidates": {
+      "columns": [
+        [
+          "id",
+          "bigint",
+          false,
+          "nextval('v3_candidates_id_seq'::regclass)"
+        ],
+        [
+          "run_id",
+          "text",
+          false,
+          null
+        ],
+        [
+          "session",
+          "date",
+          false,
+          null
+        ],
+        [
+          "ticker",
+          "text",
+          false,
+          null
+        ],
+        [
+          "rank",
+          "integer",
+          false,
+          null
+        ],
+        [
+          "screen_group",
+          "text",
+          false,
+          null
+        ],
+        [
+          "trigger_rules",
+          "jsonb",
+          false,
+          "'[]'::jsonb"
+        ],
+        [
+          "rs",
+          "double precision",
+          true,
+          null
+        ],
+        [
+          "atr_pct",
+          "double precision",
+          true,
+          null
+        ],
+        [
+          "setup_tier",
+          "text",
+          false,
+          null
+        ],
+        [
+          "industry",
+          "text",
+          true,
+          null
+        ],
+        [
+          "industry_tier",
+          "text",
+          false,
+          null
+        ],
+        [
+          "reason",
+          "text",
+          false,
+          null
+        ],
+        [
+          "detail",
+          "jsonb",
+          false,
+          "'{}'::jsonb"
+        ]
+      ],
+      "constraints": [
+        [
+          "v3_candidates_pkey",
+          "p",
+          "PRIMARY KEY (id)"
+        ],
+        [
+          "v3_candidates_rank_check",
+          "c",
+          "CHECK ((rank >= 1))"
+        ],
+        [
+          "v3_candidates_run_id_fkey",
+          "f",
+          "FOREIGN KEY (run_id) REFERENCES v3_runs(run_id)"
+        ],
+        [
+          "v3_candidates_run_id_rank_key",
+          "u",
+          "UNIQUE (run_id, rank)"
+        ],
+        [
+          "v3_candidates_run_id_ticker_key",
+          "u",
+          "UNIQUE (run_id, ticker)"
+        ],
+        [
+          "v3_candidates_screen_group_check",
+          "c",
+          "CHECK ((screen_group = ANY (ARRAY['trigger'::text, 'setup'::text])))"
+        ]
+      ],
+      "indexes": [
+        [
+          "v3_candidates_pkey",
+          "CREATE UNIQUE INDEX v3_candidates_pkey ON {schema}.v3_candidates USING btree (id)"
+        ],
+        [
+          "v3_candidates_run_id_rank_key",
+          "CREATE UNIQUE INDEX v3_candidates_run_id_rank_key ON {schema}.v3_candidates USING btree (run_id, rank)"
+        ],
+        [
+          "v3_candidates_run_id_ticker_key",
+          "CREATE UNIQUE INDEX v3_candidates_run_id_ticker_key ON {schema}.v3_candidates USING btree (run_id, ticker)"
+        ]
+      ]
+    },
+    "v3_cash_flows": {
+      "columns": [
+        [
+          "id",
+          "bigint",
+          false,
+          "nextval('v3_cash_flows_id_seq'::regclass)"
+        ],
+        [
+          "request_id",
+          "text",
+          false,
+          null
+        ],
+        [
+          "kind",
+          "text",
+          false,
+          null
+        ],
+        [
+          "amount",
+          "numeric(18,2)",
+          false,
+          null
+        ],
+        [
+          "effective_at",
+          "timestamp with time zone",
+          false,
+          null
+        ],
+        [
+          "note",
+          "text",
+          false,
+          "''::text"
+        ],
+        [
+          "created_at",
+          "timestamp with time zone",
+          false,
+          "clock_timestamp()"
+        ]
+      ],
+      "constraints": [
+        [
+          "v3_cash_flows_check",
+          "c",
+          "CHECK (((kind = 'adjustment'::text) OR (amount > (0)::numeric)))"
+        ],
+        [
+          "v3_cash_flows_kind_check",
+          "c",
+          "CHECK ((kind = ANY (ARRAY['opening'::text, 'deposit'::text, 'withdrawal'::text, 'adjustment'::text])))"
+        ],
+        [
+          "v3_cash_flows_pkey",
+          "p",
+          "PRIMARY KEY (id)"
+        ],
+        [
+          "v3_cash_flows_request_id_key",
+          "u",
+          "UNIQUE (request_id)"
+        ]
+      ],
+      "indexes": [
+        [
+          "v3_cash_flows_pkey",
+          "CREATE UNIQUE INDEX v3_cash_flows_pkey ON {schema}.v3_cash_flows USING btree (id)"
+        ],
+        [
+          "v3_cash_flows_request_id_key",
+          "CREATE UNIQUE INDEX v3_cash_flows_request_id_key ON {schema}.v3_cash_flows USING btree (request_id)"
+        ]
+      ]
+    },
+    "v3_chat_messages": {
+      "columns": [
+        [
+          "id",
+          "bigint",
+          false,
+          "nextval('v3_chat_messages_id_seq'::regclass)"
+        ],
+        [
+          "chat_id",
+          "text",
+          false,
+          null
+        ],
+        [
+          "seq",
+          "integer",
+          false,
+          null
+        ],
+        [
+          "role",
+          "text",
+          false,
+          null
+        ],
+        [
+          "content",
+          "text",
+          false,
+          null
+        ],
+        [
+          "session",
+          "date",
+          true,
+          null
+        ],
+        [
+          "agent_session",
+          "text",
+          true,
+          null
+        ],
+        [
+          "status",
+          "text",
+          false,
+          null
+        ],
+        [
+          "error",
+          "text",
+          true,
+          null
+        ],
+        [
+          "usage",
+          "jsonb",
+          false,
+          "'{}'::jsonb"
+        ],
+        [
+          "tool_refs",
+          "jsonb",
+          false,
+          "'[]'::jsonb"
+        ],
+        [
+          "created_at",
+          "timestamp with time zone",
+          false,
+          "clock_timestamp()"
+        ]
+      ],
+      "constraints": [
+        [
+          "v3_chat_messages_chat_id_fkey",
+          "f",
+          "FOREIGN KEY (chat_id) REFERENCES v3_chats(chat_id)"
+        ],
+        [
+          "v3_chat_messages_chat_id_seq_key",
+          "u",
+          "UNIQUE (chat_id, seq)"
+        ],
+        [
+          "v3_chat_messages_pkey",
+          "p",
+          "PRIMARY KEY (id)"
+        ],
+        [
+          "v3_chat_messages_role_check",
+          "c",
+          "CHECK ((role = ANY (ARRAY['user'::text, 'assistant'::text])))"
+        ],
+        [
+          "v3_chat_messages_seq_check",
+          "c",
+          "CHECK ((seq >= 1))"
+        ],
+        [
+          "v3_chat_messages_status_check",
+          "c",
+          "CHECK ((status = ANY (ARRAY['ok'::text, 'error'::text, 'cancelled'::text, 'timeout'::text])))"
+        ]
+      ],
+      "indexes": [
+        [
+          "v3_chat_messages_chat_id_seq_key",
+          "CREATE UNIQUE INDEX v3_chat_messages_chat_id_seq_key ON {schema}.v3_chat_messages USING btree (chat_id, seq)"
+        ],
+        [
+          "v3_chat_messages_pkey",
+          "CREATE UNIQUE INDEX v3_chat_messages_pkey ON {schema}.v3_chat_messages USING btree (id)"
+        ]
+      ]
+    },
+    "v3_chats": {
+      "columns": [
+        [
+          "id",
+          "bigint",
+          false,
+          "nextval('v3_chats_id_seq'::regclass)"
+        ],
+        [
+          "chat_id",
+          "text",
+          false,
+          null
+        ],
+        [
+          "title",
+          "text",
+          false,
+          "''::text"
+        ],
+        [
+          "runtime",
+          "text",
+          false,
+          null
+        ],
+        [
+          "provider",
+          "text",
+          false,
+          null
+        ],
+        [
+          "model",
+          "text",
+          false,
+          null
+        ],
+        [
+          "read_only",
+          "boolean",
+          false,
+          "false"
+        ],
+        [
+          "created_at",
+          "timestamp with time zone",
+          false,
+          "clock_timestamp()"
+        ],
+        [
+          "updated_at",
+          "timestamp with time zone",
+          false,
+          "clock_timestamp()"
+        ]
+      ],
+      "constraints": [
+        [
+          "v3_chats_chat_id_key",
+          "u",
+          "UNIQUE (chat_id)"
+        ],
+        [
+          "v3_chats_pkey",
+          "p",
+          "PRIMARY KEY (id)"
+        ]
+      ],
+      "indexes": [
+        [
+          "v3_chats_chat_id_key",
+          "CREATE UNIQUE INDEX v3_chats_chat_id_key ON {schema}.v3_chats USING btree (chat_id)"
+        ],
+        [
+          "v3_chats_pkey",
+          "CREATE UNIQUE INDEX v3_chats_pkey ON {schema}.v3_chats USING btree (id)"
+        ]
+      ]
+    },
+    "v3_checkups": {
+      "columns": [
+        [
+          "id",
+          "bigint",
+          false,
+          "nextval('v3_checkups_id_seq'::regclass)"
+        ],
+        [
+          "run_id",
+          "text",
+          false,
+          null
+        ],
+        [
+          "session",
+          "date",
+          false,
+          null
+        ],
+        [
+          "ticker",
+          "text",
+          false,
+          null
+        ],
+        [
+          "role",
+          "text",
+          false,
+          null
+        ],
+        [
+          "status",
+          "text",
+          false,
+          null
+        ],
+        [
+          "trend",
+          "text",
+          false,
+          null
+        ],
+        [
+          "body",
+          "jsonb",
+          false,
+          null
+        ],
+        [
+          "created_at",
+          "timestamp with time zone",
+          false,
+          "now()"
+        ]
+      ],
+      "constraints": [
+        [
+          "v3_checkups_pkey",
+          "p",
+          "PRIMARY KEY (id)"
+        ],
+        [
+          "v3_checkups_role_check",
+          "c",
+          "CHECK ((role = ANY (ARRAY['watch'::text, 'holding'::text])))"
+        ],
+        [
+          "v3_checkups_run_id_ticker_key",
+          "u",
+          "UNIQUE (run_id, ticker)"
+        ],
+        [
+          "v3_checkups_status_check",
+          "c",
+          "CHECK ((status = ANY (ARRAY['ok'::text, 'no_bar'::text, 'insufficient'::text])))"
+        ],
+        [
+          "v3_checkups_trend_check",
+          "c",
+          "CHECK ((trend = ANY (ARRAY['up'::text, 'down'::text, 'flat'::text, 'insufficient'::text])))"
+        ]
+      ],
+      "indexes": [
+        [
+          "idx_v3_checkups_session",
+          "CREATE INDEX idx_v3_checkups_session ON {schema}.v3_checkups USING btree (session DESC, ticker)"
+        ],
+        [
+          "v3_checkups_pkey",
+          "CREATE UNIQUE INDEX v3_checkups_pkey ON {schema}.v3_checkups USING btree (id)"
+        ],
+        [
+          "v3_checkups_run_id_ticker_key",
+          "CREATE UNIQUE INDEX v3_checkups_run_id_ticker_key ON {schema}.v3_checkups USING btree (run_id, ticker)"
+        ]
+      ]
+    },
+    "v3_equity": {
+      "columns": [
+        [
+          "id",
+          "bigint",
+          false,
+          "nextval('v3_equity_id_seq'::regclass)"
+        ],
+        [
+          "request_id",
+          "text",
+          false,
+          null
+        ],
+        [
+          "as_of",
+          "date",
+          false,
+          null
+        ],
+        [
+          "equity",
+          "numeric(18,2)",
+          false,
+          null
+        ],
+        [
+          "note",
+          "text",
+          false,
+          "''::text"
+        ],
+        [
+          "created_at",
+          "timestamp with time zone",
+          false,
+          "clock_timestamp()"
+        ]
+      ],
+      "constraints": [
+        [
+          "v3_equity_equity_check",
+          "c",
+          "CHECK ((equity > (0)::numeric))"
+        ],
+        [
+          "v3_equity_pkey",
+          "p",
+          "PRIMARY KEY (id)"
+        ],
+        [
+          "v3_equity_request_id_key",
+          "u",
+          "UNIQUE (request_id)"
+        ]
+      ],
+      "indexes": [
+        [
+          "v3_equity_pkey",
+          "CREATE UNIQUE INDEX v3_equity_pkey ON {schema}.v3_equity USING btree (id)"
+        ],
+        [
+          "v3_equity_request_id_key",
+          "CREATE UNIQUE INDEX v3_equity_request_id_key ON {schema}.v3_equity USING btree (request_id)"
+        ]
+      ]
+    },
+    "v3_holding_reviews": {
+      "columns": [
+        [
+          "id",
+          "bigint",
+          false,
+          "nextval('v3_holding_reviews_id_seq'::regclass)"
+        ],
+        [
+          "plan_id",
+          "bigint",
+          false,
+          null
+        ],
+        [
+          "session",
+          "date",
+          false,
+          null
+        ],
+        [
+          "verdict",
+          "text",
+          false,
+          null
+        ],
+        [
+          "reasons",
+          "text",
+          false,
+          null
+        ],
+        [
+          "counter",
+          "text",
+          false,
+          "''::text"
+        ],
+        [
+          "refs",
+          "jsonb",
+          false,
+          "'[]'::jsonb"
+        ],
+        [
+          "agent_session",
+          "text",
+          false,
+          null
+        ],
+        [
+          "created_at",
+          "timestamp with time zone",
+          false,
+          "clock_timestamp()"
+        ],
+        [
+          "updated_at",
+          "timestamp with time zone",
+          false,
+          "clock_timestamp()"
+        ]
+      ],
+      "constraints": [
+        [
+          "v3_holding_reviews_pkey",
+          "p",
+          "PRIMARY KEY (id)"
+        ],
+        [
+          "v3_holding_reviews_plan_id_fkey",
+          "f",
+          "FOREIGN KEY (plan_id) REFERENCES v3_plans(id)"
+        ],
+        [
+          "v3_holding_reviews_plan_id_session_key",
+          "u",
+          "UNIQUE (plan_id, session)"
+        ],
+        [
+          "v3_holding_reviews_verdict_check",
+          "c",
+          "CHECK ((verdict = ANY (ARRAY['holds'::text, 'broken'::text, 'unknown'::text])))"
+        ]
+      ],
+      "indexes": [
+        [
+          "v3_holding_reviews_pkey",
+          "CREATE UNIQUE INDEX v3_holding_reviews_pkey ON {schema}.v3_holding_reviews USING btree (id)"
+        ],
+        [
+          "v3_holding_reviews_plan_id_session_key",
+          "CREATE UNIQUE INDEX v3_holding_reviews_plan_id_session_key ON {schema}.v3_holding_reviews USING btree (plan_id, session)"
+        ]
+      ]
+    },
+    "v3_plan_events": {
+      "columns": [
+        [
+          "id",
+          "bigint",
+          false,
+          "nextval('v3_plan_events_id_seq'::regclass)"
+        ],
+        [
+          "plan_id",
+          "bigint",
+          false,
+          null
+        ],
+        [
+          "session",
+          "date",
+          false,
+          null
+        ],
+        [
+          "event",
+          "text",
+          false,
+          null
+        ],
+        [
+          "reason",
+          "text",
+          false,
+          null
+        ],
+        [
+          "before",
+          "jsonb",
+          false,
+          "'{}'::jsonb"
+        ],
+        [
+          "after",
+          "jsonb",
+          false,
+          "'{}'::jsonb"
+        ],
+        [
+          "source",
+          "text",
+          false,
+          null
+        ],
+        [
+          "refs",
+          "jsonb",
+          false,
+          "'[]'::jsonb"
+        ],
+        [
+          "created_at",
+          "timestamp with time zone",
+          false,
+          "clock_timestamp()"
+        ]
+      ],
+      "constraints": [
+        [
+          "v3_plan_events_event_check",
+          "c",
+          "CHECK ((event = ANY (ARRAY['created'::text, 'adopted'::text, 'continued'::text, 'revised'::text, 'expired'::text, 'invalidated'::text, 'replaced'::text, 'cancelled'::text, 'bought'::text, 'added'::text, 'sold'::text, 'closed'::text, 'stop_hit'::text, 'target_hit'::text, 'stop_raised'::text, 'stop_set'::text, 'stop_order_confirmed'::text, 'sell_instruction'::text, 'split_adjusted'::text, 'deviation'::text, 'rotation_instruction'::text, 'rotation_withdrawn'::text, 'rotation_superseded'::text, 'stop_quantity_stale'::text, 'target2_hit'::text, 'target3_hit'::text, 'weakening'::text])))"
+        ],
+        [
+          "v3_plan_events_pkey",
+          "p",
+          "PRIMARY KEY (id)"
+        ],
+        [
+          "v3_plan_events_plan_id_fkey",
+          "f",
+          "FOREIGN KEY (plan_id) REFERENCES v3_plans(id)"
+        ],
+        [
+          "v3_plan_events_source_check",
+          "c",
+          "CHECK ((source = ANY (ARRAY['host'::text, 'agent'::text, 'user'::text])))"
+        ]
+      ],
+      "indexes": [
+        [
+          "idx_v3_plan_events_session",
+          "CREATE INDEX idx_v3_plan_events_session ON {schema}.v3_plan_events USING btree (session)"
+        ],
+        [
+          "uq_v3_plan_events_host_once",
+          "CREATE UNIQUE INDEX uq_v3_plan_events_host_once ON {schema}.v3_plan_events USING btree (plan_id, session, event) WHERE (source = 'host'::text)"
+        ],
+        [
+          "v3_plan_events_pkey",
+          "CREATE UNIQUE INDEX v3_plan_events_pkey ON {schema}.v3_plan_events USING btree (id)"
+        ]
+      ]
+    },
+    "v3_plans": {
+      "columns": [
+        [
+          "id",
+          "bigint",
+          false,
+          "nextval('v3_plans_id_seq'::regclass)"
+        ],
+        [
+          "session",
+          "date",
+          false,
+          null
+        ],
+        [
+          "ticker",
+          "text",
+          false,
+          null
+        ],
+        [
+          "origin",
+          "text",
+          false,
+          null
+        ],
+        [
+          "entry_type",
+          "text",
+          false,
+          null
+        ],
+        [
+          "entry_low",
+          "numeric(18,6)",
+          true,
+          null
+        ],
+        [
+          "entry_high",
+          "numeric(18,6)",
+          true,
+          null
+        ],
+        [
+          "stop",
+          "numeric(18,6)",
+          true,
+          null
+        ],
+        [
+          "target1",
+          "numeric(18,6)",
+          true,
+          null
+        ],
+        [
+          "levels_source",
+          "text",
+          false,
+          null
+        ],
+        [
+          "max_hold_sessions",
+          "integer",
+          false,
+          null
+        ],
+        [
+          "valid_from",
+          "date",
+          false,
+          null
+        ],
+        [
+          "valid_until",
+          "date",
+          false,
+          null
+        ],
+        [
+          "shares",
+          "integer",
+          true,
+          null
+        ],
+        [
+          "sizing",
+          "jsonb",
+          false,
+          "'{}'::jsonb"
+        ],
+        [
+          "warnings",
+          "jsonb",
+          false,
+          "'[]'::jsonb"
+        ],
+        [
+          "thesis",
+          "text",
+          false,
+          null
+        ],
+        [
+          "invalidation",
+          "text",
+          false,
+          null
+        ],
+        [
+          "counter",
+          "text",
+          false,
+          "''::text"
+        ],
+        [
+          "refs",
+          "jsonb",
+          false,
+          "'[]'::jsonb"
+        ],
+        [
+          "agent_session",
+          "text",
+          false,
+          null
+        ],
+        [
+          "created_at",
+          "timestamp with time zone",
+          false,
+          "clock_timestamp()"
+        ],
+        [
+          "updated_at",
+          "timestamp with time zone",
+          false,
+          "clock_timestamp()"
+        ],
+        [
+          "status",
+          "text",
+          false,
+          "'pending'::text"
+        ],
+        [
+          "kind",
+          "text",
+          false,
+          "'planned'::text"
+        ],
+        [
+          "initial_stop",
+          "numeric(18,6)",
+          true,
+          null
+        ],
+        [
+          "atr",
+          "numeric(18,6)",
+          true,
+          null
+        ],
+        [
+          "trailing",
+          "boolean",
+          false,
+          "false"
+        ],
+        [
+          "confirmed_stop_order",
+          "numeric(18,6)",
+          true,
+          null
+        ],
+        [
+          "start_session",
+          "date",
+          true,
+          null
+        ],
+        [
+          "reviewed_through",
+          "date",
+          true,
+          null
+        ],
+        [
+          "stop_hit_session",
+          "date",
+          true,
+          null
+        ],
+        [
+          "target_hit_session",
+          "date",
+          true,
+          null
+        ],
+        [
+          "sell_instruction",
+          "text",
+          true,
+          null
+        ],
+        [
+          "ended_session",
+          "date",
+          true,
+          null
+        ],
+        [
+          "end_reason",
+          "text",
+          true,
+          null
+        ],
+        [
+          "outcome",
+          "jsonb",
+          false,
+          "'{}'::jsonb"
+        ],
+        [
+          "research_id",
+          "bigint",
+          true,
+          null
+        ],
+        [
+          "sell_quantity",
+          "numeric(18,6)",
+          true,
+          null
+        ],
+        [
+          "rotation_id",
+          "bigint",
+          true,
+          null
+        ],
+        [
+          "funded_by_rotation_id",
+          "bigint",
+          true,
+          null
+        ],
+        [
+          "stop_quantity_stale",
+          "boolean",
+          false,
+          "false"
+        ],
+        [
+          "target2",
+          "numeric",
+          true,
+          null
+        ],
+        [
+          "target3",
+          "numeric",
+          true,
+          null
+        ],
+        [
+          "target_sources",
+          "jsonb",
+          true,
+          null
+        ],
+        [
+          "stage",
+          "smallint",
+          false,
+          "0"
+        ],
+        [
+          "tranche_shares",
+          "integer",
+          true,
+          null
+        ],
+        [
+          "signal_kinds",
+          "jsonb",
+          true,
+          null
+        ]
+      ],
+      "constraints": [
+        [
+          "v3_plans_funded_by_rotation_id_fkey",
+          "f",
+          "FOREIGN KEY (funded_by_rotation_id) REFERENCES v3_rotations(id)"
+        ],
+        [
+          "v3_plans_kind_check",
+          "c",
+          "CHECK ((kind = ANY (ARRAY['planned'::text, 'adopted'::text])))"
+        ],
+        [
+          "v3_plans_levels_check",
+          "c",
+          "CHECK ((((stop IS NULL) AND (entry_low IS NULL) AND (entry_high IS NULL) AND (target1 IS NULL)) OR ((stop IS NOT NULL) AND (entry_low IS NOT NULL) AND (entry_high IS NOT NULL) AND (target1 IS NOT NULL) AND (entry_low <= entry_high) AND (entry_high < target1))))"
+        ],
+        [
+          "v3_plans_levels_source_check",
+          "c",
+          "CHECK ((levels_source = ANY (ARRAY['host'::text, 'agent'::text])))"
+        ],
+        [
+          "v3_plans_origin_check",
+          "c",
+          "CHECK ((origin = ANY (ARRAY['brief'::text, 'chat'::text, 'web'::text, 'host'::text])))"
+        ],
+        [
+          "v3_plans_pkey",
+          "p",
+          "PRIMARY KEY (id)"
+        ],
+        [
+          "v3_plans_research_id_fkey",
+          "f",
+          "FOREIGN KEY (research_id) REFERENCES v3_research(id)"
+        ],
+        [
+          "v3_plans_rotation_id_fkey",
+          "f",
+          "FOREIGN KEY (rotation_id) REFERENCES v3_rotations(id)"
+        ],
+        [
+          "v3_plans_sell_instruction_check",
+          "c",
+          "CHECK (((sell_instruction IS NULL) OR (sell_instruction = ANY (ARRAY['max_hold'::text, 'thesis_broken'::text, 'rotation'::text, 'target'::text, 'trend_broken'::text]))))"
+        ],
+        [
+          "v3_plans_sell_quantity_check",
+          "c",
+          "CHECK ((((NOT (sell_instruction IS DISTINCT FROM 'rotation'::text)) = (rotation_id IS NOT NULL)) AND ((COALESCE(sell_instruction, ''::text) = ANY (ARRAY['rotation'::text, 'target'::text])) = (sell_quantity IS NOT NULL))))"
+        ],
+        [
+          "v3_plans_stage_check",
+          "c",
+          "CHECK (((stage >= 0) AND (stage <= 3)))"
+        ],
+        [
+          "v3_plans_status_check",
+          "c",
+          "CHECK ((status = ANY (ARRAY['pending'::text, 'open'::text, 'closed'::text, 'expired'::text, 'invalidated'::text, 'replaced'::text, 'cancelled'::text])))"
+        ],
+        [
+          "v3_plans_targets_check",
+          "c",
+          "CHECK ((((target2 IS NULL) OR ((target1 IS NOT NULL) AND (target1 < target2))) AND ((target3 IS NULL) OR ((target2 IS NOT NULL) AND (target2 < target3)))))"
+        ]
+      ],
+      "indexes": [
+        [
+          "idx_v3_plans_status",
+          "CREATE INDEX idx_v3_plans_status ON {schema}.v3_plans USING btree (status, created_at DESC)"
+        ],
+        [
+          "uq_v3_plans_funded_by_rotation",
+          "CREATE UNIQUE INDEX uq_v3_plans_funded_by_rotation ON {schema}.v3_plans USING btree (funded_by_rotation_id) WHERE (funded_by_rotation_id IS NOT NULL)"
+        ],
+        [
+          "uq_v3_plans_one_active_per_ticker",
+          "CREATE UNIQUE INDEX uq_v3_plans_one_active_per_ticker ON {schema}.v3_plans USING btree (ticker) WHERE (status = ANY (ARRAY['pending'::text, 'open'::text]))"
+        ],
+        [
+          "v3_plans_pkey",
+          "CREATE UNIQUE INDEX v3_plans_pkey ON {schema}.v3_plans USING btree (id)"
+        ]
+      ]
+    },
+    "v3_research": {
+      "columns": [
+        [
+          "id",
+          "bigint",
+          false,
+          "nextval('v3_research_id_seq'::regclass)"
+        ],
+        [
+          "ticker",
+          "text",
+          false,
+          null
+        ],
+        [
+          "thesis",
+          "text",
+          false,
+          null
+        ],
+        [
+          "status",
+          "text",
+          false,
+          "'watching'::text"
+        ],
+        [
+          "origin",
+          "text",
+          false,
+          null
+        ],
+        [
+          "created_session",
+          "date",
+          false,
+          null
+        ],
+        [
+          "valid_until",
+          "date",
+          false,
+          null
+        ],
+        [
+          "condition",
+          "jsonb",
+          true,
+          null
+        ],
+        [
+          "condition_text",
+          "text",
+          true,
+          null
+        ],
+        [
+          "verdict",
+          "text",
+          true,
+          null
+        ],
+        [
+          "reasons",
+          "text",
+          false,
+          "''::text"
+        ],
+        [
+          "counter",
+          "text",
+          false,
+          "''::text"
+        ],
+        [
+          "refs",
+          "jsonb",
+          false,
+          "'[]'::jsonb"
+        ],
+        [
+          "agent_session",
+          "text",
+          true,
+          null
+        ],
+        [
+          "checked_through",
+          "date",
+          true,
+          null
+        ],
+        [
+          "triggered_session",
+          "date",
+          true,
+          null
+        ],
+        [
+          "plan_id",
+          "bigint",
+          true,
+          null
+        ],
+        [
+          "ended_session",
+          "date",
+          true,
+          null
+        ],
+        [
+          "end_reason",
+          "text",
+          true,
+          null
+        ],
+        [
+          "created_at",
+          "timestamp with time zone",
+          false,
+          "clock_timestamp()"
+        ],
+        [
+          "updated_at",
+          "timestamp with time zone",
+          false,
+          "clock_timestamp()"
+        ]
+      ],
+      "constraints": [
+        [
+          "v3_research_origin_check",
+          "c",
+          "CHECK ((origin = ANY (ARRAY['chat'::text, 'web'::text])))"
+        ],
+        [
+          "v3_research_pkey",
+          "p",
+          "PRIMARY KEY (id)"
+        ],
+        [
+          "v3_research_plan_id_fkey",
+          "f",
+          "FOREIGN KEY (plan_id) REFERENCES v3_plans(id)"
+        ],
+        [
+          "v3_research_status_check",
+          "c",
+          "CHECK ((status = ANY (ARRAY['watching'::text, 'planned'::text, 'rejected'::text, 'expired'::text, 'dropped'::text])))"
+        ],
+        [
+          "v3_research_verdict_check",
+          "c",
+          "CHECK (((verdict IS NULL) OR (verdict = ANY (ARRAY['ready'::text, 'watch'::text, 'reject'::text]))))"
+        ]
+      ],
+      "indexes": [
+        [
+          "idx_v3_research_status",
+          "CREATE INDEX idx_v3_research_status ON {schema}.v3_research USING btree (status, created_at DESC)"
+        ],
+        [
+          "uq_v3_research_one_watching_per_ticker",
+          "CREATE UNIQUE INDEX uq_v3_research_one_watching_per_ticker ON {schema}.v3_research USING btree (ticker) WHERE (status = 'watching'::text)"
+        ],
+        [
+          "v3_research_pkey",
+          "CREATE UNIQUE INDEX v3_research_pkey ON {schema}.v3_research USING btree (id)"
+        ]
+      ]
+    },
+    "v3_research_events": {
+      "columns": [
+        [
+          "id",
+          "bigint",
+          false,
+          "nextval('v3_research_events_id_seq'::regclass)"
+        ],
+        [
+          "research_id",
+          "bigint",
+          false,
+          null
+        ],
+        [
+          "session",
+          "date",
+          false,
+          null
+        ],
+        [
+          "event",
+          "text",
+          false,
+          null
+        ],
+        [
+          "reason",
+          "text",
+          false,
+          null
+        ],
+        [
+          "before",
+          "jsonb",
+          false,
+          "'{}'::jsonb"
+        ],
+        [
+          "after",
+          "jsonb",
+          false,
+          "'{}'::jsonb"
+        ],
+        [
+          "source",
+          "text",
+          false,
+          null
+        ],
+        [
+          "refs",
+          "jsonb",
+          false,
+          "'[]'::jsonb"
+        ],
+        [
+          "created_at",
+          "timestamp with time zone",
+          false,
+          "clock_timestamp()"
+        ]
+      ],
+      "constraints": [
+        [
+          "v3_research_events_event_check",
+          "c",
+          "CHECK ((event = ANY (ARRAY['created'::text, 'concluded'::text, 'triggered'::text, 'planned'::text, 'rejected'::text, 'expired'::text, 'dropped'::text])))"
+        ],
+        [
+          "v3_research_events_pkey",
+          "p",
+          "PRIMARY KEY (id)"
+        ],
+        [
+          "v3_research_events_research_id_fkey",
+          "f",
+          "FOREIGN KEY (research_id) REFERENCES v3_research(id)"
+        ],
+        [
+          "v3_research_events_source_check",
+          "c",
+          "CHECK ((source = ANY (ARRAY['host'::text, 'agent'::text, 'user'::text])))"
+        ]
+      ],
+      "indexes": [
+        [
+          "idx_v3_research_events_session",
+          "CREATE INDEX idx_v3_research_events_session ON {schema}.v3_research_events USING btree (session)"
+        ],
+        [
+          "uq_v3_research_events_host_once",
+          "CREATE UNIQUE INDEX uq_v3_research_events_host_once ON {schema}.v3_research_events USING btree (research_id, session, event) WHERE (source = 'host'::text)"
+        ],
+        [
+          "v3_research_events_pkey",
+          "CREATE UNIQUE INDEX v3_research_events_pkey ON {schema}.v3_research_events USING btree (id)"
+        ]
+      ]
+    },
+    "v3_rotations": {
+      "columns": [
+        [
+          "id",
+          "bigint",
+          false,
+          "nextval('v3_rotations_id_seq'::regclass)"
+        ],
+        [
+          "session",
+          "date",
+          false,
+          null
+        ],
+        [
+          "origin",
+          "text",
+          false,
+          null
+        ],
+        [
+          "candidate",
+          "text",
+          false,
+          null
+        ],
+        [
+          "verdict",
+          "text",
+          false,
+          null
+        ],
+        [
+          "holding_plan_id",
+          "bigint",
+          true,
+          null
+        ],
+        [
+          "holding_ticker",
+          "text",
+          true,
+          null
+        ],
+        [
+          "reasons",
+          "text",
+          false,
+          null
+        ],
+        [
+          "weakness",
+          "text",
+          false,
+          "''::text"
+        ],
+        [
+          "counter",
+          "text",
+          false,
+          "''::text"
+        ],
+        [
+          "cost_response",
+          "text",
+          false,
+          "''::text"
+        ],
+        [
+          "refs",
+          "jsonb",
+          false,
+          "'[]'::jsonb"
+        ],
+        [
+          "snapshot",
+          "jsonb",
+          false,
+          null
+        ],
+        [
+          "sell_quantity",
+          "numeric(18,6)",
+          true,
+          null
+        ],
+        [
+          "buy_shares",
+          "numeric(18,6)",
+          true,
+          null
+        ],
+        [
+          "agent_session",
+          "text",
+          false,
+          null
+        ],
+        [
+          "request_id",
+          "text",
+          true,
+          null
+        ],
+        [
+          "created_at",
+          "timestamp with time zone",
+          false,
+          "clock_timestamp()"
+        ]
+      ],
+      "constraints": [
+        [
+          "v3_rotations_half_full_check",
+          "c",
+          "CHECK (((verdict = 'hold'::text) OR ((holding_plan_id IS NOT NULL) AND (holding_ticker IS NOT NULL) AND (sell_quantity IS NOT NULL) AND (sell_quantity > (0)::numeric) AND (buy_shares IS NOT NULL) AND (buy_shares > (0)::numeric) AND (weakness <> ''::text) AND (cost_response <> ''::text))))"
+        ],
+        [
+          "v3_rotations_holding_plan_id_fkey",
+          "f",
+          "FOREIGN KEY (holding_plan_id) REFERENCES v3_plans(id)"
+        ],
+        [
+          "v3_rotations_origin_check",
+          "c",
+          "CHECK ((origin = ANY (ARRAY['brief'::text, 'chat'::text])))"
+        ],
+        [
+          "v3_rotations_pkey",
+          "p",
+          "PRIMARY KEY (id)"
+        ],
+        [
+          "v3_rotations_request_id_key",
+          "u",
+          "UNIQUE (request_id)"
+        ],
+        [
+          "v3_rotations_verdict_check",
+          "c",
+          "CHECK ((verdict = ANY (ARRAY['hold'::text, 'half'::text, 'full'::text])))"
+        ]
+      ],
+      "indexes": [
+        [
+          "idx_v3_rotations_session",
+          "CREATE INDEX idx_v3_rotations_session ON {schema}.v3_rotations USING btree (session DESC, id DESC)"
+        ],
+        [
+          "uq_v3_rotations_brief_once",
+          "CREATE UNIQUE INDEX uq_v3_rotations_brief_once ON {schema}.v3_rotations USING btree (session) WHERE (origin = 'brief'::text)"
+        ],
+        [
+          "v3_rotations_pkey",
+          "CREATE UNIQUE INDEX v3_rotations_pkey ON {schema}.v3_rotations USING btree (id)"
+        ],
+        [
+          "v3_rotations_request_id_key",
+          "CREATE UNIQUE INDEX v3_rotations_request_id_key ON {schema}.v3_rotations USING btree (request_id)"
+        ]
+      ]
+    },
+    "v3_runs": {
+      "columns": [
+        [
+          "id",
+          "bigint",
+          false,
+          "nextval('v3_runs_id_seq'::regclass)"
+        ],
+        [
+          "run_id",
+          "text",
+          false,
+          null
+        ],
+        [
+          "session",
+          "date",
+          false,
+          null
+        ],
+        [
+          "trigger",
+          "text",
+          false,
+          null
+        ],
+        [
+          "status",
+          "text",
+          false,
+          null
+        ],
+        [
+          "error",
+          "text",
+          true,
+          null
+        ],
+        [
+          "market",
+          "jsonb",
+          false,
+          "'{}'::jsonb"
+        ],
+        [
+          "factors",
+          "jsonb",
+          false,
+          "'{}'::jsonb"
+        ],
+        [
+          "coverage",
+          "jsonb",
+          false,
+          "'{}'::jsonb"
+        ],
+        [
+          "holdings",
+          "jsonb",
+          false,
+          "'[]'::jsonb"
+        ],
+        [
+          "draft_md",
+          "text",
+          false,
+          null
+        ],
+        [
+          "started_at",
+          "timestamp with time zone",
+          false,
+          null
+        ],
+        [
+          "finished_at",
+          "timestamp with time zone",
+          false,
+          null
+        ],
+        [
+          "created_at",
+          "timestamp with time zone",
+          false,
+          "clock_timestamp()"
+        ],
+        [
+          "dropped",
+          "jsonb",
+          false,
+          "'[]'::jsonb"
+        ]
+      ],
+      "constraints": [
+        [
+          "v3_runs_check",
+          "c",
+          "CHECK (((status = 'error'::text) = (error IS NOT NULL)))"
+        ],
+        [
+          "v3_runs_pkey",
+          "p",
+          "PRIMARY KEY (id)"
+        ],
+        [
+          "v3_runs_run_id_key",
+          "u",
+          "UNIQUE (run_id)"
+        ],
+        [
+          "v3_runs_status_check",
+          "c",
+          "CHECK ((status = ANY (ARRAY['ok'::text, 'error'::text])))"
+        ],
+        [
+          "v3_runs_trigger_check",
+          "c",
+          "CHECK ((trigger = ANY (ARRAY['scheduled'::text, 'manual_batch'::text])))"
+        ]
+      ],
+      "indexes": [
+        [
+          "idx_v3_runs_session",
+          "CREATE INDEX idx_v3_runs_session ON {schema}.v3_runs USING btree (session, created_at DESC)"
+        ],
+        [
+          "v3_runs_pkey",
+          "CREATE UNIQUE INDEX v3_runs_pkey ON {schema}.v3_runs USING btree (id)"
+        ],
+        [
+          "v3_runs_run_id_key",
+          "CREATE UNIQUE INDEX v3_runs_run_id_key ON {schema}.v3_runs USING btree (run_id)"
+        ]
+      ]
+    },
+    "v3_settings": {
+      "columns": [
+        [
+          "key",
+          "text",
+          false,
+          null
+        ],
+        [
+          "value",
+          "text",
+          false,
+          null
+        ],
+        [
+          "updated_at",
+          "timestamp with time zone",
+          false,
+          "clock_timestamp()"
+        ]
+      ],
+      "constraints": [
+        [
+          "v3_settings_pkey",
+          "p",
+          "PRIMARY KEY (key)"
+        ]
+      ],
+      "indexes": [
+        [
+          "v3_settings_pkey",
+          "CREATE UNIQUE INDEX v3_settings_pkey ON {schema}.v3_settings USING btree (key)"
+        ]
+      ]
+    },
+    "v3_signals": {
+      "columns": [
+        [
+          "id",
+          "bigint",
+          false,
+          "nextval('v3_signals_id_seq'::regclass)"
+        ],
+        [
+          "ticker",
+          "text",
+          false,
+          null
+        ],
+        [
+          "session",
+          "date",
+          false,
+          null
+        ],
+        [
+          "kind",
+          "text",
+          false,
+          null
+        ],
+        [
+          "close",
+          "numeric",
+          false,
+          null
+        ],
+        [
+          "stop",
+          "numeric",
+          true,
+          null
+        ],
+        [
+          "outcome",
+          "text",
+          true,
+          null
+        ],
+        [
+          "outcome_reason",
+          "text",
+          true,
+          null
+        ],
+        [
+          "plan_id",
+          "bigint",
+          true,
+          null
+        ],
+        [
+          "ret5",
+          "numeric",
+          true,
+          null
+        ],
+        [
+          "ret10",
+          "numeric",
+          true,
+          null
+        ],
+        [
+          "ret20",
+          "numeric",
+          true,
+          null
+        ],
+        [
+          "created_at",
+          "timestamp with time zone",
+          false,
+          "now()"
+        ]
+      ],
+      "constraints": [
+        [
+          "v3_signals_kind_check",
+          "c",
+          "CHECK ((kind = ANY (ARRAY['pullback_end'::text, 'range_breakout'::text, 'oversold_base'::text, 'trend_break'::text, 'weakening'::text])))"
+        ],
+        [
+          "v3_signals_outcome_check",
+          "c",
+          "CHECK ((outcome = ANY (ARRAY['planned'::text, 'vetoed'::text, 'unknown'::text, 'active_plan'::text, 'earnings'::text, 'unprocessed'::text])))"
+        ],
+        [
+          "v3_signals_pkey",
+          "p",
+          "PRIMARY KEY (id)"
+        ],
+        [
+          "v3_signals_ticker_session_kind_key",
+          "u",
+          "UNIQUE (ticker, session, kind)"
+        ]
+      ],
+      "indexes": [
+        [
+          "idx_v3_signals_session",
+          "CREATE INDEX idx_v3_signals_session ON {schema}.v3_signals USING btree (session DESC)"
+        ],
+        [
+          "v3_signals_pkey",
+          "CREATE UNIQUE INDEX v3_signals_pkey ON {schema}.v3_signals USING btree (id)"
+        ],
+        [
+          "v3_signals_ticker_session_kind_key",
+          "CREATE UNIQUE INDEX v3_signals_ticker_session_kind_key ON {schema}.v3_signals USING btree (ticker, session, kind)"
+        ]
+      ]
+    },
+    "v3_tool_calls": {
+      "columns": [
+        [
+          "id",
+          "bigint",
+          false,
+          "nextval('v3_tool_calls_id_seq'::regclass)"
+        ],
+        [
+          "agent_session",
+          "text",
+          false,
+          null
+        ],
+        [
+          "mode",
+          "text",
+          false,
+          null
+        ],
+        [
+          "session",
+          "date",
+          false,
+          null
+        ],
+        [
+          "seq",
+          "integer",
+          false,
+          null
+        ],
+        [
+          "tool",
+          "text",
+          false,
+          null
+        ],
+        [
+          "args",
+          "jsonb",
+          false,
+          "'{}'::jsonb"
+        ],
+        [
+          "result_sha256",
+          "text",
+          true,
+          null
+        ],
+        [
+          "error",
+          "text",
+          true,
+          null
+        ],
+        [
+          "called_at",
+          "timestamp with time zone",
+          false,
+          "clock_timestamp()"
+        ],
+        [
+          "result",
+          "jsonb",
+          true,
+          null
+        ],
+        [
+          "truncated",
+          "boolean",
+          false,
+          "false"
+        ]
+      ],
+      "constraints": [
+        [
+          "v3_tool_calls_agent_session_seq_key",
+          "u",
+          "UNIQUE (agent_session, seq)"
+        ],
+        [
+          "v3_tool_calls_mode_check",
+          "c",
+          "CHECK ((mode = ANY (ARRAY['brief'::text, 'chat'::text])))"
+        ],
+        [
+          "v3_tool_calls_pkey",
+          "p",
+          "PRIMARY KEY (id)"
+        ],
+        [
+          "v3_tool_calls_seq_check",
+          "c",
+          "CHECK ((seq >= 1))"
+        ]
+      ],
+      "indexes": [
+        [
+          "v3_tool_calls_agent_session_seq_key",
+          "CREATE UNIQUE INDEX v3_tool_calls_agent_session_seq_key ON {schema}.v3_tool_calls USING btree (agent_session, seq)"
+        ],
+        [
+          "v3_tool_calls_pkey",
+          "CREATE UNIQUE INDEX v3_tool_calls_pkey ON {schema}.v3_tool_calls USING btree (id)"
+        ]
+      ]
+    },
+    "v3_trades": {
+      "columns": [
+        [
+          "id",
+          "bigint",
+          false,
+          "nextval('v3_trades_id_seq'::regclass)"
+        ],
+        [
+          "request_id",
+          "text",
+          false,
+          null
+        ],
+        [
+          "ticker",
+          "text",
+          false,
+          null
+        ],
+        [
+          "side",
+          "text",
+          false,
+          null
+        ],
+        [
+          "quantity",
+          "numeric(18,6)",
+          false,
+          null
+        ],
+        [
+          "price",
+          "numeric(18,6)",
+          false,
+          null
+        ],
+        [
+          "fee",
+          "numeric(18,6)",
+          false,
+          "0"
+        ],
+        [
+          "executed_at",
+          "timestamp with time zone",
+          false,
+          null
+        ],
+        [
+          "plan_id",
+          "bigint",
+          true,
+          null
+        ],
+        [
+          "note",
+          "text",
+          false,
+          "''::text"
+        ],
+        [
+          "voided_at",
+          "timestamp with time zone",
+          true,
+          null
+        ],
+        [
+          "created_at",
+          "timestamp with time zone",
+          false,
+          "clock_timestamp()"
+        ]
+      ],
+      "constraints": [
+        [
+          "v3_trades_fee_check",
+          "c",
+          "CHECK ((fee >= (0)::numeric))"
+        ],
+        [
+          "v3_trades_pkey",
+          "p",
+          "PRIMARY KEY (id)"
+        ],
+        [
+          "v3_trades_plan_id_fkey",
+          "f",
+          "FOREIGN KEY (plan_id) REFERENCES v3_plans(id)"
+        ],
+        [
+          "v3_trades_price_check",
+          "c",
+          "CHECK ((price > (0)::numeric))"
+        ],
+        [
+          "v3_trades_quantity_check",
+          "c",
+          "CHECK ((quantity > (0)::numeric))"
+        ],
+        [
+          "v3_trades_request_id_key",
+          "u",
+          "UNIQUE (request_id)"
+        ],
+        [
+          "v3_trades_side_check",
+          "c",
+          "CHECK ((side = ANY (ARRAY['buy'::text, 'sell'::text])))"
+        ]
+      ],
+      "indexes": [
+        [
+          "v3_trades_pkey",
+          "CREATE UNIQUE INDEX v3_trades_pkey ON {schema}.v3_trades USING btree (id)"
+        ],
+        [
+          "v3_trades_request_id_key",
+          "CREATE UNIQUE INDEX v3_trades_request_id_key ON {schema}.v3_trades USING btree (request_id)"
+        ]
+      ]
+    },
+    "v3_verdicts": {
+      "columns": [
+        [
+          "id",
+          "bigint",
+          false,
+          "nextval('v3_verdicts_id_seq'::regclass)"
+        ],
+        [
+          "session",
+          "date",
+          false,
+          null
+        ],
+        [
+          "ticker",
+          "text",
+          false,
+          null
+        ],
+        [
+          "verdict",
+          "text",
+          false,
+          null
+        ],
+        [
+          "reasons",
+          "text",
+          false,
+          null
+        ],
+        [
+          "counter",
+          "text",
+          false,
+          "''::text"
+        ],
+        [
+          "refs",
+          "jsonb",
+          false,
+          "'[]'::jsonb"
+        ],
+        [
+          "origin",
+          "text",
+          false,
+          null
+        ],
+        [
+          "agent_session",
+          "text",
+          false,
+          null
+        ],
+        [
+          "created_at",
+          "timestamp with time zone",
+          false,
+          "clock_timestamp()"
+        ],
+        [
+          "updated_at",
+          "timestamp with time zone",
+          false,
+          "clock_timestamp()"
+        ]
+      ],
+      "constraints": [
+        [
+          "v3_verdicts_origin_check",
+          "c",
+          "CHECK ((origin = ANY (ARRAY['brief'::text, 'chat'::text])))"
+        ],
+        [
+          "v3_verdicts_pkey",
+          "p",
+          "PRIMARY KEY (id)"
+        ],
+        [
+          "v3_verdicts_session_ticker_key",
+          "u",
+          "UNIQUE (session, ticker)"
+        ],
+        [
+          "v3_verdicts_verdict_check",
+          "c",
+          "CHECK ((verdict = ANY (ARRAY['confirm'::text, 'veto'::text, 'unknown'::text])))"
+        ]
+      ],
+      "indexes": [
+        [
+          "v3_verdicts_pkey",
+          "CREATE UNIQUE INDEX v3_verdicts_pkey ON {schema}.v3_verdicts USING btree (id)"
+        ],
+        [
+          "v3_verdicts_session_ticker_key",
+          "CREATE UNIQUE INDEX v3_verdicts_session_ticker_key ON {schema}.v3_verdicts USING btree (session, ticker)"
+        ]
+      ]
+    },
+    "v3_voids": {
+      "columns": [
+        [
+          "id",
+          "bigint",
+          false,
+          "nextval('v3_voids_id_seq'::regclass)"
+        ],
+        [
+          "request_id",
+          "text",
+          false,
+          null
+        ],
+        [
+          "kind",
+          "text",
+          false,
+          null
+        ],
+        [
+          "target_id",
+          "bigint",
+          false,
+          null
+        ],
+        [
+          "reason",
+          "text",
+          false,
+          "''::text"
+        ],
+        [
+          "created_at",
+          "timestamp with time zone",
+          false,
+          "clock_timestamp()"
+        ]
+      ],
+      "constraints": [
+        [
+          "v3_voids_kind_check",
+          "c",
+          "CHECK ((kind = ANY (ARRAY['trade'::text, 'cash_flow'::text])))"
+        ],
+        [
+          "v3_voids_kind_target_id_key",
+          "u",
+          "UNIQUE (kind, target_id)"
+        ],
+        [
+          "v3_voids_pkey",
+          "p",
+          "PRIMARY KEY (id)"
+        ],
+        [
+          "v3_voids_request_id_key",
+          "u",
+          "UNIQUE (request_id)"
+        ]
+      ],
+      "indexes": [
+        [
+          "v3_voids_kind_target_id_key",
+          "CREATE UNIQUE INDEX v3_voids_kind_target_id_key ON {schema}.v3_voids USING btree (kind, target_id)"
+        ],
+        [
+          "v3_voids_pkey",
+          "CREATE UNIQUE INDEX v3_voids_pkey ON {schema}.v3_voids USING btree (id)"
+        ],
+        [
+          "v3_voids_request_id_key",
+          "CREATE UNIQUE INDEX v3_voids_request_id_key ON {schema}.v3_voids USING btree (request_id)"
+        ]
+      ]
+    },
+    "watchlist_items": {
+      "columns": [
+        [
+          "id",
+          "bigint",
+          false,
+          "nextval('watchlist_items_id_seq'::regclass)"
+        ],
+        [
+          "ticker",
+          "text",
+          false,
+          null
+        ],
+        [
+          "status",
+          "text",
+          false,
+          "'active'::text"
+        ],
+        [
+          "thesis",
+          "text",
+          true,
+          null
+        ],
+        [
+          "tags",
+          "text[]",
+          false,
+          "'{}'::text[]"
+        ],
+        [
+          "created_at",
+          "timestamp with time zone",
+          false,
+          "now()"
+        ],
+        [
+          "updated_at",
+          "timestamp with time zone",
+          false,
+          "now()"
+        ],
+        [
+          "industry",
+          "text",
+          true,
+          null
+        ],
+        [
+          "chain_note",
+          "text",
+          true,
+          null
+        ]
+      ],
+      "constraints": [
+        [
+          "watchlist_items_pkey",
+          "p",
+          "PRIMARY KEY (id)"
+        ],
+        [
+          "watchlist_items_status_check",
+          "c",
+          "CHECK ((status = ANY (ARRAY['active'::text, 'paused'::text, 'archived'::text])))"
+        ],
+        [
+          "watchlist_items_ticker_key",
+          "u",
+          "UNIQUE (ticker)"
+        ]
+      ],
+      "indexes": [
+        [
+          "idx_watchlist_items_status",
+          "CREATE INDEX idx_watchlist_items_status ON {schema}.watchlist_items USING btree (status, ticker)"
+        ],
+        [
+          "watchlist_items_pkey",
+          "CREATE UNIQUE INDEX watchlist_items_pkey ON {schema}.watchlist_items USING btree (id)"
+        ],
+        [
+          "watchlist_items_ticker_key",
+          "CREATE UNIQUE INDEX watchlist_items_ticker_key ON {schema}.watchlist_items USING btree (ticker)"
+        ]
+      ]
+    }
+  }
+}

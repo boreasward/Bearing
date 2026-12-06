@@ -44,3 +44,7 @@ config/local.json
 .claude/worktrees/
 
 .interview_points/
+
+# v4 Go + React migration build outputs
+frontend/dist/
+backend/bin/
