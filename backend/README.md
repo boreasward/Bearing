@@ -10,11 +10,16 @@ v4 迁移的 Go 后端：gin + gorm，单仓单 module，**按领域拆成多个
 
 ```text
 cmd/gateway/                  对外唯一入口
+cmd/marketdata/               外部数据采集服务（第 0 期只有健康检查）
 cmd/ia/                       运维命令（不常驻）
 internal/gateway/             鉴权、路由表、反向代理、静态文件
+internal/marketdata/          marketdata 服务
+internal/archtest/            结构规则检查
 internal/platform/config/     读进程环境与仓库根 .env
 internal/platform/db/         gorm 连接、迁移执行器；dbtest/ 是测试用的临时 schema
 internal/platform/httpserver/ 回环地址检查、信号与优雅退出
+scripts/dev.sh                一次起全部服务
+OWNERSHIP.md                  表归属登记
 ```
 
 之后的期次按 spec §11.2 增加 `cmd/<服务>`、`internal/<服务>/{handler,service,repository,model}`、`internal/clients/<服务>`、`internal/domain`。
@@ -81,6 +86,42 @@ flowchart TD
 - **代理**原样转发方法、路径、查询串、请求头（含 `Authorization`，所以浏览器只认证一次）与请求体，响应逐段刷出（SSE）；上游中途断开时客户端连接也被掐断，不会看起来像正常结束。
 - **鉴权与绑定地址**的规则与 Python 版相同：非回环地址要同时设 `HERMES_DASHBOARD_ALLOW_PUBLIC` 与密码。
 - **静态文件**来自 `IA_STATIC_DIR`（先在 `frontend/` 执行 `npm run build`）；只提供 `/` 与 `/assets/`。
+
+## `marketdata`（默认 `127.0.0.1:8791`）
+
+```bash
+cd backend
+go run ./cmd/marketdata
+```
+
+第 0 期只有 `GET /internal/healthz` → `{"status":"ok"}`。内部接口不鉴权，所以 `IA_MARKETDATA_ADDR` 只能是回环地址，否则拒绝启动。
+
+## 一键启动（开发用）
+
+```bash
+backend/scripts/dev.sh
+```
+
+编译到 `backend/bin/` 后同时起 `gateway` 与 `marketdata`；Ctrl-C 全部停下，任一服务退出时其余一起停。定时任务、系统服务与容器的改动放在第 5 期。
+
+## 服务规则
+
+```mermaid
+flowchart LR
+  CMD["cmd/<服务>"] --> SVC["internal/<服务>"]
+  SVC --> CL["internal/clients/<其他服务>"]
+  CL -. 内部 HTTP .-> OTHER["其他服务进程"]
+  SVC --> SH["internal/platform · internal/domain"]
+```
+
+`internal/archtest` 随 `go test ./...` 检查：
+
+- `internal/` 下只能是服务目录（gateway、marketdata、research、portfolio、agent、scheduler）与 platform、domain、clients、archtest。
+- **服务之间不互相导入**，只能经 `internal/clients/<对方>`（第 0 期还没有服务间调用，该目录尚未建立）；clients、platform、domain 不导入任何服务。`cmd/` 是装配处，不受此限。
+- 服务内部分层（spec §4.1）：`domain` 只依赖标准库、`shopspring/decimal` 与 `domain`；`datasource` 不碰库；`repository` 的内部导入只有本服务 `model`、`domain`、`platform/db`；`handler`、`router`、`mcp` 只被本服务装配包与 `cmd/<服务>` 导入。
+- 只有 `internal/marketdata/datasource/yahoo` 能导入 go-yfinance（测试文件与 `cmd/` 也不行）。
+
+表归属见 [OWNERSHIP.md](OWNERSHIP.md)：一张表只归一个服务写，跨领域直读须登记。
 
 ## 测试
 
