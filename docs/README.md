@@ -55,6 +55,7 @@ v2 的路线、功能、架构、概念卡与运维文档已移入 [archive/v2/]
 | [local-service.md](operations/local-service.md) | 外壳服务：当前状态（v3.5 已于 2026-11-20 上线；v3.6 同日重载上线，观察中）、LaunchAgent、启动链路、页面接口清单（含 v3.5 的关注名单接口与 v3.6 的三个回测接口）、v3.5 上线五步（步骤全文；v3.5 已于 2026-11-20 上线）、v3.3 上线五步（第 1–4 步已执行）、重新加载与卸载、日志与路径、认证 |
 | [daily-run.md](operations/daily-run.md) | 每日任务（v3.1；v3.2 增周报；v3.5 起按关注名单的体检与信号）：五件事、体检、信号与计划（买入计划只来自买入信号、持仓目标位与止损、信号计分）、命令行与退出码、LaunchAgent 安装、重跑与补查、简报与草稿位置、Discord、周报、预算与重试、故障排查、验收对照（A1–A22、B1–B19 与 Review Focus） |
 | [migrations-and-backup.md](operations/migrations-and-backup.md) | 迁移清单 001–041、真实库备份与执行（含 033 的执行记录、034 的步骤与记录、035 的执行记录、036 的执行记录、037 与 v3.3 上线五步的步骤与执行记录、039 与 v3.3.2 上线五步的执行记录、040 与 v3.5 上线步骤的执行记录与对真实库现状的核对、041 与 v3.6 上线六步的步骤与第 1–5 步的执行记录，第 6 步待观察）、一次性测试库 |
+| [go-yfinance-parity.md](operations/go-yfinance-parity.md) | v4 第 0 期闸门：go-yfinance 与现有 yfinance 链路的对照（2026-12-06）：结论为未通过（只有复权收盘价，Yahoo 自身抖动）、原因证据、可选处理办法、重跑命令、结果与全部差异清单 |
 | [backtest.md](operations/backtest.md) | 回测（v3.6）：两条命令（`backtest-fetch`、`backtest-run`）与退出码、补数据的耗时与中断后接着跑、股票池、运行报告怎么看、什么时候要重跑、回测不含什么、排查、第一次真实运行（2026-11-20）与已知限制；已上线（2026-11-20），观察中 |
 | [pi-unattended.md](operations/pi-unattended.md) | Pi 无人值守运行可行性（v3 第 0 步）：专用配置目录、实测命令行、事件与成败判定、十项检查结果 |
 | [v3-facts.md](operations/v3-facts.md) | v3 事实任务与工具面（v3 第 1 步）：命令与退出码、草稿位置、`v3` 配置键、工具面（v3.6 起 32 个，含 `get_backtest_reference`；v3.2 至 v3.3 的研究、换仓等 38 个工具的说明为历史）、v3.6 的回测命令与 `backtest` 配置键、并行期共用事实表、迁移 032 与真实库试跑记录 |

@@ -291,18 +291,18 @@ func TestNewsFiltersLikePython(t *testing.T) {
 func TestProxyComesFromOptionsThenEnvironment(t *testing.T) {
 	t.Setenv("HTTPS_PROXY", "")
 	t.Setenv("https_proxy", "")
-	if got := proxyURL(Options{}); got != "" {
+	if got := ProxyURL(Options{}); got != "" {
 		t.Errorf("no proxy: %q", got)
 	}
 	t.Setenv("https_proxy", "http://127.0.0.1:2")
-	if got := proxyURL(Options{}); got != "http://127.0.0.1:2" {
+	if got := ProxyURL(Options{}); got != "http://127.0.0.1:2" {
 		t.Errorf("lower case: %q", got)
 	}
 	t.Setenv("HTTPS_PROXY", "http://127.0.0.1:1")
-	if got := proxyURL(Options{}); got != "http://127.0.0.1:1" {
+	if got := ProxyURL(Options{}); got != "http://127.0.0.1:1" {
 		t.Errorf("upper case: %q", got)
 	}
-	if got := proxyURL(Options{Proxy: "http://127.0.0.1:3"}); got != "http://127.0.0.1:3" {
+	if got := ProxyURL(Options{Proxy: "http://127.0.0.1:3"}); got != "http://127.0.0.1:3" {
 		t.Errorf("explicit: %q", got)
 	}
 }

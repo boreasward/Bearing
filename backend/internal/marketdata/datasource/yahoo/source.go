@@ -14,8 +14,8 @@ type source interface {
 	SearchNews(p models.SearchParams) ([]models.SearchNews, error)
 }
 
-// probeURL is a small endpoint of the same service; only its status matters.
-const probeURL = "https://query1.finance.yahoo.com/v1/test/getcrumb"
+// probeURL is the smallest search request: it needs no cookie or crumb, so only a real failure changes its status.
+const probeURL = "https://query2.finance.yahoo.com/v1/finance/search?q=SPY&quotesCount=0&newsCount=0&listsCount=0"
 
 // liveSource asks Yahoo over one shared HTTP client; tickers and searches are made per request.
 type liveSource struct{ client *client.Client }

@@ -99,7 +99,7 @@ HERMES_DASHBOARD_PORT=8797 INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://test@1
 
 ## Yahoo 参照：`yahoo/`
 
-线上采集用的那套函数在导出时从 Yahoo 拿到的数据，Go 的 Yahoo 客户端与它逐项对照。需要联网；本机访问 Yahoo 要走代理时设 `HTTPS_PROXY`。不连数据库。
+线上采集用的那套函数在导出时从 Yahoo 拿到的数据，Go 的 Yahoo 客户端与它逐项对照（见 [go-yfinance 对照](../docs/operations/go-yfinance-parity.md)）。需要联网；本机访问 Yahoo 要走代理时设 `HTTPS_PROXY`。不连数据库。
 
 ```bash
 HTTPS_PROXY=http://127.0.0.1:1082 .venv/bin/python -m scripts.contracts.export_yahoo

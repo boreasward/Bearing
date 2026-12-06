@@ -13,7 +13,7 @@ cmd/gateway/                  对外唯一入口
 cmd/marketdata/               外部数据采集服务（第 0 期只有健康检查）
 cmd/ia/                       运维命令（不常驻）
 internal/gateway/             鉴权、路由表、反向代理、静态文件
-internal/marketdata/          marketdata 服务
+internal/marketdata/          marketdata 服务；datasource/yahoo/ 是 go-yfinance 的唯一入口，yahooparity/ 是它的对照
 internal/archtest/            结构规则检查
 internal/platform/config/     读进程环境与仓库根 .env
 internal/platform/db/         gorm 连接、迁移执行器；dbtest/ 是测试用的临时 schema
@@ -96,6 +96,19 @@ go run ./cmd/marketdata
 
 第 0 期只有 `GET /internal/healthz` → `{"status":"ok"}`。内部接口不鉴权，所以 `IA_MARKETDATA_ADDR` 只能是回环地址，否则拒绝启动。
 
+## Yahoo 取数与 `ia yahoo-compare`
+
+`internal/marketdata/datasource/yahoo` 提供 `DailyBars`、`NextEarnings`、`News`，区间、时区、舍入与过滤规则和 Python 适配器一致；失败可用 `errors.Is` 判为 `ErrEmpty`、`ErrRateLimited`、`ErrNetwork`。第 0 期只有这层封装，还没有任何采集。
+
+```bash
+cd backend
+HTTPS_PROXY=http://127.0.0.1:1082 go run ./cmd/ia yahoo-compare              # 联网，对照 contracts/yahoo
+HTTPS_PROXY=http://127.0.0.1:1082 go run ./cmd/ia yahoo-compare --diffs d.csv  # 另存全部差异
+HTTPS_PROXY=http://127.0.0.1:1082 go test -tags live ./internal/marketdata/datasource/yahoo/... -v
+```
+
+向标准输出打印 Markdown 报告；日线、财报日、资讯、异常任一项不过时退出码非 0。参照目录默认 `<仓库根>/contracts/yahoo`，可用 `--contracts` 覆盖。代理取 `HTTPS_PROXY` / `https_proxy`。**当前闸门结论是未通过**（Yahoo 的复权收盘价自身抖动），见 [go-yfinance 对照](../docs/operations/go-yfinance-parity.md)。升级 go-yfinance 前必须重跑。
+
 ## 一键启动（开发用）
 
 ```bash
@@ -130,4 +143,4 @@ cd backend
 go vet ./... && go test ./...
 ```
 
-数据库测试只读 `INVESTMENT_ASSISTANT_TEST_DATABASE_URL`（必须是本机 55433 端口的一次性库，起法见 [contracts](../contracts/README.md)），每个测试建一个 `ia_test_<随机>` schema、结束删除；未设该变量时跳过。测试从不使用 `INVESTMENT_ASSISTANT_DATABASE_URL`。
+数据库测试只读 `INVESTMENT_ASSISTANT_TEST_DATABASE_URL`（必须是本机 55433 端口的一次性库，起法见 [contracts](../contracts/README.md)），每个测试建一个 `ia_test_<随机>` schema、结束删除；未设该变量时跳过。测试从不使用 `INVESTMENT_ASSISTANT_DATABASE_URL`。默认的 `go test ./...` 不访问外网；联网对照带 `live` 构建标签。

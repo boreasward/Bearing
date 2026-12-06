@@ -62,14 +62,15 @@ func New(opts Options) (*Client, error) {
 	if timeout <= 0 {
 		timeout = defaultTimeout
 	}
-	shared, err := client.New(client.WithProxy(proxyURL(opts)), client.WithTimeout(timeout))
+	shared, err := client.New(client.WithProxy(ProxyURL(opts)), client.WithTimeout(timeout))
 	if err != nil {
 		return nil, fmt.Errorf("yahoo client: %w", err)
 	}
 	return &Client{source: &liveSource{client: shared}, close: shared.Close}, nil
 }
 
-func proxyURL(opts Options) string {
+// ProxyURL is the proxy a Client built from opts goes through; empty means none.
+func ProxyURL(opts Options) string {
 	for _, candidate := range []string{opts.Proxy, os.Getenv("HTTPS_PROXY"), os.Getenv("https_proxy")} {
 		if value := strings.TrimSpace(candidate); value != "" {
 			return value

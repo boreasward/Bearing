@@ -16,7 +16,7 @@ func newRootCommand() *cobra.Command {
 		SilenceErrors:     true,
 		CompletionOptions: cobra.CompletionOptions{DisableDefaultCmd: true},
 	}
-	root.AddCommand(newMigrateCommand())
+	root.AddCommand(newMigrateCommand(), newYahooCompareCommand())
 	return root
 }
 
