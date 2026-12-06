@@ -1,0 +1,251 @@
+{
+  "body": {
+    "by_kind": [
+      {
+        "control": {
+          "avg_r": "-0.13",
+          "edge_r": "0.43",
+          "edge_ret20": "0.020",
+          "filled": 40,
+          "level_text": "全部股票",
+          "ret20": "0.010"
+        },
+        "kind": "pullback_end",
+        "kind_text": "回调结束",
+        "live": {
+          "count": 1,
+          "n": {
+            "10": 0,
+            "20": 0,
+            "5": 0
+          },
+          "ret": {
+            "10": null,
+            "20": null,
+            "5": null
+          },
+          "sufficient": {
+            "10": false,
+            "20": false,
+            "5": false
+          }
+        },
+        "optimistic": false,
+        "stats": {
+          "avg_r": "0.30",
+          "exits": {
+            "cap": "0.00",
+            "initial_stop": "0.00",
+            "trailing_stop": "1.00",
+            "trend_broken": "0.00"
+          },
+          "fill_rate": "1.000",
+          "filled": 40,
+          "hold_median": 5,
+          "hold_q1": 5,
+          "hold_q3": 5,
+          "max_losing_streak": 1,
+          "median_r": "1.00",
+          "months": 13,
+          "payoff": "1.00",
+          "q1_r": "-1.00",
+          "q3_r": "1.00",
+          "ret": {
+            "10": "0.020",
+            "20": "0.030",
+            "5": "0.010"
+          },
+          "signals": 40,
+          "targets": {
+            "t1": "1.00",
+            "t2": "0.00",
+            "t3": "0.00"
+          },
+          "tickers": 7,
+          "win_rate": "0.650"
+        }
+      }
+    ],
+    "by_kind_industry": [
+      {
+        "industry": "电子",
+        "kind": "pullback_end",
+        "level_text": "回调结束 × 电子",
+        "stats": {
+          "avg_r": "0.30",
+          "exits": {
+            "cap": "0.00",
+            "initial_stop": "0.00",
+            "trailing_stop": "1.00",
+            "trend_broken": "0.00"
+          },
+          "fill_rate": "1.000",
+          "filled": 40,
+          "hold_median": 5,
+          "hold_q1": 5,
+          "hold_q3": 5,
+          "max_losing_streak": 1,
+          "median_r": "1.00",
+          "months": 13,
+          "payoff": "1.00",
+          "q1_r": "-1.00",
+          "q3_r": "1.00",
+          "ret": {
+            "10": "0.020",
+            "20": "0.030",
+            "5": "0.010"
+          },
+          "signals": 40,
+          "targets": {
+            "t1": "1.00",
+            "t2": "0.00",
+            "t3": "0.00"
+          },
+          "tickers": 7,
+          "win_rate": "0.650"
+        }
+      }
+    ],
+    "by_kind_regime": [
+      {
+        "kind": "pullback_end",
+        "level_text": "回调结束 × 进攻",
+        "regime": "risk_on",
+        "stats": {
+          "avg_r": "0.30",
+          "exits": {
+            "cap": "0.00",
+            "initial_stop": "0.00",
+            "trailing_stop": "1.00",
+            "trend_broken": "0.00"
+          },
+          "fill_rate": "1.000",
+          "filled": 40,
+          "hold_median": 5,
+          "hold_q1": 5,
+          "hold_q3": 5,
+          "max_losing_streak": 1,
+          "median_r": "1.00",
+          "months": 13,
+          "payoff": "1.00",
+          "q1_r": "-1.00",
+          "q3_r": "1.00",
+          "ret": {
+            "10": "0.020",
+            "20": "0.030",
+            "5": "0.010"
+          },
+          "signals": 40,
+          "targets": {
+            "t1": "1.00",
+            "t2": "0.00",
+            "t3": "0.00"
+          },
+          "tickers": 7,
+          "win_rate": "0.650"
+        }
+      },
+      {
+        "kind": "pullback_end",
+        "level_text": "回调结束 × 中性",
+        "regime": "neutral",
+        "stats": null
+      },
+      {
+        "kind": "pullback_end",
+        "level_text": "回调结束 × 防守",
+        "regime": "risk_off",
+        "stats": null
+      }
+    ],
+    "by_year": [
+      {
+        "avg_r": "0.30",
+        "filled": 37,
+        "kind": "pullback_end",
+        "signals": 37,
+        "year": 2020
+      },
+      {
+        "avg_r": null,
+        "filled": 3,
+        "kind": "pullback_end",
+        "signals": 3,
+        "year": 2021
+      }
+    ],
+    "note": null,
+    "notes": [
+      "数字来自今天的成分股，偏乐观",
+      "不含 agent 二次确认和财报回避",
+      "规则未经样本外验证"
+    ],
+    "run": {
+      "behind": [],
+      "counts": {
+        "controls": 40,
+        "signals": 40,
+        "unfinished": 0
+      },
+      "errors": [],
+      "failed": [
+        "XXXX"
+      ],
+      "finished_at": "<ts>",
+      "id": 1,
+      "market_missing": [],
+      "params": {
+        "control_per_year": 4,
+        "control_seed": 20261120,
+        "control_stop_atr": "2.0",
+        "fetch_start": "2014-07-01",
+        "hold_cap": 252,
+        "min_sample": 30,
+        "pool_as_of": "2026-11-20",
+        "pool_size": 521,
+        "signals": {
+          "big_bar_lookback": "60",
+          "big_bar_range_atr": "1.5",
+          "big_bar_volume_ratio": "2",
+          "breakout_far_stop_atr": "3",
+          "breakout_max_range_atr": "4",
+          "breakout_sessions": "15",
+          "breakout_volume_ratio": "1.5",
+          "gap_lookback": "120",
+          "level_lookback": "120",
+          "level_merge_atr": "0.5",
+          "ma_slope_sessions": "10",
+          "no_repeat_sessions": "10",
+          "oversold_drawdown": "0.25",
+          "oversold_lookback": "60",
+          "pullback_high_sessions": "20",
+          "pullback_low_sessions": "5",
+          "pullback_min_sessions": "3",
+          "pullback_today_volume_ratio": "1.2",
+          "pullback_touch_atr": "1",
+          "pullback_volume_ratio": "0.8",
+          "stop_buffer_atr": "0.25",
+          "swing_k": "3",
+          "trend_break_volume_ratio": "1.5"
+        },
+        "slippage": "0.0005",
+        "start": "2016-01-04",
+        "valid_sessions": 5,
+        "window": 320,
+        "zone_fill": true
+      },
+      "pool_as_of": "2026-11-20",
+      "pool_size": 521,
+      "stale": false,
+      "start": "2016-01-04",
+      "through": "2026-11-19"
+    },
+    "status": "ok"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/backtest",
+    "query": {}
+  },
+  "status": 200
+}

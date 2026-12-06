@@ -1,0 +1,13 @@
+{
+  "body": {
+    "model": "example-model",
+    "provider": "example",
+    "runtime": "fake"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/settings",
+    "query": {}
+  },
+  "status": 200
+}

@@ -1,0 +1,81 @@
+{
+  "body": {
+    "runs": [
+      {
+        "brief": {
+          "elapsed_seconds": 30,
+          "error": null,
+          "model": "model-a1",
+          "provider": "prov-a",
+          "pushed_error_at": null,
+          "pushed_final_at": "<ts>",
+          "runtime": "fake",
+          "status": "final",
+          "unfinished": false,
+          "usage": {
+            "input": 4,
+            "output": 5,
+            "total": 9
+          },
+          "weekly": {
+            "present": false,
+            "pushed_at": null
+          }
+        },
+        "error": null,
+        "finished_at": "<ts>",
+        "session": "2026-11-04",
+        "started_at": "<ts>",
+        "status": "ok",
+        "trigger": "scheduled"
+      },
+      {
+        "brief": {
+          "elapsed_seconds": 30,
+          "error": null,
+          "model": "model-a1",
+          "provider": "prov-a",
+          "pushed_error_at": null,
+          "pushed_final_at": "<ts>",
+          "runtime": "fake",
+          "status": "final",
+          "unfinished": false,
+          "usage": {
+            "input": 4,
+            "output": 5,
+            "total": 9
+          },
+          "weekly": {
+            "present": false,
+            "pushed_at": null
+          }
+        },
+        "error": null,
+        "finished_at": "<ts>",
+        "session": "2026-11-04",
+        "started_at": "<ts>",
+        "status": "ok",
+        "trigger": "scheduled"
+      }
+    ],
+    "schedule": {
+      "hour": 11,
+      "minute": 30,
+      "next_at": "<ts>",
+      "tz": "Asia/Shanghai",
+      "weekdays": [
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    }
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/runs",
+    "query": {}
+  },
+  "status": 200
+}

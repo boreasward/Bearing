@@ -1,0 +1,22 @@
+{
+  "body": {
+    "briefs": [
+      {
+        "pushed": true,
+        "session": "2026-11-04",
+        "status": "final"
+      },
+      {
+        "pushed": false,
+        "session": "2026-11-03",
+        "status": "draft"
+      }
+    ]
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/briefs",
+    "query": {}
+  },
+  "status": 200
+}

@@ -1,0 +1,63 @@
+{
+  "body": {
+    "exposure": {
+      "cap": "0.8",
+      "incomplete": false,
+      "pct": "0.5493",
+      "room": "25108.40"
+    },
+    "latest_equity": null,
+    "ledger": {
+      "cash": "45140.500000000000",
+      "cash_negative": false,
+      "equity": "100160.500000000000",
+      "market_value": "55020.00000000",
+      "notes": [],
+      "opening": {
+        "amount": "100000.00",
+        "created_at": "<ts>",
+        "effective_at": "<ts>",
+        "id": 1,
+        "kind": "opening",
+        "note": "",
+        "request_id": "seed-opening",
+        "voided_at": null
+      },
+      "positions": [
+        {
+          "avg_cost": "39.500000",
+          "last_close": "40.0",
+          "market_value": "12040.0000000",
+          "quantity": "301.000000",
+          "ticker": "AAA",
+          "unrealized_pct": "0.012658227848101265822784810",
+          "unrealized_pnl": "150.500000000000"
+        },
+        {
+          "avg_cost": "42.970000",
+          "last_close": "42.98",
+          "market_value": "42980.00000000",
+          "quantity": "1000.000000",
+          "ticker": "CCC",
+          "unrealized_pct": "0.000232720502676285780777286",
+          "unrealized_pnl": "10.000000000000"
+        }
+      ],
+      "realized_pnl": "0"
+    },
+    "recent_outcomes": [],
+    "reconciliation": null,
+    "sizing_snapshot": {
+      "as_of": "2026-11-04",
+      "equity": "100160.500000000000",
+      "id": null,
+      "source": "ledger"
+    }
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/account",
+    "query": {}
+  },
+  "status": 200
+}

@@ -1,0 +1,73 @@
+{
+  "body": {
+    "account": {
+      "cash": "45140.50",
+      "cash_negative": false,
+      "equity": "100160.50",
+      "exposure": {
+        "cap": "0.8",
+        "incomplete": false,
+        "pct": "0.5493",
+        "room": "25108.40"
+      },
+      "notes": [],
+      "realized_pnl": "0.00",
+      "unrealized_pnl": "160.50"
+    },
+    "actions": [
+      {
+        "kind": "stop_order",
+        "plan_id": 2,
+        "quantity": "1000",
+        "reason": null,
+        "sell_quantity": null,
+        "stale_quantity": false,
+        "stop": "38.98",
+        "text": "未确认止损单",
+        "ticker": "CCC"
+      },
+      {
+        "kind": "stop_order",
+        "plan_id": 1,
+        "quantity": "301",
+        "reason": null,
+        "sell_quantity": null,
+        "stale_quantity": false,
+        "stop": "36.00",
+        "text": "未确认止损单",
+        "ticker": "AAA"
+      }
+    ],
+    "counts": {
+      "actions": 2,
+      "holdings": 2,
+      "pending": 1,
+      "signals": 1
+    },
+    "cutoff_at": "<ts>",
+    "session": "2026-11-04",
+    "signals": [
+      {
+        "close": "150.50",
+        "kind_texts": [
+          "回调结束"
+        ],
+        "kinds": [
+          "pullback_end"
+        ],
+        "outcome": null,
+        "outcome_text": null,
+        "plan_id": null,
+        "reason": null,
+        "stop": "145.91",
+        "ticker": "MSFT"
+      }
+    ]
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/today",
+    "query": {}
+  },
+  "status": 200
+}

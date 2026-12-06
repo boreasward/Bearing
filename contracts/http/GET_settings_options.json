@@ -1,0 +1,22 @@
+{
+  "body": {
+    "models": {
+      "example": [
+        "example-model"
+      ]
+    },
+    "providers": [
+      "example"
+    ],
+    "runtimes": [
+      "pi",
+      "fake"
+    ]
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/settings/options",
+    "query": {}
+  },
+  "status": 200
+}

@@ -1,0 +1,70 @@
+{
+  "body": {
+    "breadth": {
+      "above_200": 40,
+      "above_50": 45,
+      "eligible_200": 80,
+      "eligible_50": 90,
+      "eligible_52w": 70,
+      "new_highs": 4,
+      "new_lows": 2,
+      "pct_200": 0.5,
+      "pct_50": 0.5,
+      "tickers": 100
+    },
+    "calc_version": "regime-v3",
+    "etf_table": [
+      {
+        "etf": "XLK",
+        "ret20": 0.02,
+        "rs20": 0.01,
+        "rs60": null,
+        "state": "mixed"
+      }
+    ],
+    "label": "neutral",
+    "macro": {
+      "DGS10": {
+        "change": 0.1,
+        "change_from": "2026-10-05",
+        "obs_date": "2026-11-04",
+        "value": 4.1
+      }
+    },
+    "regime_tier": "neutral",
+    "session": "2026-11-04",
+    "spy_ret20": 0.01,
+    "watch": [
+      {
+        "change_pct": "0.00",
+        "last_close": "42.98",
+        "plan_id": 2,
+        "prev_close": "42.98",
+        "source": "holding",
+        "ticker": "CCC"
+      },
+      {
+        "change_pct": "0.00",
+        "last_close": "40.0",
+        "plan_id": 1,
+        "prev_close": "40.0",
+        "source": "holding",
+        "ticker": "AAA"
+      },
+      {
+        "change_pct": null,
+        "last_close": null,
+        "plan_id": 3,
+        "prev_close": null,
+        "source": "pending",
+        "ticker": "NVDA"
+      }
+    ]
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/market",
+    "query": {}
+  },
+  "status": 200
+}

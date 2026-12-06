@@ -1,0 +1,173 @@
+{
+  "body": {
+    "checkup": {
+      "atr": "2.35",
+      "background": {
+        "earnings": {
+          "growth": [],
+          "last_gap": null,
+          "next_date": null,
+          "sessions_to": null
+        },
+        "industry": {
+          "group": null,
+          "rs20": "0.0451",
+          "rs60": "0.3225",
+          "tier": "insufficient"
+        },
+        "pe": {
+          "high": null,
+          "low": null,
+          "pe": null,
+          "position": null,
+          "status": "no_data"
+        }
+      },
+      "close": "150.50",
+      "levels": {
+        "above": [
+          {
+            "date": "2026-10-30",
+            "kind": "gap_bottom",
+            "price": "151.50",
+            "text": "缺口下沿"
+          },
+          {
+            "date": "2026-10-30",
+            "kind": "gap_top",
+            "price": "152.50",
+            "text": "缺口上沿"
+          },
+          {
+            "date": "2026-10-29",
+            "kind": "gap_bottom",
+            "price": "153.50",
+            "text": "缺口下沿"
+          },
+          {
+            "date": "2026-10-29",
+            "kind": "gap_top",
+            "price": "154.50",
+            "text": "缺口上沿"
+          }
+        ],
+        "below": [
+          {
+            "date": "2026-11-04",
+            "kind": "gap_top",
+            "price": "150.00",
+            "text": "缺口上沿"
+          },
+          {
+            "date": "2026-11-04",
+            "kind": "gap_bottom",
+            "price": "147.50",
+            "text": "缺口下沿"
+          },
+          {
+            "date": null,
+            "kind": "ma20",
+            "price": "146.68",
+            "text": "20 日线"
+          },
+          {
+            "date": "2026-10-21",
+            "kind": "gap_top",
+            "price": "146.50",
+            "text": "缺口上沿"
+          }
+        ]
+      },
+      "reasons": [
+        "收盘在 50 日线上方，50 日线向上",
+        "最近两个波段高点抬高，最近两个波段低点抬高",
+        "回调结束：2026-10-28 波段高点 155.50 之后缩量回调，2026-11-03 最低 146.50，靠近 20 日线 146.35；今日放量阳线收在昨日最高之上，量比 2.36"
+      ],
+      "role": "watch",
+      "session": "2026-11-04",
+      "signals": [
+        {
+          "facts": {
+            "atr": "2.3500",
+            "high": "155.5000",
+            "high_date": "2026-10-28",
+            "prior_swing_low": "138.5000",
+            "pullback_avg_volume": "600.0000",
+            "pullback_date": "2026-11-03",
+            "pullback_low": "146.5000",
+            "run_up_avg_volume": "1500.0000",
+            "support": "ma20",
+            "support_price": "146.3500",
+            "volume_ratio": "2.3622"
+          },
+          "kind": "pullback_end",
+          "stop": "145.91",
+          "text": "回调结束"
+        }
+      ],
+      "status": "ok",
+      "ticker": "MSFT",
+      "trend": "up",
+      "trend_text": "上升"
+    },
+    "item": {
+      "chain_note": "办公与云平台",
+      "industry": "软件",
+      "nearest": {
+        "above": {
+          "pct": "0.0066",
+          "price": "151.50",
+          "text": "缺口下沿"
+        },
+        "below": {
+          "pct": "-0.0033",
+          "price": "150.00",
+          "text": "缺口上沿"
+        }
+      },
+      "plan_id": null,
+      "role": "watch",
+      "status": "ok",
+      "thesis": "云业务扩张",
+      "ticker": "MSFT",
+      "today": {
+        "kind": "signal",
+        "text": "回调结束"
+      },
+      "trend": "up",
+      "trend_text": "上升"
+    },
+    "plan": null,
+    "stats": [
+      {
+        "count": 1,
+        "horizons": {
+          "10": {
+            "mean": null,
+            "n": 0,
+            "wins": 0
+          },
+          "20": {
+            "mean": null,
+            "n": 0,
+            "wins": 0
+          },
+          "5": {
+            "mean": null,
+            "n": 0,
+            "wins": 0
+          }
+        },
+        "kind": "pullback_end",
+        "sufficient": false,
+        "text": "回调结束"
+      }
+    ]
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/watchlist/MSFT",
+    "query": {}
+  },
+  "status": 200
+}

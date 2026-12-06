@@ -1,0 +1,88 @@
+{
+  "body": {
+    "note": null,
+    "rows": [
+      {
+        "exit_reason_text": "移动止损",
+        "kinds_text": [
+          "回调结束"
+        ],
+        "r_net": "1.00",
+        "session": "2020-12-16",
+        "sessions_held": 5,
+        "status": "exited",
+        "status_text": "已结束"
+      },
+      {
+        "exit_reason_text": "移动止损",
+        "kinds_text": [
+          "回调结束"
+        ],
+        "r_net": "1.00",
+        "session": "2020-10-07",
+        "sessions_held": 5,
+        "status": "exited",
+        "status_text": "已结束"
+      },
+      {
+        "exit_reason_text": "移动止损",
+        "kinds_text": [
+          "回调结束"
+        ],
+        "r_net": "-1.00",
+        "session": "2020-07-29",
+        "sessions_held": 5,
+        "status": "exited",
+        "status_text": "已结束"
+      },
+      {
+        "exit_reason_text": "移动止损",
+        "kinds_text": [
+          "回调结束"
+        ],
+        "r_net": "1.00",
+        "session": "2020-05-20",
+        "sessions_held": 5,
+        "status": "exited",
+        "status_text": "已结束"
+      },
+      {
+        "exit_reason_text": "移动止损",
+        "kinds_text": [
+          "回调结束"
+        ],
+        "r_net": "1.00",
+        "session": "2020-03-11",
+        "sessions_held": 5,
+        "status": "exited",
+        "status_text": "已结束"
+      },
+      {
+        "exit_reason_text": "移动止损",
+        "kinds_text": [
+          "回调结束"
+        ],
+        "r_net": "-1.00",
+        "session": "2020-01-01",
+        "sessions_held": 5,
+        "status": "exited",
+        "status_text": "已结束"
+      }
+    ],
+    "run": {
+      "id": 1,
+      "stale": false,
+      "through": "2026-11-19"
+    },
+    "status": "ok",
+    "total": 6
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/backtest/history",
+    "query": {
+      "ticker": "T0"
+    }
+  },
+  "status": 200
+}

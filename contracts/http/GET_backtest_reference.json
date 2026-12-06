@@ -1,0 +1,67 @@
+{
+  "body": {
+    "control": {
+      "avg_r": "-0.13",
+      "edge_r": "0.43",
+      "edge_ret20": "0.020",
+      "filled": 40,
+      "level_text": "全部股票",
+      "ret20": "0.010"
+    },
+    "kind": "pullback_end",
+    "kind_text": "回调结束",
+    "level": "kind",
+    "level_text": "回调结束",
+    "note": null,
+    "optimistic": false,
+    "others": [],
+    "run": {
+      "id": 1,
+      "stale": false,
+      "through": "2026-11-19"
+    },
+    "stats": {
+      "avg_r": "0.30",
+      "exits": {
+        "cap": "0.00",
+        "initial_stop": "0.00",
+        "trailing_stop": "1.00",
+        "trend_broken": "0.00"
+      },
+      "fill_rate": "1.000",
+      "filled": 40,
+      "hold_median": 5,
+      "hold_q1": 5,
+      "hold_q3": 5,
+      "max_losing_streak": 1,
+      "median_r": "1.00",
+      "months": 13,
+      "payoff": "1.00",
+      "q1_r": "-1.00",
+      "q3_r": "1.00",
+      "ret": {
+        "10": "0.020",
+        "20": "0.030",
+        "5": "0.010"
+      },
+      "signals": 40,
+      "targets": {
+        "t1": "1.00",
+        "t2": "0.00",
+        "t3": "0.00"
+      },
+      "tickers": 7,
+      "win_rate": "0.650"
+    },
+    "status": "ok"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/backtest/reference",
+    "query": {
+      "kind": "pullback_end",
+      "ticker": "T0"
+    }
+  },
+  "status": 200
+}

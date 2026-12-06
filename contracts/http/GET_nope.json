@@ -1,0 +1,11 @@
+{
+  "body": {
+    "error": "not found"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/nope",
+    "query": {}
+  },
+  "status": 404
+}

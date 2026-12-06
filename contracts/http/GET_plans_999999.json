@@ -1,0 +1,11 @@
+{
+  "body": {
+    "error": "unknown_plan"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/plans/999999",
+    "query": {}
+  },
+  "status": 404
+}

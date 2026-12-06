@@ -49,3 +49,50 @@ Python 迁移执行器在空 schema 里跑完 `migrations/*.sql` 后的目录快
 - 列按建表顺序，约束与索引按名字排序；第三列是「是否可空」。
 - 定义里出现的临时 schema 名替换为 `{schema}`，所以重复导出结果不变。
 - 新增迁移后需要重新导出。
+
+## 接口快照：`http/`
+
+固定种子数据上，Python 服务（经 `create_app()`）对 21 个 GET 的响应：19 个页面接口加两种 404。React 测试与 Go 接口对照读它们。
+
+```bash
+.venv/bin/python -m scripts.contracts.export_http
+```
+
+种子复用 Python 测试的构造函数（`tests/seed_support.py` 的参考账户：AAA、CCC 两只持仓及复查结论），另加一条行情运行记录、关注股 MSFT 及当天体检与信号、一个待成交的 NVDA 计划、两份简报、运行时设置（`fake`）、一个对话和一次回测。导出时页面接口的时钟固定在种子时刻（2026-11-05 03:30 UTC），配置文件与 Pi 目录是临时生成的，页面鉴权关闭，非回环出站连接一律拒绝，所以结果与运行日期和本机配置无关。
+
+文件名是 `<方法>_<去掉 /api/ 的路径，/ 换成 _>.json`：
+
+```json
+{"request": {"method": "GET", "path": "/api/backtest/history", "query": {"ticker": "T0"}},
+ "status": 200,
+ "body": {}}
+```
+
+易变值抹平规则（只改字符串值，`null` 与数字保持原样）：
+
+- 键名以 `_at` 结尾，或为 `generated_at`、`now` → `"<ts>"`；
+- 整个值是 UUID 形状 → `"<uuid>"`（嵌在长文本里的不改）。
+
+未导出：`/api/briefs/{session}`（形状同 `briefs/latest`）、`/api/chats/{id}` 与 `/api/chats/{id}/calls`（第 4 期迁对话时再补）。
+
+### 给临时上游灌同一份种子
+
+对照 `gateway` 代理结果时，如果线上 Python 服务没在运行，用一次性库另起一个 Python 页面服务当上游：
+
+```bash
+createdb -h 127.0.0.1 -p 55433 -U test workbench_proxy
+.venv/bin/python -m scripts.contracts.seed_disposable \
+  --database-url postgresql://test@127.0.0.1:55433/workbench_proxy
+HERMES_DASHBOARD_PORT=8797 INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://test@127.0.0.1:55433/workbench_proxy \
+  .venv/bin/python -m investment_assistant.api.server
+```
+
+脚本只接受本机 55433 端口上还没有任何表的库，跑 `migrations/*.sql` 后灌入与快照相同的种子。
+
+## 工具定义：`mcp/tool_defs.json`
+
+`investment_assistant.toolsurface.dispatch.tool_defs` 的两组结果：`brief`（21 个）与 `chat`（32 个），顺序一致，每项 `{"name", "description", "input_schema"}`。不需要数据库和网络。
+
+```bash
+.venv/bin/python -m scripts.contracts.export_mcp
+```
