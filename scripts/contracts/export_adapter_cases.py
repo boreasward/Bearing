@@ -827,7 +827,66 @@ def universe_cases() -> list[dict]:
     return out
 
 
-FAMILIES = {'sec_text': sec_text_cases, 'filing_analysis': filing_analysis_cases, 'fred': fred_cases,
+# ------------------------------------------------------------------ one SEC source over several targets and families
+
+def _shared_source_case(name: str, *, responses: dict, steps: list[tuple[str, str]]) -> dict:
+    """``steps`` are (family, ticker) fetches over one EdgarSource, as one collection call does them: what each step
+    asks shows who keeps the ticker directory for whom."""
+    requested: list[str] = []
+
+    class Session:
+        def get(self, url, **kwargs):
+            requested.append(url)
+            found = responses.get(url, {'status': 404, 'body': 'not found'})
+            return SimpleNamespace(status_code=found['status'], content=found['body'].encode(), headers={})
+
+    @contextmanager
+    def transaction():
+        yield None
+
+    adapters = {'sec_filings': sec_listing, 'sec_text': sec_text}
+    outcomes = []
+    with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {'SEC_USER_AGENT': USER_AGENT}), \
+            patch.object(repo, 'indexed_filing_paths', lambda conn, target: {}), \
+            patch.object(repo, 'filing_analysis_sources', lambda conn, target: {}):
+        base = Path(directory).resolve()
+        source = edgar.EdgarSource(base / 'evidence', session=Session(), sleep=lambda s: None)
+        deps = AdapterDeps(transaction=transaction, filing_source=source, sec_text_dir=base / 'filings')
+        last = date.fromisoformat(SESSION)
+        for family, ticker in steps:
+            before = len(requested)
+            try:
+                found = adapters[family].ADAPTER.sources[0].fetch(
+                    ticker, session=last, start=last - timedelta(days=420), end=last, deps=deps, now=NOW)
+            except Exception as exc:  # noqa: BLE001 - the error is the expected answer
+                outcome = _sec_error(exc)
+            else:
+                outcome = {'attempts': len(found.attempts) if isinstance(found, fetch_policy.Fetched) else None}
+            outcomes.append({**outcome, 'requested': requested[before:]})
+    given = {'ticker': steps[0][1], 'session': SESSION, 'now': NOW.isoformat(), 'user_agent': True,
+             'responses': responses, 'steps': [{'family': f, 'ticker': t} for f, t in steps]}
+    return _case('adapters.sec_text', name, given, {'steps': outcomes})
+
+
+def sec_directory_cases() -> list[dict]:
+    page = _answer('<html><body>quarter</body></html>')
+    listings = {TICKERS_URL: DIRECTORY, _submissions(2000): _listing(_filing('10-Q', '2026-11-05', 2)),
+                _submissions(3000): _listing(), _document(2, 'doc2.htm'): page}
+    texts = [('sec_text', 'SNDK'), ('sec_text', 'TSLA')]
+    down = {TICKERS_URL: _answer('down', 503)}
+    return [
+        _shared_source_case('sec_directory.texts_ask_for_themselves', responses=listings, steps=texts),
+        _shared_source_case('sec_directory.texts_reuse_the_listing', responses=listings,
+                            steps=[('sec_filings', 'SNDK'), *texts, ('sec_filings', 'TSLA')]),
+        _shared_source_case('sec_directory.listing_after_texts', responses=listings,
+                            steps=[*texts, ('sec_filings', 'SNDK'), ('sec_filings', 'TSLA')]),
+        _shared_source_case('sec_directory.directory_down_for_texts', responses=down, steps=texts),
+        _shared_source_case('sec_directory.directory_down_for_listing_then_texts', responses=down,
+                            steps=[('sec_filings', 'SNDK'), *texts]),
+    ]
+
+
+FAMILIES = {'sec_directory': sec_directory_cases, 'sec_text': sec_text_cases, 'filing_analysis': filing_analysis_cases, 'fred': fred_cases,
             'bars': bars_cases, 'news': news_cases, 'earnings': earnings_cases, 'universe': universe_cases,
             'sec_filings': sec_filings_cases, 'fundamentals': fundamentals_cases, 'sector': sector_cases}
 

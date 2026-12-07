@@ -64,6 +64,7 @@ func (timedOut) Temporary() bool { return true }
 type textRun struct {
 	root, state, evidence string
 	requested             int
+	asked                 func(*http.Request) // told of every request, when set
 }
 
 func newTextRun(t *testing.T, in textInput) *textRun {
@@ -114,6 +115,9 @@ func (r *textRun) sources(t *testing.T, in textInput) collect.Datasources {
 	}
 	transport := roundTrip(func(request *http.Request) (*http.Response, error) {
 		r.requested++
+		if r.asked != nil {
+			r.asked(request)
+		}
 		found, ok := in.Responses[request.URL.String()]
 		if !ok {
 			found = textAnswer{Status: 404, Body: "not found"}

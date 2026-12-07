@@ -297,4 +297,14 @@ go run ./cmd/ia collect-parity --session 2026-12-04 --tickers NVDA,KO --families
 | 股票范围文件 | 本地文件 | 100 | 100 | 0 |
 | 运行记录 | 联网 | 5 | 5 | 0 |
 
-**只做了离线验证**（本次没有凭据，没有联网对照）：FRED 宏观序列、行业分类、SEC filing 列表、SEC filing 文本、SEC 财务事实。它们的结论来自 `contracts/golden/adapters/` 里由 Python 录出的夹具（`go test ./internal/marketdata/...`），夹具不能发现上游接口本身的变化。合并后在有凭据的机器上重跑一次本命令即可补上联网对照。
+**只做了离线验证**（本次没有凭据，没有联网对照）：FRED 宏观序列、行业分类、SEC filing 列表、SEC filing 文本、SEC 财务事实。结论来自两类由 Python 录出的夹具（`go test ./internal/marketdata/...`，数据库用例要设 `INVESTMENT_ASSISTANT_TEST_DATABASE_URL`），夹具不能发现上游接口本身的变化。合并后在有凭据的机器上重跑一次本命令即可补上联网对照。
+
+| 验的是什么 | 夹具 | 做法 |
+| --- | --- | --- |
+| 取数与归一化 | `contracts/golden/adapters/` | 同一份上游应答，比较两边适配器交出的行；`sec_directory/` 另比较同一个 SEC 源上多个目标、多个数据族各自请求了什么、记了几次尝试 |
+| 写库 | `contracts/scenarios/collect.writes.json` | 同一套虚构的上游应答，两边各把九个数据族采进一个一次性 schema，三轮（第二轮改值，第三轮原样重复），逐表比较写下的行与 `data_fetch_runs` |
+| 公告原文的哈希 | `contracts/scenarios/collect.filing_texts.json` | 同一批固定路径的原文行，两边各写三次，逐位比较 `content_hash` 与 `revision` |
+
+写库场景里不比自增 id、数据库自己填的时间与 `elapsed_ms`；公告原文的本地路径计入 `content_hash`，两边临时目录不同，所以 `collect.writes` 不比 `filings` 观察值的 `content_hash` 与 `revision`（行数与其余各列照比），这两列由 `collect.filing_texts` 比。时刻一律在 UTC 会话里读出：Python 写进 `data_fetch_runs` 的 `latest` 带它自己数据库会话的时区，Go 固定写 UTC，是同一时刻的两种写法。
+
+`sec_text` 的代码表缓存与 Python 一致：每个目标从当前 SEC 源复制一份，带走已经取到的代码表（或取失败的记录），自己取到的不回写。所以同一次采集里前面跑过 `sec_filings` 时不再请求 `company_tickers.json`，单独采 `sec_text` 时每个目标各请求一次。

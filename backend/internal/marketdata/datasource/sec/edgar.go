@@ -74,9 +74,11 @@ type Options struct {
 	Transport   http.RoundTripper // nil: the environment's proxy
 }
 
-// Edgar is one source: its throttle and ticker directory are shared by everything one collection run asks.
+// Edgar is one source: its throttle and ticker directory are shared by everything one collection run asks, except the
+// views NoRetry gives out, which keep a directory of their own.
 type Edgar struct {
 	*shared
+	*directory
 	policy httpx.Policy
 }
 
@@ -86,10 +88,13 @@ type shared struct {
 
 	throttle sync.Mutex
 	last     time.Time
+}
 
-	directory sync.Mutex
-	ciks      map[string]int
-	cikError  error
+// directory is company_tickers.json once it has been asked for: the mapping, or why it could not be had.
+type directory struct {
+	mu       sync.Mutex
+	ciks     map[string]int
+	cikError error
 }
 
 // New builds a source.
@@ -102,11 +107,17 @@ func New(options Options) *Edgar {
 		client.Transport = options.Transport
 	}
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return &Edgar{shared: &shared{options: options, client: client}, policy: httpx.Default()}
+	return &Edgar{shared: &shared{options: options, client: client}, directory: &directory{}, policy: httpx.Default()}
 }
 
-// NoRetry is the same source asking only once: a filing text that fails waits for the next session.
-func (e *Edgar) NoRetry() *Edgar { return &Edgar{shared: e.shared, policy: httpx.Once()} }
+// NoRetry is the copy of the source Python takes for one filing-text target: it asks only once, so that a failure waits
+// for the next session. The copy starts with the ticker directory (or its failure) this source already has and keeps
+// what it learns to itself: unless a listing ran before, every target asks for the directory again.
+func (e *Edgar) NoRetry() *Edgar {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return &Edgar{shared: e.shared, directory: &directory{ciks: e.ciks, cikError: e.cikError}, policy: httpx.Once()}
+}
 
 // targetLabel names a URL's fetch target.
 func targetLabel(address string) string {
@@ -294,8 +305,8 @@ func integer(value any) (int, bool) {
 // companyTickers is fetched once per source; a failure is remembered and given to every later ticker, which would
 // otherwise burn its own retries on the same dead request.
 func (e *Edgar) companyTickers(ctx context.Context, trace *Trace) (map[string]int, error) {
-	e.directory.Lock()
-	defer e.directory.Unlock()
+	e.mu.Lock()
+	defer e.mu.Unlock()
 	if e.ciks != nil || e.cikError != nil {
 		return e.ciks, e.cikError
 	}
