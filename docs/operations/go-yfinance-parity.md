@@ -95,6 +95,21 @@ HTTPS_PROXY=http://127.0.0.1:1082 go run ./cmd/ia yahoo-compare --diffs <文件>
 | GOOGL 资讯两边都是 0 条 | 过滤规则相同（`relatedTickers` 不含该代码即丢弃）；参照 0 条时只要求不报错 |
 | 资讯的搜索结果会在几分钟内变化 | 只记录不判失败；NVDA 在 `go test` 那次与参照没有相同链接（标题见下），几分钟后的 `yahoo-compare` 20 条全部相同，裁决后的三次重跑里 NVDA、TSLA 又没有相同链接 |
 
+## 批量采集前的低并发压测
+
+第 3 期开工时做（2026-12-07 14:33Z，经代理 `127.0.0.1:1082`）：一个 `yahoo.Client`，按采集时的用法取每只股票近一个月日线和财报日。
+
+| 代码数 | 请求数 | 并发 | 总耗时 | 成功 | 失败 | 限流（429） |
+| --- | --- | --- | --- | --- | --- | --- |
+| 30 | 60 | 4 | 23.8s | 60 | 0 | 0 |
+
+```bash
+cd backend
+HTTPS_PROXY=http://127.0.0.1:1082 go test -tags live -run TestLowConcurrencyLoad ./internal/marketdata/datasource/yahoo/ -v -count=1
+```
+
+同一天封装改为**全进程共用一个 AuthManager**（cookie 与 crumb 只取一次，并发请求不再互相覆盖共享 client 的 cookie），日线与财报日由封装自己读响应，不再每次新建 go-yfinance 的 Ticker。改完后重新导出参照并联网对照（14:34Z，`ia yahoo-compare`）：结论「通过」，日线 0 处差异，财报日 10 只全部相同。
+
 ## 本次结果
 
 版本：yfinance 1.7.0，go-yfinance v1.8.0；参照导出于 2026-12-06 02:47:32Z，日线截至 2026-12-04。

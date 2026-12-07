@@ -66,7 +66,7 @@ func New(opts Options) (*Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("yahoo client: %w", err)
 	}
-	return &Client{source: &liveSource{client: shared}, close: shared.Close}, nil
+	return &Client{source: newLiveSource(shared, crumbGetter), close: shared.Close}, nil
 }
 
 // ProxyURL is the proxy a Client built from opts goes through; empty means none.
