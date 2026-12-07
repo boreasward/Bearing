@@ -42,6 +42,7 @@ src/routes/                UiGallery.tsx 组件画廊
 src/styles/                tokens.css、app.css
 src/test/                  测试初始化、契约快照夹具（fixtures.ts）与设计守护规则
 src/design-guards.test.ts  设计守护
+src/page-states.test.tsx   每个页面与右侧面板的数据块：请求未回时显示加载中，返回 500 时给出原因与重试
 src/web-parity.test.ts     与 web/ 并存期间：令牌与映射必须一致
 ```
 
