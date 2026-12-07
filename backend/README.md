@@ -17,7 +17,7 @@ internal/marketdata/          marketdata 服务；datasource/yahoo/ 是 go-yfina
 internal/archtest/            结构规则检查
 internal/platform/config/     读进程环境与仓库根 .env
 internal/platform/universe/   读股票范围文件 config/universes/
-internal/research/            事实任务（facts/）与研究侧的表（model、repository）
+internal/research/            事实任务（facts/）、回测（backtest/）与研究侧的表（model、repository）
 internal/platform/db/         gorm 连接、迁移执行器；dbtest/ 是测试用的临时 schema
 internal/platform/httpserver/ 回环地址检查、信号与优雅退出
 scripts/dev.sh                一次起全部服务
@@ -148,6 +148,21 @@ IA_LIVE_MARKETDATA_URL=http://127.0.0.1:8891 IA_LIVE_DATABASE_URL=$DB go test -t
 ```
 
 跑完停掉 `marketdata` 并 `dropdb -h 127.0.0.1 -p 55433 -U test p3_live`。
+
+## 回测（`ia facts backtest-fetch / backtest-run`）
+
+```bash
+cd backend
+go run ./cmd/marketdata &                             # 补数据时需要它在跑
+go run ./cmd/ia facts backtest-fetch                  # 补日线与行业分类（联网、耗时长）
+go run ./cmd/ia facts backtest-fetch --only-missing   # 中断后接着跑
+go run ./cmd/ia facts backtest-run                    # 用已补的日线重放，不联网
+```
+
+- 输出与 `python -m investment_assistant.facts` 相同：股票池一行、逐只进度、最后一行 JSON；跑不出结果时向标准错误写「回测失败：…」退出 1，数据库不可用退出 2。
+- 日线经 `marketdata` 取回后由 research 写 `v3_backtest_bars`（按股票整段替换）；行业分类由 `marketdata` 写。
+- 与 Python 版的差别：行业分类一次请求发给 `marketdata`（SEC 代码表只读一次），所以这部分的进度行在它答复后一起打印；`marketdata` 连不上时整条命令以「回测失败：marketdata 不可达」结束，不逐只记失败。
+- 小样本联网测试同样需要一次性库与指向它的 `marketdata`：`go test -tags live -run Live -v ./internal/research/backtest/`。
 
 ## Yahoo 取数与 `ia yahoo-compare`
 

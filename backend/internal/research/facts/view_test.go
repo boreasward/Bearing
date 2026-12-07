@@ -16,6 +16,7 @@ import (
 
 	"github.com/boreasward/Bearing/backend/internal/domain/indicators"
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
+	"github.com/boreasward/Bearing/backend/internal/platform/db/dbtest"
 	"github.com/boreasward/Bearing/backend/internal/platform/golden"
 	"github.com/boreasward/Bearing/backend/internal/research/facts"
 	"github.com/boreasward/Bearing/backend/internal/research/facts/brief"
@@ -93,7 +94,7 @@ func TestBriefViewMatchesPython(t *testing.T) {
 			}
 			for i, call := range in.Calls {
 				conn := emptySchema(t)
-				loadTables(t, conn, call.Tables)
+				dbtest.LoadRows(t, conn, call.Tables)
 				asOf := facts.AsOf{Session: call.Session.T(), Cutoff: call.Cutoff, Config: configOf(t, call.Config)}
 				var view brief.View
 				var actions map[string]*brief.NextAction

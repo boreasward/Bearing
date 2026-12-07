@@ -16,7 +16,7 @@
       "stale_days": 90,
       "start": "2016-01-01"
      },
-     "v3": {"signal_horizons": [5, 10, 20], "signal_min_sample": 10, "signals": {}, "valid_sessions": 5},
+     "v3": {"min_group": 3, "signal_horizons": [5, 10, 20], "signal_min_sample": 10, "signals": {}, "valid_sessions": 5},
      "workbench": {"risk_pct": 0.01, "single_cap": 0.25, "total_cap": 0.8}
     },
     "cutoff": "2026-11-05T03:30:00+00:00",
@@ -49,7 +49,7 @@
       "stale_days": 90,
       "start": "2016-01-01"
      },
-     "v3": {"signal_horizons": [5, 10, 20], "signal_min_sample": 10, "signals": {}, "valid_sessions": 5},
+     "v3": {"min_group": 3, "signal_horizons": [5, 10, 20], "signal_min_sample": 10, "signals": {}, "valid_sessions": 5},
      "workbench": {"risk_pct": 0.01, "single_cap": 0.25, "total_cap": 0.8}
     },
     "cutoff": "2026-11-05T03:30:00+00:00",

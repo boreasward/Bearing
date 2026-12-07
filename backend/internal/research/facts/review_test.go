@@ -12,6 +12,7 @@ import (
 
 	"github.com/boreasward/Bearing/backend/internal/domain/indicators"
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
+	"github.com/boreasward/Bearing/backend/internal/platform/db/dbtest"
 	"github.com/boreasward/Bearing/backend/internal/platform/golden"
 	"github.com/boreasward/Bearing/backend/internal/research/facts"
 	"github.com/boreasward/Bearing/backend/internal/research/model"
@@ -87,7 +88,7 @@ func TestReviewMatchesPython(t *testing.T) {
 			}
 			for i, call := range in.Calls {
 				conn := emptySchema(t)
-				loadTables(t, conn, call.Tables)
+				dbtest.LoadRows(t, conn, call.Tables)
 				var result facts.Review
 				err := conn.Transaction(func(tx *gorm.DB) (err error) {
 					result, err = facts.ReviewPlans(tx, facts.AsOf{Session: call.Session.T(), Cutoff: call.Cutoff,
@@ -129,7 +130,7 @@ func TestReviewOnePlanFailureDoesNotStopTheRest(t *testing.T) {
 	}
 	c.Decode(t, &in)
 	conn := emptySchema(t)
-	loadTables(t, conn, in.Calls[0].Tables)
+	dbtest.LoadRows(t, conn, in.Calls[0].Tables)
 	if err := conn.Exec("ALTER TABLE v3_plans ADD CONSTRAINT poison CHECK (ticker <> 'AAA' OR reviewed_through IS NULL)").Error; err != nil {
 		t.Fatal(err)
 	}

@@ -19,6 +19,7 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
 	"github.com/boreasward/Bearing/backend/internal/platform/db"
 	"github.com/boreasward/Bearing/backend/internal/platform/universe"
+	"github.com/boreasward/Bearing/backend/internal/research/backtest"
 	"github.com/boreasward/Bearing/backend/internal/research/facts"
 	"github.com/boreasward/Bearing/backend/internal/research/repository"
 )
@@ -116,7 +117,7 @@ func pythonLine(out io.Writer, value any) error {
 
 func newFactsCommand() *cobra.Command {
 	command := &cobra.Command{Use: "facts", Short: "每日事实任务：跑一天的采集与体检，或查看草稿"}
-	command.AddCommand(newFactsRunCommand(), newFactsShowCommand())
+	command.AddCommand(newFactsRunCommand(), newFactsShowCommand(), newBacktestFetchCommand(), newBacktestRunCommand())
 	return command
 }
 
@@ -219,4 +220,131 @@ func newFactsShowCommand() *cobra.Command {
 	}
 	command.Flags().StringVar(&day, "session", "", "交易日 YYYY-MM-DD，缺省为最新一条运行")
 	return command
+}
+
+// setupBacktest opens the database and wires the backtest; the returned function releases it.
+func setupBacktest(command *cobra.Command) (backtest.Backtest, func(), error) {
+	var out backtest.Backtest
+	setup, err := setupFacts()
+	if err != nil {
+		return out, nil, err
+	}
+	root, err := config.RepoRoot()
+	if err != nil {
+		return out, nil, err
+	}
+	conn, closeDB, err := openDatabase(setup.databaseURL)
+	if err != nil {
+		return out, nil, err
+	}
+	stdout := command.OutOrStdout()
+	return backtest.Backtest{DB: conn, Marketdata: setup.job.Marketdata, Config: setup.job.Config,
+		PoolPath: filepath.Join(root, backtest.PoolFile),
+		Market: func() ([]string, error) {
+			found, err := universe.Load(setup.job.UniversePath)
+			return found.Tickers, err
+		},
+		Progress: func(line string) { fmt.Fprintln(stdout, line) }}, closeDB, nil
+}
+
+// reportBacktest is the error handling of both backtest commands: unavailable database 2, a failed run 1.
+func reportBacktest(stderr io.Writer, err error) error {
+	var failed *backtest.Failed
+	if errors.As(err, &failed) {
+		fmt.Fprintf(stderr, "回测失败：%s\n", failed.Reason)
+		return exitStatus(1)
+	}
+	return reportUnavailable(stderr, err)
+}
+
+type fetchSummary struct {
+	Bars struct {
+		Fetched int              `json:"fetched"`
+		Failed  backtest.Reasons `json:"failed"`
+	} `json:"bars"`
+	Sectors struct {
+		Added  int              `json:"added"`
+		Failed backtest.Reasons `json:"failed"`
+	} `json:"sectors"`
+}
+
+func backtestFetch(command *cobra.Command, b backtest.Backtest, now time.Time, onlyMissing bool) error {
+	var pool backtest.Pool
+	var targets []string
+	err := facts.Transaction(command.Context(), b.DB, true, func(conn *gorm.DB) (err error) {
+		ready, err := repository.BacktestTablesReady(conn)
+		if err != nil {
+			return err
+		}
+		if !ready {
+			return &backtest.Failed{Reason: "数据库还没有执行迁移 041"}
+		}
+		if pool, err = b.Pool(conn); err != nil {
+			return err
+		}
+		targets, err = b.FetchTargets(pool)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(command.OutOrStdout(), "股票池 %d 只（名单日期 %s）\n", len(pool.Tickers), pool.AsOf)
+	bars, err := b.FetchBars(command.Context(), targets, now, onlyMissing)
+	if err != nil {
+		return err
+	}
+	wanted, err := b.SectorTargets(pool)
+	if err != nil {
+		return err
+	}
+	sectors, err := b.FillSectors(command.Context(), wanted, now)
+	if err != nil {
+		return err
+	}
+	var summary fetchSummary
+	summary.Bars.Fetched, summary.Bars.Failed = len(bars.Fetched), bars.Failed
+	summary.Sectors.Added, summary.Sectors.Failed = len(sectors.Added), sectors.Failed
+	return pythonLine(command.OutOrStdout(), summary)
+}
+
+func newBacktestFetchCommand() *cobra.Command {
+	var onlyMissing bool
+	command := &cobra.Command{
+		Use:   "backtest-fetch",
+		Short: "经 marketdata 补回测的日线与行业分类（联网、耗时长；不进每日任务）",
+		Args:  cobra.NoArgs,
+		RunE: func(command *cobra.Command, _ []string) error {
+			b, closeDB, err := setupBacktest(command)
+			if err != nil {
+				return reportBacktest(command.ErrOrStderr(), err)
+			}
+			defer closeDB()
+			if err := backtestFetch(command, b, time.Now().UTC(), onlyMissing); err != nil {
+				return reportBacktest(command.ErrOrStderr(), err)
+			}
+			return nil
+		},
+	}
+	command.Flags().BoolVar(&onlyMissing, "only-missing", false, "只取库里还没有日线的股票（中断后接着跑）")
+	return command
+}
+
+func newBacktestRunCommand() *cobra.Command {
+	return &cobra.Command{
+		Use:   "backtest-run",
+		Short: "用已补的日线重放买入信号并汇总，写一条回测运行",
+		Args:  cobra.NoArgs,
+		RunE: func(command *cobra.Command, _ []string) error {
+			b, closeDB, err := setupBacktest(command)
+			if err != nil {
+				return reportBacktest(command.ErrOrStderr(), err)
+			}
+			defer closeDB()
+			result, err := b.Run(command.Context(), time.Now().UTC())
+			if err != nil {
+				return reportBacktest(command.ErrOrStderr(), err)
+			}
+			return pythonLine(command.OutOrStdout(), result)
+		},
+	}
 }

@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -19,7 +18,6 @@ import (
 
 	"github.com/boreasward/Bearing/backend/internal/clients/marketdata"
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
-	"github.com/boreasward/Bearing/backend/internal/platform/db"
 	"github.com/boreasward/Bearing/backend/internal/platform/db/dbtest"
 	"github.com/boreasward/Bearing/backend/internal/platform/golden"
 	"github.com/boreasward/Bearing/backend/internal/platform/universe"
@@ -63,48 +61,20 @@ func jobCases(t *testing.T, name string) ([]jobCall, []jobWant) {
 	return in.Calls, out.Calls
 }
 
-// oldSchema is a database that stopped before migration `until`.
-func oldSchema(t *testing.T, until string) *gorm.DB {
-	t.Helper()
-	conn, _ := dbtest.Schema(t)
-	cfg, err := config.Load("")
-	if err != nil {
-		t.Fatal(err)
-	}
-	dir := t.TempDir()
-	err = fs.WalkDir(os.DirFS(cfg.MigrationsDir), ".", func(path string, entry fs.DirEntry, err error) error {
-		if err != nil || entry.IsDir() || path >= until {
-			return err
-		}
-		data, err := os.ReadFile(filepath.Join(cfg.MigrationsDir, path))
-		if err != nil {
-			return err
-		}
-		return os.WriteFile(filepath.Join(dir, path), data, 0o600)
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.Migrate(conn, dir, true); err != nil {
-		t.Fatal(err)
-	}
-	return conn
-}
-
 func jobSchema(t *testing.T, call jobCall) *gorm.DB {
 	t.Helper()
 	var conn *gorm.DB
 	if call.CheckupTables {
 		conn = emptySchema(t)
 	} else {
-		conn = oldSchema(t, "040")
+		conn = dbtest.MigratedBefore(t, "040")
 	}
 	if !call.Ledger {
 		if err := conn.Exec("DROP TABLE schema_migrations").Error; err != nil {
 			t.Fatal(err)
 		}
 	}
-	loadTables(t, conn, call.Tables)
+	dbtest.LoadRows(t, conn, call.Tables)
 	return conn
 }
 

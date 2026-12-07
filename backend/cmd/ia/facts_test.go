@@ -2,7 +2,11 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +15,7 @@ import (
 
 	"gorm.io/gorm"
 
+	marketclient "github.com/boreasward/Bearing/backend/internal/clients/marketdata"
 	"github.com/boreasward/Bearing/backend/internal/domain/calendar"
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
 	"github.com/boreasward/Bearing/backend/internal/platform/db"
@@ -179,6 +184,101 @@ func TestFactsExitsTwoWithoutADatabase(t *testing.T) {
 			if code != 2 || out != "" || errOut != "数据库不可用："+reason+"\n" {
 				t.Errorf("%q %v: %d %q %q", url, args, code, out, errOut)
 			}
+		}
+	}
+}
+
+// fakeMarketdata answers the two backtest endpoints: one bar per stock, every stock classified.
+func fakeMarketdata(t *testing.T) *[]string {
+	t.Helper()
+	var asked []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/internal/backtest/bars":
+			var in marketclient.BarsRequest
+			if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+				t.Error(err)
+			}
+			asked = append(asked, in.Ticker)
+			fmt.Fprint(w, `{"bars":[{"date":"2026-11-19","open":"10","high":"11","low":"9","close":"10",`+
+				`"adj_close":"10","volume":5,"split_factor":"1"}],"skipped":[]}`)
+		case "/internal/backtest/sectors":
+			var in marketclient.SectorsRequest
+			if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+				t.Error(err)
+			}
+			_ = json.NewEncoder(w).Encode(marketclient.SectorsResponse{Added: in.Tickers, Groups: map[string]string{},
+				Failed: map[string]string{}})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(server.Close)
+	t.Setenv("IA_MARKETDATA_ADDR", strings.TrimPrefix(server.URL, "http://"))
+	return &asked
+}
+
+func TestBacktestFetchAndRun(t *testing.T) {
+	conn, _ := factsWorld(t)
+	asked := fakeMarketdata(t)
+
+	code, out, errOut := ia(t, "facts", "backtest-fetch")
+	if code != 0 || errOut != "" {
+		t.Fatalf("%d %q", code, errOut)
+	}
+	lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+	var pooled int
+	if _, err := fmt.Sscanf(lines[0], "股票池 %d 只（名单日期 2026-11-20）", &pooled); err != nil || pooled < 500 {
+		t.Fatalf("first line %q: %v", lines[0], err)
+	}
+	stocks := len(*asked)
+	if (*asked)[0] != "SPY" || stocks <= pooled || lines[1] != fmt.Sprintf("[1/%d] SPY 1 根日线", stocks) {
+		t.Fatalf("%d stocks, first %s, line %q", stocks, (*asked)[0], lines[1])
+	}
+	want := fmt.Sprintf(`{"bars": {"fetched": %d, "failed": {}}, "sectors": {"added": %d, "failed": {}}}`, stocks, stocks-1)
+	if got := lines[len(lines)-1]; got != want {
+		t.Errorf("summary %s, want %s", got, want)
+	}
+
+	// interrupted fetches go on with what is missing
+	if err := conn.Exec("DELETE FROM v3_backtest_bars WHERE ticker = 'AAPL'").Error; err != nil {
+		t.Fatal(err)
+	}
+	*asked = nil
+	code, out, _ = ia(t, "facts", "backtest-fetch", "--only-missing")
+	if code != 0 || len(*asked) != 1 || (*asked)[0] != "AAPL" || !strings.Contains(out, "[1/1] AAPL 1 根日线\n") {
+		t.Errorf("%d asked %v", code, *asked)
+	}
+
+	code, out, errOut = ia(t, "facts", "backtest-run")
+	lines = strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+	result := `{"run_id": 1, "status": "done", "through": "2026-11-19", ` +
+		`"counts": {"signals": 0, "controls": 0, "unfinished": 0}, "failed": []}`
+	if code != 0 || errOut != "" || lines[len(lines)-1] != result || !strings.HasPrefix(lines[0], "读取历史市场环境") {
+		t.Errorf("%d %q %q", code, errOut, lines[len(lines)-1])
+	}
+}
+
+func TestBacktestFailuresAndExitCodes(t *testing.T) {
+	conn, _ := factsWorld(t)
+	// nothing fetched yet
+	code, _, errOut := ia(t, "facts", "backtest-run")
+	if code != 1 || !strings.HasPrefix(errOut, "回测失败：") || !strings.Contains(errOut, "只没有回测日线，超过 10%") {
+		t.Errorf("%d %q", code, errOut)
+	}
+	if err := conn.Exec("DROP TABLE v3_backtest_trades, v3_backtest_runs, v3_backtest_bars").Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, command := range []string{"backtest-fetch", "backtest-run"} {
+		code, out, errOut := ia(t, "facts", command)
+		if code != 1 || out != "" || errOut != "回测失败：数据库还没有执行迁移 041\n" {
+			t.Errorf("%s: %d %q %q", command, code, out, errOut)
+		}
+	}
+	t.Setenv("INVESTMENT_ASSISTANT_DATABASE_URL", "")
+	for _, command := range []string{"backtest-fetch", "backtest-run"} {
+		if code, _, errOut := ia(t, "facts", command); code != 2 || errOut != "数据库不可用：数据库未配置\n" {
+			t.Errorf("%s: %d %q", command, code, errOut)
 		}
 	}
 }

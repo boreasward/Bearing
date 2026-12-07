@@ -22,10 +22,11 @@ from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 from decimal import Decimal as D
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.parse import urlsplit
 
 from investment_assistant.analysis.signals import SignalParams, signals_on
-from investment_assistant.config import AssistantConfig, WorkbenchConfig
+from investment_assistant.config import AssistantConfig, BacktestConfig, WorkbenchConfig
 from investment_assistant.core.dbutil import _plan_json
 from investment_assistant.data import repo as data_repo
 from investment_assistant.data.calendar import add_trading_days
@@ -59,7 +60,7 @@ TABLES = (
     'watchlist_items', 'price_bars', 'earnings_dates', 'macro_observations', 'filings', 'sector_classifications',
     'us_research_observations', 'data_fetch_runs', 'v3_runs', 'v3_checkups', 'v3_signals', 'v3_plans',
     'v3_plan_events', 'v3_trades', 'v3_voids', 'v3_cash_flows', 'v3_equity', 'v3_holding_reviews', 'v3_briefs',
-    'v3_backtest_runs', 'v3_backtest_trades',
+    'v3_backtest_bars', 'v3_backtest_runs', 'v3_backtest_trades',
 )  # fmt: skip
 CFG = AssistantConfig(workbench=WorkbenchConfig(total_cap=0.8))
 KW = {'session': SESSION, 'cutoff_at': NOW, 'cfg': CFG}
@@ -277,7 +278,8 @@ def review_scenarios() -> dict[str, dict]:
 
 def _config_file(cfg: AssistantConfig) -> dict:
     """The parts of the config the view reads, in the shape of the config file."""
-    v3 = {key: getattr(cfg.v3, key) for key in ('signals', 'signal_min_sample', 'signal_horizons', 'valid_sessions')}
+    v3 = {key: getattr(cfg.v3, key)
+          for key in ('signals', 'signal_min_sample', 'signal_horizons', 'valid_sessions', 'min_group')}
     return {'workbench': dataclasses.asdict(cfg.workbench), 'v3': v3, 'backtest': dataclasses.asdict(cfg.backtest)}
 
 
@@ -444,6 +446,73 @@ def job_scenarios() -> dict[str, dict]:
     return cases
 
 
+def backtest_scenarios() -> dict[str, dict]:
+    """The stock pool and one backtest run over seeded bars, and the three ways a run fails."""
+    import pytest
+    from backtest_support import NOW as AFTER_CLOSE
+    from backtest_support import bars_of, put_bars, put_sector
+
+    from investment_assistant.facts import backtest, backtest_data, backtest_repo
+
+    pool_file = {'as_of': '2026-11-20', 'tickers': ['TAA', 'TBB', 'TCC', 'TDD', 'SPY', 'QQQ'],
+                 'share_classes': [['TBB', 'TBBX'], ['TCC', 'TCCX']]}
+    market = ['TAA', 'TBB', 'TCC', 'TDD']
+    cfg = AssistantConfig(backtest=BacktestConfig(min_sample=3, max_fetch_failure=0.3),
+                          v3=dataclasses.replace(AssistantConfig().v3, min_group=2))
+
+    def call(conn, seed: Callable) -> tuple[dict, dict]:
+        seed(conn)
+        conn.commit()
+        before = {'now': AFTER_CLOSE, 'config': _config_file(cfg), 'pool_file': pool_file, 'market': market,
+                  'tables': seeded(conn)}
+        info = backtest_data.pool(conn, cfg)
+        conn.commit()
+        lines: list[str] = []
+        after = {'pool': info, 'fetch_targets': backtest_data.fetch_targets(info),
+                 'sector_targets': backtest_data.sector_targets(info), 'result': None, 'error': None}
+        try:
+            after['result'] = backtest.run(cfg=cfg, now=AFTER_CLOSE, progress=lines.append)
+        except backtest.BacktestFailed as exc:
+            after['error'] = str(exc)
+        after['progress'] = lines
+        after['runs'] = _after(conn, 'v3_backtest_runs', 'started_at', 'finished_at')
+        after['trades'] = _after(conn, 'v3_backtest_trades')
+        conn.commit()
+        return before, after
+
+    def everything(conn) -> None:
+        from checkup_support import watch
+
+        for ticker, seed in (('TAA', 6), ('TBB', 14), ('TCC', 20), ('SPY', 99)):
+            put_bars(conn, ticker, bars_of(seed))
+        put_bars(conn, 'TDD', bars_of(1)[:-3])  # behind the others
+        for ticker, group in (('TAA', '电子'), ('TBB', '电子'), ('TCC', '软件'), ('TDD', None)):
+            put_sector(conn, ticker, group)
+        watch(conn, 'TCCX')  # the watched class of TCC replaces the one the file lists; it has no bars
+        _hold(conn, 'TAA', 'held-1')
+
+    def one_stock(conn) -> None:
+        put_bars(conn, 'TAA', bars_of(6))
+        put_bars(conn, 'SPY', bars_of(99))
+
+    def no_benchmark(conn) -> None:
+        for ticker, seed in (('TAA', 6), ('TBB', 14), ('TCC', 20), ('TDD', 1)):
+            put_bars(conn, ticker, bars_of(seed, 330))
+
+    cases: dict[str, dict] = {}
+    for name, seed in (('run', everything), ('too_many_missing', one_stock), ('no_benchmark', no_benchmark)):
+        with disposable_schema() as conn, pytest.MonkeyPatch.context() as patch, \
+                tempfile.TemporaryDirectory() as directory:
+            _isolate_job(patch, conn, directory)
+            path = Path(directory) / 'backtest.json'
+            path.write_text(json.dumps(pool_file), encoding='utf-8')
+            patch.setattr(backtest_data, 'POOL_FILE', path)
+            patch.setattr(backtest_data, 'load_universe', lambda: SimpleNamespace(tickers=tuple(market)))
+            before, after = call(conn, seed)
+        cases[f'backtest.{name}'] = {'input': {'calls': [before]}, 'output': {'calls': [after]}}
+    return cases
+
+
 def _isolate_job(patch, conn, briefs: str) -> None:
     """Point the job at this schema and keep it away from the caller's environment."""
     from conftest import _swap_connection
@@ -544,7 +613,8 @@ def run_scenarios() -> dict[str, dict]:
 def export(target: Path = TARGET) -> int:
     target.mkdir(parents=True, exist_ok=True)
     with common.deny_external_network():
-        cases = {**run_scenarios(), **review_scenarios(), **view_scenarios(), **job_scenarios()}
+        cases = {**run_scenarios(), **review_scenarios(), **view_scenarios(), **job_scenarios(),
+                 **backtest_scenarios()}
     for name, case in cases.items():
         head = {'source': 'scripts/contracts/export_scenario_cases.py', 'case': name}
         (target / f'{name}.json').write_text(dumps(normalize({**head, **case})), encoding='utf-8')
