@@ -16,7 +16,8 @@ export default defineConfig({
       output: {
         manualChunks: (id) => {
           if (!id.includes('/node_modules/') || !id.endsWith('js')) return undefined
-          return /\/node_modules\/(react|react-dom|scheduler|react-router)\//.test(id) ? 'react' : 'vendor'
+          // Radix only imports from the rest, never the other way round, so the two chunks have no cycle
+          return /\/node_modules\/(radix-ui|@radix-ui|@floating-ui)\//.test(id) ? 'radix' : 'vendor'
         },
       },
     },
