@@ -68,3 +68,13 @@ func Tail[T any](s []T, n int) []T {
 	}
 	return s[len(s)-n:]
 }
+
+// Date is a day inside a JSON result, written "2026-01-02".
+type Date time.Time
+
+// T returns the day as a time.Time.
+func (d Date) T() time.Time { return time.Time(d) }
+
+func (d Date) String() string { return d.T().Format(time.DateOnly) }
+
+func (d Date) MarshalJSON() ([]byte, error) { return json.Marshal(d.String()) }

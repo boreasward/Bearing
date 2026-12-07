@@ -1,0 +1,1 @@
+{"case": "signals.on.empty", "input": {"bars": [], "overrides": {}, "repeat_since": null}, "output": [], "source": "investment_assistant.analysis.signals.signals_on"}

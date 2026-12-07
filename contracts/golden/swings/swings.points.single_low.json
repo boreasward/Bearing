@@ -1,0 +1,17 @@
+{
+ "case": "swings.points.single_low",
+ "input": {
+  "bars": [
+   {"close": "10.5", "high": "11", "low": "10", "open": "10.5", "price_date": "2026-01-05", "volume": 1000},
+   {"close": "9.5", "high": "10", "low": "9", "open": "9.5", "price_date": "2026-01-06", "volume": 1000},
+   {"close": "8.5", "high": "9", "low": "8", "open": "8.5", "price_date": "2026-01-07", "volume": 1000},
+   {"close": "5.5", "high": "6", "low": "5", "open": "5.5", "price_date": "2026-01-08", "volume": 1000},
+   {"close": "8.5", "high": "9", "low": "8", "open": "8.5", "price_date": "2026-01-09", "volume": 1000},
+   {"close": "9.5", "high": "10", "low": "9", "open": "9.5", "price_date": "2026-01-12", "volume": 1000},
+   {"close": "10.5", "high": "11", "low": "10", "open": "10.5", "price_date": "2026-01-13", "volume": 1000}
+  ],
+  "k": 3
+ },
+ "output": {"highs": [], "lows": [{"date": "2026-01-08", "index": 3, "price": "5"}]},
+ "source": "investment_assistant.analysis.swings.swing_points"
+}

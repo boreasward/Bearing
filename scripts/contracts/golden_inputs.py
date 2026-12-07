@@ -16,3 +16,10 @@ def yahoo_bars(ticker: str, end: str, count: int) -> list[dict]:
     return [{'id': i + 1, 'price_date': date.fromisoformat(row['date']), 'volume': int(row['volume']),
              **{key: float(row[key]) for key in PRICE_FIELDS}}
             for i, row in enumerate(rows)]
+
+
+def whole_volume(bars: list[dict]) -> list[dict]:
+    """The check-up fixtures give volume as a Decimal; price_bars.volume is an integer, and so is Go's Bar.Volume."""
+    for bar in bars:
+        assert bar['volume'] == int(bar['volume'])
+    return [{**bar, 'volume': int(bar['volume'])} for bar in bars]
