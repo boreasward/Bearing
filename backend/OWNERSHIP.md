@@ -23,11 +23,43 @@
 | `us_research_observations` | marketdata | 经济内容变化才追加 revision |
 | `us_research_collection_state` | marketdata | 每个 (证券, 数据集) 一行 |
 | `data_fetch_runs` | marketdata | 只追加 |
+| `v3_runs` | research | 事实任务每次运行一行，只追加 |
+| `v3_checkups` | research | 每个 (run_id, 股票) 一行，只追加 |
+| `v3_signals` | research | 每个 (股票, 交易日, 种类) 插一次，之后只补空着的后续涨跌 |
+| `v3_backtest_bars` | research | 回测自己的日线，按股票整段替换 |
+| `v3_backtest_runs` | research | 只有 `done` 的运行对外可见 |
+| `v3_backtest_trades` | research | 随运行写入 |
+| `watchlist_items` | research | 关注名单 |
+
+### 临时例外
+
+归别的服务的表，在目标服务建好之前由本服务直接写（spec §12.2 第 3 条）。
+
+| 表 | 写入方 | 归属服务 | 写什么 | 何时改掉 |
+| --- | --- | --- | --- | --- |
+| `v3_plans` | research（事实任务的计划复查） | portfolio | 只更新复查得出的列 | 第 5 期改为调 `portfolio` 接口 |
+| `v3_plan_events` | research（事实任务的计划复查） | portfolio | 只追加 `source = 'host'` 的记录 | 第 5 期改为调 `portfolio` 接口 |
+| `v3_signals` | 目前还有 Python 的对话与简报流程在改 `outcome` | research | — | 那些写入迁到 Go 时（第 4、5 期）改为调 `research` 接口 |
 
 ## 跨领域直读
 
 | 表 | 读取方 | 归属服务 | 原因 |
 | --- | --- | --- | --- |
+| `price_bars` | research | marketdata | 事实任务要按 `cutoff_at` 读历史修订、一次读几百只股票，经接口代价过大；Python 本来就直读，SQL 一致 |
+| `sector_classifications` | research | marketdata | 事实任务要按 `cutoff_at` 读历史修订、一次读几百只股票，经接口代价过大；Python 本来就直读，SQL 一致 |
+| `macro_observations` | research | marketdata | 事实任务要按 `cutoff_at` 读历史修订、一次读几百只股票，经接口代价过大；Python 本来就直读，SQL 一致 |
+| `earnings_dates` | research | marketdata | 事实任务要按 `cutoff_at` 读历史修订、一次读几百只股票，经接口代价过大；Python 本来就直读，SQL 一致 |
+| `filings` | research | marketdata | 事实任务要按 `cutoff_at` 读历史修订、一次读几百只股票，经接口代价过大；Python 本来就直读，SQL 一致 |
+| `us_research_observations` | research | marketdata | 事实任务要按 `cutoff_at` 读历史修订、一次读几百只股票，经接口代价过大；Python 本来就直读，SQL 一致 |
+| `v3_trades` | research | portfolio | 事实任务与简报要读账户和计划；第 5 期改为调 `portfolio` 接口 |
+| `v3_voids` | research | portfolio | 事实任务与简报要读账户和计划；第 5 期改为调 `portfolio` 接口 |
+| `v3_cash_flows` | research | portfolio | 事实任务与简报要读账户和计划；第 5 期改为调 `portfolio` 接口 |
+| `v3_equity` | research | portfolio | 事实任务与简报要读账户和计划；第 5 期改为调 `portfolio` 接口 |
+| `v3_plans` | research | portfolio | 事实任务与简报要读账户和计划；第 5 期改为调 `portfolio` 接口 |
+| `v3_plan_events` | research | portfolio | 事实任务与简报要读账户和计划；第 5 期改为调 `portfolio` 接口 |
+| `v3_holding_reviews` | research | portfolio | 事实任务与简报要读账户和计划；第 5 期改为调 `portfolio` 接口 |
+| `v3_briefs` | research | agent | 简报里要引用当天已存的议程与状态 |
+| `schema_migrations` | research | `ia migrate` | 事实任务先确认迁移 040 已执行 |
 
 ## 临时副本
 

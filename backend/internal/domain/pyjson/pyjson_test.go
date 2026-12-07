@@ -3,9 +3,13 @@ package pyjson_test
 // The expected texts were produced by Python 3.11 (json.dumps(..., ensure_ascii=False, sort_keys=True)).
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
+	"github.com/shopspring/decimal"
+
+	"github.com/boreasward/Bearing/backend/internal/domain/indicators"
 	"github.com/boreasward/Bearing/backend/internal/domain/pyjson"
 )
 
@@ -66,5 +70,46 @@ func TestCompact(t *testing.T) {
 	got, err := pyjson.Compact(value)
 	if want := `{"a":{"c":null},"b":[1,1.5,"分, 号: x"]}`; err != nil || got != want {
 		t.Errorf("got %s %v, want %s", got, err, want)
+	}
+}
+
+// Go values written as Python would write the same data: structs follow their json tags, floats keep their point,
+// a decimal is normalised as core/dbutil's _plan_json does, and a type with its own JSON form keeps it.
+func TestDumpsStructsDecimalsAndTimes(t *testing.T) {
+	type Inner struct {
+		Share float64 `json:"share"`
+	}
+	type row struct {
+		Inner
+		Name   string           `json:"name"`
+		Cost   decimal.Decimal  `json:"cost"`
+		Whole  decimal.Decimal  `json:"whole"`
+		Text   indicators.Dec   `json:"text"`
+		Day    indicators.Date  `json:"day"`
+		At     time.Time        `json:"at"`
+		Count  int32            `json:"count"`
+		None   *decimal.Decimal `json:"none"`
+		Gone   *string          `json:"gone,omitempty"`
+		Empty  []int            `json:"empty"`
+		Null   []int            `json:"null"`
+		Ratio  *float64         `json:"ratio"`
+		Skip   string           `json:"-"`
+		hidden string
+		Rows   []Inner `json:"rows"`
+	}
+	ratio := 60.0
+	at := time.Date(2026, 12, 4, 1, 2, 3, 0, time.UTC)
+	got, err := pyjson.Dumps(map[string]any{"row": row{Inner: Inner{Share: 5}, Name: "好", Cost: decimal.RequireFromString("1.50"),
+		Whole: decimal.RequireFromString("100.00"), Text: indicators.Dec(decimal.RequireFromString("1.50")),
+		Day: indicators.Date(at), At: at, Count: 3, Empty: []int{}, Ratio: &ratio, Rows: []Inner{{Share: 0.25}},
+		hidden: "x"}, "raw": json.RawMessage(`{"b": 2, "a": 1.0}`)})
+	want := `{"raw": {"a": 1.0, "b": 2}, "row": {"at": "2026-12-04T01:02:03+00:00", "cost": "1.5", "count": 3, ` +
+		`"day": "2026-12-04", "empty": [], "name": "好", "none": null, "null": null, "ratio": 60.0, ` +
+		`"rows": [{"share": 0.25}], "share": 5.0, "text": "1.50", "whole": "100"}}`
+	if err != nil || got != want {
+		t.Errorf("%v\n got %s\nwant %s", err, got, want)
+	}
+	if _, err := pyjson.Dumps(func() {}); err == nil {
+		t.Error("a func was written")
 	}
 }
