@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections import Counter
 
 import pytest
@@ -10,14 +11,15 @@ import pytest
 from scripts.contracts import common, write_parity
 from scripts.contracts.test_common import db_url  # noqa: F401 - fixture
 
-INTERFACES = ("trades", "cash-flows", "reconcile", "voids", "stop-order", "raise-stop", "cancel")
+INTERFACES = ("/api/trades", "/api/cash-flows", "/api/reconcile", "/api/voids",
+              "/api/plans/{}/stop-order", "/api/plans/{}/raise-stop", "/api/plans/{}/cancel")
 
 
 def test_the_sequence_covers_every_write_interface():
     steps = write_parity.sequence()["steps"]
     succeeded, refused = Counter(), Counter()
     for step in steps:
-        interface = step["path"].rsplit("/", 1)[-1]
+        interface = re.sub(r"/\d+/", "/{}/", step["path"])
         if step.get("kind") != "preview":
             (succeeded if step["expect_status"] == 200 else refused)[interface] += 1
     assert set(succeeded) == set(refused) == set(INTERFACES)

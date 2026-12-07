@@ -252,7 +252,7 @@ def account_cases() -> dict:
         trades, splits = random_book(rng, ["NVDA"])
         books.append((f"random-{i}", trades, splits.get("NVDA", [])))
     build = [
-        case(name, {"trades": trades, "splits": split_args(splits)}, lambda trades=trades, splits=splits: build_want(trades, splits))
+        case(name, dict(trades=trades, splits=split_args(splits)), lambda trades=trades, splits=splits: build_want(trades, splits))
         for name, trades, splits in books
     ]
 
@@ -284,8 +284,8 @@ def account_cases() -> dict:
         closes = {ticker: money(rng, 2, 700, 6) for ticker in tickers if rng.random() < 0.85}
         ledgers.append((f"random-{i}", flows, trades, closes, splits))
     ledger = [
-        case(name, {"cash_flows": flows, "trades": trades, "closes": closes,
-                    "splits": {ticker: split_args(value) for ticker, value in splits.items()}},
+        case(name, dict(cash_flows=flows, trades=trades, closes=closes,
+                    splits={ticker: split_args(value) for ticker, value in splits.items()}),
              lambda flows=flows, trades=trades, closes=closes, splits=splits: account.ledger(
                  cash_flows=flows, trades=trades, closes=closes, splits=splits))
         for name, flows, trades, closes, splits in ledgers
@@ -467,17 +467,17 @@ def plan_cases() -> dict:
             if i % 2:  # 价格贴着 100，让入场区间两种结果都出现
                 trades = [{**t, "price": six(rng.choice([97, 105]))} for t in trades][:lots * 3]
         since = rng.choice([None, 0, 3])
-        outcomes.append(case(f"o-{i}", {"plan": row, "closed_lots": closed, "trades": trades, "sessions_since_stop_hit": since},
+        outcomes.append(case(f"o-{i}", dict(plan=row, closed_lots=closed, trades=trades, sessions_since_stop_hit=since),
                              lambda row=row, closed=closed, trades=trades, since=since: plan_line.close_outcome(
                                  plan=row, closed_lots=closed, trades=trades, sessions_since_stop_hit=since)))
     tiny = [{"quantity": D(100), "entry_cost_per_share": D(100), "realized_pnl": D("-0.400000")}]
     row = plan_row(rng, kind="planned", initial_stop=six(95), stop_hit_session=None, sell_instruction=None)
-    outcomes.append(case("negative-zero-r", {"plan": row, "closed_lots": tiny, "trades": [], "sessions_since_stop_hit": None},
+    outcomes.append(case("negative-zero-r", dict(plan=row, closed_lots=tiny, trades=[], sessions_since_stop_hit=None),
                          lambda: plan_line.close_outcome(plan=row, closed_lots=tiny, trades=[], sessions_since_stop_hit=None)))
 
     flat = [{"quantity": D(100), "entry_cost_per_share": D(90), "realized_pnl": D("0.000000")}]
     above = plan_row(rng, kind="planned", initial_stop=six(95), stop_hit_session=None, sell_instruction=None)
-    outcomes.append(case("zero-over-negative-risk", {"plan": above, "closed_lots": flat, "trades": [], "sessions_since_stop_hit": None},
+    outcomes.append(case("zero-over-negative-risk", dict(plan=above, closed_lots=flat, trades=[], sessions_since_stop_hit=None),
                          lambda: plan_line.close_outcome(plan=above, closed_lots=flat, trades=[], sessions_since_stop_hit=None)))
 
     splits_ = []
@@ -623,13 +623,13 @@ def retrospect_cases() -> dict:
         candidate = rng.choice([None, {"trigger_rules": ["trend_break", "new_filing"], "industry": "半导体"},
                                 {"trigger_rules": None, "industry": None}])
         industry = rng.choice([None, "软件", "半导体"])
-        args = {"plan": plan, "events": events, "trades": trades, "bars": bars, "candidate": candidate, "context": table,
-                "industry": industry}
+        args = dict(plan=plan, events=events, trades=trades, bars=bars, candidate=candidate, context=table,
+                    industry=industry)
         row = case(f"rec-{number}", args, lambda: retrospect.plan_record(
             plan=plan, events=events, trades=trades, bars=bars, candidate=candidate, context=stub_context(table), industry=industry))
         record_cases.append(row)
         records.append(row["want"])
-        tag_cases.append(case(f"tags-{number}", {"plan": plan, "events": events, "trades": trades, "bars": bars},
+        tag_cases.append(case(f"tags-{number}", dict(plan=plan, events=events, trades=trades, bars=bars),
                               lambda: retrospect.deviation_tags(plan=plan, events=events, trades=trades, bars=bars)))
         options = rng.choice([{}, {}, {"max_sessions": 3}, {"zone_fill": True}, {"zone_fill": True, "max_sessions": 8}])
         hypotheticals.append(case(f"hyp-{number}", {"plan": plan, "bars": bars, "context": table, **options},
