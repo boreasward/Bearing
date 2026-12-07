@@ -29,3 +29,6 @@
 | `price_bars` | research | marketdata | 市场页观察行的最近两根收盘；marketdata 还没有读接口 |
 | `v3_briefs` | research | 简报任务（仍在 Python） | 任务记录页按交易日连简报结果，只读 |
 | `sector_classifications` | research | marketdata | 回测历史参照按股票行业分组；marketdata 还没有读接口 |
+| `v3_signals` | portfolio | research | 周复盘的信号计数与结果 |
+| `v3_candidates` | portfolio | research | 没有信号类型的旧计划按保存当天的筛选行分组 |
+| `watchlist_items` | portfolio | research | 复盘按行业分组 |

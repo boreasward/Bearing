@@ -39,6 +39,7 @@ func New(d Deps) *gin.Engine {
 	engine.GET("/api/ledger", h.Ledger)
 	engine.GET("/api/plans", h.Plans)
 	engine.GET("/api/plans/:plan_id", h.Plan)
+	engine.GET("/api/retrospect", h.Retrospect)
 	engine.GET("/internal/plan-context", h.PlanContext)
 	engine.GET("/internal/plans/:plan_id", h.PlanRow)
 	engine.GET("/internal/plans/:plan_id/card", h.PlanCard)

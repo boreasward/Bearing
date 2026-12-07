@@ -27,7 +27,7 @@ var newYork = func() *time.Location {
 // end.
 func ReadBars(tx *gorm.DB, ticker string, end basis.Date, cutoff time.Time, limit int) ([]model.Bar, error) {
 	rows, err := all[model.Bar](tx,
-		"SELECT DISTINCT ON (price_date) id, price_date, close FROM price_bars "+
+		"SELECT DISTINCT ON (price_date) id, price_date, open, high, low, close, volume FROM price_bars "+
 			"WHERE ticker = ? AND price_date <= ? AND fetched_at <= ? ORDER BY price_date DESC, revision DESC LIMIT ?",
 		strings.ToUpper(ticker), end, cutoff, limit)
 	if err != nil {

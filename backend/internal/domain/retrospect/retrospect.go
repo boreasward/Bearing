@@ -107,6 +107,7 @@ type Event struct {
 type Bar struct {
 	Date time.Time
 	plan.Bar
+	Volume int64 // only the context readings use it
 }
 
 // Tag is one deviation label of a plan.

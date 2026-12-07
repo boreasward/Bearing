@@ -143,4 +143,8 @@ type Bar struct {
 	ID        int64
 	PriceDate basis.Date
 	Close     decimal.Decimal
+	Open      decimal.Decimal
+	High      decimal.Decimal
+	Low       decimal.Decimal
+	Volume    int64
 }
