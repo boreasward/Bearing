@@ -1,0 +1,42 @@
+// Package portfolio is the service that owns the user's ledger and trade plans: the account, the ledger, plans, the
+// retrospect and the today page. It listens on loopback only and has no authentication of its own: the gateway is the
+// public entry.
+package portfolio
+
+import (
+	"net/http"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+
+	"github.com/boreasward/Bearing/backend/internal/platform/config"
+	"github.com/boreasward/Bearing/backend/internal/platform/pyapi"
+	"github.com/boreasward/Bearing/backend/internal/portfolio/handler"
+	"github.com/boreasward/Bearing/backend/internal/portfolio/service"
+)
+
+// Deps is what the service is built from. Now and Assistant are read once per request.
+type Deps struct {
+	DB        *gorm.DB
+	Now       func() time.Time
+	Assistant func() (config.Assistant, error)
+}
+
+// New builds the engine.
+func New(d Deps) *gin.Engine {
+	engine := gin.New()
+	engine.RedirectTrailingSlash = false
+	engine.RedirectFixedPath = false
+	engine.Use(gin.CustomRecovery(func(c *gin.Context, _ any) {
+		pyapi.Fail(c, pyapi.Internal)
+		c.Abort()
+	}))
+	h := &handler.Handler{DB: d.DB, Clock: service.Clock{Now: d.Now, Assistant: d.Assistant}}
+
+	engine.GET("/internal/healthz", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) })
+	engine.GET("/api/account", h.Account)
+	engine.GET("/api/ledger", h.Ledger)
+	engine.NoRoute(func(c *gin.Context) { c.JSON(http.StatusNotFound, gin.H{"detail": "Not Found"}) })
+	return engine
+}

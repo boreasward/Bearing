@@ -214,3 +214,15 @@ func TestDecMarshalsAsThePythonText(t *testing.T) {
 		t.Fatalf("%s %v", data, err)
 	}
 }
+
+// The expected texts are what Python's format(Decimal(x), "f") prints.
+func TestFixedIsPythonsPositionalFormat(t *testing.T) {
+	for in, want := range map[string]string{
+		"0.8": "0.8", "98.000000": "98.000000", "1E+3": "1000", "1E-7": "0.0000001", "-12.50": "-12.50", "0E+2": "0",
+		"0.00": "0.00", "5": "5", "-0.001": "-0.001",
+	} {
+		if got := basis.Fixed(basis.MustParse(in)); got != want {
+			t.Errorf("Fixed(%s) = %s, want %s", in, got, want)
+		}
+	}
+}

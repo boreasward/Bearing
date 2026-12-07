@@ -275,6 +275,25 @@ func Quantize(d decimal.Decimal, exp int32, mode Rounding) Dec {
 	return Dec{v: join(out, neg, exp), negZero: neg && out.Sign() == 0}
 }
 
+// Fixed is format(d, "f"): positional notation, never scientific, trailing zeros kept.
+func Fixed(d decimal.Decimal) string {
+	c, neg, exp := split(d)
+	out := c.String()
+	switch places := int(-exp); {
+	case places > 0:
+		if len(out) <= places {
+			out = strings.Repeat("0", places-len(out)+1) + out
+		}
+		out = out[:len(out)-places] + "." + out[len(out)-places:]
+	case c.Sign() != 0:
+		out += strings.Repeat("0", -places)
+	}
+	if neg {
+		return "-" + out
+	}
+	return out
+}
+
 // QuoQuantize is (a / b).quantize(Decimal(10) ** exp, rounding): the sign of a zero result follows the signs of the
 // operands, as in Python (0 / -2 → "-0.00").
 func QuoQuantize(a, b decimal.Decimal, exp int32, mode Rounding) (Dec, error) {

@@ -1,0 +1,73 @@
+package main
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"regexp"
+	"testing"
+	"time"
+
+	"gorm.io/gorm"
+
+	"github.com/boreasward/Bearing/backend/internal/platform/config"
+	"github.com/boreasward/Bearing/backend/internal/platform/contracttest"
+	"github.com/boreasward/Bearing/backend/internal/portfolio"
+)
+
+// served names the read endpoints this service answers; every exported snapshot of one of them is compared.
+var served = []*regexp.Regexp{
+	regexp.MustCompile(`^/api/account$`),
+	regexp.MustCompile(`^/api/ledger$`),
+}
+
+func engine(conn *gorm.DB) http.Handler {
+	return portfolio.New(portfolio.Deps{
+		DB:        conn,
+		Now:       func() time.Time { return contracttest.SeedNow },
+		Assistant: func() (config.Assistant, error) { return config.DefaultAssistant(), nil },
+	})
+}
+
+func compare(t *testing.T, conn *gorm.DB, dir string) {
+	t.Helper()
+	handler := engine(conn)
+	found := map[*regexp.Regexp]bool{}
+	for _, snap := range contracttest.Snapshots(t, dir) {
+		for _, path := range served {
+			if !path.MatchString(snap.Request.Path) {
+				continue
+			}
+			found[path] = true
+			t.Run(snap.Name, func(t *testing.T) {
+				recorder := httptest.NewRecorder()
+				handler.ServeHTTP(recorder, httptest.NewRequest(snap.Request.Method, snap.Target(), nil))
+				contracttest.AssertEquivalent(t, snap, recorder.Code, recorder.Body.Bytes())
+			})
+		}
+	}
+	for _, path := range served {
+		if !found[path] {
+			t.Errorf("no snapshot in %q for %s: nothing was compared", dir, path)
+		}
+	}
+}
+
+func TestSeededSnapshots(t *testing.T) { compare(t, contracttest.SeededDB(t), "") }
+
+func TestEmptyDatabaseSnapshots(t *testing.T) { compare(t, contracttest.EmptyDB(t), "empty") }
+
+func TestHealthz(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	engine(nil).ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/internal/healthz", nil))
+	if recorder.Code != http.StatusOK || recorder.Body.String() != `{"status":"ok"}` {
+		t.Fatalf("%d %s", recorder.Code, recorder.Body.String())
+	}
+}
+
+func TestUnknownPathIsNotFound(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	engine(nil).ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/nothing", nil))
+	if recorder.Code != http.StatusNotFound {
+		t.Fatalf("%d %s", recorder.Code, recorder.Body.String())
+	}
+}

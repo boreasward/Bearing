@@ -7,14 +7,22 @@
 - 跨领域读默认走归属服务的内部接口（经 `internal/clients/<服务>`）；确有必要直接读库的只读查询，必须在「跨领域直读」里登记，写明原因。
 - 迁移期间 Python 仍在写的表照常由 Python 写；某张表的写入切到 Go 时才在这里登记。
 
-第 0 期没有任何 Go 服务读写业务表，两张登记表为空。
+第 0 期没有任何 Go 服务读写业务表。第 1+2 期起 portfolio 与 research 服务开始读业务表（portfolio 同时写账本与计划表）。
 
 ## 写归属
 
 | 表 | 归属服务 | 说明 |
 | --- | --- | --- |
+| `v3_trades` | portfolio | 成交账本；迁移期 Python（聊天与页面工具）仍写 |
+| `v3_cash_flows` | portfolio | 出入金；同上 |
+| `v3_equity` | portfolio | 对账权益；同上 |
+| `v3_voids` | portfolio | 作废记录；同上 |
+| `v3_plans` | portfolio | 交易计划；迁移期 Python（每日事实任务、聊天工具）仍写 |
+| `v3_plan_events` | portfolio | 计划事件；同上 |
 
 ## 跨领域直读
 
 | 表 | 读取方 | 归属服务 | 原因 |
 | --- | --- | --- | --- |
+| `price_bars` | portfolio | marketdata | 日线收盘与拆股事件；marketdata 还没有读接口 |
+| `v3_runs` | portfolio | research | 定页面的交易日（最新一次成功运行），只取 `session` |
