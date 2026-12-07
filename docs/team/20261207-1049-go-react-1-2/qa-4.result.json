@@ -1,0 +1,1 @@
+{ "status": "pass", "summary": "70 条 AC 全部通过，AC-29 缺口已补齐，前端/Go/Python 全量与写对照本轮重跑通过；页面对照与部分手工实测沿用前几轮（代码未变）。另有一个前端用例偶发失败过一次，记为观察项。", "outputs": ["/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261207-1049-go-react-1-2/docs/team/20261207-1049-go-react-1-2/04-qa-4.md"] }

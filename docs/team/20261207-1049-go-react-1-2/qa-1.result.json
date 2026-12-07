@@ -1,0 +1,7 @@
+{
+  "status": "fail",
+  "summary": "70 条 AC 中 66 条通过，失败 AC-29（缺加载中与部分失败态的组件测试）、AC-41（Go 写出「数量 None 股」）、AC-45（未被读取的金样不让测试失败）、AC-54（四个错误码在页面显示英文代码）。AC-68 有保留：37 个只接受固定库名的 Python 用例未执行。",
+  "outputs": [
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261207-1049-go-react-1-2/docs/team/20261207-1049-go-react-1-2/04-qa-1.md"
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "status": "fail",
+  "summary": "70 条 AC 通过 69 条，失败 AC-29：还有 10 项数据块状态没有测试盯着（上两轮 QA 漏查，开发上一轮的清单已全部做完）。纯测试缺口，页面行为正确；可只补测试（复验脚本 .local/qa-3/ac29-mutate.cjs），或由用户豁免 AC-29。",
+  "outputs": [
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261207-1049-go-react-1-2/docs/team/20261207-1049-go-react-1-2/04-qa-3.md"
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "status": "done",
+  "summary": "写出第 1+2 期 PRD：12 条用户故事、70 条编号连续的验收标准（第 0 期遗留、服务与网关、GET 移植与快照、前端只读页面、写接口、金样、写操作对照、前端写操作、页面对照、约束与全量测试），并列出 9 条假设和 4 个待用户确认点。",
+  "outputs": [
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261207-1049-go-react-1-2/docs/team/20261207-1049-go-react-1-2/01-prd.md"
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "status": "done",
+  "summary": "QA 的 4 条失败项（AC-29、41、45、54）全部修复，另修了 seed.sql 导出偶发不一致（AC-24）；Go、前端、Python 离线、契约脚本与写对照通过。一次性库 pytest 1652 通过、37 error（夹具只认固定库名，本轮未建该库，Python 代码相对基准无改动）。",
+  "outputs": [
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261207-1049-go-react-1-2/docs/team/20261207-1049-go-react-1-2/03-coding-2.md"
+  ]
+}

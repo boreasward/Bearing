@@ -1,0 +1,7 @@
+{
+  "status": "done",
+  "summary": "QA 第 2 轮唯一失败项 AC-29 已处理：清单里的 17 个态和扫描另外找到的同类缺口都补了组件测试（只改前端测试，4 个提交）；前端 361、Go 272、Python 离线 1093 通过，Python 一次性库全量本轮未跑（Python 与后端无改动）。",
+  "outputs": [
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261207-1049-go-react-1-2/docs/team/20261207-1049-go-react-1-2/03-coding-3.md"
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "status": "done",
+  "summary": "写完架构设计与 26 个任务（AC-1 至 AC-70 全覆盖）：先修第 0 期遗留，网关改为精确模式路由，种子以 seed.sql 随快照导出并自检，执行侧纯函数进 domain 五个子包配金样，portfolio 与 research 经 clients 互调，写操作用导出期望加两库双跑对照，前端线与后端并行；取舍包括 /api/today 归 portfolio、校验错误串只比到 Python 源文件路径之前、关注页缺存量体检时过渡转交 Python。",
+  "outputs": [
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261207-1049-go-react-1-2/docs/team/20261207-1049-go-react-1-2/02-architecture.md",
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261207-1049-go-react-1-2/docs/team/20261207-1049-go-react-1-2/tasks.json"
+  ]
+}

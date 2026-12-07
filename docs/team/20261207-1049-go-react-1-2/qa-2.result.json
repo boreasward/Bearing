@@ -1,0 +1,7 @@
+{
+  "status": "fail",
+  "summary": "70 条 AC 中 69 条通过，AC-29 失败：17 个无数据/降级态没有任何组件测试（改掉文案后前端 317 个用例仍全过，属纯测试缺口，且是第 1 轮 QA 漏查的部分）。上一轮的 AC-41、45、54 已修好，Go、前端、Python、写对照与页面对照均通过。",
+  "outputs": [
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261207-1049-go-react-1-2/docs/team/20261207-1049-go-react-1-2/04-qa-2.md"
+  ]
+}

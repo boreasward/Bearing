@@ -1,0 +1,430 @@
+[
+  {
+    "id": "T1",
+    "title": "修第 0 期审查遗留四条（各带先红后绿的测试）：config 改用自写的 python-dotenv 规则解析器（不展开裸 $VAR、支持 ${VAR}/${VAR:-默认}、未加引号值里只有“空白+#”才是注释），只在需要默认值时才找仓库根；gateway.New 校验路由表每个去向都有代理，缺了返回含去向名的错误；代理遇 context.Canceled 静默返回不写 502；backend/README.md 写明 Python 鉴权变量在 load_dotenv 之前读取、不从 .env 取的差异",
+    "files": [
+      "backend/internal/platform/config/config.go",
+      "backend/internal/platform/config/config_test.go",
+      "backend/internal/platform/config/dotenv.go",
+      "backend/internal/platform/config/dotenv_test.go",
+      "backend/internal/gateway/gateway.go",
+      "backend/internal/gateway/proxy.go",
+      "backend/internal/gateway/gateway_test.go",
+      "backend/README.md"
+    ],
+    "ac": ["AC-1", "AC-2", "AC-3", "AC-4", "AC-5"]
+  },
+  {
+    "id": "T2",
+    "title": "网关路由表改为“方法+精确模式（{} 匹配一段）优先、最长前缀兜底”，按 02-architecture.md §3.1 的表把 6 个 GET 与 7 个 POST 指向 portfolio、8 个 GET 指向 research，其余照旧转 Python；config 追加 IA_PORTFOLIO_ADDR（127.0.0.1:8793）与 IA_RESEARCH_ADDR（127.0.0.1:8792）并据此建代理；测试用假 Go 上游与假 Python 上游逐条断言去向、同路径异方法（含 PUT /api/settings 到 Python）、尾斜杠与 HEAD 仍到 Python、Go 上游不可达返回 502 不回落；README 路由表与变量表更新",
+    "files": [
+      "backend/internal/gateway/routes.go",
+      "backend/internal/gateway/routes_test.go",
+      "backend/internal/gateway/gateway.go",
+      "backend/internal/gateway/gateway_test.go",
+      "backend/internal/platform/config/config.go",
+      "backend/internal/platform/config/config_test.go",
+      "backend/cmd/gateway/main.go",
+      "backend/README.md"
+    ],
+    "ac": ["AC-9", "AC-10", "AC-11", "AC-12", "AC-13", "AC-14", "AC-42"]
+  },
+  {
+    "id": "T3",
+    "title": "扩充 export_http.py：新增三个 group、week、plan_id、briefs/{session}、chats/{id}、chats/{id}/calls 及各接口 400/404 校验用例的快照（显式文件名 GET_<路径>__<标签>.json，已有 21 份不变）；新增 seed_sql.py 把种子写成确定性的 contracts/http/seed.sql（库时钟时间戳按序映射为 NOW+1s…、末尾 setval），并自检“全部迁移+seed.sql 还原后的快照与现场灌种子的快照相同”；导出空库快照集 contracts/http/empty/（冻结 data.calendar 的当前日期）；两次导出逐字相同；更新 contracts/README.md 的数量与清单",
+    "files": [
+      "scripts/contracts/export_http.py",
+      "scripts/contracts/seed_sql.py",
+      "scripts/contracts/test_export_http.py",
+      "scripts/contracts/test_seed_sql.py",
+      "contracts/http/seed.sql",
+      "contracts/http/GET_plans__group_holdings.json",
+      "contracts/http/GET_plans__group_pending.json",
+      "contracts/http/GET_plans__group_ended.json",
+      "contracts/http/GET_retrospect__week.json",
+      "contracts/http/GET_backtest_reference__plan_id.json",
+      "contracts/http/GET_briefs_2026-11-04.json",
+      "contracts/http/GET_chats_00000000-0000-4000-8000-000000000001.json",
+      "contracts/http/GET_chats_00000000-0000-4000-8000-000000000001_calls.json",
+      "contracts/http/empty/GET_today.json",
+      "contracts/README.md"
+    ],
+    "ac": ["AC-19", "AC-23", "AC-24", "AC-25", "AC-26"]
+  },
+  {
+    "id": "T4",
+    "title": "建两服务共用的基础：platform/pyapi（ok_or_error 错误信封与 NOT_FOUND_CODES、整句 invalid_argument、pydantic int_parsing/missing 的 400 文案到 \\n\\n 为止、保序解析对象请求体与 forward 的 unknown/missing_argument 检查顺序、Python isoformat 时间）；platform/contracttest（读快照、SeededDB=全部迁移+seed.sql、EmptyDB、JSON 等价比较与三种失败自检、金样读取）；platform/config/assistant.go 按 config.py 的键名、默认值与校验读 workbench/v3/backtest 段",
+    "files": [
+      "backend/internal/platform/pyapi/pyapi.go",
+      "backend/internal/platform/pyapi/body.go",
+      "backend/internal/platform/pyapi/isoformat.go",
+      "backend/internal/platform/pyapi/pyapi_test.go",
+      "backend/internal/platform/contracttest/contracttest.go",
+      "backend/internal/platform/contracttest/equivalent.go",
+      "backend/internal/platform/contracttest/seed.go",
+      "backend/internal/platform/contracttest/golden.go",
+      "backend/internal/platform/contracttest/contracttest_test.go",
+      "backend/internal/platform/config/assistant.go",
+      "backend/internal/platform/config/assistant_test.go"
+    ],
+    "ac": ["AC-20", "AC-21", "AC-22"]
+  },
+  {
+    "id": "T5",
+    "title": "移植执行侧纯函数一：domain/basis（拆股口径 factor_after/price_as_of/bars_as_of、Cent、core/texts 的 money/price/quantity_value 与 price_text、复现 str(Decimal) 的 PyString、28 位有效数字 ROUND_HALF_EVEN 的 Quo、FromJSONNumber、JSON 输出 PyString 的 Dec 类型）、domain/targets、domain/account（positions.build、ledger、sizing_snapshot、reconcile）；新增 export_golden.py（只做分发）与 golden_execution.py 导出 contracts/golden/{basis,targets,account}，Go 测试逐份断言；contracts/README.md 加金样一节",
+    "files": [
+      "backend/internal/domain/basis/basis.go",
+      "backend/internal/domain/basis/decimal.go",
+      "backend/internal/domain/basis/texts.go",
+      "backend/internal/domain/basis/basis_test.go",
+      "backend/internal/domain/targets/targets.go",
+      "backend/internal/domain/targets/targets_test.go",
+      "backend/internal/domain/account/positions.go",
+      "backend/internal/domain/account/account.go",
+      "backend/internal/domain/account/account_test.go",
+      "scripts/contracts/export_golden.py",
+      "scripts/contracts/golden_execution.py",
+      "scripts/contracts/test_export_golden.py",
+      "contracts/golden/basis/factor_after.json",
+      "contracts/golden/targets/signal_levels.json",
+      "contracts/golden/account/build.json",
+      "contracts/README.md"
+    ],
+    "ac": ["AC-20", "AC-43", "AC-44", "AC-45", "AC-46", "AC-47"]
+  },
+  {
+    "id": "T6",
+    "title": "移植执行侧纯函数二：domain/plan（plan_levels 的 rule_levels/validity/earnings_flags/size，plan_line 的 pending_check/holding_check/next_action/close_outcome/split_adjust/held_sessions/deviations）与交易日历副本 calendar.go（trading_days_between/add_trading_days/is_trading_day/last_completed_trading_day，文件头注明“合并时待去重→domain/calendar”）；golden_execution.py 追加 plan 模块金样，Go 测试逐份断言",
+    "files": [
+      "backend/internal/domain/plan/levels.go",
+      "backend/internal/domain/plan/line.go",
+      "backend/internal/domain/plan/calendar.go",
+      "backend/internal/domain/plan/plan_test.go",
+      "backend/internal/domain/plan/calendar_test.go",
+      "scripts/contracts/golden_execution.py",
+      "scripts/contracts/test_export_golden.py",
+      "contracts/golden/plan/next_action.json"
+    ],
+    "ac": ["AC-44", "AC-45", "AC-47"]
+  },
+  {
+    "id": "T7",
+    "title": "移植执行侧纯函数三：domain/retrospect（validity_window、touched_zone、deviation_tags、hypothetical（context 以函数参数传入）、plan_record、is_week_end、week_bounds、weekly_summary、rule_stats）；golden_execution.py 追加 retrospect 模块金样（hypothetical 的 context 用 Python 测试里的桩，金样记录桩的返回表），Go 测试逐份断言",
+    "files": [
+      "backend/internal/domain/retrospect/retrospect.go",
+      "backend/internal/domain/retrospect/weekly.go",
+      "backend/internal/domain/retrospect/retrospect_test.go",
+      "scripts/contracts/golden_execution.py",
+      "scripts/contracts/test_export_golden.py",
+      "contracts/golden/retrospect/plan_record.json"
+    ],
+    "ac": ["AC-44", "AC-45", "AC-47"]
+  },
+  {
+    "id": "T8",
+    "title": "建 portfolio 服务骨架与账户/账本读接口：cmd/portfolio（IA_PORTFOLIO_ADDR、只许回环、/internal/healthz、无库地址拒绝启动）、portfolio.New(Deps{DB,Now,Assistant,Research})、model 与 repository（v3_plans/v3_trades/v3_cash_flows/v3_equity/v3_voids、price_bars 的日线与拆股、v3_runs 最新成功运行）、service 的 web_env/account_view/exposure_row；GET /api/account 与 /api/ledger（拆分格式 400）；cmd/portfolio/contract_test.go 对 seed.sql 库与空库快照等价；OWNERSHIP.md 登记 price_bars、v3_runs 直读",
+    "files": [
+      "backend/cmd/portfolio/main.go",
+      "backend/cmd/portfolio/main_test.go",
+      "backend/cmd/portfolio/contract_test.go",
+      "backend/internal/portfolio/server.go",
+      "backend/internal/portfolio/handler/handler.go",
+      "backend/internal/portfolio/handler/account.go",
+      "backend/internal/portfolio/handler/ledger.go",
+      "backend/internal/portfolio/service/env.go",
+      "backend/internal/portfolio/service/account.go",
+      "backend/internal/portfolio/service/exposure.go",
+      "backend/internal/portfolio/service/service_test.go",
+      "backend/internal/portfolio/repository/plans.go",
+      "backend/internal/portfolio/repository/ledger.go",
+      "backend/internal/portfolio/repository/bars.go",
+      "backend/internal/portfolio/repository/runs.go",
+      "backend/internal/portfolio/model/model.go",
+      "backend/OWNERSHIP.md"
+    ],
+    "ac": ["AC-6", "AC-8", "AC-17", "AC-18", "AC-19", "AC-20", "AC-21"]
+  },
+  {
+    "id": "T9",
+    "title": "portfolio 计划读接口与内部接口：plan_card 与 plan_actions/actions_by_ticker 移植，GET /api/plans（group/limit 校验，整句 invalid_argument 400）与 /api/plans/{id}（含 events，unknown_plan 404，非整数段 int_parsing 400）；内部接口 /internal/plan-context、/internal/plans/{id}/card、/internal/plans/{id}；新建 internal/clients/portfolio（Client 接口与 HTTP 实现），客户端对 httptest 上的真实引擎测试；快照测试覆盖三个 group 与校验用例",
+    "files": [
+      "backend/internal/portfolio/handler/plans.go",
+      "backend/internal/portfolio/handler/internal.go",
+      "backend/internal/portfolio/service/plancard.go",
+      "backend/internal/portfolio/service/actions.go",
+      "backend/internal/portfolio/server.go",
+      "backend/internal/portfolio/repository/plans.go",
+      "backend/internal/clients/portfolio/client.go",
+      "backend/internal/clients/portfolio/types.go",
+      "backend/internal/clients/portfolio/client_test.go",
+      "backend/cmd/portfolio/contract_test.go"
+    ],
+    "ac": ["AC-7", "AC-15", "AC-16", "AC-21"]
+  },
+  {
+    "id": "T10",
+    "title": "建 research 服务骨架与关注/信号统计/市场/任务记录读接口：cmd/research（IA_RESEARCH_ADDR、回环、healthz）、research.New(Deps{DB,Now,Assistant,Portfolio,PythonUpstream})、internal/research/view 用自己的查询结构移植 watchlist overview/detail、signal_stats、signals_today、market+watch_rows、runs_with_briefs 与 next_run_at；关注页任一股票缺存量体检时整请求转交 Python（测试覆盖转交与不转交）；内部接口 /internal/signals/today 与新建 internal/clients/research；cmd/research/contract_test.go 同时起 portfolio 引擎做快照等价；OWNERSHIP.md 登记 v3_briefs 直读",
+    "files": [
+      "backend/cmd/research/main.go",
+      "backend/cmd/research/main_test.go",
+      "backend/cmd/research/contract_test.go",
+      "backend/internal/research/server.go",
+      "backend/internal/research/handler/handler.go",
+      "backend/internal/research/handler/watchlist.go",
+      "backend/internal/research/handler/signals.go",
+      "backend/internal/research/handler/market.go",
+      "backend/internal/research/handler/runs.go",
+      "backend/internal/research/handler/internal.go",
+      "backend/internal/research/handler/fallback.go",
+      "backend/internal/research/handler/handler_test.go",
+      "backend/internal/research/view/session.go",
+      "backend/internal/research/view/watchlist.go",
+      "backend/internal/research/view/signals.go",
+      "backend/internal/research/view/market.go",
+      "backend/internal/research/view/runs.go",
+      "backend/internal/research/view/texts.go",
+      "backend/internal/research/view/view_test.go",
+      "backend/internal/clients/research/client.go",
+      "backend/internal/clients/research/client_test.go",
+      "backend/OWNERSHIP.md"
+    ],
+    "ac": ["AC-6", "AC-7", "AC-8", "AC-18", "AC-19", "AC-21"]
+  },
+  {
+    "id": "T11",
+    "title": "research 回测三接口：view 移植 facts/backtest_view（visible_run、backtest_view、reference_of、plan_reference（计划行经 clients/portfolio.Plan）、ticker_history）与回测统计 pick 副本（文件头注明合并时待去重），GET /api/backtest、/api/backtest/reference（plan_id 与 kind 二选一校验、unknown_plan 404）、/api/backtest/history（缺 ticker 400）；无运行记录退到最近已收盘交易日；快照测试含 seed 与空库",
+    "files": [
+      "backend/internal/research/view/backtest.go",
+      "backend/internal/research/view/backtest_stats.go",
+      "backend/internal/research/view/backtest_test.go",
+      "backend/internal/research/handler/backtest.go",
+      "backend/internal/research/server.go",
+      "backend/cmd/research/contract_test.go"
+    ],
+    "ac": ["AC-18", "AC-19", "AC-21"]
+  },
+  {
+    "id": "T12",
+    "title": "portfolio 复盘读接口：internal/portfolio/analysis 写分析侧副本（signals_on、signal_reason、swing_low_since/swing_points、atr14、体检价位与 LEVEL_TEXT，文件头注明合并时待去重，单测照搬 Python 用例）；service 移植 facts/retrospect（records、_asof_ledger、weekly_view、week_end_of、retrospect_view），repository 直读 v3_signals/v3_candidates/watchlist_items；GET /api/retrospect（limit、week 校验，无运行退到最近已收盘交易日）；快照测试；OWNERSHIP.md 登记三张表直读",
+    "files": [
+      "backend/internal/portfolio/analysis/signals.go",
+      "backend/internal/portfolio/analysis/swings.go",
+      "backend/internal/portfolio/analysis/atr.go",
+      "backend/internal/portfolio/analysis/levels.go",
+      "backend/internal/portfolio/analysis/analysis_test.go",
+      "backend/internal/portfolio/service/retrospect.go",
+      "backend/internal/portfolio/repository/research_reads.go",
+      "backend/internal/portfolio/handler/retrospect.go",
+      "backend/internal/portfolio/server.go",
+      "backend/cmd/portfolio/contract_test.go",
+      "backend/OWNERSHIP.md"
+    ],
+    "ac": ["AC-18", "AC-19", "AC-21", "AC-47"]
+  },
+  {
+    "id": "T13",
+    "title": "portfolio 的 GET /api/today：today_actions、counts、账户条（money_value 取到分、exposure）与经 clients/research.SignalsToday 取的当天信号；无运行记录时 session 为 null、actions/signals 为空且不调 research；research 不可达返回 502；快照测试（seed 与空库，同时起 research 引擎）；OWNERSHIP.md 登记 /api/today 归 portfolio",
+    "files": [
+      "backend/internal/portfolio/handler/today.go",
+      "backend/internal/portfolio/service/today.go",
+      "backend/internal/portfolio/server.go",
+      "backend/cmd/portfolio/main.go",
+      "backend/cmd/portfolio/contract_test.go",
+      "backend/OWNERSHIP.md"
+    ],
+    "ac": ["AC-11", "AC-18", "AC-19", "AC-21"]
+  },
+  {
+    "id": "T14",
+    "title": "portfolio 写接口一（每个一个 gorm 事务）：POST /api/cash-flows（四种 kind、adjustment 可带符号、唯一有效期初）、/api/reconcile（写 v3_equity 并返回差额）、/api/voids（kind 与整数 target_id 校验、作废成交后验证持仓并必要时取消/平仓计划）、/api/plans/{id}/stop-order|raise-stop|cancel；按 web_env→键检查→参数校验→预览/事务的顺序，request_id 幂等，错误码与错误体逐字同 Python；每接口成功与报错测试、触发器注入的回滚测试；OWNERSHIP.md 登记六张写入表归 portfolio",
+    "files": [
+      "backend/internal/portfolio/handler/writes.go",
+      "backend/internal/portfolio/handler/writes_test.go",
+      "backend/internal/portfolio/service/args.go",
+      "backend/internal/portfolio/service/ledgerwrite.go",
+      "backend/internal/portfolio/service/planwrite.go",
+      "backend/internal/portfolio/service/write_test.go",
+      "backend/internal/portfolio/repository/writes.go",
+      "backend/internal/portfolio/server.go",
+      "backend/OWNERSHIP.md"
+    ],
+    "ac": ["AC-35", "AC-36", "AC-37", "AC-39", "AC-40", "AC-41"]
+  },
+  {
+    "id": "T15",
+    "title": "portfolio 写接口二 POST /api/trades：移植 record_trade 与 _respond/_adopt（用 analysis 副本的 ATR 与体检价位、targets.AdoptedTargets）/_partial_sell/_record_over_cap/close_outcome，买入关联/补录/加仓、卖出推进到平仓、买入返回止损单指令，卖超持仓 position_invalid、plan_ticker_mismatch 等错误逐字同 Python；request_id 重放不重复推进；成功、报错与回滚测试",
+    "files": [
+      "backend/internal/portfolio/service/trade.go",
+      "backend/internal/portfolio/service/trade_test.go",
+      "backend/internal/portfolio/handler/trades.go",
+      "backend/internal/portfolio/handler/trades_test.go",
+      "backend/internal/portfolio/repository/writes.go",
+      "backend/internal/portfolio/server.go"
+    ],
+    "ac": ["AC-35", "AC-36", "AC-37", "AC-38"]
+  },
+  {
+    "id": "T16",
+    "title": "写操作对照：手写 contracts/writes/sequence.json（7 个接口各≥1 成功≥1 报错、一次 request_id 重放、一次未 confirmed 预览、买入后卖出到平仓、出入金后作废，时间字段全部显式）；write_parity.py export 用 Python 在临时 schema 上跑序列导出 expected.json（响应+六张写入表去 id 与 now() 时间戳），compare 自建 p12_parity_py/p12_parity_go 两库让 Python 与 portfolio 进程各跑一遍并逐表比对、只接受本机 55433、结束删库；Go 测试 TestWriteSequenceMatchesPython 重放序列对 expected.json；contracts/README.md 加一节",
+    "files": [
+      "contracts/writes/sequence.json",
+      "contracts/writes/expected.json",
+      "scripts/contracts/write_parity.py",
+      "scripts/contracts/test_write_parity.py",
+      "backend/internal/portfolio/writeparity_test.go",
+      "contracts/README.md"
+    ],
+    "ac": ["AC-48", "AC-49", "AC-50", "AC-51"]
+  },
+  {
+    "id": "T17",
+    "title": "前端通用层与领域原语：按 docs/design-system.md 组件清单用 shadcn/ui（只加需要的 @radix-ui/react-* 依赖，颜色只用现有令牌、无裸 <button>）实现 badge/card/dialog/sheet/select/popover/tooltip/tabs/collapsible/alert/skeleton/separator/input/textarea/label/table/sonner，以及 StatusPill、DataBlock 五态、PageHeader、Section、MetricValue、PlanLevels、CutoffTime、SampleSize、ConfirmDialog、DataTable、TabNav、Field 等领域原语与 lib/status.ts；组件画廊 routes/UiGallery.tsx，测试断言画廊组件与清单名字一一对应，设计守护保持通过",
+    "files": [
+      "frontend/package.json",
+      "frontend/package-lock.json",
+      "frontend/src/components/ui/dialog.tsx",
+      "frontend/src/components/ui/sheet.tsx",
+      "frontend/src/components/ui/select.tsx",
+      "frontend/src/components/ui/tooltip.tsx",
+      "frontend/src/components/domain/StatusPill.tsx",
+      "frontend/src/components/domain/DataBlock.tsx",
+      "frontend/src/components/domain/ConfirmDialog.tsx",
+      "frontend/src/components/domain/DataTable.tsx",
+      "frontend/src/components/domain/domain.test.tsx",
+      "frontend/src/lib/status.ts",
+      "frontend/src/routes/UiGallery.tsx",
+      "frontend/src/routes/UiGallery.test.tsx"
+    ],
+    "ac": ["AC-32", "AC-33"]
+  },
+  {
+    "id": "T18",
+    "title": "前端壳、路由与接口层：lib/router.ts 逐字移植 parseHash/hrefOf 并照搬 web 的路由用例；App.tsx 用 HashRouter+单一 * 路由分发页面与 #_ui；shell（LeftRail、TopBar、Drawer、SegmentSwitch、QuickEntries、ChatList）入口、顺序、文案、主题切换与窄屏抽屉同 web；移植 lib/format.ts 与 lib/markdown.ts；api/types.ts 写全部 GET 与写接口类型，api/queries.ts 写全部查询 hook 与写后失效表，api/mutations.ts 写两步提交；test/fixtures.ts 读 contracts/http；测试断言不硬编码 8792/8793",
+    "files": [
+      "frontend/src/lib/router.ts",
+      "frontend/src/lib/router.test.ts",
+      "frontend/src/lib/format.ts",
+      "frontend/src/lib/format.test.ts",
+      "frontend/src/lib/markdown.ts",
+      "frontend/src/App.tsx",
+      "frontend/src/App.test.tsx",
+      "frontend/src/shell/Shell.tsx",
+      "frontend/src/shell/LeftRail.tsx",
+      "frontend/src/shell/TopBar.tsx",
+      "frontend/src/shell/Drawer.tsx",
+      "frontend/src/shell/ChatList.tsx",
+      "frontend/src/shell/shell.test.tsx",
+      "frontend/src/api/types.ts",
+      "frontend/src/api/queries.ts",
+      "frontend/src/api/mutations.ts",
+      "frontend/src/api/api.test.ts",
+      "frontend/src/test/fixtures.ts"
+    ],
+    "ac": ["AC-27", "AC-28", "AC-33", "AC-34"]
+  },
+  {
+    "id": "T19",
+    "title": "前端今日、计划（三个 group 切换、详情含事件时间线/止损单状态/下一步操作）、账户（只读：总览、持仓、仓位占比、近期账本）页面：每个数据块覆盖 web 里有的五态，组件测试用 contracts/http 快照与错误夹具渲染并断言关键数值与文案；只动 features/today、features/plans、features/account",
+    "files": [
+      "frontend/src/features/today/TodayPage.tsx",
+      "frontend/src/features/today/TodayActions.tsx",
+      "frontend/src/features/today/today.test.tsx",
+      "frontend/src/features/plans/PlansPage.tsx",
+      "frontend/src/features/plans/PlanCard.tsx",
+      "frontend/src/features/plans/PlanDetail.tsx",
+      "frontend/src/features/plans/plans.test.tsx",
+      "frontend/src/features/account/AccountPage.tsx",
+      "frontend/src/features/account/account.test.tsx"
+    ],
+    "ac": ["AC-29", "AC-30", "AC-33"]
+  },
+  {
+    "id": "T20",
+    "title": "前端关注列表与个股页（体检卡、计划参照、信号统计）、市场、复盘（含按周查看）、回测（总览、参照、历史）、任务（运行记录）页面：五态与快照夹具组件测试，断言关键数值与文案；只动 features/watch、market、retrospect、backtest、jobs",
+    "files": [
+      "frontend/src/features/watch/WatchPage.tsx",
+      "frontend/src/features/watch/CheckupCard.tsx",
+      "frontend/src/features/watch/watch.test.tsx",
+      "frontend/src/features/market/MarketPage.tsx",
+      "frontend/src/features/market/market.test.tsx",
+      "frontend/src/features/retrospect/RetrospectPage.tsx",
+      "frontend/src/features/retrospect/retrospect.test.tsx",
+      "frontend/src/features/backtest/BacktestPage.tsx",
+      "frontend/src/features/backtest/backtest.test.tsx",
+      "frontend/src/features/jobs/JobsPage.tsx",
+      "frontend/src/features/jobs/jobs.test.tsx"
+    ],
+    "ac": ["AC-29", "AC-30", "AC-33"]
+  },
+  {
+    "id": "T21",
+    "title": "前端对话历史（只读：对话列表、对话详情、工具调用列表，没有发消息与取消入口）与设置页（只读：设置值与可选项），请求走 /api/chats*、/api/settings*（经网关到 Python）；用 chats/{id}、chats/{id}/calls、settings、settings/options 快照做组件测试；只动 features/chat、features/settings",
+    "files": [
+      "frontend/src/features/chat/ChatPage.tsx",
+      "frontend/src/features/chat/ChatTurns.tsx",
+      "frontend/src/features/chat/ToolCalls.tsx",
+      "frontend/src/features/chat/chat.test.tsx",
+      "frontend/src/features/settings/SettingsView.tsx",
+      "frontend/src/features/settings/settings.test.tsx"
+    ],
+    "ac": ["AC-29", "AC-31", "AC-33"]
+  },
+  {
+    "id": "T22",
+    "title": "前端写操作：TradeForm/CashFlowForm/ReconcileForm 字段、校验、默认值同 web，先发无 confirmed 请求取预览、ConfirmDialog 确认后同一 request_id 带 confirmed:true 提交；账本记录上发起作废（确认前不发写请求）；计划卡片与今日操作里的止损单确认、上移止损、取消计划；400/404/网络失败的错误提示与保留表单；写后按失效表重取；提交中禁用、双击只发一次；组件测试逐条覆盖",
+    "files": [
+      "frontend/src/features/writes/TradeForm.tsx",
+      "frontend/src/features/writes/CashFlowForm.tsx",
+      "frontend/src/features/writes/ReconcileForm.tsx",
+      "frontend/src/features/writes/VoidDialog.tsx",
+      "frontend/src/features/writes/PlanActions.tsx",
+      "frontend/src/features/writes/writes.test.tsx",
+      "frontend/src/features/today/TodayActions.tsx",
+      "frontend/src/features/plans/PlanCard.tsx",
+      "frontend/src/features/account/AccountPage.tsx"
+    ],
+    "ac": ["AC-52", "AC-53", "AC-54", "AC-55", "AC-57"]
+  },
+  {
+    "id": "T23",
+    "title": "前端设置面板：字段与交互同 web/src/lib/home/SettingsSheet.svelte，打开时取 /api/settings 与 /api/settings/options，提交 PUT /api/settings，成功提示并刷新、失败显示错误、提交中禁用；用接口契约夹具测试成功与失败",
+    "files": [
+      "frontend/src/features/settings/SettingsSheet.tsx",
+      "frontend/src/features/settings/SettingsSheet.test.tsx",
+      "frontend/src/features/settings/SettingsView.tsx"
+    ],
+    "ac": ["AC-56"]
+  },
+  {
+    "id": "T24",
+    "title": "收尾一：backend/scripts/dev.sh 起 gateway/marketdata/research/portfolio（8790–8793），起完自检 /healthz、一个已移植 GET、一个转 Python 的路径，任一起不来返回非零并清掉已起子进程，Ctrl-C 一起退出；文档同提交更新 backend/README.md、OWNERSHIP.md 核对、frontend/README.md、contracts/README.md、docs/getting-started.md、docs/roadmap.md 第 12 步状态与 docs/README.md 索引（图用 mermaid）",
+    "files": [
+      "backend/scripts/dev.sh",
+      "backend/README.md",
+      "backend/OWNERSHIP.md",
+      "frontend/README.md",
+      "contracts/README.md",
+      "docs/getting-started.md",
+      "docs/roadmap.md",
+      "docs/README.md"
+    ],
+    "ac": ["AC-64", "AC-65"]
+  },
+  {
+    "id": "T25",
+    "title": "收尾二·页面对照：写 frontend/scripts/page-parity.mjs（系统 Chrome 无头 --dump-dom + jsdom 取文本，按页比较数字多重集合与文字片段），在自建 p12_pages 库上起 Python 页面服务 8798 与 Go 四服务（经网关 8790），逐页对照 today/account/market/plans+详情/watch+个股/retrospect/backtest/jobs/对话历史/设置，差异逐条修掉或写明原因；运行前后表行数一致；记录写入运行文档，产物放 .local/，结束删除 p12_pages",
+    "files": [
+      "frontend/scripts/page-parity.mjs",
+      "docs/team/20261207-1049-go-react-1-2/page-parity.md"
+    ],
+    "ac": ["AC-58", "AC-59"]
+  },
+  {
+    "id": "T26",
+    "title": "收尾三：先记 Python 基线通过数，再跑三套全量（go vet+go test 设一次性库变量且无 DB 测试 skip、npm test && npm run build、Python 离线与一次性库全量 pytest），核查 git diff 不含第 3 期路径、Python 业务代码、web/ 源码、migrations/，archtest 通过且未改，运行目录只有文档，自建 p12_* 库已删；做一次全量代码审查并修复；把结果与“合并时待去重/待处理”清单写进运行文档",
+    "files": [
+      "docs/team/20261207-1049-go-react-1-2/final-verification.md"
+    ],
+    "ac": ["AC-60", "AC-61", "AC-62", "AC-63", "AC-66", "AC-67", "AC-68", "AC-69", "AC-70"]
+  }
+]
