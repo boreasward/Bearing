@@ -1,0 +1,1 @@
+{"case": "rules.empty_bars", "input": {"bars": [], "signal_date": "2026-10-22"}, "output": "missing_signal_bar", "source": "investment_assistant.analysis.rules.precondition"}

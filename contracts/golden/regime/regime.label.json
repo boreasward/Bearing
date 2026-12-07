@@ -1,0 +1,14 @@
+{
+ "case": "regime.label",
+ "input": [
+  {"eligible_200": 19, "pct_200": 0.9, "pct_50": 0.9},
+  {"eligible_200": 20, "pct_200": 0.6, "pct_50": 0.5},
+  {"eligible_200": 20, "pct_200": 0.6, "pct_50": 0.49},
+  {"eligible_200": 25, "pct_200": 0.39, "pct_50": 0.29},
+  {"eligible_200": 25, "pct_200": 0.39, "pct_50": 0.3},
+  {"eligible_200": 25, "pct_200": 0.4, "pct_50": 0.1},
+  {"eligible_200": 40, "pct_200": 0.59, "pct_50": 0.8}
+ ],
+ "output": ["insufficient", "risk_on", "neutral", "risk_off", "neutral", "neutral", "neutral"],
+ "source": "investment_assistant.analysis.regime.label"
+}
