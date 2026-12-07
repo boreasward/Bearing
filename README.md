@@ -27,7 +27,7 @@ flowchart LR
   M["marketdata :8791（Go，只有健康检查）"]
 ```
 
-第 0 期（地基与闸门，2026-12-06 代码与测试落地）交付了 `ia migrate`、`gateway`、`marketdata` 骨架、React 空壳和 [contracts/](contracts/README.md) 里的对照标准答案。**go-yfinance 对照闸门未通过**：只有复权收盘价对不上，原因是 Yahoo 的返回值自身在抖动，见 [对照记录](docs/operations/go-yfinance-parity.md)；裁决之前不开始写 Go 的采集。入口：[backend](backend/README.md)、[frontend](frontend/README.md)、[迁移设计](docs/specs/2026-12-05-go-react-migration-design.md)。
+第 0 期（地基与闸门，2026-12-06 代码与测试落地）交付了 `ia migrate`、`gateway`、`marketdata` 骨架、React 空壳和 [contracts/](contracts/README.md) 里的对照标准答案。**go-yfinance 对照闸门已通过**：Yahoo 的复权收盘价每次返回都在抖动（现有 Python 链路对自己也对不上），经裁决只有复权收盘价按相对容差 5e-6 比较、其余逐位相等，见 [对照记录](docs/operations/go-yfinance-parity.md)；第 3 期的采集可以开工。入口：[backend](backend/README.md)、[frontend](frontend/README.md)、[迁移设计](docs/specs/2026-12-05-go-react-migration-design.md)。
 
 ## 快速开始
 

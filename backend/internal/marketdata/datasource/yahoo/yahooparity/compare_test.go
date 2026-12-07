@@ -58,7 +58,7 @@ func TestCompareBarsAcceptsTheSameData(t *testing.T) {
 	}
 }
 
-// Every kind of mismatch is reported: the comparison has no tolerance and nothing can be left out.
+// Every kind of mismatch is reported. Only adj_close has a tolerance (AdjCloseTolerance); every other field is compared exactly.
 func TestCompareBarsReportsEveryKindOfDifference(t *testing.T) {
 	bump := func(value *decimal.Decimal, by string) { *value = value.Add(decimal.RequireFromString(by)) }
 	cases := []struct {
@@ -82,8 +82,8 @@ func TestCompareBarsReportsEveryKindOfDifference(t *testing.T) {
 			bump(&b[1].Close, "0.000001")
 			return b, s
 		}, "2024-06-10 close"},
-		{"adjusted close off by a millionth", func(b []yahoo.Bar, s []time.Time) ([]yahoo.Bar, []time.Time) {
-			bump(&b[1].AdjClose, "0.000001")
+		{"adjusted close off by more than the tolerance", func(b []yahoo.Bar, s []time.Time) ([]yahoo.Bar, []time.Time) {
+			bump(&b[1].AdjClose, "0.0013")
 			return b, s
 		}, "2024-06-10 adj_close"},
 		{"a seventh decimal is not rounded away", func(b []yahoo.Bar, s []time.Time) ([]yahoo.Bar, []time.Time) {
@@ -108,6 +108,57 @@ func TestCompareBarsReportsEveryKindOfDifference(t *testing.T) {
 		diffs := CompareBars(reference(), bars, skipped)
 		if len(diffs) != 1 || diffs[0].Ticker != "NVDA" || diffs[0].Date+" "+diffs[0].Field != c.want || diffs[0].Want == diffs[0].Got {
 			t.Errorf("%s: diffs = %+v, want one for %s", c.name, diffs, c.want)
+		}
+	}
+}
+
+// Yahoo's adjusted close differs by float32-sized amounts between two requests for the same range (even for the
+// Python chain against itself), so adj_close is compared with a relative tolerance and nothing else is.
+func TestAdjCloseToleranceIsRelativeAndInclusive(t *testing.T) {
+	if AdjCloseTolerance != "0.000005" {
+		t.Fatalf("AdjCloseTolerance = %s, want the agreed 5e-6", AdjCloseTolerance)
+	}
+	if !decimal.RequireFromString(AdjCloseTolerance).Equal(decimal.RequireFromString(tolerancePretty)) {
+		t.Errorf("tolerancePretty %s is not AdjCloseTolerance %s", tolerancePretty, AdjCloseTolerance)
+	}
+	for _, c := range []struct {
+		name, want, got string
+		ok              bool
+	}{
+		{"identical", "121.790001", "121.790001", true},
+		{"below the tolerance", "121.790001", "121.790500", true},
+		{"below, other direction", "121.790001", "121.789500", true},
+		{"exactly the tolerance", "100.000000", "100.000500", true},
+		{"exactly the tolerance, other direction", "100.000000", "99.999500", true},
+		{"just above the tolerance", "100.000000", "100.000501", false},
+		{"just above, other direction", "100.000000", "99.999499", false},
+		{"relative, not absolute: a cheap stock", "2.000000", "2.000020", false},
+		{"relative, not absolute: an expensive stock", "5000.000000", "5000.020000", true},
+		{"a tiny price wrong in the sixth place", "0.000100", "0.000101", false},
+	} {
+		ref := reference()
+		ref.Bars[1].AdjClose = c.want
+		bars, skipped := matching()
+		bars[1].AdjClose = decimal.RequireFromString(c.got)
+		diffs := CompareBars(ref, bars, skipped)
+		if c.ok && len(diffs) != 0 {
+			t.Errorf("%s: want %s got %s: diffs = %+v, want none", c.name, c.want, c.got, diffs)
+		}
+		if !c.ok && (len(diffs) != 1 || diffs[0].Field != "adj_close" || diffs[0].Want != c.want || diffs[0].Got != c.got) {
+			t.Errorf("%s: want %s got %s: diffs = %+v, want one adj_close diff carrying both values", c.name, c.want, c.got, diffs)
+		}
+	}
+}
+
+// The tolerance belongs to adj_close alone: a difference that small in any other field is still a diff.
+func TestToleranceDoesNotApplyToOtherFields(t *testing.T) {
+	for _, name := range []string{"open", "high", "low", "close"} {
+		bars, skipped := matching()
+		field := map[string]*decimal.Decimal{"open": &bars[1].Open, "high": &bars[1].High, "low": &bars[1].Low, "close": &bars[1].Close}[name]
+		*field = field.Add(decimal.RequireFromString("0.0001"))
+		diffs := CompareBars(reference(), bars, skipped)
+		if len(diffs) != 1 || diffs[0].Field != name {
+			t.Errorf("%s off by 0.0001: diffs = %+v, want one for %s", name, diffs, name)
 		}
 	}
 }
@@ -318,7 +369,7 @@ func TestRunPassesWhenEverythingMatches(t *testing.T) {
 		t.Errorf("concurrent = %+v", c)
 	}
 	text := RenderMarkdown(report)
-	for _, want := range []string{"结论：通过", "| NVDA | 2 | 2 | 1 | 1 | 0 |", "| AAPL | 2027-01-28 | 2027-01-28 |", "429 次数：1", "ZZZZNOTREAL", "ErrEmpty"} {
+	for _, want := range []string{"结论：通过", "日线口径：adj_close 相对容差 5e-6（含），其余字段逐位相等", "| NVDA | 2 | 2 | 1 | 1 | 0 |", "| AAPL | 2027-01-28 | 2027-01-28 |", "429 次数：1", "ZZZZNOTREAL", "ErrEmpty"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("report lacks %q:\n%s", want, text)
 		}

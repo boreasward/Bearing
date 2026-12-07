@@ -357,6 +357,7 @@ func RenderMarkdown(r Report) string {
 	line("运行时间：%s；代理：%s", r.RanAt.UTC().Format(time.RFC3339), orNone(r.Proxy))
 
 	line("\n### 日线\n")
+	line("日线口径：adj_close 相对容差 %s（含），其余字段逐位相等\n", tolerancePretty)
 	table("股票", "Python 交易日", "Go 交易日", "Python 跳过", "Go 跳过", "差异数", "结果", "区间", "单只耗时", "参照导出时间")
 	for _, x := range r.Bars {
 		row(x.Ticker, x.WantDays, x.GotDays, x.WantSkipped, x.GotSkipped, len(x.Diffs),

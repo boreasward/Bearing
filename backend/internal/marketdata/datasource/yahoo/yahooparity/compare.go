@@ -159,7 +159,33 @@ func rowOf(bar yahoo.Bar) BarRow {
 	}
 }
 
-// CompareBars compares every field of every day as text, then the sets of trading days and of skipped days.
+// AdjCloseTolerance is the largest relative difference (|got-want| / |want|, inclusive) accepted for adj_close, and
+// for no other field. Yahoo returns a slightly different adjusted close on every request for the same range
+// (float32-sized jitter, up to about 1.6e-6 here, also between two runs of the Python chain), so exact equality
+// cannot hold; 5e-6 leaves a margin of three over what was measured. See docs/operations/go-yfinance-parity.md.
+const AdjCloseTolerance = "0.000005"
+
+var adjCloseTolerance = decimal.RequireFromString(AdjCloseTolerance)
+
+// tolerancePretty is AdjCloseTolerance as the report prints it; a test keeps the two in step.
+const tolerancePretty = "5e-6"
+
+// adjCloseWithin reports whether got is within AdjCloseTolerance of want. Text that is not a number never is,
+// unless the two texts are identical.
+func adjCloseWithin(want, got string) bool {
+	if want == got {
+		return true
+	}
+	w, werr := decimal.NewFromString(want)
+	g, gerr := decimal.NewFromString(got)
+	if werr != nil || gerr != nil {
+		return false
+	}
+	return g.Sub(w).Abs().LessThanOrEqual(w.Abs().Mul(adjCloseTolerance))
+}
+
+// CompareBars compares every field of every day (all exactly, except adj_close within AdjCloseTolerance), then the
+// sets of trading days and of skipped days.
 func CompareBars(ref BarsRef, got []yahoo.Bar, skipped []time.Time) []Diff {
 	var diffs []Diff
 	add := func(date, field, want, have string) {
@@ -182,7 +208,11 @@ func CompareBars(ref BarsRef, got []yahoo.Bar, skipped []time.Time) []Diff {
 		delete(days, want.Date)
 		haveFields := fields(have)
 		for i, field := range fields(want) {
-			if field[1] != haveFields[i][1] {
+			same := field[1] == haveFields[i][1]
+			if field[0] == "adj_close" {
+				same = adjCloseWithin(field[1], haveFields[i][1])
+			}
+			if !same {
 				add(want.Date, field[0], field[1], haveFields[i][1])
 			}
 		}

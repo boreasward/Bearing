@@ -2,17 +2,19 @@
 
 ## 闸门结论
 
-**（b）有对不上的项：日线的复权收盘价 `adj_close`。** NVDA、AAPL、KO 三只在 6 位小数上有大量日期不相等（ARM 完全一致）。其余全部一致：交易日集合、跳过日期、开高低收、成交量、拆股系数、财报日、资讯、异常种类，经本机代理可用。
+**（a）通过，口径是用户裁决的办法 A：`adj_close` 按相对容差 5e-6 比较，其余字段仍逐位相等。**
 
-差异不是 go-yfinance 或 Go 封装造成的：**Yahoo 返回的复权收盘价本身每次请求都在抖动，现有的 Python 生产链路紧接着请求两次，同样对不上自己**（见下一节）。按验收标准，比对没有放宽（没有加容差、没有删股票 / 日期 / 字段、没有把失败改成跳过），第 3 期的采集不应开工，等用户裁决。
+最初按逐位相等比较时，只有日线的复权收盘价 `adj_close` 对不上（NVDA、AAPL、KO；ARM 完全一致）。原因不在 go-yfinance 或 Go 封装：**Yahoo 返回的复权收盘价本身每次请求都在抖动，现有的 Python 生产链路紧接着请求两次，同样对不上自己**（见下一节）。当时按验收标准没有放宽比对，把四个处理办法交给用户；用户在 2026-12-07 选了办法 A（见「裁决」一节）。
 
 | 项 | 结果 |
 | --- | --- |
-| 日线（AC-27） | **失败**，只有 `adj_close` 一个字段 |
+| 日线（AC-27） | 通过：交易日集合、跳过日期、开高低收、成交量、拆股系数逐位相等，`adj_close` 在相对容差 5e-6 内；裁决后连续三次联网重跑都是 0 处差异 |
 | 财报日（AC-28） | 通过，10 只全部相同 |
 | 资讯（AC-29） | 通过，10 只都取到且条数达标 |
 | 异常（AC-30） | 通过，无效代码与空区间都是 `ErrEmpty` |
 | 经代理（AC-31） | 可用；并发 4 取 10 只全部成功，429 次数 0 |
+
+容差只用在 `adj_close` 一个字段上，由 `yahooparity.AdjCloseTolerance` 定义，`TestAdjCloseToleranceIsRelativeAndInclusive` 与 `TestToleranceDoesNotApplyToOtherFields` 锁定边界（含边界、相对而非绝对、其他字段不受影响）。代价与以前说的一样：复权价小于百万分之五的真实偏差会漏过。
 
 ## 原因：Yahoo 的复权收盘价不是确定值
 
@@ -41,28 +43,30 @@
 - 核对请求：两个库访问同一主机同一路径（`query2.finance.yahoo.com/v8/finance/chart`），区间按纽约 0 点换算、结束日加一天，不修复、不自动复权。
 - 核对换算：两边都取浮点数的最短十进制串做银行家舍入；开高低收逐日相等，证明换算一致。
 - 同一实现重复请求、缩短区间：抖动依旧（见上），因此换参数、补 crumb 或重试都消不掉。
-- 没有改比对标准。
+- 抖动无法在代码里消除，所以没有改请求或取整，而是由用户裁决比对口径。
 
-## 可选处理办法（需要用户决定）
+## 裁决
+
+用户在 2026-12-07 选择办法 A。四个办法如下，A 为已采用：
 
 | 办法 | 做法 | 代价 |
 | --- | --- | --- |
-| A（建议） | `adj_close` 改按相对容差比较（`|Go − Python| / Python ≤ 5e-6`，约为实测最大值 1.6e-6 的三倍），其余字段仍逐位相等 | 改闸门标准；复权价小于百万分之五的真实偏差会漏过 |
+| **A（已采用）** | `adj_close` 按相对容差比较（`|Go − Python| / |Python| ≤ 5e-6`，含边界），其余字段仍逐位相等；5e-6 约为实测最大值 1.6e-6 的三倍 | 改闸门标准；复权价小于百万分之五的真实偏差会漏过 |
 | B | `adj_close` 少比几位小数 | 舍入边界上仍会零星不等，闸门结果随机 |
 | C | 不比 Yahoo 的复权收盘，由本地用收盘价和分红事件计算 | 结果确定，但口径与现在的 Python 不同，要另做对照 |
 | D | 保持逐位相等 | 任何客户端（包括现在的 Python）都过不了，第 3 期无法开工 |
 
-第 3 期设计采集时还要注意：同一天的 `adj_close` 每次取回都可能不同，不能用它判断「数据变了」（现在的 Python 判断拆股口径时就不看它）。
+第 3 期设计采集时仍要注意：同一天的 `adj_close` 每次取回都可能不同，不能用它判断「数据变了」（现在的 Python 判断拆股口径时就不看它）。
 
 ## 比对项
 
 | 项（迁移设计 §6.5） | 比对与判定 | 本次 |
 | --- | --- | --- |
-| 日线 | NVDA（2024-06-10 拆股）、AAPL（2020-08-31 拆股）、KO（高分红）、ARM（2023-09-14 上市），2016-01-01 起；`HistoryParams{AutoAdjust: false, Actions: true, Repair: false}`；与 `normalize_history` 的产出逐日比较开高低收、复权收盘（6 位小数字符串）、成交量、拆股系数，交易日集合与跳过日期集合 | 仅 `adj_close` 不等 |
+| 日线 | NVDA（2024-06-10 拆股）、AAPL（2020-08-31 拆股）、KO（高分红）、ARM（2023-09-14 上市），2016-01-01 起；`HistoryParams{AutoAdjust: false, Actions: true, Repair: false}`；与 `normalize_history` 的产出逐日比较开高低收、成交量、拆股系数（6 位小数字符串，逐位相等），复权收盘按相对容差 5e-6（含），交易日集合与跳过日期集合 | 全部相同，三次重跑都是 0 处差异 |
 | 财报日 | 10 只（AAPL MSFT NVDA AMZN GOOGL META TSLA AVGO KO ARM）下一个财报日与 `earnings.fetch_next` 相同，含「没有」 | 相同 |
 | 资讯 | 同 10 只：都不报错；每条标题与链接非空、发布时间为 UTC；参照非 0 时条数不少于参照的一半；链接不重合只记录 | 通过 |
 | 异常 | `ZZZZNOTREAL` 与一个周末空区间返回的错误种类；429 的映射 | 都是 `ErrEmpty`；429 未遇到 |
-| 网络 | 经 `HTTPS_PROXY`（`client.WithProxy`）可用；单只与并发 4 的耗时、是否限流 | 单只 3.8–6.0s（十年日线）；并发 12.6s，无限流 |
+| 网络 | 经 `HTTPS_PROXY`（`client.WithProxy`）可用；单只与并发 4 的耗时、是否限流 | 单只 3.9–6.4s（十年日线）；并发 10.7–13.2s，无限流 |
 
 无效代码时 Yahoo 回 404，go-yfinance 报 `resource not found`；周末区间回一个没有任何行的结果、不报错，封装按 Python 的 `BarsUnavailable` 归为 `ErrEmpty`。本次对照没有遇到 429，`ErrRateLimited` 的映射只由离线测试覆盖（`TestErrorMapping`、`TestUnknownFailureIsExplainedByAProbe`）。
 
@@ -74,119 +78,46 @@
 HTTPS_PROXY=http://127.0.0.1:1082 .venv/bin/python -m scripts.contracts.export_yahoo
 cd backend
 HTTPS_PROXY=http://127.0.0.1:1082 go test -tags live ./internal/marketdata/datasource/yahoo/... -v -count=1
-HTTPS_PROXY=http://127.0.0.1:1082 go run ./cmd/ia yahoo-compare --diffs ../docs/operations/go-yfinance-parity-diffs.csv
+HTTPS_PROXY=http://127.0.0.1:1082 go run ./cmd/ia yahoo-compare --diffs <文件>
 ```
 
-**升级 go-yfinance 前必须重跑这三步**；yfinance 升级后也要重新导出参照。
+通过时 `--diffs` 的文件只有表头；不通过时每处差异一行。**升级 go-yfinance 前必须重跑这三步**；yfinance 升级后也要重新导出参照。
 
 ## 已知差异与处理
 
 | 差异 | 处理 |
 | --- | --- |
-| `adj_close` 抖动 | 见上，等用户裁决 |
+| `adj_close` 抖动（float32 精度，每次请求都不同） | 相对容差 5e-6（办法 A）；实测最大相对差 1.6e-6。如果以后超过容差，先重跑确认不是偶发，再回到这里重新裁决 |
 | 连接失败（代理掉线）被 go-yfinance 报成鉴权错误或解析错误，搜索接口还丢掉状态码 | 封装对认不出种类的失败再发一次最小的搜索请求：连不上记 `ErrNetwork`，429 记 `ErrRateLimited`（`datasource/yahoo/errors.go`） |
 | go-yfinance 把缺失的成交量报成 0；Python 跳过缺失值、保留真实的 0 | 无法区分，按 0 保留。本次 4 只股票两边都没有跳过日期，也没有成交量为 0 的日子 |
 | 财报日按本机时区从时间戳取日期（两边都是） | 对照与参照要在同一时区的机器上跑；本次为 UTC+8 |
 | GOOGL 资讯两边都是 0 条 | 过滤规则相同（`relatedTickers` 不含该代码即丢弃）；参照 0 条时只要求不报错 |
-| 资讯的搜索结果会在几分钟内变化 | 只记录不判失败；`go test` 那次 NVDA 与参照没有相同链接（标题见下），几分钟后的 `yahoo-compare` 20 条全部相同 |
+| 资讯的搜索结果会在几分钟内变化 | 只记录不判失败；NVDA 在 `go test` 那次与参照没有相同链接（标题见下），几分钟后的 `yahoo-compare` 20 条全部相同，裁决后的三次重跑里 NVDA、TSLA 又没有相同链接 |
 
 ## 本次结果
 
-时间（UTC，2026-12-06）：参照导出 02:47:32（日线截至 2026-12-04）；`go test -tags live` 约 02:52；Python 自比 02:53:54；`ia yahoo-compare` 02:54:46。版本：yfinance 1.7.0，go-yfinance v1.8.0。
+版本：yfinance 1.7.0，go-yfinance v1.8.0；参照导出于 2026-12-06 02:47:32Z，日线截至 2026-12-04。
 
-`go test -tags live` 的结果：`TestParityBars` 失败（NVDA 1541 处、AAPL 2018 处、KO 2016 处，ARM 通过；全部是 `adj_close`，次数每次运行都不同），`TestParityEarnings`、`TestParityNews`、`TestErrorsLive` 通过。
+**逐位相等口径下的第一次对照（2026-12-06，已被办法 A 取代，保留作证据）**：`go test -tags live`（约 02:52Z）的 `TestParityBars` 失败，NVDA 1541 处、AAPL 2018 处、KO 2016 处，ARM 通过，全部是 `adj_close`；`ia yahoo-compare`（02:54:46Z）NVDA 1570、AAPL 1933、KO 2048、ARM 0 处，结论「未通过（日线）」。那次的全部差异（5551 行：股票、日期、字段、Python 值、Go 值）在 [go-yfinance-parity-exact-diffs.csv](go-yfinance-parity-exact-diffs.csv)；Python 自比的结果见「原因」一节。
 
-`yahoo-compare` 那次运行的**全部差异**（5551 行：股票、日期、字段、Python 值、Go 值）在 [go-yfinance-parity-diffs.csv](go-yfinance-parity-diffs.csv)；下面每只列前 20 处。
+**办法 A 口径下的重跑（2026-12-07，用同一份参照）**：`ia yahoo-compare` 连续三次（02:04Z、02:05Z、02:07Z）结论都是「通过」，退出码 0，日线 0 处差异，`--diffs` 文件只有表头；`go test -tags live ./internal/marketdata/datasource/yahoo/... -count=1` 全部通过（`TestParityBars`、`TestParityEarnings`、`TestParityNews`、`TestErrorsLive`）。参照导出已过一天，说明容差对跨日的抖动也够用。下面是第三次的原样输出。
 
-### `ia yahoo-compare` 的输出（原样）
+### `ia yahoo-compare` 的输出（裁决后第三次重跑，原样）
 
-结论：未通过（日线）
+结论：通过
 
-运行时间：2026-12-06T02:54:47Z；代理：http://127.0.0.1:1082
+运行时间：2026-12-07T02:05:58Z；代理：http://127.0.0.1:1082
 
 #### 日线
 
+日线口径：adj_close 相对容差 5e-6（含），其余字段逐位相等
+
 | 股票 | Python 交易日 | Go 交易日 | Python 跳过 | Go 跳过 | 差异数 | 结果 | 区间 | 单只耗时 | 参照导出时间 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| NVDA | 2747 | 2747 | 0 | 0 | 1570 | 失败 | 2016-01-01..2026-12-04 | 6.0s | 2026-12-06T02:47:32+00:00 |
-| AAPL | 2747 | 2747 | 0 | 0 | 1933 | 失败 | 2016-01-01..2026-12-04 | 4.5s | 2026-12-06T02:47:32+00:00 |
-| KO | 2747 | 2747 | 0 | 0 | 2048 | 失败 | 2016-01-01..2026-12-04 | 4.1s | 2026-12-06T02:47:32+00:00 |
-| ARM | 810 | 810 | 0 | 0 | 0 | 通过 | 2016-01-01..2026-12-04 | 3.8s | 2026-12-06T02:47:32+00:00 |
-
-NVDA 的差异（共 1570 处，列出前 20 处）。按字段：adj_close 1570 处（最大绝对差 0.000046，最大相对差 1.6e-06）
-
-| 股票 | 日期 | 字段 | Python | Go |
-| --- | --- | --- | --- | --- |
-| NVDA | 2016-01-12 | adj_close | 0.733277 | 0.733278 |
-| NVDA | 2016-02-09 | adj_close | 0.619325 | 0.619326 |
-| NVDA | 2016-03-02 | adj_close | 0.803252 | 0.803253 |
-| NVDA | 2016-03-03 | adj_close | 0.796181 | 0.796180 |
-| NVDA | 2016-03-23 | adj_close | 0.839586 | 0.839587 |
-| NVDA | 2016-03-29 | adj_close | 0.862997 | 0.862996 |
-| NVDA | 2016-04-08 | adj_close | 0.869581 | 0.869580 |
-| NVDA | 2016-04-21 | adj_close | 0.887870 | 0.887869 |
-| NVDA | 2016-04-29 | adj_close | 0.866410 | 0.866411 |
-| NVDA | 2016-05-16 | adj_close | 1.028816 | 1.028817 |
-| NVDA | 2016-05-18 | adj_close | 1.057348 | 1.057347 |
-| NVDA | 2016-05-24 | adj_close | 1.108991 | 1.108990 |
-| NVDA | 2016-05-31 | adj_close | 1.142240 | 1.142241 |
-| NVDA | 2016-06-06 | adj_close | 1.130505 | 1.130506 |
-| NVDA | 2016-06-07 | adj_close | 1.132705 | 1.132706 |
-| NVDA | 2016-06-15 | adj_close | 1.157887 | 1.157888 |
-| NVDA | 2016-06-16 | adj_close | 1.162533 | 1.162534 |
-| NVDA | 2016-06-17 | adj_close | 1.142240 | 1.142241 |
-| NVDA | 2016-06-20 | adj_close | 1.162777 | 1.162778 |
-| NVDA | 2016-06-21 | adj_close | 1.155687 | 1.155688 |
-
-AAPL 的差异（共 1933 处，列出前 20 处）。按字段：adj_close 1933 处（最大绝对差 0.000077，最大相对差 1.1e-06）
-
-| 股票 | 日期 | 字段 | Python | Go |
-| --- | --- | --- | --- | --- |
-| AAPL | 2016-01-04 | adj_close | 23.670687 | 23.670692 |
-| AAPL | 2016-01-05 | adj_close | 23.077524 | 23.077518 |
-| AAPL | 2016-01-08 | adj_close | 21.785572 | 21.785576 |
-| AAPL | 2016-01-11 | adj_close | 22.138327 | 22.138332 |
-| AAPL | 2016-01-12 | adj_close | 22.459627 | 22.459631 |
-| AAPL | 2016-01-13 | adj_close | 21.882187 | 21.882179 |
-| AAPL | 2016-01-15 | adj_close | 21.823769 | 21.823763 |
-| AAPL | 2016-01-19 | adj_close | 21.718174 | 21.718166 |
-| AAPL | 2016-01-20 | adj_close | 21.747375 | 21.747372 |
-| AAPL | 2016-01-21 | adj_close | 21.637285 | 21.637268 |
-| AAPL | 2016-01-22 | adj_close | 22.787672 | 22.787670 |
-| AAPL | 2016-01-25 | adj_close | 22.342793 | 22.342794 |
-| AAPL | 2016-01-26 | adj_close | 22.466375 | 22.466373 |
-| AAPL | 2016-01-27 | adj_close | 20.990179 | 20.990181 |
-| AAPL | 2016-01-28 | adj_close | 21.140726 | 21.140720 |
-| AAPL | 2016-01-29 | adj_close | 21.870947 | 21.870945 |
-| AAPL | 2016-02-01 | adj_close | 21.666487 | 21.666491 |
-| AAPL | 2016-02-03 | adj_close | 21.648512 | 21.648514 |
-| AAPL | 2016-02-04 | adj_close | 21.822454 | 21.822456 |
-| AAPL | 2016-02-05 | adj_close | 21.239628 | 21.239622 |
-
-KO 的差异（共 2048 处，列出前 20 处）。按字段：adj_close 2048 处（最大绝对差 0.000029，最大相对差 9.3e-07）
-
-| 股票 | 日期 | 字段 | Python | Go |
-| --- | --- | --- | --- | --- |
-| KO | 2016-01-04 | adj_close | 30.206917 | 30.206923 |
-| KO | 2016-01-05 | adj_close | 30.313793 | 30.313784 |
-| KO | 2016-01-06 | adj_close | 30.149927 | 30.149929 |
-| KO | 2016-01-07 | adj_close | 29.651236 | 29.651220 |
-| KO | 2016-01-11 | adj_close | 29.622740 | 29.622734 |
-| KO | 2016-01-12 | adj_close | 30.007441 | 30.007446 |
-| KO | 2016-01-13 | adj_close | 29.815079 | 29.815084 |
-| KO | 2016-01-14 | adj_close | 29.836464 | 29.836460 |
-| KO | 2016-01-15 | adj_close | 29.565752 | 29.565733 |
-| KO | 2016-01-19 | adj_close | 29.864958 | 29.864950 |
-| KO | 2016-01-20 | adj_close | 29.480246 | 29.480253 |
-| KO | 2016-01-22 | adj_close | 29.964705 | 29.964701 |
-| KO | 2016-01-25 | adj_close | 30.035938 | 30.035936 |
-| KO | 2016-01-26 | adj_close | 29.978958 | 29.978945 |
-| KO | 2016-01-27 | adj_close | 29.986071 | 29.986073 |
-| KO | 2016-01-28 | adj_close | 30.328033 | 30.328032 |
-| KO | 2016-02-01 | adj_close | 30.634377 | 30.634384 |
-| KO | 2016-02-02 | adj_close | 30.235420 | 30.235416 |
-| KO | 2016-02-03 | adj_close | 30.434910 | 30.434904 |
-| KO | 2016-02-04 | adj_close | 30.299532 | 30.299536 |
+| NVDA | 2747 | 2747 | 0 | 0 | 0 | 通过 | 2016-01-01..2026-12-04 | 4.1s | 2026-12-06T02:47:32+00:00 |
+| AAPL | 2747 | 2747 | 0 | 0 | 0 | 通过 | 2016-01-01..2026-12-04 | 3.9s | 2026-12-06T02:47:32+00:00 |
+| KO | 2747 | 2747 | 0 | 0 | 0 | 通过 | 2016-01-01..2026-12-04 | 3.9s | 2026-12-06T02:47:32+00:00 |
+| ARM | 810 | 810 | 0 | 0 | 0 | 通过 | 2016-01-01..2026-12-04 | 3.9s | 2026-12-06T02:47:32+00:00 |
 
 #### 财报日（today = 2026-12-06，参照导出时间 2026-12-06T02:47:32+00:00）
 
@@ -207,20 +138,70 @@ KO 的差异（共 2048 处，列出前 20 处）。按字段：adj_close 2048 �
 
 | 股票 | Python 条数 | Go 条数 | 相同链接 | 结果 |
 | --- | --- | --- | --- | --- |
-| AAPL | 20 | 20 | 20 | 通过 |
-| AMZN | 20 | 20 | 20 | 通过 |
-| ARM | 17 | 17 | 17 | 通过 |
-| AVGO | 20 | 20 | 20 | 通过 |
+| AAPL | 20 | 20 | 4 | 通过 |
+| AMZN | 20 | 20 | 4 | 通过 |
+| ARM | 17 | 19 | 15 | 通过 |
+| AVGO | 20 | 20 | 5 | 通过 |
 | GOOGL | 0 | 0 | 0 | 通过 |
-| KO | 19 | 19 | 19 | 通过 |
-| META | 20 | 20 | 20 | 通过 |
-| MSFT | 20 | 20 | 19 | 通过 |
-| NVDA | 20 | 20 | 20 | 通过 |
-| TSLA | 20 | 20 | 20 | 通过 |
+| KO | 19 | 19 | 15 | 通过 |
+| META | 20 | 20 | 7 | 通过 |
+| MSFT | 20 | 20 | 5 | 通过 |
+| NVDA | 20 | 20 | 0 | 通过 |
+| TSLA | 20 | 19 | 0 | 通过 |
+
+NVDA 两边没有相同链接，标题并列（只记录，不判失败）：
+
+| Python | Go |
+| --- | --- |
+| 3 Businesses That Get Better as They Get Bigger. I’d Hold Them for a Decade. | Dow Jones Futures Fall With Nvidia In Focus. 23-Hour Trading About To Start. |
+| Does Elon Musk Have the Votes for a Tesla-SpaceX Merger? | Elon Musk Calls SpaceX’s GPU Rental Offers ‘Eye-Wateringly High’ — Here’s What CRWV And NBIS Are Charging |
+| Here's What Would Get Me off the Sidelines on Palantir Stock | The Best 3 ETFs to Buy for 2027 That Don't Lean on AI Stocks |
+| Dow Jones Futures: S&P 500 Breaks Support, Nvidia Delays 10-Q; Four Stocks In Buy Areas | Asia shares edge down, with wary eye on Nvidia |
+| History Shows: Since 1946, 8 of 13 S&P 500 Bear Markets Also Had Recessions. Here's Why the Recent Stock Market Correction Might Not Be That Bad. | $1,000 in AMD 10 Years Ago Is Worth $52,889 Today. $1,000 in the S&P 500? Just $3,329 |
+| Ford's Latest Move in Europe Shows Why Detroit Wants Chinese Cars Banned in America | U.S. stock index futures fall as markets weigh rate hike risks, Nvidia relief |
+| Prediction: The AI Trade Will Do This by the End of 2027 | Zscaler (ZS) Unveils AI Guard To Inspect Live Audio Threats In Enterprise AI |
+| The Lawyer With Unenviable Task of Investigating What Happened at Nvidia | SpaceX's 180-Day IPO Lockup Ends Dec. 8. Here's the Price at Which I Think the Stock Is a Buy. |
+| Jim Cramer Says Put Half Your Savings in Index Funds as a Hedge Against Your Own Mistakes | Goldman Warns of “Not Enough Data Center Shells” by 2028. Micron Has 75% of 2027 Sold |
+| Amazon Just Launched a Frontier AI Model That Runs Entirely on Its Own Chips. Here's What That Means For Nvidia Investors. | Stock Futures Edge Higher Ahead of Historic 23-Hour Trading Launch and Fed Week |
+| VTI Owns About 3,500 Stocks. This S&P Fund Owns About 1,500 for the Same 0.03% Fee | Why Are Broadcom (AVGO) Shares Falling On AI Demand And Regulatory Worries? |
+| Costco Has Beaten the Market for Years. Can It Keep Going in 2027? | Cramer Says Jensen Huang Needs a Trump Pardon to Keep Running Nvidia |
+| Mark Zuckerberg, Meta give Wall Street something to consider | Prediction: Here's Where I Expect the Stock Market to Finish 2027 |
+| AMD and Nvidia Are 2 of the Leading AI Chip Companies. Here’s the One I’d Invest in Today | Why AI Wiz Turned Hedge Fund Manager Leopold Aschenbrenner is Bearish on Nvidia and Bullish on These AI Stocks |
+| 3 AI Chip Stocks to Watch Beyond Nvidia Stock้อน | Nvidia Turned $1,000 Into $62,810 in 10 Years, Even After Falling 42% Since October |
+| ‘I Don’t Dispute That There Is Smuggling’: 5 Takeaways From Nvidia CEO Jensen Huang’s House Interview | Macro Hedge Funds Just Couldn’t Resist the AI Stock Boom |
+| Maybe We'd Like to See These Guys Broken Up': Elizabeth Warren Takes Aim at Nvidia | 1 Reason Alphabet Could Be the Best Quantum Computing Stock to Buy Before 2027 |
+| Nvidia faces major governance and financial transparency risk | These 2 Stocks Dropped in 2026. Here’s Why They Could Bounce Back Next Year |
+| Better AI Stock: Anthropic vs. Nvidia | Washington Just Approved 1 Million AI Data Centers in Space. Elon Musk's Head Start Could Be Worth Billions. |
+| Lucid’s Deliveries Slipped. Gravity Gave Investors an Intriguing Silver Lining. | Is Sandisk Stock a Buy Right Now? |
+
+TSLA 两边没有相同链接，标题并列（只记录，不判失败）：
+
+| Python | Go |
+| --- | --- |
+| Tesla Said Little About a SpaceX Merger. Bettors Still Give It 90% Odds, Gene Munster Says | ‘90% safety company’: Flying car CEO touts $1B in pre-orders and weighs in on Tesla’s Roadster |
+| Does Elon Musk Have the Votes for a Tesla-SpaceX Merger? | Musk Says Anthropic’s Founders Left OpenAI Because They “Didn’t Trust Sam Altman for Good Reason.” Microsoft Backs OpenAI |
+| Tesla And 2 Other Insider Owned Growth Stocks To Watch | Could Tesla’s robotaxis become a multibillion-dollar cash machine? |
+| Musk Is “99% Confident” FSD Will Work Everywhere on Earth. China Just Gave Only a Partial Nod | Tesla Owners Have a New Holiday Deal to Consider—From SpaceX |
+| Elon Musk’s Tesla Stake Has Lost $55 Billion Since Last December. Pledged Shares Fell to 207 Million From 236 Million | At 67, He’ll Buy One of Tesla’s First Cybercabs and Let It Run Rides While He Golfs. The $40,000 It Nets Him Will Cost $5,652 in Social Security and Medicare Tax, Though He Already Collects His Check |
+| Musk Says “Demand Exceeds Production Right Now” at Tesla. Europe’s November Numbers Back Him | What SpaceX’s Plans to Rent AI Computing Capacity Means for Anthropic |
+| Tesla's European Comeback Is in Full Swing, but There's a Catch | Jensen Huang Says ‘Physical AI Has Arrived.’ These Are the Top 10 Robotics and Physical AI Stocks Already Making Money From It. |
+| Musk Says Robotaxi Is “Coming Soon” to Las Vegas and Arizona. Waymo Already Drives Phoenix | Jim Chanos Says Uber “Trades at Only 2x Revenues,” About What Waymo Is Worth. That’s a Warning for Tesla |
+| Elon Musk Told Tesla Shareholders ‘Money Is So Necessary Today’ but Said 10 Years From Now, Currency in the Conventional Sense ‘Most Likely Will Not’ Be Relevant | Billionaire Ron Baron’s Baron Capital Has 36.6% of Its $59.8 Billion Stock Portfolio in One Stock, SpaceX |
+| Tesla (TSLA) Stock Still Looks Expensive Despite Its 68% Run | Here's When Betting Markets Expect a SpaceX-Tesla Merger to Happen |
+| Musk Says AI Won’t Shrink Tesla’s Software Team: Others Say It Will, “but That’s Not True of Us” | Business People: C.H. Robinson taps former Tesla exec to lead HR |
+| Intel Is Up 45% in a Year. Doubling Its Server Chip Capacity Is “Still Not Enough.” Time to Buy? | Tesla (TSLA) Sets New FSD And Optimus Timelines As Cybercab Plan Takes Shape |
+| The Humanoid Robot Stock Nobody Is Talking About Could Be 2027's Biggest Winner | SpaceX and Tesla Are Closing In on a Merger. Should You Buy SpaceX Stock Before They Do? |
+| Priced for Perfection: 5 High-Flying Stocks That Can’t Risk an Earnings Miss | Why Is Nobody Talking About the Hidden Risk in a SpaceX and Tesla Merger? |
+| Musk Calls “a $2 Trillion Budget Deficit” Every Year “Pretty Significant.” Interest Now Tops Defense Spending | Musk Says EU-Wide and China FSD Approval Could Come “This Month.” That’s a New Front Against BYD |
+| Musk Says Cybercab Could Make “About 10 Times the Profit of the Cybertruck.” Uber and Lyft Are on the Other Side | Musk Wants a Cybercab “Every 5 Seconds.” Around the Clock, That’s 6.3 Million a Year |
+| Tesla’s Fremont Optimus Line Is “Installed & Commissioned” at 1 Million a Year. But There’s a Price | Tesla Stock Climbed About 23% From Nov. 20 to Dec. 3. Here's the Price at Which I Think It's a Buy. |
+| No Tesla App Store: Musk Says Its Install Base Is “Off by a Few Orders of Magnitude” From iOS | Will SpaceX Buy Tesla? Gary Black Sees a Year-End Deal, Warns SpaceX Stock Could Fall Up to 20% |
+| If You Had Invested $10,000 in Tesla Instead of an S&P 500 ETF, How Much Would You Have Today? | Elon Musk and Jensen Huang Agree on AI's Biggest Bottleneck. 2 Industrial Stocks That Sell the Fix. |
+| Tesla’s Robotaxi Is “Coming Next” to Las Vegas, Where Uber Already Runs Driverless Rivals |  |
 
 #### 并发
 
-并发 4 取 10 只近一年日线：总耗时 12.6s，成功 10，429 次数：0
+并发 4 取 10 只近一年日线：总耗时 10.7s，成功 10，429 次数：0
 
 #### 异常
 
@@ -229,7 +210,7 @@ KO 的差异（共 2048 处，列出前 20 处）。按字段：adj_close 2048 �
 | 无效代码 | ZZZZNOTREAL 2026-11-29..2026-12-06 | ErrEmpty | 通过 | daily bars of ZZZZNOTREAL: yahoo: no data: failed to fetch history: resource not found |
 | 空区间（周末） | NVDA 2024-06-08..2024-06-09 | ErrEmpty | 通过 | daily bars of NVDA 2024-06-08..2024-06-09: yahoo: no data |
 
-### NVDA 资讯标题并列（`go test` 那次，没有相同链接）
+### NVDA 资讯标题并列（裁决前 `go test` 那次，没有相同链接）
 
 | Python | Go |
 | --- | --- |
