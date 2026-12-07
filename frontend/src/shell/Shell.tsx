@@ -1,38 +1,92 @@
-import { Moon, Sun } from 'lucide-react'
-import { useSyncExternalStore } from 'react'
-import { Button } from '@/components/ui/button'
-import { getTheme, onThemeChange, toggleTheme } from '@/lib/theme'
+// The three-column workbench: left rail, main area, side panel. Below 1024px the rail and the panel are sheets.
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
+import { useMedia } from '@/lib/media'
+import { Drawer } from './Drawer'
+import { closeDrawer, PANE_TITLES, toggleDrawer, useLayout, type DrawerPane } from './layout'
+import { LeftRail, type RailProps } from './LeftRail'
+import { TopBar } from './TopBar'
 
-function ThemeSwitch() {
-  const dark = useSyncExternalStore(onThemeChange, getTheme) === 'dark'
-  const label = dark ? '切换到浅色' : '切换到深色'
-  const Icon = dark ? Sun : Moon
-  return (
-    <Button variant="ghost" size="sm" className="justify-start" onClick={toggleTheme}>
-      <Icon aria-hidden />
-      {label}
-    </Button>
-  )
+export type ShellProps = Omit<RailProps, 'onNavigate'> & {
+  title: string
+  session: string | null
+  onOpenSettings: () => void
+  drawerPane: (pane: DrawerPane) => ReactNode
+  children: ReactNode
 }
 
-/** The three-column workbench: left rail, main area, drawer. Phase 1 fills them with the real pages. */
-export function Shell() {
+export function Shell({ title, session, onOpenSettings, drawerPane, children, ...rail }: ShellProps) {
+  const narrow = useMedia('(max-width: 1023px)')
+  const { drawer } = useLayout()
+  const [navOpen, setNavOpen] = useState(false)
+  const trigger = useRef<HTMLElement | null>(null)
+
+  // one sheet at a time: a panel opened by anything closes the navigation
+  useEffect(() => {
+    if (drawer !== 'closed' || !narrow) setNavOpen(false)
+  }, [drawer, narrow])
+
+  const openNav = (from: HTMLElement) => {
+    trigger.current = from
+    closeDrawer()
+    setNavOpen(true)
+  }
+  const openPane = (pane: DrawerPane, from: HTMLElement) => {
+    trigger.current = from
+    setNavOpen(false)
+    toggleDrawer(pane)
+  }
+  const close = () => {
+    setNavOpen(false)
+    closeDrawer()
+  }
+
+  // the content of the sheet while it is closing
+  const lastPane = useRef<DrawerPane>('dash')
+  if (drawer !== 'closed') lastPane.current = drawer
+  const sheetPane = drawer === 'closed' ? lastPane.current : drawer
+
   return (
-    <div className="grid h-dvh grid-cols-[minmax(9rem,14rem)_minmax(0,1fr)_minmax(0,20rem)] bg-background text-foreground">
-      <nav data-testid="shell-rail" aria-label="导航" className="flex min-h-0 flex-col gap-2 border-r bg-card p-3">
-        <p className="font-serif text-lg">投资助手</p>
-        <p className="text-xs text-muted-foreground">导航在第 1 期加入</p>
-        <div className="mt-auto flex flex-col">
-          <ThemeSwitch />
+    <div className="flex h-dvh min-h-0 w-full overflow-hidden bg-background text-foreground">
+      {!narrow && (
+        <div data-testid="shell-rail" className="shrink-0 border-r">
+          <LeftRail {...rail} />
         </div>
-      </nav>
-      <main data-testid="shell-main" className="min-h-0 min-w-0 overflow-auto p-6">
-        <h1 className="font-serif text-xl">新版页面建设中</h1>
-        <p className="mt-2 text-muted-foreground">这里是 v4 迁移的 React 空壳。现有页面与功能仍在 Python 版。</p>
-      </main>
-      <aside data-testid="shell-drawer" aria-label="抽屉" className="min-h-0 overflow-auto border-l bg-card p-3">
-        <p className="text-xs text-muted-foreground">抽屉在第 1 期加入</p>
-      </aside>
+      )}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <TopBar title={title} session={session} narrow={narrow} onToggleDrawer={openPane} onOpenNav={openNav} onOpenSettings={onOpenSettings} />
+        <div className="flex min-h-0 flex-1">
+          <main data-testid="shell-main" className="min-w-0 flex-1 overflow-y-auto bg-card">
+            {children}
+          </main>
+          {!narrow && <Drawer drawerPane={drawerPane} />}
+        </div>
+      </div>
+      {narrow && (
+        <Sheet open={navOpen || drawer !== 'closed'} onOpenChange={(open) => !open && close()}>
+          <SheetContent
+            side={navOpen ? 'left' : 'right'}
+            className="gap-0 p-0"
+            aria-describedby={undefined}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault()
+              trigger.current?.focus()
+            }}
+          >
+            {navOpen ? (
+              <>
+                <SheetTitle className="sr-only">导航</SheetTitle>
+                <LeftRail {...rail} onNavigate={() => setNavOpen(false)} />
+              </>
+            ) : (
+              <>
+                <SheetTitle className="border-b px-3 py-2 font-serif font-semibold">{PANE_TITLES[sheetPane]}侧览</SheetTitle>
+                <div className="p-3">{drawerPane(sheetPane)}</div>
+              </>
+            )}
+          </SheetContent>
+        </Sheet>
+      )}
     </div>
   )
 }
