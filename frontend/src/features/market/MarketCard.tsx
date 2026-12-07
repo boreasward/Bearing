@@ -1,4 +1,5 @@
-// The market figures, in the two forms the pages use: `brief` beside the day's brief, `full` on the market page.
+// The market figures, in the forms the pages use: `brief` beside the day's brief, `full` on the market page, `pane` in
+// the side panel.
 import type { BriefMarket, MarketData, WatchRow } from '@/api/types'
 import { DataTable, type Column } from '@/components/domain/DataTable'
 import { MetricValue } from '@/components/domain/MetricValue'
@@ -65,12 +66,16 @@ const WATCH_COLUMNS: Column<WatchRow>[] = [
 
 type Data = BriefMarket & { watch?: WatchRow[] }
 
-/** The figures themselves: `brief` beside a brief, `full` on the market page, `tool` inside a chat result. */
-export function MarketBody({ data, mode }: { data: Data; mode: 'brief' | 'full' | 'tool' }) {
+type Mode = 'brief' | 'full' | 'pane'
+
+const byStrength = (rows: ETF[]) => [...rows].sort((a, b) => (b.rs20 ?? -Infinity) - (a.rs20 ?? -Infinity))
+
+/** The figures themselves; `tool` is the form inside a chat result. */
+export function MarketBody({ data, mode }: { data: Data; mode: Mode | 'tool' }) {
   const brief = mode === 'brief'
   const breadth = data.breadth ?? ({} as Partial<MarketData['breadth']>)
   const all = data.etf_table ?? []
-  const etfs = mode === 'tool' ? all.slice(0, 6) : all
+  const etfs = mode === 'tool' ? all.slice(0, 6) : mode === 'pane' ? byStrength(all) : all
   const count = (n: number | null | undefined) => n ?? '没算'
   return (
     <>
@@ -99,6 +104,16 @@ export function MarketBody({ data, mode }: { data: Data; mode: 'brief' | 'full' 
                 <MetricValue value={data.spy_ret20} percent tone="updown" />
               </p>
             </div>
+          </div>
+        ) : mode === 'pane' ? (
+          <div className="grid gap-2 text-sm">
+            <p>
+              区制 <StatusPill domain="regime" value={data.label} />
+            </p>
+            <p>{`52 周新高 / 新低：${count(breadth.new_highs)} / ${count(breadth.new_lows)}`}</p>
+            <p>
+              50 日线上方占比 <MetricValue value={breadth.pct_50} percent />
+            </p>
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-3 text-sm">
@@ -136,7 +151,6 @@ export function MarketBody({ data, mode }: { data: Data; mode: 'brief' | 'full' 
           {etfs.length === 0 && <p className="text-sm text-muted-foreground">没有 ETF 数据</p>}
         </Section>
         {mode === 'full' && (
-          <>
             <Section title="宏观" level={4}>
               {Object.entries(data.macro ?? {}).map(([name, series]) => (
                 <p key={name} className="text-sm">
@@ -146,11 +160,12 @@ export function MarketBody({ data, mode }: { data: Data; mode: 'brief' | 'full' 
               ))}
               {Object.keys(data.macro ?? {}).length === 0 && <p className="text-sm text-muted-foreground">没有宏观数据</p>}
             </Section>
+        )}
+        {(mode === 'full' || mode === 'pane') && (
             <Section title="关注的标的" level={4}>
               <DataTable ariaLabel="关注的标的" columns={WATCH_COLUMNS} rows={data.watch ?? []} rowKey={(row) => row.ticker} pageSize={0} />
               {!data.watch?.length && <p className="text-sm text-muted-foreground">没有关注的标的</p>}
             </Section>
-          </>
         )}
         {brief && (
           <a href="#market" className="text-sm underline">
@@ -161,7 +176,7 @@ export function MarketBody({ data, mode }: { data: Data; mode: 'brief' | 'full' 
   )
 }
 
-export function MarketCard({ data, mode }: { data: Data; mode: 'brief' | 'full' }) {
+export function MarketCard({ data, mode }: { data: Data; mode: Mode }) {
   const brief = mode === 'brief'
   return (
     <Card role="region" aria-label={brief ? '行情' : '市场温度'}>
@@ -169,7 +184,7 @@ export function MarketCard({ data, mode }: { data: Data; mode: 'brief' | 'full' 
         <div className="grid gap-0.5">
           <CardTitle className="flex flex-wrap items-center gap-2">
             {brief ? '行情' : '市场温度'}
-            {!brief && data.label && <StatusPill domain="regime" value={data.label} />}
+            {mode === 'full' && data.label && <StatusPill domain="regime" value={data.label} />}
           </CardTitle>
           {data.calc_version && <CardDescription>口径 {data.calc_version}</CardDescription>}
         </div>
