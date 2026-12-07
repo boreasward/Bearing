@@ -17,7 +17,8 @@ beforeEach(() => {
 })
 afterEach(() => vi.unstubAllGlobals())
 
-const title = () => within(screen.getByRole('banner')).getByRole('heading', { level: 1 })
+// the top bar is the first header; the page headers inside <main> are not banners for a browser
+const title = () => within(screen.getAllByRole('banner')[0]).getByRole('heading', { level: 1 })
 
 describe('App', () => {
   it('shows the three-column shell at /', () => {

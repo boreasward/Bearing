@@ -46,7 +46,7 @@ function useGet<T>(key: readonly unknown[], path: string | null, keep = false) {
 const query = (params: Record<string, string>) => new URLSearchParams(params).toString()
 
 export const useToday = () => useGet<TodayData>(['today'], '/api/today')
-export const useMarket = () => useGet<MarketData>(['market'], '/api/market')
+export const useMarket = (enabled = true) => useGet<MarketData>(['market'], enabled ? '/api/market' : null)
 export const useRuns = () => useGet<RunsData>(['runs'], '/api/runs')
 export const useAccount = () => useGet<AccountData>(['account'], '/api/account')
 export const useLedger = (limit = 20) => useGet<LedgerData>(['ledger', limit], limit === 20 ? '/api/ledger' : `/api/ledger?limit=${limit}`, true)

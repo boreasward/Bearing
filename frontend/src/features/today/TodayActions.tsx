@@ -1,0 +1,38 @@
+import type { TodayData } from '@/api/types'
+import { PageCard } from '@/components/domain/PageCard'
+import { StatusPill } from '@/components/domain/StatusPill'
+import { sortActions } from '@/lib/action-order'
+
+export type Action = TodayData['actions'][number]
+
+/** What needs doing, the most urgent first. */
+export function TodayActions({ actions }: { actions: Action[] }) {
+  const sorted = sortActions(actions)
+  if (sorted.length === 0) {
+    return (
+      <PageCard title="今日操作">
+        <p className="text-sm text-muted-foreground">今天没有需要操作的事项</p>
+      </PageCard>
+    )
+  }
+  return (
+    <PageCard title="今日操作" tag={`${sorted.length} 条`}>
+      <ul className="grid gap-2">
+        {sorted.map((action) => {
+          const quantity = Number(action.quantity)
+          const facts = [action.stop ? `止损 ${action.stop}` : '', quantity ? `持仓 ${quantity} 股` : ''].filter(Boolean)
+          return (
+            <li key={action.plan_id} className="grid gap-1.5 rounded-md border border-border bg-card p-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-medium">{action.ticker}</span>
+                <StatusPill domain="plan_action" value={action.kind} text={action.text} />
+              </div>
+              {facts.length > 0 && <p className="text-xs text-muted-foreground">{facts.join(' · ')}</p>}
+              {action.reason && <p className="text-xs text-muted-foreground">{action.reason}</p>}
+            </li>
+          )
+        })}
+      </ul>
+    </PageCard>
+  )
+}
