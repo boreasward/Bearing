@@ -152,12 +152,12 @@ func ConfirmStopOrder(db *gorm.DB, env Env, body pyapi.Object) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		shares := "None"
+		shares := ""
 		if held != nil {
-			shares = basis.QuantityValue(*held).String()
+			shares = "，数量 " + basis.QuantityValue(*held).String() + " 股"
 		}
 		return changePlan(tx, env, row.ID, requestID, "stop_order_confirmed",
-			fmt.Sprintf("已确认挂单，价位 %s，数量 %s 股", basis.PyString(amount), shares),
+			fmt.Sprintf("已确认挂单，价位 %s%s", basis.PyString(amount), shares),
 			object{}, object{"confirmed_stop_order": planText(amount), "stop_quantity_stale": false},
 			repository.Field{Column: "confirmed_stop_order", Value: basis.PyString(amount)},
 			repository.Field{Column: "stop_quantity_stale", Value: false})

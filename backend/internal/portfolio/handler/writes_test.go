@@ -231,6 +231,18 @@ func TestStopOrder(t *testing.T) {
 	a.unchanged(after)
 }
 
+// An open plan whose position cannot be computed: Python leaves the quantity out of the preview and of the record.
+func TestStopOrderWithoutPosition(t *testing.T) {
+	a := newApp(t, contracttest.SeededDB(t))
+	if err := a.conn.Exec("UPDATE v3_plans SET status = 'open' WHERE id = 3").Error; err != nil {
+		t.Fatal(err)
+	}
+	preview := a.ok("/api/plans/3/stop-order", `{"price":96,"request_id":"s2","confirmed":false}`)
+	expect(t, preview, "preview", "将确认 NVDA 的止损单挂单价 96.000000。确认后写入。")
+	done := a.ok("/api/plans/3/stop-order", `{"price":96,"request_id":"s2","confirmed":true}`)
+	expect(t, done, "plan.confirmed_stop_order", "96.000000", "event.reason", "已确认挂单，价位 96")
+}
+
 func TestRaiseStop(t *testing.T) {
 	a := newApp(t, contracttest.SeededDB(t))
 	before := a.dump()
