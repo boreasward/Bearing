@@ -156,6 +156,7 @@ describe('chat history', () => {
 
   it.each<[string, unknown, string, string]>([
     ['get_account', { ledger: { cash: '-1.00', cash_negative: true } }, '账户', '现金为负，请核对账本'],
+    ['get_account', { ledger: { cash: '-1.00', notes: ['缺少期初资金'] } }, '账户', '缺少期初资金'],
     ['compute_plan_levels', { levels: { stop: '96.00' }, short: true, short_amount: '35.5' }, '计划价位', '钱不够，差 $35.50'],
   ])('carries the warning of a %s result', async (tool, result, title, message) => {
     const card = await resultCard(call(tool, result), title)
