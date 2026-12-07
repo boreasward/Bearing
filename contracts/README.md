@@ -121,6 +121,7 @@ python -m pytest -q scripts/contracts/test_export_golden.py   # 提交的文件�
 - Decimal 写成 `str(Decimal)`（尾零与科学计数法原样），日期与时刻用 `isoformat()`；Go 侧按字符串逐字相等，数字按数值相等。
 - `export_golden.py` 只做分发；用例写在各组自己的 `golden_*.py` 里（执行侧：`golden_execution.py`，固定种子生成的用例加手写边界）。
 - 改了 Python 的这些函数就重跑导出，再让 Go 跟上。
+- 每个文件都要有读取方：`internal/platform/contracttest` 的 `TestEveryGoldenFileIsRead` 在 `backend` 的 `Test*` 函数里找 `contracttest.Cases(t, "<模块>", "<函数>")`（两个名字写字面量），找不到就失败。
 - 不比对负零：`0 × 负数` 在 Python 是 `-0.0`，Go 的 decimal 没有负零；业务运算里不出现（金额取分得到的 `-0.00` 保留）。
 
 ## 工具定义：`mcp/tool_defs.json`
