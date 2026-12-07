@@ -138,6 +138,8 @@ HTTPS_PROXY=http://127.0.0.1:1082 .venv/bin/python -m scripts.contracts.export_y
 
 改动一个金样的值，或改动 Go 实现的舍入方式，对应的 domain 测试就会失败。
 
+金样在 Go module（`backend/`）之外，`go test` 的结果缓存不跟踪它们；重新导出后要用 `go test -count=1 ./internal/domain/...`。
+
 ### `numbers_snapshot.json` 59 个键的去向
 
 | 去向 | 键 | 数量 |

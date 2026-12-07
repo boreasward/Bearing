@@ -78,3 +78,17 @@ func (d Date) T() time.Time { return time.Time(d) }
 func (d Date) String() string { return d.T().Format(time.DateOnly) }
 
 func (d Date) MarshalJSON() ([]byte, error) { return json.Marshal(d.String()) }
+
+// UnmarshalJSON reads "2006-01-02".
+func (d *Date) UnmarshalJSON(data []byte) error {
+	var text string
+	if err := json.Unmarshal(data, &text); err != nil {
+		return err
+	}
+	day, err := time.Parse(time.DateOnly, text)
+	if err != nil {
+		return err
+	}
+	*d = Date(day)
+	return nil
+}

@@ -246,6 +246,7 @@ type Series struct {
 	Dates         []time.Time
 	O, H, L, C, V []decimal.Decimal
 
+	first  int // the first bar of the window swing points are read from
 	points *swings.Points
 	atr    map[int]*decimal.Decimal
 	ma     map[[2]int]*decimal.Decimal
@@ -276,10 +277,23 @@ func (s *Series) Swings() swings.Points {
 	return *s.points
 }
 
-// confirmed returns the points known on session t; points are ascending, so they are a prefix.
+// Window limits the confirmed swing points to those a series of the bars from index first on would find, so that one
+// long series reads like a check-up of the last bars only.
+func (s *Series) Window(first int) {
+	if first != s.first {
+		s.first, s.trend = first, map[int]string{}
+	}
+}
+
+// confirmed returns the points known on session t: those with SwingK bars before them inside the window and SwingK
+// bars after them up to t. Points are ascending.
 func (s *Series) confirmed(points []swings.Point, t int) []swings.Point {
-	n, _ := slices.BinarySearchFunc(points, t-s.P.SwingK+1, func(p swings.Point, index int) int { return p.Index - index })
-	return points[:n]
+	from := func(index int) int {
+		n, _ := slices.BinarySearchFunc(points, index, func(p swings.Point, i int) int { return p.Index - i })
+		return n
+	}
+	first, end := from(s.first+s.P.SwingK), from(t-s.P.SwingK+1)
+	return points[min(first, end):end]
 }
 
 func (s *Series) HighsAt(t int) []swings.Point { return s.confirmed(s.Swings().Highs, t) }

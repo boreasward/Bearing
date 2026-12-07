@@ -34,3 +34,39 @@ def test_export_writes_the_committed_files(tmp_path):
     assert produced == committed
     changed = [name for name in produced if (tmp_path / name).read_text() != (GOLDEN / name).read_text()]
     assert changed == []
+
+
+# The 24 numbers_snapshot.json keys whose Python function still exists and belongs to the analysis side
+# (contracts/README.md lists where the other 35 went).
+SNAPSHOT_CASES = (
+    [f'agent.tools.indicators.{n}' for n in ('full_300', 'short_120_nulls')]
+    + [f'plans.atr14.{n}' for n in ('constant_tr_2', 'flat_zero', 'fourteen_bars_none')]
+    + [f'rules.precondition.{n}' for n in ('ok_none', 'insufficient_history', 'missing_signal_bar',
+                                           'adjustment_anomaly')]
+    + [f'rules.evaluate.{n}' for n in ('abnormal_move', 'earnings_gap_down', 'earnings_gap_up', 'new_filing',
+                                       'plan_stop', 'plan_target', 'position_drawdown', 'trend_break')]
+    + [f'regime.breadth.{n}' for n in ('eligibility_by_history', 'excludes_stale_ticker', 'new_high_and_low')]
+    + [f'regime.sector_strength.{n}' for n in ('mixed', 'short_history_none', 'strong', 'weak')]
+)
+
+
+def test_every_listed_case_has_a_golden_file():
+    files = {p.stem: p.parent.name for p in GOLDEN.rglob('*.json')}
+    assert len(SNAPSHOT_CASES) == len(set(SNAPSHOT_CASES)) == 24
+    assert [name for name in SNAPSHOT_CASES if name not in files] == []
+    for module in ('signals', 'checkup', 'swings', 'backtest'):
+        assert len(list((GOLDEN / module).glob('*.json'))) >= 3, module
+
+
+def test_golden_files_carry_no_account_data():
+    """No cash, equity or trade records anywhere. The only holding is the made-up one of the rule tests (10 shares at
+    100), which rules.evaluate takes as an argument."""
+    words = ('"cash_flows"', '"equity"', '"positions"', '"executed_at"', '"realized_pnl"', '"account"')
+    found = [(p.name, word) for p in GOLDEN.rglob('*.json') for word in words if word in p.read_text()]
+    assert found == []
+    for path in GOLDEN.rglob('*.json'):
+        position = json.loads(path.read_text()).get('input')
+        position = position.get('position') if isinstance(position, dict) else None
+        if '"avg_cost"' in path.read_text():
+            assert path.parent.name == 'rules'
+            assert (position['quantity'], position['avg_cost']) == ('10', '100'), path.name

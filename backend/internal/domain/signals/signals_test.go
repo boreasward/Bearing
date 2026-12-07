@@ -2,11 +2,13 @@ package signals_test
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/boreasward/Bearing/backend/internal/domain/indicators"
 	"github.com/boreasward/Bearing/backend/internal/domain/signals"
+	"github.com/boreasward/Bearing/backend/internal/domain/swings"
 	"github.com/boreasward/Bearing/backend/internal/platform/golden"
 )
 
@@ -104,5 +106,39 @@ func TestKindsLimit(t *testing.T) {
 	}
 	if got := series.At(last, signals.BuyKinds, nil); len(got) != 1 || got[0].Kind != "range_breakout" {
 		t.Errorf("buy kinds: %+v", got)
+	}
+}
+
+// The backtest reads one long series but must see what a check-up of the last n bars sees: with Window the confirmed
+// swing points and the trend equal those of a series built from just those bars.
+func TestWindowEqualsASeriesOfJustThoseBars(t *testing.T) {
+	var bars []indicators.Bar
+	day := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
+	for i := range 200 {
+		price := indicators.Int(int64(100 + i/3 + (i*7)%23 - (i/40)*9))
+		bars = append(bars, indicators.Bar{Date: day.AddDate(0, 0, i), Open: price, Close: price,
+			High: indicators.Add(price, indicators.Int(1)), Low: indicators.Sub(price, indicators.Int(1))})
+	}
+	const window = 80
+	long := signals.NewSeries(bars, signals.Default())
+	prices := func(points []swings.Point) (out []string) {
+		for _, p := range points {
+			out = append(out, p.Date.String()+" "+p.Price.D().String())
+		}
+		return out
+	}
+	for last := window - 1; last < len(bars); last++ {
+		first := last - window + 1
+		long.Window(first)
+		short := signals.NewSeries(bars[first:last+1], signals.Default())
+		if got, want := prices(long.HighsAt(last)), prices(short.HighsAt(window-1)); !slices.Equal(got, want) {
+			t.Fatalf("highs at %d: %v, want %v", last, got, want)
+		}
+		if got, want := prices(long.LowsAt(last)), prices(short.LowsAt(window-1)); !slices.Equal(got, want) {
+			t.Fatalf("lows at %d: %v, want %v", last, got, want)
+		}
+		if got, want := long.Trend(last), short.Trend(window-1); got != want {
+			t.Fatalf("trend at %d: %s, want %s", last, got, want)
+		}
 	}
 }
