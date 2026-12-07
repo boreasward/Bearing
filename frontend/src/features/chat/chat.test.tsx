@@ -131,4 +131,40 @@ describe('chat history', () => {
     renderWithClient(<ChatPage chatId="nope" />)
     expect(await screen.findByRole('alert')).toHaveTextContent('找不到这段对话')
   })
+
+  /** The card of the one call the answer refers to. */
+  const resultCard = async (reply: ReturnType<typeof call>, title: string) => {
+    mockApi({ [`GET /api/chats/${ID}`]: detail({ refs: ['call:1'] }), [callKey('call:1')]: reply })
+    renderWithClient(<ChatPage chatId={ID} />)
+    return screen.findByRole('region', { name: title })
+  }
+
+  it.each<[string, unknown, string, string]>([
+    ['get_news', [], '新闻', '这次查询没有返回记录'],
+    ['get_price_bars', [], '日线', '没有可用的日线'],
+    ['get_plans', { plans: [] }, '计划快照', '没有符合条件的计划'],
+  ])('says %s found nothing', async (tool, result, title, message) => {
+    const card = await resultCard(call(tool, result), title)
+    expect(within(card).getByText(message)).toBeInTheDocument()
+    expect(within(card).queryByRole('table')).not.toBeInTheDocument()
+  })
+
+  it('shows the error a call was recorded with', async () => {
+    const card = await resultCard(call('get_account', null, { error: 'unknown_plan' }), '账户')
+    expect(within(card).getByRole('alert')).toHaveTextContent('找不到这份计划')
+  })
+
+  it.each<[string, unknown, string, string]>([
+    ['get_account', { ledger: { cash: '-1.00', cash_negative: true } }, '账户', '现金为负，请核对账本'],
+    ['compute_plan_levels', { levels: { stop: '96.00' }, short: true, short_amount: '35.5' }, '计划价位', '钱不够，差 $35.50'],
+  ])('carries the warning of a %s result', async (tool, result, title, message) => {
+    const card = await resultCard(call(tool, result), title)
+    expect(card).toHaveTextContent(message)
+  })
+
+  it('says which parts of a trade record were not computed', async () => {
+    const card = await resultCard(call('record_trade', { trade: { ticker: 'MU', quantity: '10', price: '96.00' } }), '成交记录')
+    expect(card).toHaveTextContent('MU · 没算 10 股 @ $96.00')
+    expect(card).toHaveTextContent('计划变化：没算')
+  })
 })
