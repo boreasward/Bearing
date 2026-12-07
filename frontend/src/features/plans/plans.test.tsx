@@ -125,4 +125,52 @@ describe('plans', () => {
     await waitFor(() => expect(region).toHaveTextContent('回测截至 2026-11-19'))
     expect(region).not.toHaveTextContent('null')
   })
+
+  const pending = fixture<{ plans: PlanCardData[] }>('GET_plans__group_pending').plans[0]
+  const pendingPlan = (patch: Partial<PlanCardData>) => ({
+    ...REFERENCES,
+    'GET /api/plans?group=pending': { status: 200, body: { plans: [{ ...pending, ...patch }] } },
+  })
+
+  it.each<[string, Partial<PlanCardData>, string]>([
+    ['the latest close is above the entry range', { close_above_entry: true }, '最新收盘高于入场区间'],
+    ['the position cap leaves no room', { shares: 0, warnings: ['no_room'] }, '仓位已到上限'],
+    ['cash is short', { short: true, short_amount: '35.5' }, '钱不够，差 $35.50'],
+  ])('warns on a pending plan when %s', async (_name, patch, message) => {
+    mockApi(pendingPlan(patch))
+    renderWithClient(<PlansPage id={null} />)
+    const nvda = await screen.findByRole('article', { name: /^NVDA / })
+    expect(within(nvda).getByText(message)).toHaveClass('text-warn')
+    // a plan without room suggests no number of shares, not "0 股"
+    expect(nvda).not.toHaveTextContent('0 股')
+  })
+
+  it('says the entry range of a plan was not computed', async () => {
+    mockApi(pendingPlan({ levels: { ...pending.levels, entry_low: null, entry_high: null } }))
+    renderWithClient(<PlansPage id={null} />)
+    expect(await screen.findByRole('article', { name: /^NVDA / })).toHaveTextContent('入场 没算 · 止损 $96.00')
+  })
+
+  const referenceOfCcc = async (body: unknown) => {
+    mockApi({ ...REFERENCES, 'GET /api/backtest/reference?plan_id=2': { status: 200, body } })
+    renderWithClient(<PlansPage id={null} />)
+    return within(await screen.findByRole('article', { name: /^CCC / })).findByRole('region', { name: '历史参照' })
+  }
+  const noStats = fixture<Record<string, unknown>>('empty/GET_backtest_reference')
+
+  it.each<[string, Record<string, unknown>, string]>([
+    ['there is no finished backtest', noStats, '还没有回测结果'],
+    ['the sample is too small', { ...noStats, status: 'insufficient', note: '样本不足', run: { id: 1, through: '2026-11-19', stale: false } }, '样本不足'],
+    ['the answer carries neither figures nor a reason', { ...noStats, status: 'insufficient', note: null }, '这份计划没有历史参照'],
+  ])('says why a plan has no reference figures when %s', async (_name, body, message) => {
+    const region = await referenceOfCcc(body)
+    await waitFor(() => expect(region.textContent).toBe(message))
+  })
+
+  it('dashes the hold and losing streak figures the reference does not have', async () => {
+    const stats = { signals: 4, filled: 0, fill_rate: '0', tickers: 2, months: 2, win_rate: null, avg_r: null, median_r: null, q1_r: null, q3_r: null, payoff: null, max_losing_streak: null, hold_median: null, hold_q1: null, hold_q3: null, exits: {}, targets: {}, ret: {} }
+    const region = await referenceOfCcc({ ...noStats, status: 'ok', note: null, stats })
+    await waitFor(() => expect(region).toHaveTextContent('持有天数中位数 —'))
+    expect(region).toHaveTextContent('最长连亏 —')
+  })
 })

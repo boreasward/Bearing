@@ -98,4 +98,27 @@ describe('today', () => {
     await waitFor(() => expect(screen.getAllByText('服务暂时不可用，请稍后重试').length).toBeGreaterThan(0))
     expect(screen.getAllByRole('button', { name: '重试' }).length).toBeGreaterThan(0)
   })
+
+  it('says an older day had nothing to do when its brief has no actions', async () => {
+    mockApi({ ...BRIEFS, 'GET /api/briefs/2026-11-03': { status: 200, body: brief({ session: '2026-11-03', sections: [] }) } })
+    renderWithClient(<TodayPage session="2026-11-03" />)
+    await waitFor(() => expect(region('今日操作')).toHaveTextContent('当天没有需要操作的事项'))
+  })
+
+  it.each<[string, Partial<Brief>, string]>([
+    ['a failed brief by its stored error', { status: 'error', lead: null, error: 'model_error: 模型没有返回' }, '模型没有返回'],
+    ['a failed brief by its lead', { status: 'error', lead: '今天的简报没写成', error: 'model_error: 模型没有返回' }, '今天的简报没写成'],
+    ['the error beside a finished brief', { status: 'final', error: 'no_run' }, '还没有运行记录'],
+  ])('shows %s', async (_name, patch, message) => {
+    mockApi({ ...BRIEFS, 'GET /api/briefs/latest': { status: 200, body: brief(patch) } })
+    renderWithClient(<TodayPage session={null} />)
+    expect((await screen.findByRole('alert')).textContent).toBe(message)
+  })
+
+  it('warns about negative cash even when no note says why', async () => {
+    const today = fixture<TodayData>('GET_today')
+    mockApi({ ...BRIEFS, 'GET /api/today': { status: 200, body: { ...today, account: { ...today.account, cash_negative: true, notes: [] } } } })
+    renderWithClient(<TodayPage session={null} />)
+    await waitFor(() => expect(within(region('账户')).getByRole('alert').textContent).toBe('现金为负'))
+  })
 })

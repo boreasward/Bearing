@@ -73,4 +73,21 @@ describe('account', () => {
     await waitFor(() => expect(within(region('概览')).getByRole('alert')).toHaveTextContent('服务暂时不可用，请稍后重试'))
     expect(within(region('概览')).getByRole('button', { name: '重试' })).toBeInTheDocument()
   })
+
+  it.each<[string, Partial<LedgerData>, string, string]>([
+    ['trades', { trades: [] }, '成交', '没有成交流水'],
+    ['cash flows', { cash_flows: [] }, '出入金', '没有出入金流水'],
+  ])('says there are no %s', async (_name, patch, block, message) => {
+    mockApi({ 'GET /api/ledger': { status: 200, body: { ...fixture<LedgerData>('GET_ledger'), ...patch } } })
+    renderWithClient(<AccountPage />)
+    expect(await within(await screen.findByRole('region', { name: block })).findByText(message)).toBeInTheDocument()
+    expect(region(block)).toHaveTextContent('0 条')
+  })
+
+  it('says the room left was not computed', async () => {
+    const account = fixture<AccountData>('GET_account') as AccountData & { exposure: Record<string, unknown> }
+    mockApi({ 'GET /api/account': { status: 200, body: { ...account, exposure: { ...account.exposure, room: null } } } })
+    renderWithClient(<AccountPage />)
+    await waitFor(() => expect(region('概览')).toHaveTextContent('仓位占比 54.9%（上限 80%），剩余额度 没算'))
+  })
 })
