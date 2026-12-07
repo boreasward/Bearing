@@ -1,38 +1,112 @@
-// The saved runtime settings and what can be chosen.
-import { loadErrorText } from '@/api/errors'
-import { useSettings, useSettingsOptions } from '@/api/queries'
-import { DataBlock, type BlockState } from '@/components/domain/DataBlock'
+// Runtime, provider and model: the saved values, the options for each (or free input), and 保存.
+import { useQueryClient } from '@tanstack/react-query'
+import { useRef, useState } from 'react'
+import { put } from '@/api/client'
+import { loadErrorText, writeErrorText } from '@/api/errors'
+import { invalidateAfter, useSettings, useSettingsOptions } from '@/api/queries'
+import type { Settings, SettingsOptions } from '@/api/types'
+import { DataBlock } from '@/components/domain/DataBlock'
+import { Field } from '@/components/domain/Field'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { notify } from '@/components/ui/sonner'
 
-export function SettingsView() {
+const FIELDS = [
+  ['runtime', '运行时'],
+  ['provider', '提供方'],
+  ['model', '模型'],
+] as const
+type Key = (typeof FIELDS)[number][0]
+
+function SettingsForm({ current, options, onSaved }: { current: Settings; options: SettingsOptions; onSaved: () => void }) {
+  const client = useQueryClient()
+  const [draft, setDraft] = useState<Record<Key, string>>({
+    runtime: current.runtime ?? '',
+    provider: current.provider ?? '',
+    model: current.model ?? '',
+  })
+  const [typed, setTyped] = useState<Record<Key, boolean>>({ runtime: false, provider: false, model: false })
+  const [saving, setSaving] = useState(false)
+  const inFlight = useRef(false)
+  const itemsOf: Record<Key, string[]> = {
+    runtime: options.runtimes,
+    provider: options.providers,
+    model: options.models[draft.provider] ?? [],
+  }
+  const ready = FIELDS.every(([key]) => draft[key].trim() !== '')
+
+  async function save() {
+    if (inFlight.current) return
+    inFlight.current = true
+    setSaving(true)
+    try {
+      await put('/api/settings', { ...draft })
+      notify.success('设置已保存')
+      invalidateAfter(client, 'settings')
+      onSaved()
+    } catch (cause) {
+      notify.error(writeErrorText(cause))
+    } finally {
+      inFlight.current = false
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="grid gap-4">
+      {FIELDS.map(([key, label]) => {
+        const items = itemsOf[key]
+        const set = (value: string) => setDraft((before) => ({ ...before, [key]: value }))
+        return (
+          <Field key={key} label={label} id={`settings-${key}`} required>
+            {(field) => (
+              <div className="flex items-center gap-2">
+                {typed[key] || items.length === 0 ? (
+                  <Input id={field.id} className="w-full" value={draft[key]} onChange={(event) => set(event.target.value)} />
+                ) : (
+                  <Select value={draft[key]} onValueChange={set}>
+                    <SelectTrigger id={field.id} className="w-full">
+                      <SelectValue placeholder={`选择${label}`} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {items.map((item) => (
+                        <SelectItem key={item} value={item}>
+                          {item}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                )}
+                {items.length > 0 && (
+                  <Button size="sm" variant="link" onClick={() => setTyped((before) => ({ ...before, [key]: !before[key] }))}>
+                    {typed[key] ? '从列表选择' : '直接输入'}
+                  </Button>
+                )}
+              </div>
+            )}
+          </Field>
+        )
+      })}
+      <Button variant="primary" busy={saving} disabled={!ready} onClick={() => void save()}>
+        保存
+      </Button>
+    </div>
+  )
+}
+
+export function SettingsView({ onSaved }: { onSaved: () => void }) {
   const settings = useSettings()
   const options = useSettingsOptions()
   const failed = settings.error ?? options.error
-  const state: BlockState = failed ? 'error' : settings.data && options.data ? 'ready' : 'loading'
+  // wait for a fresh read after a save: the form takes its values once, when it appears
+  const current = settings.isFetching ? undefined : settings.data
+  if (!failed && current && options.data) return <SettingsForm current={current} options={options.data} onSaved={onSaved} />
   const retry = () => {
     void settings.refetch()
     void options.refetch()
   }
-  const current = settings.data
-  const rows = current && options.data
-    ? [
-        ['运行时', current.runtime, options.data.runtimes],
-        ['提供方', current.provider, options.data.providers],
-        ['模型', current.model, options.data.models[current.provider ?? ''] ?? []],
-      ] as const
-    : []
   return (
-    <DataBlock state={state} message={failed ? loadErrorText(failed) : undefined} onRetry={retry} skeleton="row">
-      <dl className="grid gap-3 text-sm">
-        {rows.map(([label, value, items]) => (
-          <div key={label} className="grid gap-0.5">
-            <dt className="font-medium">{label}</dt>
-            <dd aria-label={`当前${label}`}>{value ?? '未设置'}</dd>
-            <dd aria-label={`可选${label}`} className="text-xs text-muted-foreground">
-              可选：{items.join('、') || '无'}
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </DataBlock>
+    <DataBlock state={failed ? 'error' : 'loading'} message={failed ? loadErrorText(failed) : undefined} onRetry={retry} skeleton="row" />
   )
 }
