@@ -1,0 +1,2315 @@
+{
+ "case": "indicators.fiscal.evidence",
+ "input": {
+  "limit": 12,
+  "rows": [
+   {
+    "accession": "0000000001-24-000001",
+    "basis": "us-gaap:consolidated",
+    "concept": "revenue",
+    "end": "2025-03-31",
+    "filed": "2027-01-15",
+    "form": "10-Q",
+    "metric": "revenue",
+    "period_kind": "duration",
+    "source_hash": "public-fixture",
+    "source_locator": "revenue/2025-01-01/2025-03-31",
+    "source_url": "https://www.sec.gov/example",
+    "start": "2025-01-01",
+    "unit": "USD",
+    "value": 100
+   },
+   {
+    "accession": "0000000001-24-000001",
+    "basis": "us-gaap:consolidated",
+    "concept": "revenue",
+    "end": "2025-06-30",
+    "filed": "2027-01-15",
+    "form": "10-Q",
+    "metric": "revenue",
+    "period_kind": "duration",
+    "source_hash": "public-fixture",
+    "source_locator": "revenue/2025-01-01/2025-06-30",
+    "source_url": "https://www.sec.gov/example",
+    "start": "2025-01-01",
+    "unit": "USD",
+    "value": 230
+   },
+   {
+    "accession": "0000000001-24-000001",
+    "basis": "us-gaap:consolidated",
+    "concept": "revenue",
+    "end": "2025-06-30",
+    "filed": "2027-01-15",
+    "form": "10-Q",
+    "metric": "revenue",
+    "period_kind": "duration",
+    "source_hash": "public-fixture",
+    "source_locator": "revenue/2025-04-01/2025-06-30",
+    "source_url": "https://www.sec.gov/example",
+    "start": "2025-04-01",
+    "unit": "USD",
+    "value": 125
+   },
+   {
+    "accession": "0000000001-24-000001",
+    "basis": "us-gaap:consolidated",
+    "concept": "cost_of_revenue",
+    "end": "2025-06-30",
+    "filed": "2027-01-15",
+    "form": "10-Q",
+    "metric": "cost_of_revenue",
+    "period_kind": "duration",
+    "source_hash": "public-fixture",
+    "source_locator": "cost_of_revenue/2025-04-01/2025-06-30",
+    "source_url": "https://www.sec.gov/example",
+    "start": "2025-04-01",
+    "unit": "USD",
+    "value": 40.5
+   },
+   {
+    "accession": "0000000001-24-000001",
+    "basis": "us-gaap:consolidated",
+    "concept": "cfo",
+    "end": "2025-03-31",
+    "filed": "2027-01-15",
+    "form": "10-Q",
+    "metric": "cfo",
+    "period_kind": "duration",
+    "source_hash": "public-fixture",
+    "source_locator": "cfo/2025-01-01/2025-03-31",
+    "source_url": "https://www.sec.gov/example",
+    "start": "2025-01-01",
+    "unit": "USD",
+    "value": 30
+   },
+   {
+    "accession": "0000000001-24-000001",
+    "basis": "us-gaap:consolidated",
+    "concept": "cfo",
+    "end": "2025-06-30",
+    "filed": "2027-01-15",
+    "form": "10-Q",
+    "metric": "cfo",
+    "period_kind": "duration",
+    "source_hash": "public-fixture",
+    "source_locator": "cfo/2025-01-01/2025-06-30",
+    "source_url": "https://www.sec.gov/example",
+    "start": "2025-01-01",
+    "unit": "USD",
+    "value": 70
+   },
+   {
+    "accession": "0000000001-24-000001",
+    "basis": "us-gaap:consolidated",
+    "concept": "cash_capex",
+    "end": "2025-06-30",
+    "filed": "2027-01-15",
+    "form": "10-Q",
+    "metric": "cash_capex",
+    "period_kind": "duration",
+    "source_hash": "public-fixture",
+    "source_locator": "cash_capex/2025-04-01/2025-06-30",
+    "source_url": "https://www.sec.gov/example",
+    "start": "2025-04-01",
+    "unit": "USD",
+    "value": 10
+   },
+   {
+    "accession": "0000000001-24-000001",
+    "basis": "us-gaap:consolidated",
+    "concept": "operating_income",
+    "end": "2025-06-30",
+    "filed": "2027-01-15",
+    "form": "10-Q",
+    "metric": "operating_income",
+    "period_kind": "duration",
+    "source_hash": "public-fixture",
+    "source_locator": "operating_income/2025-04-01/2025-06-30",
+    "source_url": "https://www.sec.gov/example",
+    "start": "2025-04-01",
+    "unit": "USD",
+    "value": 25
+   },
+   {
+    "accession": "0000000001-24-000001",
+    "basis": "us-gaap:consolidated",
+    "concept": "Other",
+    "end": "2025-06-30",
+    "filed": "2027-01-15",
+    "form": "10-Q",
+    "metric": "operating_income",
+    "period_kind": "duration",
+    "source_hash": "public-fixture",
+    "source_locator": "operating_income/2025-04-01/2025-06-30",
+    "source_url": "https://www.sec.gov/example",
+    "start": "2025-04-01",
+    "unit": "USD",
+    "value": 26
+   },
+   {
+    "accession": "0000000001-24-000001",
+    "basis": "us-gaap:consolidated",
+    "concept": "eps_diluted",
+    "end": "2025-06-30",
+    "filed": "2027-01-15",
+    "form": "10-Q",
+    "metric": "eps_diluted",
+    "period_kind": "duration",
+    "source_hash": "public-fixture",
+    "source_locator": "eps_diluted/2025-04-01/2025-06-30",
+    "source_url": "https://www.sec.gov/example",
+    "start": "2025-04-01",
+    "unit": "USD/shares",
+    "value": 1.25
+   },
+   {
+    "accession": "0000000001-24-000001",
+    "basis": "us-gaap:consolidated",
+    "concept": "receivables",
+    "end": "2025-03-31",
+    "filed": "2027-01-15",
+    "form": "10-Q",
+    "metric": "receivables",
+    "period_kind": "instant",
+    "source_hash": "public-fixture",
+    "source_locator": "receivables/None/2025-03-31",
+    "source_url": "https://www.sec.gov/example",
+    "start": null,
+    "unit": "USD",
+    "value": 50
+   },
+   {
+    "accession": "0000000001-24-000001",
+    "basis": "us-gaap:consolidated",
+    "concept": "receivables",
+    "end": "2025-06-30",
+    "filed": "2027-01-15",
+    "form": "10-Q",
+    "metric": "receivables",
+    "period_kind": "instant",
+    "source_hash": "public-fixture",
+    "source_locator": "receivables/None/2025-06-30",
+    "source_url": "https://www.sec.gov/example",
+    "start": null,
+    "unit": "USD",
+    "value": 60
+   },
+   {
+    "accession": "0000000001-24-000001",
+    "basis": "us-gaap:consolidated",
+    "concept": "inventory",
+    "end": "2025-03-31",
+    "filed": "2027-01-15",
+    "form": "10-Q",
+    "metric": "inventory",
+    "period_kind": "instant",
+    "source_hash": "public-fixture",
+    "source_locator": "inventory/None/2025-03-31",
+    "source_url": "https://www.sec.gov/example",
+    "start": null,
+    "unit": "USD",
+    "value": 20
+   },
+   {
+    "accession": "0000000001-24-000001",
+    "basis": "us-gaap:consolidated",
+    "concept": "inventory",
+    "end": "2025-06-30",
+    "filed": "2027-01-15",
+    "form": "10-Q",
+    "metric": "inventory",
+    "period_kind": "instant",
+    "source_hash": "public-fixture",
+    "source_locator": "inventory/None/2025-06-30",
+    "source_url": "https://www.sec.gov/example",
+    "start": null,
+    "unit": "USD",
+    "value": 30
+   },
+   {
+    "accession": "0000000001-24-000001",
+    "basis": "us-gaap:consolidated",
+    "concept": "long_term_debt",
+    "end": "2025-03-31",
+    "filed": "2027-01-15",
+    "form": "10-Q",
+    "metric": "long_term_debt",
+    "period_kind": "instant",
+    "source_hash": "public-fixture",
+    "source_locator": "long_term_debt/None/2025-03-31",
+    "source_url": "https://www.sec.gov/example",
+    "start": null,
+    "unit": "USD",
+    "value": 5
+   },
+   {
+    "accession": "0000000001-24-000001",
+    "basis": "us-gaap:consolidated",
+    "concept": "long_term_debt",
+    "end": "2025-06-30",
+    "filed": "2027-01-15",
+    "form": "10-Q",
+    "metric": "long_term_debt",
+    "period_kind": "instant",
+    "source_hash": "public-fixture",
+    "source_locator": "long_term_debt/None/2025-06-30",
+    "source_url": "https://www.sec.gov/example",
+    "start": null,
+    "unit": "USD",
+    "value": 6
+   },
+   {
+    "accession": "0000000001-24-000001",
+    "basis": "us-gaap:consolidated",
+    "concept": "short_term_debt",
+    "end": "2025-03-31",
+    "filed": "2027-01-15",
+    "form": "10-Q",
+    "metric": "short_term_debt",
+    "period_kind": "instant",
+    "source_hash": "public-fixture",
+    "source_locator": "short_term_debt/None/2025-03-31",
+    "source_url": "https://www.sec.gov/example",
+    "start": null,
+    "unit": "USD",
+    "value": 1
+   },
+   {
+    "accession": "0000000001-24-000001",
+    "basis": "us-gaap:consolidated",
+    "concept": "short_term_debt",
+    "end": "2025-06-30",
+    "filed": "2027-01-15",
+    "form": "10-Q",
+    "metric": "short_term_debt",
+    "period_kind": "instant",
+    "source_hash": "public-fixture",
+    "source_locator": "short_term_debt/None/2025-06-30",
+    "source_url": "https://www.sec.gov/example",
+    "start": null,
+    "unit": "USD",
+    "value": 2
+   },
+   {
+    "accession": "0000000001-24-000001",
+    "basis": "us-gaap:consolidated",
+    "concept": "short_term_borrowings",
+    "end": "2025-03-31",
+    "filed": "2027-01-15",
+    "form": "10-Q",
+    "metric": "short_term_borrowings",
+    "period_kind": "instant",
+    "source_hash": "public-fixture",
+    "source_locator": "short_term_borrowings/None/2025-03-31",
+    "source_url": "https://www.sec.gov/example",
+    "start": null,
+    "unit": "USD",
+    "value": 3
+   },
+   {
+    "accession": "0000000001-24-000001",
+    "basis": "us-gaap:consolidated",
+    "concept": "short_term_borrowings",
+    "end": "2025-06-30",
+    "filed": "2027-01-15",
+    "form": "10-Q",
+    "metric": "short_term_borrowings",
+    "period_kind": "instant",
+    "source_hash": "public-fixture",
+    "source_locator": "short_term_borrowings/None/2025-06-30",
+    "source_url": "https://www.sec.gov/example",
+    "start": null,
+    "unit": "USD",
+    "value": 4
+   }
+  ]
+ },
+ "output": [
+  {
+   "days": 90,
+   "end": "2025-03-31",
+   "metrics": {
+    "broad_capex": {"basis": null, "input_ids": [], "method": "unavailable", "missing_reason": "No source observation", "sources": [], "unit": null, "value": null},
+    "cash": {"basis": null, "input_ids": [], "method": "unavailable", "missing_reason": "No source observation", "sources": [], "unit": null, "value": null},
+    "cash_capex": {"basis": null, "input_ids": [], "method": "unavailable", "missing_reason": "No source observation", "sources": [], "unit": null, "value": null},
+    "cfo": {
+     "basis": "us-gaap:consolidated",
+     "input_ids": ["cf42b2cccc81d29e6cb4e4c6a434027278651dfa239af85481243fc663148dba"],
+     "method": "reported",
+     "missing_reason": null,
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "cfo",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "cfo/2025-01-01/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-01-01"
+      }
+     ],
+     "unit": "USD",
+     "value": 30
+    },
+    "common_net_income": {"basis": null, "input_ids": [], "method": "unavailable", "missing_reason": "No source observation", "sources": [], "unit": null, "value": null},
+    "consolidated_net_income": {"basis": null, "input_ids": [], "method": "unavailable", "missing_reason": "No source observation", "sources": [], "unit": null, "value": null},
+    "cost_of_revenue": {"basis": null, "input_ids": [], "method": "unavailable", "missing_reason": "No source observation", "sources": [], "unit": null, "value": null},
+    "debt": {
+     "basis": "us-gaap:debt_excluding_finance_leases",
+     "input_ids": ["b39b03fa138e554f7b9a55dc0ff5f7059a5d725c6634e1f7bdf1017a3b8d697e", "290902e8a4d46aed21a585efcac4c50c8ef2a0a9ade1d69ed586127b9c57f8ac", "15cb5b47e5ee63c9cbabf40010c5a3dc6328aa7221d9e6e302de287b18e2d70c"],
+     "method": "long_term_total_plus_short_borrowings",
+     "missing_reason": null,
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "long_term_debt",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "long_term_debt/None/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "short_term_debt",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "short_term_debt/None/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "short_term_borrowings",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "short_term_borrowings/None/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      }
+     ],
+     "unit": "USD",
+     "value": 9
+    },
+    "debt_with_leases_current": {"basis": null, "input_ids": [], "method": "unavailable", "missing_reason": "No source observation", "sources": [], "unit": null, "value": null},
+    "debt_with_leases_noncurrent": {"basis": null, "input_ids": [], "method": "unavailable", "missing_reason": "No source observation", "sources": [], "unit": null, "value": null},
+    "eps_diluted": {"basis": null, "input_ids": [], "method": "unavailable", "missing_reason": "EPS, weighted shares and instant balances cannot be differenced", "sources": [], "unit": null, "value": null},
+    "fcf": {
+     "basis": null,
+     "input_ids": ["cf42b2cccc81d29e6cb4e4c6a434027278651dfa239af85481243fc663148dba"],
+     "method": "cfo_minus_cash_ppe",
+     "missing_reason": "Missing compatible calculation input",
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "cfo",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "cfo/2025-01-01/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-01-01"
+      }
+     ],
+     "unit": null,
+     "value": null
+    },
+    "fcf_margin": {
+     "basis": null,
+     "input_ids": ["cf42b2cccc81d29e6cb4e4c6a434027278651dfa239af85481243fc663148dba", "b29e6219e65dc9eb9adac6e4a9c20763341a798d95357c20fc06435ea1a30674"],
+     "method": "aggregate_amount_ratio",
+     "missing_reason": "Missing compatible calculation input",
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "cfo",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "cfo/2025-01-01/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-01-01"
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "revenue",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "revenue/2025-01-01/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-01-01"
+      }
+     ],
+     "unit": null,
+     "value": null
+    },
+    "gross_margin": {
+     "basis": null,
+     "input_ids": ["b29e6219e65dc9eb9adac6e4a9c20763341a798d95357c20fc06435ea1a30674"],
+     "method": "aggregate_amount_ratio",
+     "missing_reason": "Missing compatible calculation input",
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "revenue",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "revenue/2025-01-01/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-01-01"
+      }
+     ],
+     "unit": null,
+     "value": null
+    },
+    "gross_profit": {
+     "basis": null,
+     "input_ids": ["b29e6219e65dc9eb9adac6e4a9c20763341a798d95357c20fc06435ea1a30674"],
+     "method": "revenue_minus_cost",
+     "missing_reason": "Missing compatible calculation input",
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "revenue",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "revenue/2025-01-01/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-01-01"
+      }
+     ],
+     "unit": null,
+     "value": null
+    },
+    "inventory": {
+     "basis": "us-gaap:consolidated",
+     "input_ids": ["70cc66c0656ae8378878cddc828ae7d60c1eec9182d20bc6624dfa1fda902206"],
+     "method": "reported",
+     "missing_reason": null,
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "inventory",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "inventory/None/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      }
+     ],
+     "unit": "USD",
+     "value": 20
+    },
+    "inventory_days": {
+     "basis": null,
+     "input_ids": ["70cc66c0656ae8378878cddc828ae7d60c1eec9182d20bc6624dfa1fda902206"],
+     "method": "average_balance_over_quarter_flow_times_days",
+     "missing_reason": "Missing compatible calculation input",
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "inventory",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "inventory/None/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      }
+     ],
+     "unit": null,
+     "value": null
+    },
+    "investments": {"basis": null, "input_ids": [], "method": "unavailable", "missing_reason": "No source observation", "sources": [], "unit": null, "value": null},
+    "long_term_debt": {
+     "basis": "us-gaap:consolidated",
+     "input_ids": ["b39b03fa138e554f7b9a55dc0ff5f7059a5d725c6634e1f7bdf1017a3b8d697e"],
+     "method": "reported",
+     "missing_reason": null,
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "long_term_debt",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "long_term_debt/None/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      }
+     ],
+     "unit": "USD",
+     "value": 5
+    },
+    "long_term_debt_total": {"basis": null, "input_ids": [], "method": "unavailable", "missing_reason": "No source observation", "sources": [], "unit": null, "value": null},
+    "long_term_debt_with_leases_total": {"basis": null, "input_ids": [], "method": "unavailable", "missing_reason": "No source observation", "sources": [], "unit": null, "value": null},
+    "net_income": {"basis": null, "input_ids": [], "method": "unavailable", "missing_reason": "No source observation", "sources": [], "unit": null, "value": null},
+    "operating_income": {"basis": null, "input_ids": [], "method": "unavailable", "missing_reason": "No source observation", "sources": [], "unit": null, "value": null},
+    "operating_margin": {
+     "basis": null,
+     "input_ids": ["b29e6219e65dc9eb9adac6e4a9c20763341a798d95357c20fc06435ea1a30674"],
+     "method": "aggregate_amount_ratio",
+     "missing_reason": "Missing compatible calculation input",
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "revenue",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "revenue/2025-01-01/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-01-01"
+      }
+     ],
+     "unit": null,
+     "value": null
+    },
+    "receivable_days": {
+     "basis": null,
+     "input_ids": ["b9f51d5129e3d33bd4bf90902533685b6169734e620dd981ff01a4e4877e2e6f", "b29e6219e65dc9eb9adac6e4a9c20763341a798d95357c20fc06435ea1a30674"],
+     "method": "average_balance_over_quarter_flow_times_days",
+     "missing_reason": "Missing compatible calculation input",
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "receivables",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "receivables/None/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "revenue",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "revenue/2025-01-01/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-01-01"
+      }
+     ],
+     "unit": null,
+     "value": null
+    },
+    "receivables": {
+     "basis": "us-gaap:consolidated",
+     "input_ids": ["b9f51d5129e3d33bd4bf90902533685b6169734e620dd981ff01a4e4877e2e6f"],
+     "method": "reported",
+     "missing_reason": null,
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "receivables",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "receivables/None/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      }
+     ],
+     "unit": "USD",
+     "value": 50
+    },
+    "repurchases": {"basis": null, "input_ids": [], "method": "unavailable", "missing_reason": "No source observation", "sources": [], "unit": null, "value": null},
+    "revenue": {
+     "basis": "us-gaap:consolidated",
+     "input_ids": ["b29e6219e65dc9eb9adac6e4a9c20763341a798d95357c20fc06435ea1a30674"],
+     "method": "reported",
+     "missing_reason": null,
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "revenue",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "revenue/2025-01-01/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-01-01"
+      }
+     ],
+     "unit": "USD",
+     "value": 100
+    },
+    "revenue_qoq": {"basis": null, "input_ids": [], "method": "unavailable", "missing_reason": "Comparable prior fiscal quarter unavailable", "sources": [], "unit": null, "value": null},
+    "revenue_yoy": {"basis": null, "input_ids": [], "method": "unavailable", "missing_reason": "Comparable prior fiscal quarter unavailable", "sources": [], "unit": null, "value": null},
+    "sbc": {"basis": null, "input_ids": [], "method": "unavailable", "missing_reason": "No source observation", "sources": [], "unit": null, "value": null},
+    "shares": {"basis": null, "input_ids": [], "method": "unavailable", "missing_reason": "No source observation", "sources": [], "unit": null, "value": null},
+    "short_term_borrowings": {
+     "basis": "us-gaap:consolidated",
+     "input_ids": ["15cb5b47e5ee63c9cbabf40010c5a3dc6328aa7221d9e6e302de287b18e2d70c"],
+     "method": "reported",
+     "missing_reason": null,
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "short_term_borrowings",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "short_term_borrowings/None/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      }
+     ],
+     "unit": "USD",
+     "value": 3
+    },
+    "short_term_debt": {
+     "basis": "us-gaap:consolidated",
+     "input_ids": ["290902e8a4d46aed21a585efcac4c50c8ef2a0a9ade1d69ed586127b9c57f8ac"],
+     "method": "reported",
+     "missing_reason": null,
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "short_term_debt",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "short_term_debt/None/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      }
+     ],
+     "unit": "USD",
+     "value": 1
+    },
+    "weighted_shares": {"basis": null, "input_ids": [], "method": "unavailable", "missing_reason": "EPS, weighted shares and instant balances cannot be differenced", "sources": [], "unit": null, "value": null}
+   },
+   "period": "2025-01-01/2025-03-31",
+   "start": "2025-01-01",
+   "ttm": {
+    "broad_capex": {"basis": null, "input_ids": [], "method": "sum_four_contiguous_quarters", "missing_reason": "Four contiguous fiscal quarters required", "sources": [], "unit": null, "value": null},
+    "cash": {"basis": null, "input_ids": [], "method": "sum_four_contiguous_quarters", "missing_reason": "Non-additive metric; TTM summation unavailable without verified share basis", "sources": [], "unit": null, "value": null},
+    "cash_capex": {"basis": null, "input_ids": [], "method": "sum_four_contiguous_quarters", "missing_reason": "Four contiguous fiscal quarters required", "sources": [], "unit": null, "value": null},
+    "cfo": {
+     "basis": "us-gaap:consolidated",
+     "input_ids": ["cf42b2cccc81d29e6cb4e4c6a434027278651dfa239af85481243fc663148dba"],
+     "method": "sum_four_contiguous_quarters",
+     "missing_reason": "Four contiguous fiscal quarters required",
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "cfo",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "cfo/2025-01-01/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-01-01"
+      }
+     ],
+     "unit": "USD",
+     "value": null
+    },
+    "common_net_income": {"basis": null, "input_ids": [], "method": "sum_four_contiguous_quarters", "missing_reason": "Four contiguous fiscal quarters required", "sources": [], "unit": null, "value": null},
+    "consolidated_net_income": {"basis": null, "input_ids": [], "method": "sum_four_contiguous_quarters", "missing_reason": "Four contiguous fiscal quarters required", "sources": [], "unit": null, "value": null},
+    "cost_of_revenue": {"basis": null, "input_ids": [], "method": "sum_four_contiguous_quarters", "missing_reason": "Four contiguous fiscal quarters required", "sources": [], "unit": null, "value": null},
+    "debt": {
+     "basis": "us-gaap:debt_excluding_finance_leases",
+     "input_ids": ["b39b03fa138e554f7b9a55dc0ff5f7059a5d725c6634e1f7bdf1017a3b8d697e", "290902e8a4d46aed21a585efcac4c50c8ef2a0a9ade1d69ed586127b9c57f8ac", "15cb5b47e5ee63c9cbabf40010c5a3dc6328aa7221d9e6e302de287b18e2d70c"],
+     "method": "sum_four_contiguous_quarters",
+     "missing_reason": "Non-additive metric; TTM summation unavailable without verified share basis",
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "long_term_debt",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "long_term_debt/None/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "short_term_debt",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "short_term_debt/None/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "short_term_borrowings",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "short_term_borrowings/None/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      }
+     ],
+     "unit": "USD",
+     "value": null
+    },
+    "debt_with_leases_current": {"basis": null, "input_ids": [], "method": "sum_four_contiguous_quarters", "missing_reason": "Non-additive metric; TTM summation unavailable without verified share basis", "sources": [], "unit": null, "value": null},
+    "debt_with_leases_noncurrent": {"basis": null, "input_ids": [], "method": "sum_four_contiguous_quarters", "missing_reason": "Non-additive metric; TTM summation unavailable without verified share basis", "sources": [], "unit": null, "value": null},
+    "eps_diluted": {"basis": null, "input_ids": [], "method": "sum_four_contiguous_quarters", "missing_reason": "Non-additive metric; TTM summation unavailable without verified share basis", "sources": [], "unit": null, "value": null},
+    "fcf": {
+     "basis": null,
+     "input_ids": ["cf42b2cccc81d29e6cb4e4c6a434027278651dfa239af85481243fc663148dba"],
+     "method": "cfo_minus_cash_ppe",
+     "missing_reason": "Missing compatible calculation input",
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "cfo",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "cfo/2025-01-01/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-01-01"
+      }
+     ],
+     "unit": null,
+     "value": null
+    },
+    "fcf_margin": {
+     "basis": null,
+     "input_ids": ["cf42b2cccc81d29e6cb4e4c6a434027278651dfa239af85481243fc663148dba", "b29e6219e65dc9eb9adac6e4a9c20763341a798d95357c20fc06435ea1a30674"],
+     "method": "aggregate_amount_ratio",
+     "missing_reason": "Missing compatible calculation input",
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "cfo",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "cfo/2025-01-01/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-01-01"
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "revenue",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "revenue/2025-01-01/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-01-01"
+      }
+     ],
+     "unit": null,
+     "value": null
+    },
+    "gross_margin": {
+     "basis": null,
+     "input_ids": ["b29e6219e65dc9eb9adac6e4a9c20763341a798d95357c20fc06435ea1a30674"],
+     "method": "aggregate_amount_ratio",
+     "missing_reason": "Missing compatible calculation input",
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "revenue",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "revenue/2025-01-01/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-01-01"
+      }
+     ],
+     "unit": null,
+     "value": null
+    },
+    "gross_profit": {
+     "basis": null,
+     "input_ids": ["b29e6219e65dc9eb9adac6e4a9c20763341a798d95357c20fc06435ea1a30674"],
+     "method": "revenue_minus_cost",
+     "missing_reason": "Missing compatible calculation input",
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "revenue",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "revenue/2025-01-01/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-01-01"
+      }
+     ],
+     "unit": null,
+     "value": null
+    },
+    "inventory": {
+     "basis": "us-gaap:consolidated",
+     "input_ids": ["70cc66c0656ae8378878cddc828ae7d60c1eec9182d20bc6624dfa1fda902206"],
+     "method": "sum_four_contiguous_quarters",
+     "missing_reason": "Non-additive metric; TTM summation unavailable without verified share basis",
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "inventory",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "inventory/None/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      }
+     ],
+     "unit": "USD",
+     "value": null
+    },
+    "investments": {"basis": null, "input_ids": [], "method": "sum_four_contiguous_quarters", "missing_reason": "Non-additive metric; TTM summation unavailable without verified share basis", "sources": [], "unit": null, "value": null},
+    "long_term_debt": {
+     "basis": "us-gaap:consolidated",
+     "input_ids": ["b39b03fa138e554f7b9a55dc0ff5f7059a5d725c6634e1f7bdf1017a3b8d697e"],
+     "method": "sum_four_contiguous_quarters",
+     "missing_reason": "Non-additive metric; TTM summation unavailable without verified share basis",
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "long_term_debt",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "long_term_debt/None/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      }
+     ],
+     "unit": "USD",
+     "value": null
+    },
+    "long_term_debt_total": {"basis": null, "input_ids": [], "method": "sum_four_contiguous_quarters", "missing_reason": "Non-additive metric; TTM summation unavailable without verified share basis", "sources": [], "unit": null, "value": null},
+    "long_term_debt_with_leases_total": {"basis": null, "input_ids": [], "method": "sum_four_contiguous_quarters", "missing_reason": "Non-additive metric; TTM summation unavailable without verified share basis", "sources": [], "unit": null, "value": null},
+    "net_income": {"basis": null, "input_ids": [], "method": "sum_four_contiguous_quarters", "missing_reason": "Four contiguous fiscal quarters required", "sources": [], "unit": null, "value": null},
+    "operating_income": {"basis": null, "input_ids": [], "method": "sum_four_contiguous_quarters", "missing_reason": "Four contiguous fiscal quarters required", "sources": [], "unit": null, "value": null},
+    "operating_margin": {
+     "basis": null,
+     "input_ids": ["b29e6219e65dc9eb9adac6e4a9c20763341a798d95357c20fc06435ea1a30674"],
+     "method": "aggregate_amount_ratio",
+     "missing_reason": "Missing compatible calculation input",
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "revenue",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "revenue/2025-01-01/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-01-01"
+      }
+     ],
+     "unit": null,
+     "value": null
+    },
+    "receivables": {
+     "basis": "us-gaap:consolidated",
+     "input_ids": ["b9f51d5129e3d33bd4bf90902533685b6169734e620dd981ff01a4e4877e2e6f"],
+     "method": "sum_four_contiguous_quarters",
+     "missing_reason": "Non-additive metric; TTM summation unavailable without verified share basis",
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "receivables",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "receivables/None/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      }
+     ],
+     "unit": "USD",
+     "value": null
+    },
+    "repurchases": {"basis": null, "input_ids": [], "method": "sum_four_contiguous_quarters", "missing_reason": "Four contiguous fiscal quarters required", "sources": [], "unit": null, "value": null},
+    "revenue": {
+     "basis": "us-gaap:consolidated",
+     "input_ids": ["b29e6219e65dc9eb9adac6e4a9c20763341a798d95357c20fc06435ea1a30674"],
+     "method": "sum_four_contiguous_quarters",
+     "missing_reason": "Four contiguous fiscal quarters required",
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "revenue",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "revenue/2025-01-01/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-01-01"
+      }
+     ],
+     "unit": "USD",
+     "value": null
+    },
+    "sbc": {"basis": null, "input_ids": [], "method": "sum_four_contiguous_quarters", "missing_reason": "Four contiguous fiscal quarters required", "sources": [], "unit": null, "value": null},
+    "shares": {"basis": null, "input_ids": [], "method": "sum_four_contiguous_quarters", "missing_reason": "Non-additive metric; TTM summation unavailable without verified share basis", "sources": [], "unit": null, "value": null},
+    "short_term_borrowings": {
+     "basis": "us-gaap:consolidated",
+     "input_ids": ["15cb5b47e5ee63c9cbabf40010c5a3dc6328aa7221d9e6e302de287b18e2d70c"],
+     "method": "sum_four_contiguous_quarters",
+     "missing_reason": "Non-additive metric; TTM summation unavailable without verified share basis",
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "short_term_borrowings",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "short_term_borrowings/None/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      }
+     ],
+     "unit": "USD",
+     "value": null
+    },
+    "short_term_debt": {
+     "basis": "us-gaap:consolidated",
+     "input_ids": ["290902e8a4d46aed21a585efcac4c50c8ef2a0a9ade1d69ed586127b9c57f8ac"],
+     "method": "sum_four_contiguous_quarters",
+     "missing_reason": "Non-additive metric; TTM summation unavailable without verified share basis",
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "short_term_debt",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "short_term_debt/None/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      }
+     ],
+     "unit": "USD",
+     "value": null
+    },
+    "weighted_shares": {"basis": null, "input_ids": [], "method": "sum_four_contiguous_quarters", "missing_reason": "Non-additive metric; TTM summation unavailable without verified share basis", "sources": [], "unit": null, "value": null}
+   },
+   "warnings": ["Historical backfill of currently available filing versions; not strict point-in-time"]
+  },
+  {
+   "days": 91,
+   "end": "2025-06-30",
+   "metrics": {
+    "broad_capex": {"basis": null, "input_ids": [], "method": "unavailable", "missing_reason": "No source observation", "sources": [], "unit": null, "value": null},
+    "cash": {"basis": null, "input_ids": [], "method": "unavailable", "missing_reason": "No source observation", "sources": [], "unit": null, "value": null},
+    "cash_capex": {
+     "basis": "us-gaap:consolidated",
+     "input_ids": ["84b7454c64a99cd479dbcc89b00db9d1de01b6ab9f75fd88f239b47c7187247e"],
+     "method": "reported",
+     "missing_reason": null,
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "cash_capex",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "cash_capex/2025-04-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-04-01"
+      }
+     ],
+     "unit": "USD",
+     "value": 10
+    },
+    "cfo": {
+     "basis": "us-gaap:consolidated",
+     "input_ids": ["2ba77667dae4ae7f174449410f3d21314e355567419f43eb81bc45e8674d89a1", "cf42b2cccc81d29e6cb4e4c6a434027278651dfa239af85481243fc663148dba"],
+     "method": "ytd_difference",
+     "missing_reason": null,
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "cfo",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "cfo/2025-01-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-01-01"
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "cfo",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "cfo/2025-01-01/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-01-01"
+      }
+     ],
+     "unit": "USD",
+     "value": 40
+    },
+    "common_net_income": {"basis": null, "input_ids": [], "method": "unavailable", "missing_reason": "No source observation", "sources": [], "unit": null, "value": null},
+    "consolidated_net_income": {"basis": null, "input_ids": [], "method": "unavailable", "missing_reason": "No source observation", "sources": [], "unit": null, "value": null},
+    "cost_of_revenue": {
+     "basis": "us-gaap:consolidated",
+     "input_ids": ["35cee4ee539b34cb31654082d10c88506d340b83b9b49d74fde74c94bb4a8605"],
+     "method": "reported",
+     "missing_reason": null,
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "cost_of_revenue",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "cost_of_revenue/2025-04-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-04-01"
+      }
+     ],
+     "unit": "USD",
+     "value": 40.5
+    },
+    "debt": {
+     "basis": "us-gaap:debt_excluding_finance_leases",
+     "input_ids": ["2e798cd8143d48f95ad1ec3fba5256db05e3ad54d7d2d0d2c0baf60bd20379dd", "7a4c087fa996906ea484d84446aeb5207263dd45101e020c1652a29b694ee62e", "891889f55ed9f4ea61e4eefd75795a18c18e9cc854cffcadf3374f192cc1d6a9"],
+     "method": "long_term_total_plus_short_borrowings",
+     "missing_reason": null,
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "long_term_debt",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "long_term_debt/None/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "short_term_debt",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "short_term_debt/None/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "short_term_borrowings",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "short_term_borrowings/None/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      }
+     ],
+     "unit": "USD",
+     "value": 12
+    },
+    "debt_with_leases_current": {"basis": null, "input_ids": [], "method": "unavailable", "missing_reason": "No source observation", "sources": [], "unit": null, "value": null},
+    "debt_with_leases_noncurrent": {"basis": null, "input_ids": [], "method": "unavailable", "missing_reason": "No source observation", "sources": [], "unit": null, "value": null},
+    "eps_diluted": {
+     "basis": "us-gaap:consolidated",
+     "input_ids": ["ece6817db376e3887c02b051b338ec9056c1cb31896c09b3a190a319be261c5e"],
+     "method": "reported",
+     "missing_reason": null,
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "eps_diluted",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "eps_diluted/2025-04-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-04-01"
+      }
+     ],
+     "unit": "USD/shares",
+     "value": 1.25
+    },
+    "fcf": {
+     "basis": "us-gaap:consolidated",
+     "input_ids": ["2ba77667dae4ae7f174449410f3d21314e355567419f43eb81bc45e8674d89a1", "cf42b2cccc81d29e6cb4e4c6a434027278651dfa239af85481243fc663148dba", "84b7454c64a99cd479dbcc89b00db9d1de01b6ab9f75fd88f239b47c7187247e"],
+     "method": "cfo_minus_cash_ppe",
+     "missing_reason": null,
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "cfo",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "cfo/2025-01-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-01-01"
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "cfo",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "cfo/2025-01-01/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-01-01"
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "cash_capex",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "cash_capex/2025-04-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-04-01"
+      }
+     ],
+     "unit": "USD",
+     "value": 30
+    },
+    "fcf_margin": {
+     "basis": "us-gaap:consolidated",
+     "input_ids": [
+      "2ba77667dae4ae7f174449410f3d21314e355567419f43eb81bc45e8674d89a1",
+      "cf42b2cccc81d29e6cb4e4c6a434027278651dfa239af85481243fc663148dba",
+      "84b7454c64a99cd479dbcc89b00db9d1de01b6ab9f75fd88f239b47c7187247e",
+      "cb7ac2d2d0b0e6b2866b5a038d03f3ff066562a92f05070e3bbb4385a924dee4"
+     ],
+     "method": "aggregate_amount_ratio",
+     "missing_reason": null,
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "cfo",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "cfo/2025-01-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-01-01"
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "cfo",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "cfo/2025-01-01/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-01-01"
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "cash_capex",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "cash_capex/2025-04-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-04-01"
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "revenue",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "revenue/2025-04-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-04-01"
+      }
+     ],
+     "unit": "ratio",
+     "value": 0.24
+    },
+    "gross_margin": {
+     "basis": "us-gaap:consolidated",
+     "input_ids": ["cb7ac2d2d0b0e6b2866b5a038d03f3ff066562a92f05070e3bbb4385a924dee4", "35cee4ee539b34cb31654082d10c88506d340b83b9b49d74fde74c94bb4a8605"],
+     "method": "aggregate_amount_ratio",
+     "missing_reason": null,
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "revenue",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "revenue/2025-04-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-04-01"
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "cost_of_revenue",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "cost_of_revenue/2025-04-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-04-01"
+      }
+     ],
+     "unit": "ratio",
+     "value": 0.676
+    },
+    "gross_profit": {
+     "basis": "us-gaap:consolidated",
+     "input_ids": ["cb7ac2d2d0b0e6b2866b5a038d03f3ff066562a92f05070e3bbb4385a924dee4", "35cee4ee539b34cb31654082d10c88506d340b83b9b49d74fde74c94bb4a8605"],
+     "method": "revenue_minus_cost",
+     "missing_reason": null,
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "revenue",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "revenue/2025-04-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-04-01"
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "cost_of_revenue",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "cost_of_revenue/2025-04-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-04-01"
+      }
+     ],
+     "unit": "USD",
+     "value": 84.5
+    },
+    "inventory": {
+     "basis": "us-gaap:consolidated",
+     "input_ids": ["2c0d607e33aaa8b1d434e94547a0b8983c2f41af5cf870c4d6248636d6ed0ff1"],
+     "method": "reported",
+     "missing_reason": null,
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "inventory",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "inventory/None/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      }
+     ],
+     "unit": "USD",
+     "value": 30
+    },
+    "inventory_days": {
+     "basis": "us-gaap:consolidated",
+     "input_ids": ["70cc66c0656ae8378878cddc828ae7d60c1eec9182d20bc6624dfa1fda902206", "2c0d607e33aaa8b1d434e94547a0b8983c2f41af5cf870c4d6248636d6ed0ff1", "35cee4ee539b34cb31654082d10c88506d340b83b9b49d74fde74c94bb4a8605"],
+     "method": "average_balance_over_quarter_flow_times_days",
+     "missing_reason": null,
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "inventory",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "inventory/None/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "inventory",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "inventory/None/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "cost_of_revenue",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "cost_of_revenue/2025-04-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-04-01"
+      }
+     ],
+     "unit": "days",
+     "value": 56.172839506172835
+    },
+    "investments": {"basis": null, "input_ids": [], "method": "unavailable", "missing_reason": "No source observation", "sources": [], "unit": null, "value": null},
+    "long_term_debt": {
+     "basis": "us-gaap:consolidated",
+     "input_ids": ["2e798cd8143d48f95ad1ec3fba5256db05e3ad54d7d2d0d2c0baf60bd20379dd"],
+     "method": "reported",
+     "missing_reason": null,
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "long_term_debt",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "long_term_debt/None/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      }
+     ],
+     "unit": "USD",
+     "value": 6
+    },
+    "long_term_debt_total": {"basis": null, "input_ids": [], "method": "unavailable", "missing_reason": "No source observation", "sources": [], "unit": null, "value": null},
+    "long_term_debt_with_leases_total": {"basis": null, "input_ids": [], "method": "unavailable", "missing_reason": "No source observation", "sources": [], "unit": null, "value": null},
+    "net_income": {"basis": null, "input_ids": [], "method": "unavailable", "missing_reason": "No source observation", "sources": [], "unit": null, "value": null},
+    "operating_income": {
+     "basis": null,
+     "input_ids": ["edd3239b6e30178753dc477aedaceecc7c2745a02478466c1f9a5780661c0781", "dc3b96ecfd452c2ec095e6d41d206cedf1dcf3b0b29c011646d33aae7a37f0e1"],
+     "method": "unavailable",
+     "missing_reason": "Conflicting overlapping taxonomy aliases or units",
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "operating_income",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "operating_income/2025-04-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-04-01"
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "Other",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "operating_income/2025-04-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-04-01"
+      }
+     ],
+     "unit": null,
+     "value": null
+    },
+    "operating_margin": {
+     "basis": null,
+     "input_ids": ["edd3239b6e30178753dc477aedaceecc7c2745a02478466c1f9a5780661c0781", "dc3b96ecfd452c2ec095e6d41d206cedf1dcf3b0b29c011646d33aae7a37f0e1", "cb7ac2d2d0b0e6b2866b5a038d03f3ff066562a92f05070e3bbb4385a924dee4"],
+     "method": "aggregate_amount_ratio",
+     "missing_reason": "Missing compatible calculation input",
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "operating_income",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "operating_income/2025-04-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-04-01"
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "Other",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "operating_income/2025-04-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-04-01"
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "revenue",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "revenue/2025-04-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-04-01"
+      }
+     ],
+     "unit": null,
+     "value": null
+    },
+    "receivable_days": {
+     "basis": "us-gaap:consolidated",
+     "input_ids": ["b9f51d5129e3d33bd4bf90902533685b6169734e620dd981ff01a4e4877e2e6f", "81cb32c2b78d2a7b0df52d754c691aa1af3e6105113a3508005a6f80271e4885", "cb7ac2d2d0b0e6b2866b5a038d03f3ff066562a92f05070e3bbb4385a924dee4"],
+     "method": "average_balance_over_quarter_flow_times_days",
+     "missing_reason": null,
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "receivables",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "receivables/None/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "receivables",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "receivables/None/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "revenue",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "revenue/2025-04-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-04-01"
+      }
+     ],
+     "unit": "days",
+     "value": 40.04
+    },
+    "receivables": {
+     "basis": "us-gaap:consolidated",
+     "input_ids": ["81cb32c2b78d2a7b0df52d754c691aa1af3e6105113a3508005a6f80271e4885"],
+     "method": "reported",
+     "missing_reason": null,
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "receivables",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "receivables/None/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      }
+     ],
+     "unit": "USD",
+     "value": 60
+    },
+    "repurchases": {"basis": null, "input_ids": [], "method": "unavailable", "missing_reason": "No source observation", "sources": [], "unit": null, "value": null},
+    "revenue": {
+     "basis": "us-gaap:consolidated",
+     "input_ids": ["cb7ac2d2d0b0e6b2866b5a038d03f3ff066562a92f05070e3bbb4385a924dee4"],
+     "method": "reported",
+     "missing_reason": null,
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "revenue",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "revenue/2025-04-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-04-01"
+      }
+     ],
+     "unit": "USD",
+     "value": 125
+    },
+    "revenue_qoq": {
+     "basis": "us-gaap:consolidated",
+     "input_ids": ["cb7ac2d2d0b0e6b2866b5a038d03f3ff066562a92f05070e3bbb4385a924dee4", "b29e6219e65dc9eb9adac6e4a9c20763341a798d95357c20fc06435ea1a30674"],
+     "method": "comparable_quarter_growth",
+     "missing_reason": null,
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "revenue",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "revenue/2025-04-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-04-01"
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "revenue",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "revenue/2025-01-01/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-01-01"
+      }
+     ],
+     "unit": "ratio",
+     "value": 0.25
+    },
+    "revenue_yoy": {"basis": null, "input_ids": [], "method": "unavailable", "missing_reason": "Comparable prior fiscal quarter unavailable", "sources": [], "unit": null, "value": null},
+    "sbc": {"basis": null, "input_ids": [], "method": "unavailable", "missing_reason": "No source observation", "sources": [], "unit": null, "value": null},
+    "shares": {"basis": null, "input_ids": [], "method": "unavailable", "missing_reason": "No source observation", "sources": [], "unit": null, "value": null},
+    "short_term_borrowings": {
+     "basis": "us-gaap:consolidated",
+     "input_ids": ["891889f55ed9f4ea61e4eefd75795a18c18e9cc854cffcadf3374f192cc1d6a9"],
+     "method": "reported",
+     "missing_reason": null,
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "short_term_borrowings",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "short_term_borrowings/None/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      }
+     ],
+     "unit": "USD",
+     "value": 4
+    },
+    "short_term_debt": {
+     "basis": "us-gaap:consolidated",
+     "input_ids": ["7a4c087fa996906ea484d84446aeb5207263dd45101e020c1652a29b694ee62e"],
+     "method": "reported",
+     "missing_reason": null,
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "short_term_debt",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "short_term_debt/None/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      }
+     ],
+     "unit": "USD",
+     "value": 2
+    },
+    "weighted_shares": {"basis": null, "input_ids": [], "method": "unavailable", "missing_reason": "EPS, weighted shares and instant balances cannot be differenced", "sources": [], "unit": null, "value": null}
+   },
+   "period": "2025-04-01/2025-06-30",
+   "start": "2025-04-01",
+   "ttm": {
+    "broad_capex": {"basis": null, "input_ids": [], "method": "sum_four_contiguous_quarters", "missing_reason": "Four contiguous fiscal quarters required", "sources": [], "unit": null, "value": null},
+    "cash": {"basis": null, "input_ids": [], "method": "sum_four_contiguous_quarters", "missing_reason": "Non-additive metric; TTM summation unavailable without verified share basis", "sources": [], "unit": null, "value": null},
+    "cash_capex": {
+     "basis": "us-gaap:consolidated",
+     "input_ids": ["84b7454c64a99cd479dbcc89b00db9d1de01b6ab9f75fd88f239b47c7187247e"],
+     "method": "sum_four_contiguous_quarters",
+     "missing_reason": "Four contiguous fiscal quarters required",
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "cash_capex",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "cash_capex/2025-04-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-04-01"
+      }
+     ],
+     "unit": "USD",
+     "value": null
+    },
+    "cfo": {
+     "basis": "us-gaap:consolidated",
+     "input_ids": ["cf42b2cccc81d29e6cb4e4c6a434027278651dfa239af85481243fc663148dba", "2ba77667dae4ae7f174449410f3d21314e355567419f43eb81bc45e8674d89a1"],
+     "method": "sum_four_contiguous_quarters",
+     "missing_reason": "Four contiguous fiscal quarters required",
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "cfo",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "cfo/2025-01-01/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-01-01"
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "cfo",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "cfo/2025-01-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-01-01"
+      }
+     ],
+     "unit": "USD",
+     "value": null
+    },
+    "common_net_income": {"basis": null, "input_ids": [], "method": "sum_four_contiguous_quarters", "missing_reason": "Four contiguous fiscal quarters required", "sources": [], "unit": null, "value": null},
+    "consolidated_net_income": {"basis": null, "input_ids": [], "method": "sum_four_contiguous_quarters", "missing_reason": "Four contiguous fiscal quarters required", "sources": [], "unit": null, "value": null},
+    "cost_of_revenue": {
+     "basis": "us-gaap:consolidated",
+     "input_ids": ["35cee4ee539b34cb31654082d10c88506d340b83b9b49d74fde74c94bb4a8605"],
+     "method": "sum_four_contiguous_quarters",
+     "missing_reason": "Four contiguous fiscal quarters required",
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "cost_of_revenue",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "cost_of_revenue/2025-04-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-04-01"
+      }
+     ],
+     "unit": "USD",
+     "value": null
+    },
+    "debt": {
+     "basis": "us-gaap:debt_excluding_finance_leases",
+     "input_ids": [
+      "b39b03fa138e554f7b9a55dc0ff5f7059a5d725c6634e1f7bdf1017a3b8d697e",
+      "290902e8a4d46aed21a585efcac4c50c8ef2a0a9ade1d69ed586127b9c57f8ac",
+      "15cb5b47e5ee63c9cbabf40010c5a3dc6328aa7221d9e6e302de287b18e2d70c",
+      "2e798cd8143d48f95ad1ec3fba5256db05e3ad54d7d2d0d2c0baf60bd20379dd",
+      "7a4c087fa996906ea484d84446aeb5207263dd45101e020c1652a29b694ee62e",
+      "891889f55ed9f4ea61e4eefd75795a18c18e9cc854cffcadf3374f192cc1d6a9"
+     ],
+     "method": "sum_four_contiguous_quarters",
+     "missing_reason": "Non-additive metric; TTM summation unavailable without verified share basis",
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "long_term_debt",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "long_term_debt/None/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "short_term_debt",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "short_term_debt/None/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "short_term_borrowings",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "short_term_borrowings/None/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "long_term_debt",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "long_term_debt/None/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "short_term_debt",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "short_term_debt/None/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "short_term_borrowings",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "short_term_borrowings/None/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      }
+     ],
+     "unit": "USD",
+     "value": null
+    },
+    "debt_with_leases_current": {"basis": null, "input_ids": [], "method": "sum_four_contiguous_quarters", "missing_reason": "Non-additive metric; TTM summation unavailable without verified share basis", "sources": [], "unit": null, "value": null},
+    "debt_with_leases_noncurrent": {"basis": null, "input_ids": [], "method": "sum_four_contiguous_quarters", "missing_reason": "Non-additive metric; TTM summation unavailable without verified share basis", "sources": [], "unit": null, "value": null},
+    "eps_diluted": {
+     "basis": "us-gaap:consolidated",
+     "input_ids": ["ece6817db376e3887c02b051b338ec9056c1cb31896c09b3a190a319be261c5e"],
+     "method": "sum_four_contiguous_quarters",
+     "missing_reason": "Non-additive metric; TTM summation unavailable without verified share basis",
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "eps_diluted",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "eps_diluted/2025-04-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-04-01"
+      }
+     ],
+     "unit": "USD/shares",
+     "value": null
+    },
+    "fcf": {
+     "basis": null,
+     "input_ids": ["cf42b2cccc81d29e6cb4e4c6a434027278651dfa239af85481243fc663148dba", "2ba77667dae4ae7f174449410f3d21314e355567419f43eb81bc45e8674d89a1", "84b7454c64a99cd479dbcc89b00db9d1de01b6ab9f75fd88f239b47c7187247e"],
+     "method": "cfo_minus_cash_ppe",
+     "missing_reason": "Missing compatible calculation input",
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "cfo",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "cfo/2025-01-01/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-01-01"
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "cfo",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "cfo/2025-01-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-01-01"
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "cash_capex",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "cash_capex/2025-04-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-04-01"
+      }
+     ],
+     "unit": null,
+     "value": null
+    },
+    "fcf_margin": {
+     "basis": null,
+     "input_ids": [
+      "cf42b2cccc81d29e6cb4e4c6a434027278651dfa239af85481243fc663148dba",
+      "2ba77667dae4ae7f174449410f3d21314e355567419f43eb81bc45e8674d89a1",
+      "84b7454c64a99cd479dbcc89b00db9d1de01b6ab9f75fd88f239b47c7187247e",
+      "b29e6219e65dc9eb9adac6e4a9c20763341a798d95357c20fc06435ea1a30674",
+      "cb7ac2d2d0b0e6b2866b5a038d03f3ff066562a92f05070e3bbb4385a924dee4",
+      "4a10a6bfbda6cd4532011630d410e7d6d8ca37f2ca0df556cb6fd59212484c7a"
+     ],
+     "method": "aggregate_amount_ratio",
+     "missing_reason": "Missing compatible calculation input",
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "cfo",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "cfo/2025-01-01/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-01-01"
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "cfo",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "cfo/2025-01-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-01-01"
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "cash_capex",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "cash_capex/2025-04-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-04-01"
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "revenue",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "revenue/2025-01-01/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-01-01"
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "revenue",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "revenue/2025-04-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-04-01"
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "revenue",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "revenue/2025-01-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-01-01"
+      }
+     ],
+     "unit": null,
+     "value": null
+    },
+    "gross_margin": {
+     "basis": null,
+     "input_ids": [
+      "b29e6219e65dc9eb9adac6e4a9c20763341a798d95357c20fc06435ea1a30674",
+      "cb7ac2d2d0b0e6b2866b5a038d03f3ff066562a92f05070e3bbb4385a924dee4",
+      "4a10a6bfbda6cd4532011630d410e7d6d8ca37f2ca0df556cb6fd59212484c7a",
+      "35cee4ee539b34cb31654082d10c88506d340b83b9b49d74fde74c94bb4a8605"
+     ],
+     "method": "aggregate_amount_ratio",
+     "missing_reason": "Missing compatible calculation input",
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "revenue",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "revenue/2025-01-01/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-01-01"
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "revenue",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "revenue/2025-04-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-04-01"
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "revenue",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "revenue/2025-01-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-01-01"
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "cost_of_revenue",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "cost_of_revenue/2025-04-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-04-01"
+      }
+     ],
+     "unit": null,
+     "value": null
+    },
+    "gross_profit": {
+     "basis": null,
+     "input_ids": [
+      "b29e6219e65dc9eb9adac6e4a9c20763341a798d95357c20fc06435ea1a30674",
+      "cb7ac2d2d0b0e6b2866b5a038d03f3ff066562a92f05070e3bbb4385a924dee4",
+      "4a10a6bfbda6cd4532011630d410e7d6d8ca37f2ca0df556cb6fd59212484c7a",
+      "35cee4ee539b34cb31654082d10c88506d340b83b9b49d74fde74c94bb4a8605"
+     ],
+     "method": "revenue_minus_cost",
+     "missing_reason": "Missing compatible calculation input",
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "revenue",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "revenue/2025-01-01/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-01-01"
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "revenue",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "revenue/2025-04-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-04-01"
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "revenue",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "revenue/2025-01-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-01-01"
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "cost_of_revenue",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "cost_of_revenue/2025-04-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-04-01"
+      }
+     ],
+     "unit": null,
+     "value": null
+    },
+    "inventory": {
+     "basis": "us-gaap:consolidated",
+     "input_ids": ["70cc66c0656ae8378878cddc828ae7d60c1eec9182d20bc6624dfa1fda902206", "2c0d607e33aaa8b1d434e94547a0b8983c2f41af5cf870c4d6248636d6ed0ff1"],
+     "method": "sum_four_contiguous_quarters",
+     "missing_reason": "Non-additive metric; TTM summation unavailable without verified share basis",
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "inventory",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "inventory/None/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "inventory",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "inventory/None/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      }
+     ],
+     "unit": "USD",
+     "value": null
+    },
+    "investments": {"basis": null, "input_ids": [], "method": "sum_four_contiguous_quarters", "missing_reason": "Non-additive metric; TTM summation unavailable without verified share basis", "sources": [], "unit": null, "value": null},
+    "long_term_debt": {
+     "basis": "us-gaap:consolidated",
+     "input_ids": ["b39b03fa138e554f7b9a55dc0ff5f7059a5d725c6634e1f7bdf1017a3b8d697e", "2e798cd8143d48f95ad1ec3fba5256db05e3ad54d7d2d0d2c0baf60bd20379dd"],
+     "method": "sum_four_contiguous_quarters",
+     "missing_reason": "Non-additive metric; TTM summation unavailable without verified share basis",
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "long_term_debt",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "long_term_debt/None/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "long_term_debt",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "long_term_debt/None/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      }
+     ],
+     "unit": "USD",
+     "value": null
+    },
+    "long_term_debt_total": {"basis": null, "input_ids": [], "method": "sum_four_contiguous_quarters", "missing_reason": "Non-additive metric; TTM summation unavailable without verified share basis", "sources": [], "unit": null, "value": null},
+    "long_term_debt_with_leases_total": {"basis": null, "input_ids": [], "method": "sum_four_contiguous_quarters", "missing_reason": "Non-additive metric; TTM summation unavailable without verified share basis", "sources": [], "unit": null, "value": null},
+    "net_income": {"basis": null, "input_ids": [], "method": "sum_four_contiguous_quarters", "missing_reason": "Four contiguous fiscal quarters required", "sources": [], "unit": null, "value": null},
+    "operating_income": {
+     "basis": null,
+     "input_ids": ["edd3239b6e30178753dc477aedaceecc7c2745a02478466c1f9a5780661c0781", "dc3b96ecfd452c2ec095e6d41d206cedf1dcf3b0b29c011646d33aae7a37f0e1"],
+     "method": "sum_four_contiguous_quarters",
+     "missing_reason": "Conflicting restatement inputs across TTM quarters",
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "operating_income",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "operating_income/2025-04-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-04-01"
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "Other",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "operating_income/2025-04-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-04-01"
+      }
+     ],
+     "unit": null,
+     "value": null
+    },
+    "operating_margin": {
+     "basis": null,
+     "input_ids": [
+      "edd3239b6e30178753dc477aedaceecc7c2745a02478466c1f9a5780661c0781",
+      "dc3b96ecfd452c2ec095e6d41d206cedf1dcf3b0b29c011646d33aae7a37f0e1",
+      "b29e6219e65dc9eb9adac6e4a9c20763341a798d95357c20fc06435ea1a30674",
+      "cb7ac2d2d0b0e6b2866b5a038d03f3ff066562a92f05070e3bbb4385a924dee4",
+      "4a10a6bfbda6cd4532011630d410e7d6d8ca37f2ca0df556cb6fd59212484c7a"
+     ],
+     "method": "aggregate_amount_ratio",
+     "missing_reason": "Missing compatible calculation input",
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "operating_income",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "operating_income/2025-04-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-04-01"
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "Other",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "operating_income/2025-04-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-04-01"
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "revenue",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "revenue/2025-01-01/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-01-01"
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "revenue",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "revenue/2025-04-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-04-01"
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "revenue",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "revenue/2025-01-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-01-01"
+      }
+     ],
+     "unit": null,
+     "value": null
+    },
+    "receivables": {
+     "basis": "us-gaap:consolidated",
+     "input_ids": ["b9f51d5129e3d33bd4bf90902533685b6169734e620dd981ff01a4e4877e2e6f", "81cb32c2b78d2a7b0df52d754c691aa1af3e6105113a3508005a6f80271e4885"],
+     "method": "sum_four_contiguous_quarters",
+     "missing_reason": "Non-additive metric; TTM summation unavailable without verified share basis",
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "receivables",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "receivables/None/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "receivables",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "receivables/None/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      }
+     ],
+     "unit": "USD",
+     "value": null
+    },
+    "repurchases": {"basis": null, "input_ids": [], "method": "sum_four_contiguous_quarters", "missing_reason": "Four contiguous fiscal quarters required", "sources": [], "unit": null, "value": null},
+    "revenue": {
+     "basis": "us-gaap:consolidated",
+     "input_ids": ["b29e6219e65dc9eb9adac6e4a9c20763341a798d95357c20fc06435ea1a30674", "cb7ac2d2d0b0e6b2866b5a038d03f3ff066562a92f05070e3bbb4385a924dee4", "4a10a6bfbda6cd4532011630d410e7d6d8ca37f2ca0df556cb6fd59212484c7a"],
+     "method": "sum_four_contiguous_quarters",
+     "missing_reason": "Direct quarter and overlapping cumulative versions are inconsistent or unresolved: Value/unit/basis mismatch",
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "revenue",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "revenue/2025-01-01/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-01-01"
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "revenue",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "revenue/2025-04-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-04-01"
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "revenue",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "revenue/2025-01-01/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": "2025-01-01"
+      }
+     ],
+     "unit": "USD",
+     "value": null
+    },
+    "sbc": {"basis": null, "input_ids": [], "method": "sum_four_contiguous_quarters", "missing_reason": "Four contiguous fiscal quarters required", "sources": [], "unit": null, "value": null},
+    "shares": {"basis": null, "input_ids": [], "method": "sum_four_contiguous_quarters", "missing_reason": "Non-additive metric; TTM summation unavailable without verified share basis", "sources": [], "unit": null, "value": null},
+    "short_term_borrowings": {
+     "basis": "us-gaap:consolidated",
+     "input_ids": ["15cb5b47e5ee63c9cbabf40010c5a3dc6328aa7221d9e6e302de287b18e2d70c", "891889f55ed9f4ea61e4eefd75795a18c18e9cc854cffcadf3374f192cc1d6a9"],
+     "method": "sum_four_contiguous_quarters",
+     "missing_reason": "Non-additive metric; TTM summation unavailable without verified share basis",
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "short_term_borrowings",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "short_term_borrowings/None/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "short_term_borrowings",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "short_term_borrowings/None/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      }
+     ],
+     "unit": "USD",
+     "value": null
+    },
+    "short_term_debt": {
+     "basis": "us-gaap:consolidated",
+     "input_ids": ["290902e8a4d46aed21a585efcac4c50c8ef2a0a9ade1d69ed586127b9c57f8ac", "7a4c087fa996906ea484d84446aeb5207263dd45101e020c1652a29b694ee62e"],
+     "method": "sum_four_contiguous_quarters",
+     "missing_reason": "Non-additive metric; TTM summation unavailable without verified share basis",
+     "sources": [
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "short_term_debt",
+       "end": "2025-03-31",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "short_term_debt/None/2025-03-31",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      },
+      {
+       "accession": "0000000001-24-000001",
+       "concept": "short_term_debt",
+       "end": "2025-06-30",
+       "filed": "2027-01-15",
+       "source_hash": "public-fixture",
+       "source_locator": "short_term_debt/None/2025-06-30",
+       "source_url": "https://www.sec.gov/example",
+       "start": null
+      }
+     ],
+     "unit": "USD",
+     "value": null
+    },
+    "weighted_shares": {"basis": null, "input_ids": [], "method": "sum_four_contiguous_quarters", "missing_reason": "Non-additive metric; TTM summation unavailable without verified share basis", "sources": [], "unit": null, "value": null}
+   },
+   "warnings": ["Historical backfill of currently available filing versions; not strict point-in-time", "revenue: direct quarter conflicts with overlapping cumulative filings"]
+  }
+ ],
+ "source": "investment_assistant.derivation.indicators.fiscal.financial_series"
+}

@@ -1,0 +1,6 @@
+{
+ "case": "indicators.agent.empty",
+ "input": {"bars": [], "spy": []},
+ "output": {"atr14": null, "avg_volume_20": null, "high_20": null, "high_252": null, "last_close": null, "low_20": null, "low_252": null, "ma20": null, "ma200": null, "ma50": null, "rs20": null, "rs60": null, "volume_ratio": null},
+ "source": "investment_assistant.derivation.indicators.price.indicators"
+}

@@ -1,0 +1,41 @@
+{
+ "case": "indicators.performance.empty",
+ "input": {"bars": [], "benchmarks": {}},
+ "output": {
+  "basis": "adjusted_close",
+  "limitations": ["Adjusted prices reflect the provider current split/dividend history; sparse coverage is disclosed by observation count"],
+  "windows": {
+   "12m": {
+    "end": null,
+    "max_drawdown": {"basis": "adjusted_close", "input_ids": [], "method": "minimum_close_over_running_peak_minus_one", "missing_reason": "Insufficient adjusted-price calendar coverage", "sources": 0, "unit": "ratio", "value": null},
+    "max_gap_days": null,
+    "observations": 0,
+    "relative": {},
+    "return": {"basis": "adjusted_close", "input_ids": [], "method": "end_over_start_minus_one", "missing_reason": "Insufficient adjusted-price calendar coverage", "sources": 0, "unit": "ratio", "value": null},
+    "start": null,
+    "target_start": null
+   },
+   "3m": {
+    "end": null,
+    "max_drawdown": {"basis": "adjusted_close", "input_ids": [], "method": "minimum_close_over_running_peak_minus_one", "missing_reason": "Insufficient adjusted-price calendar coverage", "sources": 0, "unit": "ratio", "value": null},
+    "max_gap_days": null,
+    "observations": 0,
+    "relative": {},
+    "return": {"basis": "adjusted_close", "input_ids": [], "method": "end_over_start_minus_one", "missing_reason": "Insufficient adjusted-price calendar coverage", "sources": 0, "unit": "ratio", "value": null},
+    "start": null,
+    "target_start": null
+   },
+   "6m": {
+    "end": null,
+    "max_drawdown": {"basis": "adjusted_close", "input_ids": [], "method": "minimum_close_over_running_peak_minus_one", "missing_reason": "Insufficient adjusted-price calendar coverage", "sources": 0, "unit": "ratio", "value": null},
+    "max_gap_days": null,
+    "observations": 0,
+    "relative": {},
+    "return": {"basis": "adjusted_close", "input_ids": [], "method": "end_over_start_minus_one", "missing_reason": "Insufficient adjusted-price calendar coverage", "sources": 0, "unit": "ratio", "value": null},
+    "start": null,
+    "target_start": null
+   }
+  }
+ },
+ "source": "investment_assistant.derivation.indicators.fiscal.performance_view"
+}

@@ -1,0 +1,104 @@
+{
+ "case": "indicators.performance.sparse",
+ "input": {
+  "bars": [
+   {"adjusted_close": 100, "date": "2025-06-01", "source_hash": "b", "source_url": "https://example.test/bars"},
+   {"adjusted_close": 101, "date": "2025-07-11", "source_hash": "b", "source_url": "https://example.test/bars"},
+   {"adjusted_close": 102, "date": "2025-08-20", "source_hash": "b", "source_url": "https://example.test/bars"},
+   {"adjusted_close": 103, "date": "2025-09-29", "source_hash": "b", "source_url": "https://example.test/bars"},
+   {"adjusted_close": 104, "date": "2025-11-08", "source_hash": "b", "source_url": "https://example.test/bars"},
+   {"adjusted_close": 105, "date": "2025-12-18", "source_hash": "b", "source_url": "https://example.test/bars"},
+   {"adjusted_close": 106, "date": "2026-01-27", "source_hash": "b", "source_url": "https://example.test/bars"},
+   {"adjusted_close": 107, "date": "2026-03-08", "source_hash": "b", "source_url": "https://example.test/bars"},
+   {"adjusted_close": 108, "date": "2026-04-17", "source_hash": "b", "source_url": "https://example.test/bars"},
+   {"adjusted_close": 109, "date": "2026-05-27", "source_hash": "b", "source_url": "https://example.test/bars"},
+   {"adjusted_close": 110, "date": "2026-07-06", "source_hash": "b", "source_url": "https://example.test/bars"}
+  ],
+  "benchmarks": {}
+ },
+ "output": {
+  "basis": "adjusted_close",
+  "limitations": ["Adjusted prices reflect the provider current split/dividend history; sparse coverage is disclosed by observation count"],
+  "windows": {
+   "12m": {
+    "end": "2026-07-06",
+    "max_drawdown": {
+     "basis": "adjusted_close",
+     "input_ids": ["5ca9101c583b15d9e5c0577fc8b72279adf663bb596962e0228e462287be1136", "c5f8dde18e77f1495fd459b5aae9a683e32312a6e6b082094db280a0b8dcdcae"],
+     "method": "minimum_close_over_running_peak_minus_one",
+     "missing_reason": "Insufficient adjusted-price calendar coverage",
+     "sources": 11,
+     "unit": "ratio",
+     "value": null
+    },
+    "max_gap_days": null,
+    "observations": 0,
+    "relative": {},
+    "return": {
+     "basis": "adjusted_close",
+     "input_ids": ["5ca9101c583b15d9e5c0577fc8b72279adf663bb596962e0228e462287be1136", "c5f8dde18e77f1495fd459b5aae9a683e32312a6e6b082094db280a0b8dcdcae"],
+     "method": "end_over_start_minus_one",
+     "missing_reason": "Insufficient adjusted-price calendar coverage",
+     "sources": 11,
+     "unit": "ratio",
+     "value": null
+    },
+    "start": "2025-06-01",
+    "target_start": "2025-07-06"
+   },
+   "3m": {
+    "end": "2026-07-06",
+    "max_drawdown": {
+     "basis": "adjusted_close",
+     "input_ids": ["7f854deee2a9a04e00f8b2e0e9dc2157a538ac52c326c019dba307a8a3ed4d5b", "5a00b021495eebbbd0d43369bfc36b66e4fa6976bfdf517fe17e063c7f1582c1"],
+     "method": "minimum_close_over_running_peak_minus_one",
+     "missing_reason": "Insufficient adjusted-price calendar coverage",
+     "sources": 4,
+     "unit": "ratio",
+     "value": null
+    },
+    "max_gap_days": null,
+    "observations": 0,
+    "relative": {},
+    "return": {
+     "basis": "adjusted_close",
+     "input_ids": ["7f854deee2a9a04e00f8b2e0e9dc2157a538ac52c326c019dba307a8a3ed4d5b", "5a00b021495eebbbd0d43369bfc36b66e4fa6976bfdf517fe17e063c7f1582c1"],
+     "method": "end_over_start_minus_one",
+     "missing_reason": "Insufficient adjusted-price calendar coverage",
+     "sources": 4,
+     "unit": "ratio",
+     "value": null
+    },
+    "start": "2026-03-08",
+    "target_start": "2026-04-06"
+   },
+   "6m": {
+    "end": "2026-07-06",
+    "max_drawdown": {
+     "basis": "adjusted_close",
+     "input_ids": ["50bfadb115aa34ea47e8172b5c762b844cfc7e8a6b2d5cf4b5d97ef32e3769bb", "84dd06e9ff1d12b8292f9ad3755a1c8517ffe6f6e31632e94f005685fd47e914"],
+     "method": "minimum_close_over_running_peak_minus_one",
+     "missing_reason": "Insufficient adjusted-price calendar coverage",
+     "sources": 6,
+     "unit": "ratio",
+     "value": null
+    },
+    "max_gap_days": null,
+    "observations": 0,
+    "relative": {},
+    "return": {
+     "basis": "adjusted_close",
+     "input_ids": ["50bfadb115aa34ea47e8172b5c762b844cfc7e8a6b2d5cf4b5d97ef32e3769bb", "84dd06e9ff1d12b8292f9ad3755a1c8517ffe6f6e31632e94f005685fd47e914"],
+     "method": "end_over_start_minus_one",
+     "missing_reason": "Insufficient adjusted-price calendar coverage",
+     "sources": 6,
+     "unit": "ratio",
+     "value": null
+    },
+    "start": "2025-12-18",
+    "target_start": "2026-01-06"
+   }
+  }
+ },
+ "source": "investment_assistant.derivation.indicators.fiscal.performance_view"
+}

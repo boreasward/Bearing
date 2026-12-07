@@ -1,0 +1,6 @@
+{
+ "case": "indicators.breadth.empty",
+ "input": {"by_ticker": {}, "session": "2026-10-21"},
+ "output": {"above_200": 0, "above_50": 0, "eligible_200": 0, "eligible_50": 0, "eligible_52w": 0, "new_highs": 0, "new_lows": 0, "pct_200": null, "pct_50": null, "tickers": 0},
+ "source": "investment_assistant.derivation.indicators.breadth.breadth"
+}
