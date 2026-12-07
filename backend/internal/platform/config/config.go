@@ -22,8 +22,11 @@ type Config struct {
 	MarketdataAddr  string // IA_MARKETDATA_ADDR
 	PortfolioAddr   string // IA_PORTFOLIO_ADDR
 	ResearchAddr    string // IA_RESEARCH_ADDR
-	AllowDropV2     bool   // INVESTMENT_ASSISTANT_ALLOW_DROP_V2_TABLES == "1"
-	Server          ServerConfig
+	// AssistantConfigPath is the assistant configuration file (INVESTMENT_ASSISTANT_CONFIG, default the Python
+	// deployment path); LoadAssistant reads it, and a missing file is the defaults.
+	AssistantConfigPath string
+	AllowDropV2         bool // INVESTMENT_ASSISTANT_ALLOW_DROP_V2_TABLES == "1"
+	Server              ServerConfig
 }
 
 // ServerConfig is the public entry point (gateway).
@@ -43,6 +46,8 @@ const (
 	defaultMarketdataAddr = "127.0.0.1:8791"
 	defaultPortfolioAddr  = "127.0.0.1:8793"
 	defaultResearchAddr   = "127.0.0.1:8792"
+	// defaultAssistantConfig is investment_assistant/runtime_paths.DEFAULT_CONFIG_PATH.
+	defaultAssistantConfig = "/opt/hermes-investment-assistant/config/investment-assistant.json"
 )
 
 // Load reads envFile (the repository's .env when empty; a missing file is not an error). A variable set in the
@@ -81,6 +86,12 @@ func Load(envFile string) (Config, error) {
 		}
 		return file[key]
 	}
+	or := func(value, fallback string) string {
+		if value == "" {
+			return fallback
+		}
+		return value
+	}
 	// dirOr is the value of key, else a path under the repository root.
 	dirOr := func(key string, elems ...string) (string, error) {
 		if value := get(key); value != "" {
@@ -100,12 +111,9 @@ func Load(envFile string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	or := func(value, fallback string) string {
-		if value == "" {
-			return fallback
-		}
-		return value
-	}
+	// The assistant configuration file is where Python looks: INVESTMENT_ASSISTANT_CONFIG, else the deployment path
+	// (investment_assistant/runtime_paths.py). A file that does not exist is the defaults, so no repository root is needed.
+	assistantPath := or(get("INVESTMENT_ASSISTANT_CONFIG"), defaultAssistantConfig)
 
 	port := defaultPort
 	if raw := get("IA_SERVER_PORT"); raw != "" {
@@ -121,15 +129,16 @@ func Load(envFile string) (Config, error) {
 	}
 
 	return Config{
-		DatabaseURL:     get("INVESTMENT_ASSISTANT_DATABASE_URL"),
-		TestDatabaseURL: get("INVESTMENT_ASSISTANT_TEST_DATABASE_URL"),
-		MigrationsDir:   migrationsDir,
-		StaticDir:       staticDir,
-		PythonUpstream:  or(get("IA_PYTHON_UPSTREAM"), defaultPythonUpstream),
-		MarketdataAddr:  or(get("IA_MARKETDATA_ADDR"), defaultMarketdataAddr),
-		PortfolioAddr:   or(get("IA_PORTFOLIO_ADDR"), defaultPortfolioAddr),
-		ResearchAddr:    or(get("IA_RESEARCH_ADDR"), defaultResearchAddr),
-		AllowDropV2:     get("INVESTMENT_ASSISTANT_ALLOW_DROP_V2_TABLES") == "1",
+		DatabaseURL:         get("INVESTMENT_ASSISTANT_DATABASE_URL"),
+		TestDatabaseURL:     get("INVESTMENT_ASSISTANT_TEST_DATABASE_URL"),
+		MigrationsDir:       migrationsDir,
+		StaticDir:           staticDir,
+		PythonUpstream:      or(get("IA_PYTHON_UPSTREAM"), defaultPythonUpstream),
+		MarketdataAddr:      or(get("IA_MARKETDATA_ADDR"), defaultMarketdataAddr),
+		PortfolioAddr:       or(get("IA_PORTFOLIO_ADDR"), defaultPortfolioAddr),
+		ResearchAddr:        or(get("IA_RESEARCH_ADDR"), defaultResearchAddr),
+		AssistantConfigPath: assistantPath,
+		AllowDropV2:         get("INVESTMENT_ASSISTANT_ALLOW_DROP_V2_TABLES") == "1",
 		Server: ServerConfig{
 			Host:        or(get("HERMES_DASHBOARD_HOST"), defaultHost),
 			Port:        port,
