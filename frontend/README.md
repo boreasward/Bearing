@@ -33,8 +33,10 @@ flowchart LR
 src/main.tsx  App.tsx      入口、QueryClient、hash 路由（第 0 期只有 /）
 src/shell/                 三栏工作台：shell-rail / shell-main / shell-drawer
 src/api/                   client.ts（fetch）、sse.ts（对话流）
-src/lib/                   theme.ts、utils.ts（cn）
-src/components/ui/         shadcn/ui 组件（components.json 指向这里）
+src/lib/                   theme.ts、utils.ts（cn）、format.ts、status.ts（状态词汇）、media.ts
+src/components/ui/         通用层：shadcn/ui 组件（components.json 指向这里）
+src/components/domain/     领域层：StatusPill、DataBlock、DataTable、ConfirmDialog 等
+src/routes/                UiGallery.tsx 组件画廊
 src/styles/                tokens.css、app.css
 src/test/                  测试初始化与设计守护规则
 src/design-guards.test.ts  设计守护
@@ -50,6 +52,17 @@ src/web-parity.test.ts     与 web/ 并存期间：令牌与映射必须一致
 | `src/api/client.ts` | `web/src/lib/api.ts` | 逻辑不改 |
 | `src/api/sse.ts` 与测试 | `web/src/lib/chat/sse.ts` | 逻辑与用例不改 |
 | `src/lib/theme.ts` | `web/src/lib/theme.ts` | `applyTheme` / `toggleTheme` / `getTheme` / `onThemeChange`，存储键 `theme` |
+| `src/lib/format.ts` 与测试 | `web/src/lib/format.ts` | 逻辑与用例不改 |
+| `src/lib/status.ts` | `web/src/lib/ui/domain/status.ts` | 词汇表逐项相同 |
+| `src/components/{ui,domain}/` | `web/src/lib/ui/` | 组件清单与行为按 [设计标准](../docs/design-system.md) 第 4–6 节 |
+
+## 组件
+
+组件清单、状态词汇与数据块五态以 [设计标准](../docs/design-system.md) 为准，React 版放在 `src/components/ui/` 与 `src/components/domain/`；`src/routes/UiGallery.test.tsx` 核对画廊与第 6.1、6.2 节的清单一一对应。与 Svelte 版的写法差异：
+
+- `RefLink`、`VersionChip` 的 `ref` 属性改名 `reference`（`ref` 是 React 的保留属性）。
+- `bind:open` 改为受控的 `open` + `onOpenChange`；snippet 改为 `ReactNode` 或渲染函数。
+- 轻提示是 `components/ui/sonner.tsx` 的 `notify` 与 `Toaster`。
 
 ## 设计守护
 

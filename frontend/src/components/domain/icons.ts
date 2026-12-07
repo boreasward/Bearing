@@ -1,0 +1,46 @@
+import { Activity, ArrowUpRight, Bell, BookOpen, CalendarDays, Check, ChevronDown, ChevronRight, CircleX, ClipboardList, Clock, CornerDownRight, Database, ExternalLink, Eye, History, Info, LayoutGrid, List, Loader, Map as MapIcon, Menu, MessageCircle, MessageSquare, PanelLeft, PanelLeftClose, PanelLeftOpen, Plus, RefreshCw, Search, Settings, SunMoon, ToggleLeft, TrendingUp, TriangleAlert, Wallet, Wrench, X } from 'lucide-react'
+
+// The explicit icon table: a new icon is one import and one line here, so the bundle only carries these.
+export const ICONS = {
+  'layout-grid': LayoutGrid,
+  'message-circle': MessageCircle,
+  'panel-left': PanelLeft,
+  'wallet': Wallet,
+  'trending-up': TrendingUp,
+  'list': List,
+  'history': History,
+  'clock': Clock,
+  'plus': Plus,
+  'arrow-up-right': ArrowUpRight,
+  'corner-down-right': CornerDownRight,
+
+  eye: Eye,
+  map: MapIcon,
+  'toggle-left': ToggleLeft,
+  'message-square': MessageSquare,
+  'calendar-days': CalendarDays,
+  search: Search,
+  'clipboard-list': ClipboardList,
+  database: Database,
+  'book-open': BookOpen,
+  wrench: Wrench,
+  settings: Settings,
+  activity: Activity,
+  bell: Bell,
+  'sun-moon': SunMoon,
+  x: X,
+  check: Check,
+  'chevron-down': ChevronDown,
+  'chevron-right': ChevronRight,
+  info: Info,
+  'external-link': ExternalLink,
+  'refresh-cw': RefreshCw,
+  'triangle-alert': TriangleAlert,
+  'circle-x': CircleX,
+  loader: Loader,
+  menu: Menu,
+  'panel-left-close': PanelLeftClose,
+  'panel-left-open': PanelLeftOpen,
+} as const
+
+export type IconName = keyof typeof ICONS
