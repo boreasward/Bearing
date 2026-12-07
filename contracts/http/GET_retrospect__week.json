@@ -1,0 +1,51 @@
+{
+  "body": {
+    "empty": true,
+    "min_sample": 10,
+    "note": "规则未经验证；样本不足的组不给数",
+    "records": [],
+    "rules": {
+      "hypothetical": {
+        "industry": [],
+        "signal_kinds": []
+      },
+      "realized": {
+        "industry": [],
+        "signal_kinds": []
+      }
+    },
+    "weekly": {
+      "closed": [],
+      "deviated": 0,
+      "ended": 0,
+      "equity_end": "100160.500000000000",
+      "equity_start": "100160.500000000000",
+      "followed": 0,
+      "not_bought": [],
+      "realized_pnl": "0",
+      "signals": {
+        "kinds": [
+          {
+            "count": 1,
+            "kind": "pullback_end",
+            "planned": 0,
+            "text": "回调结束"
+          }
+        ],
+        "total": 1
+      },
+      "tag_counts": {},
+      "total_r": "0",
+      "week_end": "2026-11-06",
+      "week_start": "2026-11-02"
+    }
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/retrospect",
+    "query": {
+      "week": "2026-11-06"
+    }
+  },
+  "status": 200
+}

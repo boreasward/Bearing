@@ -36,13 +36,15 @@ from investment_assistant.api.routes import runs as runs_route
 from investment_assistant.api.routes import today as today_route
 from investment_assistant.config import AssistantConfig
 from investment_assistant.core import tx as core_tx
+from investment_assistant.data import calendar as data_calendar
+from investment_assistant.db import apply_pending_migrations
 from investment_assistant.facts import checkup_repo, plan_repo
 from investment_assistant.facts import checkups as facts_checkups
 from investment_assistant.facts import repo as facts_repo
 from investment_assistant.runtime import settings as runtime_settings
 from investment_assistant.runtime.base import RuntimeSpec
 from investment_assistant.toolsurface import env as tool_env
-from scripts.contracts import common
+from scripts.contracts import common, seed_sql
 
 VOLATILE_KEYS = ("generated_at", "now")
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.IGNORECASE)
@@ -88,13 +90,47 @@ def seed(conn: psycopg.Connection) -> dict[str, int]:
         conn,
         {"chat_id": CHAT_ID, "title": "示例对话", "runtime": spec.runtime, "provider": spec.provider, "model": spec.model},
     )
+    agent_session = f"chat-{CHAT_ID}-1"
+    plan_repo.insert_message(
+        conn, {"chat_id": CHAT_ID, "seq": 1, "role": "user", "content": "现在的持仓怎么样？", "status": "ok"}
+    )
+    plan_repo.insert_message(
+        conn,
+        {
+            "chat_id": CHAT_ID, "seq": 2, "role": "assistant", "content": "持有 AAA 与 CCC，详见账户页。",
+            "session": support.SESSION, "agent_session": agent_session, "status": "ok",
+            "usage": {"input_tokens": 120, "output_tokens": 40}, "tool_refs": ["call:1"],
+        },
+    )  # fmt: skip
+    facts_repo.insert_tool_call(
+        conn,
+        {
+            "agent_session": agent_session, "mode": "chat", "session": support.SESSION, "seq": 1,
+            "tool": "get_account", "args": {}, "result_sha256": "0" * 64, "result": {"equity": "100000.00"},
+        },
+    )  # fmt: skip
     from_tests("backtest_view_support").seed_run(conn)
     conn.commit()
     return {"holding": holdings["a"]["id"], "pending": pending["id"]}
 
 
-def targets(ids: dict[str, int]) -> list[tuple[str, dict[str, str], int]]:
-    """(path, query, expected status). The two 404 shapes are part of the contract."""
+Target = tuple[str, dict[str, str], int | None, str | None]  # (path, query, expected status or None, label)
+LIMIT_SPELLINGS = (
+    ("limit_abc", "abc"),
+    ("limit_1_5", "1.5"),
+    ("limit_5_0", "5.0"),
+    ("limit_space_5", " 5"),
+    ("limit_plus_5", "+5"),
+    ("limit_05", "05"),
+    ("limit_empty", ""),
+)
+WEEK = "2026-11-06"  # the Friday of the seeded session's week
+
+
+def targets(ids: dict[str, int]) -> list[Target]:
+    """Every request that is snapshotted. The first 21 keep their path-derived file names; a request that is the same
+    path with other parameters carries a label (``GET_plans__group_pending.json``). The 400 and 404 shapes are part of
+    the contract."""
     found: list[tuple[str, dict[str, str]]] = [
         ("/api/today", {}),
         ("/api/briefs", {}),
@@ -117,7 +153,40 @@ def targets(ids: dict[str, int]) -> list[tuple[str, dict[str, str], int]]:
         ("/api/chats", {}),
     ]
     missing: list[tuple[str, dict[str, str]]] = [("/api/plans/999999", {}), ("/api/nope", {})]
-    return [(path, query, 200) for path, query in found] + [(path, query, 404) for path, query in missing]
+    result: list[Target] = [(path, query, 200, None) for path, query in found]
+    result += [(path, query, 404, None) for path, query in missing]
+    result += [
+        # phase 1 parameters (AC-23): the three plan groups, a week of the retrospect, a plan's reference
+        ("/api/plans", {"group": "holdings"}, 200, "group_holdings"),
+        ("/api/plans", {"group": "pending"}, 200, "group_pending"),
+        ("/api/plans", {"group": "ended"}, 200, "group_ended"),
+        ("/api/retrospect", {"week": WEEK}, 200, "week"),
+        ("/api/backtest/reference", {"plan_id": str(ids["holding"])}, 200, "plan_id"),
+        ("/api/backtest/reference", {"plan_id": "999999"}, 404, "plan_id_unknown"),
+        ("/api/backtest/reference", {}, 400, "no_params"),
+        # the pages of the later phases read these three too
+        (f"/api/briefs/{from_tests('seed_support').SESSION.isoformat()}", {}, 200, None),
+        (f"/api/chats/{CHAT_ID}", {}, 200, None),
+        (f"/api/chats/{CHAT_ID}/calls", {"agent_session": f"chat-{CHAT_ID}-1", "ref": "call:1"}, 200, None),
+        # validation errors: every shape the Go services must reproduce
+        ("/api/plans", {"group": "bogus"}, 400, "group_invalid"),
+        ("/api/plans", {"limit": "0"}, 400, "limit_zero"),
+        ("/api/plans", {"limit": "101"}, 400, "limit_over"),
+        ("/api/plans", {"limit": "abc"}, 400, "limit_abc"),
+        ("/api/plans/abc", {}, 400, None),
+        ("/api/retrospect", {"week": "20261106"}, 400, "week_compact"),
+        ("/api/retrospect", {"week": "abc"}, 400, "week_invalid"),
+        ("/api/retrospect", {"limit": "0"}, 400, "limit_zero"),
+        ("/api/backtest/history", {}, 400, "ticker_missing"),
+        ("/api/watchlist/NOPE", {}, 404, None),
+        ("/api/runs", {"limit": "0"}, 400, "limit_zero"),
+        ("/api/ledger", {"limit": "0"}, 400, "limit_zero"),
+        ("/api/ledger", {"limit": "101"}, 400, "limit_over"),
+    ]
+    # which strings count as an integer (FastAPI's int parsing): the result for each is Python's own
+    for label, text in LIMIT_SPELLINGS:
+        result.append(("/api/ledger", {"limit": text}, None, label))
+    return result
 
 
 def normalize(value: Any, key: str = "") -> Any:
@@ -127,6 +196,10 @@ def normalize(value: Any, key: str = "") -> Any:
     if isinstance(value, list):
         return [normalize(item, key) for item in value]
     if isinstance(value, str):
+        if key == "error" and value.startswith("invalid request:"):
+            # FastAPI's text goes on, after a blank line, with the Python source file and line of the route: that
+            # path belongs to this checkout, so the snapshot (and the Go services) stop before it.
+            return value.partition("\n\n")[0]
         if key.endswith("_at") or key in VOLATILE_KEYS:
             return "<ts>"
         if UUID.fullmatch(value):
@@ -134,8 +207,9 @@ def normalize(value: Any, key: str = "") -> Any:
     return value
 
 
-def file_name(method: str, path: str) -> str:
-    return f"{method}_{path.removeprefix('/api/').strip('/').replace('/', '_')}.json"
+def file_name(method: str, path: str, label: str | None = None) -> str:
+    stem = f"{method}_{path.removeprefix('/api/').strip('/').replace('/', '_')}"
+    return f"{stem}.json" if label is None else f"{stem}__{label}.json"
 
 
 @contextmanager
@@ -171,7 +245,7 @@ def frozen_page_clock(moment: datetime) -> Iterator[None]:
         def now(tz: tzinfo | None = None) -> datetime:
             return moment.astimezone(tz) if tz else moment.replace(tzinfo=None)
 
-    modules = (today_route, market_route, runs_route, tool_env)
+    modules = (today_route, market_route, runs_route, tool_env, data_calendar)
     patches = [patch.object(module, "datetime", Clock) for module in modules]
     for active in patches:
         active.start()
@@ -182,9 +256,8 @@ def frozen_page_clock(moment: datetime) -> Iterator[None]:
             active.stop()
 
 
-def snapshots(conn: psycopg.Connection) -> dict[str, dict]:
+def collect(conn: psycopg.Connection, requests: list[Target]) -> dict[str, dict]:
     """File name → snapshot, requested through the real application over ``conn``."""
-    ids = seed(conn)
 
     @contextmanager
     def connection():
@@ -198,11 +271,13 @@ def snapshots(conn: psycopg.Connection) -> dict[str, dict]:
         frozen_page_clock(moment),
         TestClient(create_app()) as client,
     ):
-        for path, query, expected in targets(ids):
+        for path, query, expected, label in requests:
             response = client.get(path, params=query)
-            if response.status_code != expected:
-                raise SystemExit(f"GET {path} answered {response.status_code}, expected {expected}: {response.text}")
-            result[file_name("GET", path)] = {
+            if expected is not None and response.status_code != expected:
+                raise SystemExit(
+                    f"GET {path} {query} answered {response.status_code}, expected {expected}: {response.text}"
+                )
+            result[file_name("GET", path, label)] = {
                 "request": {"method": "GET", "path": path, "query": query},
                 "status": response.status_code,
                 "body": normalize(response.json()),
@@ -210,12 +285,39 @@ def snapshots(conn: psycopg.Connection) -> dict[str, dict]:
     return result
 
 
-def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, default=common.CONTRACTS / "http")
-    args = parser.parse_args(argv)
-    url = common.disposable_url()
-    with isolated_environment(), common.deny_external_network(), common.temp_schema(url) as (conn, _schema):
+def empty_targets() -> list[Target]:
+    """The interfaces of phase 1 asked of a database that has the schema and no rows at all (AC-19)."""
+    return [
+        (path, query, None, None)
+        for path, query in (
+            ("/api/today", {}),
+            ("/api/plans", {}),
+            ("/api/plans/1", {}),
+            ("/api/watchlist", {}),
+            (f"/api/watchlist/{WATCHED}", {}),
+            ("/api/signals/stats", {}),
+            ("/api/market", {}),
+            ("/api/account", {}),
+            ("/api/ledger", {}),
+            ("/api/retrospect", {}),
+            ("/api/backtest", {}),
+            ("/api/backtest/reference", {"kind": "pullback_end", "ticker": BACKTESTED}),
+            ("/api/backtest/history", {"ticker": BACKTESTED}),
+            ("/api/runs", {}),
+        )
+    ]
+
+
+def migrate_everything(conn: psycopg.Connection) -> None:
+    """Every ``migrations/*.sql`` in the current schema, as ``ia migrate`` leaves a real database."""
+    apply_pending_migrations(conn, common.ROOT / "migrations")
+
+
+def build(url: str) -> tuple[dict[str, dict], dict[str, dict], str]:
+    """(snapshots, empty-database snapshots, seed.sql). The snapshots are taken twice, over the database the seed
+    functions fill and over one rebuilt from the generated seed.sql on top of every migration; they must be equal."""
+    moment = from_tests("seed_support").NOW
+    with common.temp_schema(url) as (conn, _schema):
         # the migration list and ledger of the v3_db fixture the page tests run on
         conn.execute(
             "CREATE TABLE schema_migrations (filename TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())"
@@ -224,14 +326,46 @@ def main(argv: list[str] | None = None) -> None:
             conn.execute((common.ROOT / "migrations" / name).read_bytes())
             conn.execute("INSERT INTO schema_migrations (filename) VALUES (%s)", (name,))
         conn.commit()
-        result = snapshots(conn)
-    args.output.mkdir(parents=True, exist_ok=True)
-    for stale in args.output.glob("GET_*.json"):
-        stale.unlink()
-    for name, snapshot in result.items():
-        text = json.dumps(snapshot, ensure_ascii=False, indent=2, sort_keys=True)
-        (args.output / name).write_text(text + "\n", encoding="utf-8")
-    print(f"exported {len(result)} snapshots to {args.output}")
+        ids = seed(conn)
+        requests = targets(ids)
+        seed_text = seed_sql.dump(conn, moment)
+        direct = collect(conn, requests)
+    with common.temp_schema(url) as (conn, _schema):
+        migrate_everything(conn)
+        conn.execute(seed_text)
+        conn.commit()
+        rebuilt = collect(conn, requests)
+    if rebuilt != direct:
+        differing = sorted(name for name in direct if direct[name] != rebuilt.get(name))
+        raise SystemExit(f"seed.sql does not reproduce the snapshots; differing: {', '.join(differing)}")
+    with common.temp_schema(url) as (conn, _schema):
+        migrate_everything(conn)
+        empty = collect(conn, empty_targets())
+    return direct, empty, seed_text
+
+
+def write(output: Path, snapshots: dict[str, dict], empty: dict[str, dict], seed_text: str) -> None:
+    output.mkdir(parents=True, exist_ok=True)
+    (output / "empty").mkdir(exist_ok=True)
+    for directory in (output, output / "empty"):
+        for stale in directory.glob("GET_*.json"):
+            stale.unlink()
+    for directory, files in ((output, snapshots), (output / "empty", empty)):
+        for name, snapshot in files.items():
+            text = json.dumps(snapshot, ensure_ascii=False, indent=2, sort_keys=True)
+            (directory / name).write_text(text + "\n", encoding="utf-8")
+    (output / "seed.sql").write_text(seed_text, encoding="utf-8")
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, default=common.CONTRACTS / "http")
+    args = parser.parse_args(argv)
+    url = common.disposable_url()
+    with isolated_environment(), common.deny_external_network():
+        snapshots, empty, seed_text = build(url)
+    write(args.output, snapshots, empty, seed_text)
+    print(f"exported {len(snapshots)} snapshots and {len(empty)} empty-database snapshots to {args.output}")
 
 
 if __name__ == "__main__":

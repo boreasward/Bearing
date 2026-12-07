@@ -1,0 +1,11 @@
+{
+  "body": {
+    "error": "invalid request: 1 validation error:\n  {'type': 'int_parsing', 'loc': ('path', 'plan_id'), 'msg': 'Input should be a valid integer, unable to parse string as an integer', 'input': 'abc'}"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/plans/abc",
+    "query": {}
+  },
+  "status": 400
+}

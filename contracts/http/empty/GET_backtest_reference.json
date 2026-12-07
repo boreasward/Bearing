@@ -1,0 +1,24 @@
+{
+  "body": {
+    "control": null,
+    "kind": "pullback_end",
+    "kind_text": "回调结束",
+    "level": null,
+    "level_text": null,
+    "note": "还没有回测结果",
+    "optimistic": false,
+    "others": [],
+    "run": null,
+    "stats": null,
+    "status": "no_run"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/backtest/reference",
+    "query": {
+      "kind": "pullback_end",
+      "ticker": "T0"
+    }
+  },
+  "status": 200
+}

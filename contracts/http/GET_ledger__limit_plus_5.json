@@ -1,0 +1,55 @@
+{
+  "body": {
+    "cash_flows": [
+      {
+        "amount": "100000.00",
+        "effective_at": "<ts>",
+        "id": 1,
+        "kind": "opening",
+        "note": "",
+        "void_reason": null,
+        "voided_by": null
+      }
+    ],
+    "equity": [],
+    "trades": [
+      {
+        "executed_at": "<ts>",
+        "fee": "0.000000",
+        "id": 2,
+        "note": "",
+        "plan_id": null,
+        "price": "42.970000",
+        "quantity": "1000.000000",
+        "request_id": "seed-buy-CCC",
+        "side": "buy",
+        "ticker": "CCC",
+        "void_reason": null,
+        "voided_by": null
+      },
+      {
+        "executed_at": "<ts>",
+        "fee": "0.000000",
+        "id": 1,
+        "note": "",
+        "plan_id": null,
+        "price": "39.500000",
+        "quantity": "301.000000",
+        "request_id": "seed-buy-AAA",
+        "side": "buy",
+        "ticker": "AAA",
+        "void_reason": null,
+        "voided_by": null
+      }
+    ],
+    "voids": []
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/ledger",
+    "query": {
+      "limit": "+5"
+    }
+  },
+  "status": 200
+}

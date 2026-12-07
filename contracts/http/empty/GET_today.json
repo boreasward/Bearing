@@ -1,0 +1,34 @@
+{
+  "body": {
+    "account": {
+      "cash": null,
+      "cash_negative": false,
+      "equity": null,
+      "exposure": {
+        "cap": "0.8",
+        "incomplete": false,
+        "pct": null,
+        "room": null
+      },
+      "notes": [],
+      "realized_pnl": "0.00",
+      "unrealized_pnl": "0.00"
+    },
+    "actions": [],
+    "counts": {
+      "actions": 0,
+      "holdings": 0,
+      "pending": 0,
+      "signals": 0
+    },
+    "cutoff_at": "<ts>",
+    "session": null,
+    "signals": []
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/today",
+    "query": {}
+  },
+  "status": 200
+}

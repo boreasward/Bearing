@@ -1,0 +1,27 @@
+{
+  "body": {
+    "control": null,
+    "kind": null,
+    "kind_text": null,
+    "level": null,
+    "level_text": null,
+    "note": "这份计划不是由买入信号生成的",
+    "optimistic": false,
+    "others": [],
+    "run": {
+      "id": 1,
+      "stale": false,
+      "through": "2026-11-19"
+    },
+    "stats": null,
+    "status": "insufficient"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/backtest/reference",
+    "query": {
+      "plan_id": "1"
+    }
+  },
+  "status": 200
+}

@@ -1,0 +1,50 @@
+{
+  "body": {
+    "chat": {
+      "chat_id": "<uuid>",
+      "created_at": "<ts>",
+      "id": 1,
+      "model": "example-model",
+      "provider": "example",
+      "read_only": false,
+      "runtime": "fake",
+      "title": "示例对话",
+      "updated_at": "<ts>"
+    },
+    "messages": [
+      {
+        "agent_session": null,
+        "content": "现在的持仓怎么样？",
+        "created_at": "<ts>",
+        "role": "user",
+        "seq": 1,
+        "session": null,
+        "status": "ok",
+        "tool_refs": [],
+        "usage": {}
+      },
+      {
+        "agent_session": "chat-00000000-0000-4000-8000-000000000001-1",
+        "content": "持有 AAA 与 CCC，详见账户页。",
+        "created_at": "<ts>",
+        "role": "assistant",
+        "seq": 2,
+        "session": "2026-11-04",
+        "status": "ok",
+        "tool_refs": [
+          "call:1"
+        ],
+        "usage": {
+          "input_tokens": 120,
+          "output_tokens": 40
+        }
+      }
+    ]
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/chats/00000000-0000-4000-8000-000000000001",
+    "query": {}
+  },
+  "status": 200
+}

@@ -1,0 +1,23 @@
+{
+  "body": {
+    "args": {},
+    "called_at": "<ts>",
+    "error": null,
+    "ref": "call:1",
+    "result": {
+      "equity": "100000.00"
+    },
+    "result_available": true,
+    "tool": "get_account",
+    "truncated": false
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/chats/00000000-0000-4000-8000-000000000001/calls",
+    "query": {
+      "agent_session": "chat-00000000-0000-4000-8000-000000000001-1",
+      "ref": "call:1"
+    }
+  },
+  "status": 200
+}

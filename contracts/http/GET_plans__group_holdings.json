@@ -1,0 +1,122 @@
+{
+  "body": {
+    "plans": [
+      {
+        "close_above_entry": false,
+        "confirmed_stop_order": null,
+        "created_at": "<ts>",
+        "end_reason": null,
+        "ended_session": null,
+        "held_sessions": 5,
+        "initial_stop": "38.980000",
+        "kind": "adopted",
+        "levels": {
+          "entry_high": "43.970000",
+          "entry_low": "41.970000",
+          "stop": "38.980000",
+          "target1": "50.980000",
+          "target2": null,
+          "target3": null
+        },
+        "missing_bar": false,
+        "next_action": {
+          "kind": "stop_order",
+          "reason": null,
+          "stop": "38.98",
+          "text": "未确认止损单"
+        },
+        "outcome": {},
+        "plan_id": 2,
+        "position": {
+          "avg_cost": "42.97",
+          "last_close": "42.98",
+          "quantity": "1000",
+          "unrealized_pct": "0.000232720502676285780777286",
+          "unrealized_pnl": "10.00"
+        },
+        "sell_instruction": null,
+        "sell_quantity": null,
+        "shares": null,
+        "short": false,
+        "short_amount": null,
+        "signal_kind_texts": [],
+        "signal_kinds": [],
+        "stage": 0,
+        "start_session": "2026-10-28",
+        "status": "open",
+        "stop_order_status": "none",
+        "stop_quantity_stale": false,
+        "target_sources": null,
+        "thesis": "论点",
+        "ticker": "CCC",
+        "trailing": false,
+        "tranche_shares": null,
+        "valid_from": "2026-10-28",
+        "valid_until": "2026-11-02",
+        "warnings": []
+      },
+      {
+        "close_above_entry": false,
+        "confirmed_stop_order": null,
+        "created_at": "<ts>",
+        "end_reason": null,
+        "ended_session": null,
+        "held_sessions": 5,
+        "initial_stop": "36.000000",
+        "kind": "planned",
+        "levels": {
+          "entry_high": "40.500000",
+          "entry_low": "38.500000",
+          "stop": "36.000000",
+          "target1": "48.000000",
+          "target2": null,
+          "target3": null
+        },
+        "missing_bar": false,
+        "next_action": {
+          "kind": "stop_order",
+          "reason": null,
+          "stop": "36.00",
+          "text": "未确认止损单"
+        },
+        "outcome": {},
+        "plan_id": 1,
+        "position": {
+          "avg_cost": "39.50",
+          "last_close": "40.00",
+          "quantity": "301",
+          "unrealized_pct": "0.012658227848101265822784810",
+          "unrealized_pnl": "150.50"
+        },
+        "sell_instruction": null,
+        "sell_quantity": null,
+        "shares": null,
+        "short": false,
+        "short_amount": null,
+        "signal_kind_texts": [],
+        "signal_kinds": [],
+        "stage": 0,
+        "start_session": "2026-10-28",
+        "status": "open",
+        "stop_order_status": "none",
+        "stop_quantity_stale": false,
+        "target_sources": null,
+        "thesis": "论点",
+        "ticker": "AAA",
+        "trailing": false,
+        "tranche_shares": null,
+        "valid_from": "2026-10-28",
+        "valid_until": "2026-11-02",
+        "warnings": []
+      }
+    ]
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/plans",
+    "query": {
+      "group": "holdings"
+    }
+  },
+  "status": 200
+}

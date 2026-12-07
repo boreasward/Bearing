@@ -1,0 +1,14 @@
+{
+  "body": {
+    "cash_flows": [],
+    "equity": [],
+    "trades": [],
+    "voids": []
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/ledger",
+    "query": {}
+  },
+  "status": 200
+}

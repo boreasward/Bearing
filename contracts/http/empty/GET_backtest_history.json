@@ -1,0 +1,17 @@
+{
+  "body": {
+    "note": "还没有回测结果",
+    "rows": [],
+    "run": null,
+    "status": "no_run",
+    "total": 0
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/backtest/history",
+    "query": {
+      "ticker": "T0"
+    }
+  },
+  "status": 200
+}

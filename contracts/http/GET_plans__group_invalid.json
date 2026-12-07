@@ -1,0 +1,13 @@
+{
+  "body": {
+    "error": "invalid_argument: group 需为 holdings、pending、ended 之一"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/plans",
+    "query": {
+      "group": "bogus"
+    }
+  },
+  "status": 400
+}

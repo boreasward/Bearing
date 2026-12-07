@@ -52,15 +52,15 @@ Python 迁移执行器在空 schema 里跑完 `migrations/*.sql` 后的目录快
 
 ## 接口快照：`http/`
 
-固定种子数据上，Python 服务（经 `create_app()`）对 21 个 GET 的响应：19 个页面接口加两种 404。React 测试与 Go 接口对照读它们。
+固定种子数据上，Python 服务（经 `create_app()`）对 51 个 GET 请求的响应，另有空库的 14 个（`http/empty/`）。React 测试与 Go 接口对照读它们。
 
 ```bash
 .venv/bin/python -m scripts.contracts.export_http
 ```
 
-种子复用 Python 测试的构造函数（`tests/seed_support.py` 的参考账户：AAA、CCC 两只持仓及复查结论），另加一条行情运行记录、关注股 MSFT 及当天体检与信号、一个待成交的 NVDA 计划、两份简报、运行时设置（`fake`）、一个对话和一次回测。导出时页面接口的时钟固定在种子时刻（2026-11-05 03:30 UTC），配置文件与 Pi 目录是临时生成的，页面鉴权关闭，非回环出站连接一律拒绝，所以结果与运行日期和本机配置无关。
+种子复用 Python 测试的构造函数（`tests/seed_support.py` 的参考账户：AAA、CCC 两只持仓及复查结论），另加一条行情运行记录、关注股 MSFT 及当天体检与信号、一个待成交的 NVDA 计划、两份简报、运行时设置（`fake`）、一个带两条消息与一次工具调用的对话和一次回测。导出时页面接口的时钟固定在种子时刻（2026-11-05 03:30 UTC，包括 `data.calendar` 读当前日期的地方），配置文件与 Pi 目录是临时生成的，页面鉴权关闭，非回环出站连接一律拒绝，所以结果与运行日期和本机配置无关。
 
-文件名是 `<方法>_<去掉 /api/ 的路径，/ 换成 _>.json`：
+文件名：最初的 21 份是 `<方法>_<去掉 /api/ 的路径，/ 换成 _>.json`；同一路径带其他参数的请求在路径后加 `__<标签>`（例如 `GET_plans__group_pending.json`、`GET_ledger__limit_abc.json`）。
 
 ```json
 {"request": {"method": "GET", "path": "/api/backtest/history", "query": {"ticker": "T0"}},
@@ -68,12 +68,31 @@ Python 迁移执行器在空 schema 里跑完 `migrations/*.sql` 后的目录快
  "body": {}}
 ```
 
+| 范围 | 文件 |
+| --- | --- |
+| 最初 21 份（内容不变） | 19 个页面接口（今日、简报、计划与详情、关注与个股、信号统计、市场、账户、账本、复盘、回测三个、任务、设置两个、对话列表）与两种 404（`GET_plans_999999`、`GET_nope`） |
+| 第 1 期参数 | `GET_plans__group_{holdings,pending,ended}`、`GET_retrospect__week`（`week=2026-11-06`）、`GET_backtest_reference__plan_id`（存在的计划） |
+| 后续各期要读的三个 | `GET_briefs_2026-11-04`、`GET_chats_<id>`、`GET_chats_<id>_calls`（带 `agent_session` 与 `ref`）；前端对话历史页的夹具与网关转发测试用，Go 不实现 |
+| 校验与找不到 | 非法 `group` / `limit` / `week`（`20261106` 紧凑写法与 `abc`）、`GET_plans_abc`、`GET_backtest_reference__{no_params,plan_id_unknown}`、`GET_backtest_history__ticker_missing`、`GET_watchlist_NOPE`、`GET_{ledger,runs,retrospect}__limit_*` |
+| 整数解析 | `GET_ledger__limit_{abc,1_5,5_0,space_5,plus_5,05,empty}`：哪些写法算整数以 Python 的实际结果为准（`5.0`、` 5`、`+5`、`05` 通过，`abc`、`1.5`、空串 400），Go 的 `pyapi.QueryInt` 照这几份实现 |
+
 易变值抹平规则（只改字符串值，`null` 与数字保持原样）：
 
 - 键名以 `_at` 结尾，或为 `generated_at`、`now` → `"<ts>"`；
-- 整个值是 UUID 形状 → `"<uuid>"`（嵌在长文本里的不改）。
+- 整个值是 UUID 形状 → `"<uuid>"`（嵌在长文本里的不改）；
+- FastAPI 的校验错误（`error` 以 `invalid request:` 开头）在第一个空行处截断：空行之后是 Python 源文件的绝对路径与行号，属于导出时的检出目录，不是契约。Go 返回同样截断后的文字。
 
-未导出：`/api/briefs/{session}`（形状同 `briefs/latest`）、`/api/chats/{id}` 与 `/api/chats/{id}/calls`（第 4 期迁对话时再补）。
+### 种子脚本：`http/seed.sql`
+
+`export_http` 同时把种子写成确定性的 SQL 脚本，Go 测试在「全部 `migrations/*.sql` 之后执行它」得到与导出时同一份数据，不需要 Python。
+
+- 每行一条显式列名的 `INSERT`，表按外键顺序、行按主键顺序，每个值都是 PostgreSQL 自己输出的文本加列类型的转换（`NUMERIC(18,6)` 的尾零、JSONB 的写法原样保留），末尾对每个自增列 `setval`。脚本里没有 schema 名，用 `search_path` 选 schema。
+- 库时钟产生的时间戳（`DEFAULT clock_timestamp()`，每次导出都不同）：凡晚于种子时刻的 `timestamptz`，按先后顺序依次改写成种子时刻加 1 秒、2 秒……相同的值仍相同、仍晚于所有页面读取的截止时点，所以两次导出逐字相同。
+- **导出时自检**：在另一个临时 schema 里跑全部迁移再执行刚生成的脚本，对它重新取一遍全部快照；与现场灌种子取得的快照有任何差异就以非 0 退出，一个文件都不写。
+
+### 空库快照：`http/empty/`
+
+只跑迁移、不灌种子时，本期 14 个 GET 的响应（没有运行记录：需要运行的接口 `404 {"error":"no_run"}`；今日 `session:null`；复盘与回测退到日历上最近一个已收盘交易日，仍是 200 的空视图）。Go 服务在空库上对它们断言等价。
 
 ### 给临时上游灌同一份种子
 

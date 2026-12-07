@@ -1,0 +1,13 @@
+{
+  "body": {
+    "error": "invalid_argument: week 需为 YYYY-MM-DD"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/retrospect",
+    "query": {
+      "week": "abc"
+    }
+  },
+  "status": 400
+}

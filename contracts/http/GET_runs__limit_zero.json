@@ -1,0 +1,14 @@
+{
+  "body": {
+    "detail": "limit 必须是 1–100 之间的整数",
+    "error": "invalid_argument"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/runs",
+    "query": {
+      "limit": "0"
+    }
+  },
+  "status": 400
+}

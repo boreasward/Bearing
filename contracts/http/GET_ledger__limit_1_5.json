@@ -1,0 +1,13 @@
+{
+  "body": {
+    "error": "invalid request: 1 validation error:\n  {'type': 'int_parsing', 'loc': ('query', 'limit'), 'msg': 'Input should be a valid integer, unable to parse string as an integer', 'input': '1.5'}"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/ledger",
+    "query": {
+      "limit": "1.5"
+    }
+  },
+  "status": 400
+}

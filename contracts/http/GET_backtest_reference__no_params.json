@@ -1,0 +1,12 @@
+{
+  "body": {
+    "detail": "plan_id 与 kind 必须给且只给一个（kind 可再带 ticker）",
+    "error": "invalid_argument"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/backtest/reference",
+    "query": {}
+  },
+  "status": 400
+}

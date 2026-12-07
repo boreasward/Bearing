@@ -1,0 +1,13 @@
+{
+  "body": {
+    "error": "unknown_plan"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/backtest/reference",
+    "query": {
+      "plan_id": "999999"
+    }
+  },
+  "status": 404
+}

@@ -1,0 +1,13 @@
+{
+  "body": {
+    "error": "invalid_argument: limit 必须是 1–100 之间的整数"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/plans",
+    "query": {
+      "limit": "101"
+    }
+  },
+  "status": 400
+}

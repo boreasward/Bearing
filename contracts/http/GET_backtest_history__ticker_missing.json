@@ -1,0 +1,11 @@
+{
+  "body": {
+    "error": "invalid request: 1 validation error:\n  {'type': 'missing', 'loc': ('query', 'ticker'), 'msg': 'Field required', 'input': None}"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/backtest/history",
+    "query": {}
+  },
+  "status": 400
+}

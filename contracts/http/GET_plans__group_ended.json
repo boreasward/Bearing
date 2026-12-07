@@ -1,0 +1,13 @@
+{
+  "body": {
+    "plans": []
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/plans",
+    "query": {
+      "group": "ended"
+    }
+  },
+  "status": 200
+}

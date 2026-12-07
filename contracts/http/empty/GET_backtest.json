@@ -1,0 +1,22 @@
+{
+  "body": {
+    "by_kind": [],
+    "by_kind_industry": [],
+    "by_kind_regime": [],
+    "by_year": [],
+    "note": "还没有回测结果",
+    "notes": [
+      "数字来自今天的成分股，偏乐观",
+      "不含 agent 二次确认和财报回避",
+      "规则未经样本外验证"
+    ],
+    "run": null,
+    "status": "no_run"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/backtest",
+    "query": {}
+  },
+  "status": 200
+}

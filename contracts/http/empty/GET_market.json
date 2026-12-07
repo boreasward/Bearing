@@ -1,0 +1,11 @@
+{
+  "body": {
+    "error": "no_run"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/market",
+    "query": {}
+  },
+  "status": 404
+}
