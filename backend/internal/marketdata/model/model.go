@@ -48,11 +48,12 @@ type NewsCounts struct {
 	Existing int
 }
 
-// Earnings is one answer about the next earnings date. ID is set on rows read back.
+// Earnings is one answer about the next earnings date. ID and FetchedAt are set on rows read back.
 type Earnings struct {
-	ID     string
-	Status string // known / unknown
-	Date   *time.Time
+	ID        string
+	Status    string // known / unknown
+	Date      *time.Time
+	FetchedAt time.Time
 }
 
 // EarningsStored says what store_earnings did: inserted or unchanged.

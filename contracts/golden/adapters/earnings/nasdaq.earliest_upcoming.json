@@ -1,0 +1,6 @@
+{
+ "case": "nasdaq.earliest_upcoming",
+ "input": {"body": "{\"data\": {\"announcement\": \"Feb 24, 2027 then NOVEMBER 18, 2026 after Oct 30, 2026\"}, \"message\": null, \"status\": {\"rCode\": 200}}", "status": 200, "today": "2026-11-01"},
+ "output": {"earnings_date": "2026-11-18", "status": "known"},
+ "source": "investment_assistant.data.sources.nasdaq.fetch_earnings_date"
+}

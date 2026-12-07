@@ -1,0 +1,6 @@
+{
+ "case": "nasdaq.api_error_code",
+ "input": {"body": "{\"data\": null, \"status\": {\"rCode\": 400}}", "status": 200, "today": "2026-11-01"},
+ "output": {"error": "Nasdaq API 400", "kind": "http_4xx", "status": 400},
+ "source": "investment_assistant.data.sources.nasdaq.fetch_earnings_date"
+}

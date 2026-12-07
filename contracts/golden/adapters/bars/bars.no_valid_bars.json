@@ -1,0 +1,12 @@
+{
+ "case": "bars.no_valid_bars",
+ "input": {
+  "answers": [{"end": "2026-11-20", "skipped": ["2026-11-18", "2026-11-19", "2026-11-20"], "start": "2026-11-18"}, {"end": "2026-11-20", "start": "2026-11-20"}],
+  "session": "2026-11-20",
+  "start": "2026-11-18",
+  "stored": [],
+  "target": "SNDK"
+ },
+ "output": {"error": "no valid bars", "kind": "empty", "status": null},
+ "source": "investment_assistant.data.adapters.bars._fetch"
+}

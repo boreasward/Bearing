@@ -15,8 +15,8 @@ func LatestEarnings(conn *gorm.DB, ticker string, cutoff time.Time) (*model.Earn
 	var out *model.Earnings
 	err := each(conn, func(r *sql.Rows) error {
 		out = &model.Earnings{}
-		return r.Scan(&out.ID, &out.Date, &out.Status)
-	}, "SELECT id::text, earnings_date, status FROM earnings_dates WHERE ticker = ? AND fetched_at <= ? "+
+		return r.Scan(&out.ID, &out.Date, &out.Status, &out.FetchedAt)
+	}, "SELECT id::text, earnings_date, status, fetched_at FROM earnings_dates WHERE ticker = ? AND fetched_at <= ? "+
 		"ORDER BY fetched_at DESC, created_at DESC LIMIT 1", strings.ToUpper(ticker), cutoff)
 	return out, err
 }

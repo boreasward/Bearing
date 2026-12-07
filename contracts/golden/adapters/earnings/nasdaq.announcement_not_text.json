@@ -1,0 +1,6 @@
+{
+ "case": "nasdaq.announcement_not_text",
+ "input": {"body": "{\"data\": {\"announcement\": 5}, \"message\": null, \"status\": {\"rCode\": 200}}", "status": 200, "today": "2026-11-01"},
+ "output": {"error": "Nasdaq 财报日 JSON 或日期无效", "kind": "parse", "status": null},
+ "source": "investment_assistant.data.sources.nasdaq.fetch_earnings_date"
+}

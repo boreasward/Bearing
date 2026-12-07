@@ -64,8 +64,10 @@ type Adapter struct {
 	Lock          bool
 	Sources       []Source
 	FallbackKinds []httpx.Kind
-	Store         func(tx *gorm.DB, target, sourceID string, rows any, now time.Time) (Receipt, error)
+	Store         storeFunc
 }
+
+type storeFunc = func(tx *gorm.DB, target, sourceID string, rows any, now time.Time) (Receipt, error)
 
 var defaultFallbackKinds = []httpx.Kind{httpx.Timeout, httpx.Network, httpx.HTTP5xx, httpx.HTTP429, httpx.Empty}
 
@@ -78,23 +80,37 @@ type UniverseRange struct {
 }
 
 // Datasources are the outside world the adapters ask.
-type Datasources struct{}
+type Datasources struct {
+	Bars       BarSource
+	StoredBars func(ctx context.Context, ticker string, start time.Time, fetched []time.Time) (StoredBars, error)
+	News       NewsSource
+	Calendar   CalendarSource
+	Nasdaq     NasdaqSource
+	Universe   func() (UniverseRange, error)
+	Sleep      func(time.Duration) // between the retries a source makes itself
+}
 
 // Registry is every family in the order of data/registry.py.
-func Registry(_ Datasources) []Adapter {
-	fetched := func(id, table string, perTicker bool) Adapter {
-		return Adapter{ID: id, Table: table, Kind: "fetched", PerTicker: perTicker, Lock: true}
+func Registry(ds Datasources) []Adapter {
+	fetched := func(id, table string, perTicker bool, store storeFunc, sources ...Source) Adapter {
+		return Adapter{ID: id, Table: table, Kind: "fetched", PerTicker: perTicker, Lock: true, Store: store,
+			Sources: sources}
 	}
 	return []Adapter{
-		fetched("bars", "price_bars", true),
-		fetched("news", "news_items", true),
-		fetched("sec_filings", "filings + news_items(sec_8k)", true),
-		fetched("earnings", "earnings_dates", true),
-		fetched("fred", "macro_observations", false),
-		{ID: "universe", Table: "config/universes/nasdaq100.json", Kind: "manual"},
-		fetched("fundamentals", "us_research_observations(financials)", true),
-		fetched("sec_text", "filings + us_research_observations(filings)", true),
-		fetched("sector", "sector_classifications", true),
+		fetched("bars", "price_bars", true, storeBars,
+			Source{ID: "yfinance", Policy: httpx.Default(), Fetch: fetchBars(ds)}),
+		fetched("news", "news_items", true, storeNews,
+			Source{ID: "yfinance", Policy: httpx.Default(), Fetch: fetchNews(ds)}),
+		fetched("sec_filings", "filings + news_items(sec_8k)", true, nil),
+		fetched("earnings", "earnings_dates", true, storeEarnings,
+			Source{ID: "yfinance", Policy: httpx.Once(), Fetch: fetchCalendar(ds)},
+			Source{ID: "nasdaq", Policy: httpx.Once(), Fetch: fetchNasdaq(ds)}),
+		fetched("fred", "macro_observations", false, nil),
+		{ID: "universe", Table: "config/universes/nasdaq100.json", Kind: "manual", Store: storeUniverse,
+			Sources: []Source{{ID: "file", Policy: httpx.Once(), Fetch: fetchUniverse(ds)}}},
+		fetched("fundamentals", "us_research_observations(financials)", true, nil),
+		fetched("sec_text", "filings + us_research_observations(filings)", true, nil),
+		fetched("sector", "sector_classifications", true, nil),
 	}
 }
 
