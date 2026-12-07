@@ -10,6 +10,7 @@ throwaway database on port 55433 is accepted; no network."""
 
 from __future__ import annotations
 
+import inspect
 import os
 import sys
 from collections.abc import Callable
@@ -26,6 +27,7 @@ from investment_assistant.data.calendar import add_trading_days
 from investment_assistant.data.identity import stock_id
 from investment_assistant.facts import checkups as facts_checkups
 from investment_assistant.facts import plan_repo
+from investment_assistant.facts import review as facts_review
 from scripts.contracts import common
 from scripts.contracts.export_golden import dumps, normalize
 
@@ -215,30 +217,78 @@ def _signals(conn) -> list[dict]:
     return [dict(zip(names, row)) for row in conn.execute(query).fetchall()]
 
 
+def _after(conn, table: str, *drop: str) -> list[str]:
+    minus = ''.join(f" - '{name}'" for name in drop)
+    return [row[0] for row in conn.execute(f'SELECT (to_jsonb(t){minus})::text FROM {table} t ORDER BY id').fetchall()]
+
+
+def review_scenarios() -> dict[str, dict]:
+    """Every database test of the plan review, replayed: each call of ``review_plans`` the test makes is recorded
+    with the rows it started from, what it returned and the plans and events it left. The tests' own assertions run
+    too, so a recorded answer is one the tests accept."""
+    import test_v3_review
+
+    cases = {}
+    tests = {name: fn for name, fn in inspect.getmembers(test_v3_review, inspect.isfunction)
+             if name.startswith('test_') and list(inspect.signature(fn).parameters) == ['v3_tx']}
+    real = facts_review.review_plans
+    for name, test in sorted(tests.items()):
+        calls: list[tuple[dict, dict]] = []
+
+        def recorded(conn, **kw):
+            before = {'session': kw['session'], 'cutoff': kw['cutoff_at'], 'tables': seeded(conn)}
+            result = real(conn, **kw)
+            changes = [{k: v for k, v in row.items() if k != 'created_at'} for row in result['changes']]
+            calls.append((before, {
+                'result': {**result, 'changes': changes},
+                'plans': _after(conn, 'v3_plans', 'created_at', 'updated_at'),
+                'events': _after(conn, 'v3_plan_events', 'created_at'),
+            }))
+            return result
+
+        with disposable_schema() as conn:
+            facts_review.review_plans = recorded
+            try:
+                test(conn)
+            finally:
+                facts_review.review_plans = real
+        if calls:
+            cases[f'review.{name.removeprefix("test_")}'] = {
+                'input': {'calls': [before for before, _ in calls]},
+                'output': {'calls': [after for _, after in calls]},
+            }
+    return cases
+
+
 SCENARIOS: dict[str, tuple[Callable, Callable, dict]] = {
     'checkups.mixed': (seed_checkups, run_checkups, {'industry': {'semis': {'tier': 'favorable'}}}),
 }
 
 
-def export(target: Path = TARGET, only: list[str] | None = None) -> int:
+def run_scenarios() -> dict[str, dict]:
+    cases = {}
+    for name, (seed, run, args) in SCENARIOS.items():
+        with disposable_schema() as conn:
+            seed(conn)
+            conn.commit()
+            tables = seeded(conn)
+            output = run(conn, args)
+            conn.rollback()
+        cases[name] = {'input': {'session': SESSION, 'cutoff': NOW, 'args': args, 'tables': tables}, 'output': output}
+    return cases
+
+
+def export(target: Path = TARGET) -> int:
     target.mkdir(parents=True, exist_ok=True)
-    written = set()
     with common.deny_external_network():
-        for name, (seed, run, args) in SCENARIOS.items():
-            with disposable_schema() as conn:
-                seed(conn)
-                conn.commit()
-                tables = seeded(conn)
-                output = run(conn, args)
-                conn.rollback()
-            case = {'source': 'scripts/contracts/export_scenario_cases.py', 'case': name,
-                    'input': {'session': SESSION, 'cutoff': NOW, 'args': args, 'tables': tables}, 'output': output}
-            (target / f'{name}.json').write_text(dumps(normalize(case)), encoding='utf-8')
-            written.add(f'{name}.json')
+        cases = {**run_scenarios(), **review_scenarios()}
+    for name, case in cases.items():
+        head = {'source': 'scripts/contracts/export_scenario_cases.py', 'case': name}
+        (target / f'{name}.json').write_text(dumps(normalize({**head, **case})), encoding='utf-8')
     for stale in target.glob('*.json'):  # a renamed or removed case leaves no file behind
-        if stale.name not in written:
+        if stale.stem not in cases:
             stale.unlink()
-    return len(written)
+    return len(cases)
 
 
 def main() -> int:

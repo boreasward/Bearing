@@ -1,0 +1,63 @@
+{
+ "case": "review.split_in_a_catch_up_keeps_stops_targets_and_shares_on_one_basis",
+ "input": {
+  "calls": [
+   {
+    "cutoff": "2026-11-05T03:30:00+00:00",
+    "session": "2026-11-04",
+    "tables": {
+     "price_bars": [
+      "{\"id\": 1, \"low\": 49.500000, \"high\": 50.500000, \"open\": 50.000000, \"close\": 50.000000, \"source\": \"yfinance\", \"ticker\": \"AAA\", \"volume\": 1000, \"revision\": 1, \"adj_close\": 100.000000, \"created_at\": \"2026-11-05T01:30:00+00:00\", \"fetched_at\": \"2026-11-05T03:30:00+00:00\", \"price_date\": \"2026-10-30\", \"split_factor\": 1.000000}",
+      "{\"id\": 2, \"low\": 54.500000, \"high\": 55.500000, \"open\": 55.000000, \"close\": 55.000000, \"source\": \"yfinance\", \"ticker\": \"AAA\", \"volume\": 1000, \"revision\": 1, \"adj_close\": 100.000000, \"created_at\": \"2026-11-05T01:30:00+00:00\", \"fetched_at\": \"2026-11-05T03:30:00+00:00\", \"price_date\": \"2026-11-02\", \"split_factor\": 1.000000}",
+      "{\"id\": 3, \"low\": 57.000000, \"high\": 59.000000, \"open\": 58.000000, \"close\": 58.000000, \"source\": \"yfinance\", \"ticker\": \"AAA\", \"volume\": 1000, \"revision\": 1, \"adj_close\": 100.000000, \"created_at\": \"2026-11-05T01:30:00+00:00\", \"fetched_at\": \"2026-11-05T03:30:00+00:00\", \"price_date\": \"2026-11-03\", \"split_factor\": 2.000000}",
+      "{\"id\": 4, \"low\": 56.000000, \"high\": 60.000000, \"open\": 59.000000, \"close\": 59.000000, \"source\": \"yfinance\", \"ticker\": \"AAA\", \"volume\": 1000, \"revision\": 1, \"adj_close\": 100.000000, \"created_at\": \"2026-11-05T01:30:00+00:00\", \"fetched_at\": \"2026-11-05T03:30:00+00:00\", \"price_date\": \"2026-11-04\", \"split_factor\": 1.000000}"
+     ],
+     "v3_plans": [
+      "{\"id\": 1, \"atr\": 2.000000, \"kind\": \"planned\", \"refs\": [], \"stop\": 96.000000, \"stage\": 0, \"origin\": \"brief\", \"shares\": 100, \"sizing\": {}, \"status\": \"open\", \"thesis\": \"论点\", \"ticker\": \"AAA\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-10-30\", \"target1\": 108.000000, \"target2\": 115, \"target3\": 125, \"trailing\": false, \"warnings\": [], \"entry_low\": 99.000000, \"created_at\": \"2026-11-05T01:30:00+00:00\", \"end_reason\": null, \"entry_high\": 101.000000, \"entry_type\": \"zone_limit\", \"updated_at\": \"2026-11-05T01:30:00+00:00\", \"valid_from\": \"2026-11-02\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-09\", \"initial_stop\": 96.000000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"review-test\", \"ended_session\": null, \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": \"2026-10-30\", \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": null, \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}"
+     ],
+     "v3_trades": [
+      "{\"id\": 1, \"fee\": 0.000000, \"note\": \"\", \"side\": \"buy\", \"price\": 100.000000, \"ticker\": \"AAA\", \"plan_id\": null, \"quantity\": 10.000000, \"voided_at\": null, \"created_at\": \"2026-11-05T01:30:00+00:00\", \"request_id\": \"a-buy\", \"executed_at\": \"2026-10-30T15:00:00+00:00\"}"
+     ]
+    }
+   }
+  ]
+ },
+ "output": {
+  "calls": [
+   {
+    "events": [
+     "{\"id\": 1, \"refs\": [], \"after\": {\"stage\": 1, \"sell_shares\": 3}, \"event\": \"target_hit\", \"before\": {\"stage\": 0}, \"reason\": \"最高 111.00 触及第 1 目标位 108.00\", \"source\": \"host\", \"plan_id\": 1, \"session\": \"2026-11-02\"}",
+     "{\"id\": 2, \"refs\": [], \"after\": {\"stop\": \"100\"}, \"event\": \"stop_raised\", \"before\": {\"stop\": \"96\"}, \"reason\": \"止损 96.00 → 100.00\", \"source\": \"host\", \"plan_id\": 1, \"session\": \"2026-11-02\"}",
+     "{\"id\": 3, \"refs\": [], \"after\": {\"atr\": \"1\", \"stop\": \"50\", \"shares\": \"200\", \"target1\": \"54\", \"target2\": \"57.5\", \"target3\": \"62.5\", \"entry_low\": \"49.5\", \"entry_high\": \"50.5\", \"initial_stop\": \"48\", \"sell_quantity\": \"6\", \"tranche_shares\": \"6\"}, \"event\": \"split_adjusted\", \"before\": {\"atr\": \"2\", \"stop\": \"100\", \"shares\": 100, \"target1\": \"108\", \"target2\": \"115\", \"target3\": \"125\", \"entry_low\": \"99\", \"entry_high\": \"101\", \"initial_stop\": \"96\", \"sell_quantity\": \"3\", \"tranche_shares\": 3}, \"reason\": \"拆股 2.000000，价位、ATR 与股数按比例调整\", \"source\": \"host\", \"plan_id\": 1, \"session\": \"2026-11-03\"}",
+     "{\"id\": 4, \"refs\": [], \"after\": {\"stage\": 2, \"sell_shares\": 6}, \"event\": \"target2_hit\", \"before\": {\"stage\": 1}, \"reason\": \"最高 59.00 触及第 2 目标位 57.50\", \"source\": \"host\", \"plan_id\": 1, \"session\": \"2026-11-03\"}",
+     "{\"id\": 5, \"refs\": [], \"after\": {\"stop\": \"54\"}, \"event\": \"stop_raised\", \"before\": {\"stop\": \"50\"}, \"reason\": \"止损 50.00 → 54.00\", \"source\": \"host\", \"plan_id\": 1, \"session\": \"2026-11-03\"}"
+    ],
+    "plans": [
+     "{\"id\": 1, \"atr\": 1.000000, \"kind\": \"planned\", \"refs\": [], \"stop\": 54.000000, \"stage\": 2, \"origin\": \"brief\", \"shares\": 200, \"sizing\": {}, \"status\": \"open\", \"thesis\": \"论点\", \"ticker\": \"AAA\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-10-30\", \"target1\": 54.000000, \"target2\": 57.50, \"target3\": 62.50, \"trailing\": false, \"warnings\": [], \"entry_low\": 49.500000, \"end_reason\": null, \"entry_high\": 50.500000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-11-02\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-09\", \"initial_stop\": 48.000000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"review-test\", \"ended_session\": null, \"levels_source\": \"host\", \"sell_quantity\": 12.000000, \"start_session\": \"2026-10-30\", \"target_sources\": null, \"tranche_shares\": 6, \"reviewed_through\": \"2026-11-04\", \"sell_instruction\": \"target\", \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": \"2026-11-02\", \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}"
+    ],
+    "result": {
+     "changes": [
+      {"after": {"sell_shares": 3, "stage": 1}, "before": {"stage": 0}, "event": "target_hit", "id": 1, "plan_id": 1, "reason": "最高 111.00 触及第 1 目标位 108.00", "refs": [], "session": "2026-11-02", "source": "host"},
+      {"after": {"stop": "100"}, "before": {"stop": "96"}, "event": "stop_raised", "id": 2, "plan_id": 1, "reason": "止损 96.00 → 100.00", "refs": [], "session": "2026-11-02", "source": "host"},
+      {
+       "after": {"atr": "1", "entry_high": "50.5", "entry_low": "49.5", "initial_stop": "48", "sell_quantity": "6", "shares": "200", "stop": "50", "target1": "54", "target2": "57.5", "target3": "62.5", "tranche_shares": "6"},
+       "before": {"atr": "2", "entry_high": "101", "entry_low": "99", "initial_stop": "96", "sell_quantity": "3", "shares": 100, "stop": "100", "target1": "108", "target2": "115", "target3": "125", "tranche_shares": 3},
+       "event": "split_adjusted",
+       "id": 3,
+       "plan_id": 1,
+       "reason": "拆股 2.000000，价位、ATR 与股数按比例调整",
+       "refs": [],
+       "session": "2026-11-03",
+       "source": "host"
+      },
+      {"after": {"sell_shares": 6, "stage": 2}, "before": {"stage": 1}, "event": "target2_hit", "id": 4, "plan_id": 1, "reason": "最高 59.00 触及第 2 目标位 57.50", "refs": [], "session": "2026-11-03", "source": "host"},
+      {"after": {"stop": "54"}, "before": {"stop": "50"}, "event": "stop_raised", "id": 5, "plan_id": 1, "reason": "止损 50.00 → 54.00", "refs": [], "session": "2026-11-03", "source": "host"}
+     ],
+     "errors": [],
+     "unchecked": []
+    }
+   }
+  ]
+ },
+ "source": "scripts/contracts/export_scenario_cases.py"
+}

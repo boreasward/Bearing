@@ -1,0 +1,67 @@
+{
+ "case": "review.limit_order_filled_on_the_t1_day_offsets_the_tranche_then_t2_gives_a_new_instruction",
+ "input": {
+  "calls": [
+   {
+    "cutoff": "2026-11-05T03:30:00+00:00",
+    "session": "2026-11-04",
+    "tables": {
+     "price_bars": [
+      "{\"id\": 1, \"low\": 99.000000, \"high\": 101.000000, \"open\": 100.000000, \"close\": 100.000000, \"source\": \"yfinance\", \"ticker\": \"AAA\", \"volume\": 1000, \"revision\": 1, \"adj_close\": 100.000000, \"created_at\": \"2026-11-05T01:30:00+00:00\", \"fetched_at\": \"2026-11-05T03:30:00+00:00\", \"price_date\": \"2026-10-09\", \"split_factor\": 1.000000}",
+      "{\"id\": 2, \"low\": 99.000000, \"high\": 101.000000, \"open\": 100.000000, \"close\": 100.000000, \"source\": \"yfinance\", \"ticker\": \"AAA\", \"volume\": 1000, \"revision\": 1, \"adj_close\": 100.000000, \"created_at\": \"2026-11-05T01:30:00+00:00\", \"fetched_at\": \"2026-11-05T03:30:00+00:00\", \"price_date\": \"2026-10-12\", \"split_factor\": 1.000000}",
+      "{\"id\": 3, \"low\": 99.000000, \"high\": 101.000000, \"open\": 100.000000, \"close\": 100.000000, \"source\": \"yfinance\", \"ticker\": \"AAA\", \"volume\": 1000, \"revision\": 1, \"adj_close\": 100.000000, \"created_at\": \"2026-11-05T01:30:00+00:00\", \"fetched_at\": \"2026-11-05T03:30:00+00:00\", \"price_date\": \"2026-10-13\", \"split_factor\": 1.000000}",
+      "{\"id\": 4, \"low\": 99.000000, \"high\": 101.000000, \"open\": 100.000000, \"close\": 100.000000, \"source\": \"yfinance\", \"ticker\": \"AAA\", \"volume\": 1000, \"revision\": 1, \"adj_close\": 100.000000, \"created_at\": \"2026-11-05T01:30:00+00:00\", \"fetched_at\": \"2026-11-05T03:30:00+00:00\", \"price_date\": \"2026-10-14\", \"split_factor\": 1.000000}",
+      "{\"id\": 5, \"low\": 99.000000, \"high\": 101.000000, \"open\": 100.000000, \"close\": 100.000000, \"source\": \"yfinance\", \"ticker\": \"AAA\", \"volume\": 1000, \"revision\": 1, \"adj_close\": 100.000000, \"created_at\": \"2026-11-05T01:30:00+00:00\", \"fetched_at\": \"2026-11-05T03:30:00+00:00\", \"price_date\": \"2026-10-15\", \"split_factor\": 1.000000}",
+      "{\"id\": 6, \"low\": 99.000000, \"high\": 101.000000, \"open\": 100.000000, \"close\": 100.000000, \"source\": \"yfinance\", \"ticker\": \"AAA\", \"volume\": 1000, \"revision\": 1, \"adj_close\": 100.000000, \"created_at\": \"2026-11-05T01:30:00+00:00\", \"fetched_at\": \"2026-11-05T03:30:00+00:00\", \"price_date\": \"2026-10-16\", \"split_factor\": 1.000000}",
+      "{\"id\": 7, \"low\": 99.000000, \"high\": 101.000000, \"open\": 100.000000, \"close\": 100.000000, \"source\": \"yfinance\", \"ticker\": \"AAA\", \"volume\": 1000, \"revision\": 1, \"adj_close\": 100.000000, \"created_at\": \"2026-11-05T01:30:00+00:00\", \"fetched_at\": \"2026-11-05T03:30:00+00:00\", \"price_date\": \"2026-10-19\", \"split_factor\": 1.000000}",
+      "{\"id\": 8, \"low\": 99.000000, \"high\": 101.000000, \"open\": 100.000000, \"close\": 100.000000, \"source\": \"yfinance\", \"ticker\": \"AAA\", \"volume\": 1000, \"revision\": 1, \"adj_close\": 100.000000, \"created_at\": \"2026-11-05T01:30:00+00:00\", \"fetched_at\": \"2026-11-05T03:30:00+00:00\", \"price_date\": \"2026-10-20\", \"split_factor\": 1.000000}",
+      "{\"id\": 9, \"low\": 99.000000, \"high\": 101.000000, \"open\": 100.000000, \"close\": 100.000000, \"source\": \"yfinance\", \"ticker\": \"AAA\", \"volume\": 1000, \"revision\": 1, \"adj_close\": 100.000000, \"created_at\": \"2026-11-05T01:30:00+00:00\", \"fetched_at\": \"2026-11-05T03:30:00+00:00\", \"price_date\": \"2026-10-21\", \"split_factor\": 1.000000}",
+      "{\"id\": 10, \"low\": 99.000000, \"high\": 101.000000, \"open\": 100.000000, \"close\": 100.000000, \"source\": \"yfinance\", \"ticker\": \"AAA\", \"volume\": 1000, \"revision\": 1, \"adj_close\": 100.000000, \"created_at\": \"2026-11-05T01:30:00+00:00\", \"fetched_at\": \"2026-11-05T03:30:00+00:00\", \"price_date\": \"2026-10-22\", \"split_factor\": 1.000000}",
+      "{\"id\": 11, \"low\": 99.000000, \"high\": 101.000000, \"open\": 100.000000, \"close\": 100.000000, \"source\": \"yfinance\", \"ticker\": \"AAA\", \"volume\": 1000, \"revision\": 1, \"adj_close\": 100.000000, \"created_at\": \"2026-11-05T01:30:00+00:00\", \"fetched_at\": \"2026-11-05T03:30:00+00:00\", \"price_date\": \"2026-10-23\", \"split_factor\": 1.000000}",
+      "{\"id\": 12, \"low\": 99.000000, \"high\": 101.000000, \"open\": 100.000000, \"close\": 100.000000, \"source\": \"yfinance\", \"ticker\": \"AAA\", \"volume\": 1000, \"revision\": 1, \"adj_close\": 100.000000, \"created_at\": \"2026-11-05T01:30:00+00:00\", \"fetched_at\": \"2026-11-05T03:30:00+00:00\", \"price_date\": \"2026-10-26\", \"split_factor\": 1.000000}",
+      "{\"id\": 13, \"low\": 99.000000, \"high\": 101.000000, \"open\": 100.000000, \"close\": 100.000000, \"source\": \"yfinance\", \"ticker\": \"AAA\", \"volume\": 1000, \"revision\": 1, \"adj_close\": 100.000000, \"created_at\": \"2026-11-05T01:30:00+00:00\", \"fetched_at\": \"2026-11-05T03:30:00+00:00\", \"price_date\": \"2026-10-27\", \"split_factor\": 1.000000}",
+      "{\"id\": 14, \"low\": 99.000000, \"high\": 101.000000, \"open\": 100.000000, \"close\": 100.000000, \"source\": \"yfinance\", \"ticker\": \"AAA\", \"volume\": 1000, \"revision\": 1, \"adj_close\": 100.000000, \"created_at\": \"2026-11-05T01:30:00+00:00\", \"fetched_at\": \"2026-11-05T03:30:00+00:00\", \"price_date\": \"2026-10-28\", \"split_factor\": 1.000000}",
+      "{\"id\": 15, \"low\": 99.000000, \"high\": 101.000000, \"open\": 100.000000, \"close\": 100.000000, \"source\": \"yfinance\", \"ticker\": \"AAA\", \"volume\": 1000, \"revision\": 1, \"adj_close\": 100.000000, \"created_at\": \"2026-11-05T01:30:00+00:00\", \"fetched_at\": \"2026-11-05T03:30:00+00:00\", \"price_date\": \"2026-10-29\", \"split_factor\": 1.000000}",
+      "{\"id\": 16, \"low\": 99.000000, \"high\": 101.000000, \"open\": 100.000000, \"close\": 100.000000, \"source\": \"yfinance\", \"ticker\": \"AAA\", \"volume\": 1000, \"revision\": 1, \"adj_close\": 100.000000, \"created_at\": \"2026-11-05T01:30:00+00:00\", \"fetched_at\": \"2026-11-05T03:30:00+00:00\", \"price_date\": \"2026-10-30\", \"split_factor\": 1.000000}",
+      "{\"id\": 17, \"low\": 104.000000, \"high\": 109.000000, \"open\": 104.000000, \"close\": 105.000000, \"source\": \"yfinance\", \"ticker\": \"AAA\", \"volume\": 1000, \"revision\": 1, \"adj_close\": 100.000000, \"created_at\": \"2026-11-05T01:30:00+00:00\", \"fetched_at\": \"2026-11-05T03:30:00+00:00\", \"price_date\": \"2026-11-02\", \"split_factor\": 1.000000}",
+      "{\"id\": 18, \"low\": 103.000000, \"high\": 105.000000, \"open\": 104.000000, \"close\": 104.000000, \"source\": \"yfinance\", \"ticker\": \"AAA\", \"volume\": 1000, \"revision\": 1, \"adj_close\": 104.000000, \"created_at\": \"2026-11-05T01:30:00+00:00\", \"fetched_at\": \"2026-11-05T03:30:00+00:00\", \"price_date\": \"2026-11-03\", \"split_factor\": 1.000000}",
+      "{\"id\": 19, \"low\": 104.000000, \"high\": 116.000000, \"open\": 104.000000, \"close\": 112.000000, \"source\": \"yfinance\", \"ticker\": \"AAA\", \"volume\": 1000, \"revision\": 1, \"adj_close\": 100.000000, \"created_at\": \"2026-11-05T01:30:00+00:00\", \"fetched_at\": \"2026-11-05T03:30:00+00:00\", \"price_date\": \"2026-11-04\", \"split_factor\": 1.000000}"
+     ],
+     "v3_plans": [
+      "{\"id\": 1, \"atr\": 2.000000, \"kind\": \"planned\", \"refs\": [], \"stop\": 96.000000, \"stage\": 0, \"origin\": \"brief\", \"shares\": null, \"sizing\": {}, \"status\": \"open\", \"thesis\": \"论点\", \"ticker\": \"AAA\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-10-30\", \"target1\": 108.000000, \"target2\": 115, \"target3\": 125, \"trailing\": false, \"warnings\": [], \"entry_low\": 99.000000, \"created_at\": \"2026-11-05T01:30:00+00:00\", \"end_reason\": null, \"entry_high\": 101.000000, \"entry_type\": \"zone_limit\", \"updated_at\": \"2026-11-05T01:30:00+00:00\", \"valid_from\": \"2026-11-02\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-09\", \"initial_stop\": 96.000000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"review-test\", \"ended_session\": null, \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": \"2026-10-30\", \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": \"2026-10-30\", \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}"
+     ],
+     "v3_trades": [
+      "{\"id\": 1, \"fee\": 0.000000, \"note\": \"\", \"side\": \"buy\", \"price\": 100.000000, \"ticker\": \"AAA\", \"plan_id\": null, \"quantity\": 9.000000, \"voided_at\": null, \"created_at\": \"2026-11-05T01:30:00+00:00\", \"request_id\": \"a-buy\", \"executed_at\": \"2026-10-30T15:00:00+00:00\"}",
+      "{\"id\": 2, \"fee\": 0.000000, \"note\": \"\", \"side\": \"sell\", \"price\": 100.000000, \"ticker\": \"AAA\", \"plan_id\": null, \"quantity\": 3.000000, \"voided_at\": null, \"created_at\": \"2026-11-05T01:30:00+00:00\", \"request_id\": \"a-limit\", \"executed_at\": \"2026-11-02T15:00:00+00:00\"}"
+     ]
+    }
+   }
+  ]
+ },
+ "output": {
+  "calls": [
+   {
+    "events": [
+     "{\"id\": 1, \"refs\": [], \"after\": {\"stage\": 1, \"sell_shares\": 0}, \"event\": \"target_hit\", \"before\": {\"stage\": 0}, \"reason\": \"最高 109.00 触及第 1 目标位 108.00\", \"source\": \"host\", \"plan_id\": 1, \"session\": \"2026-11-02\"}",
+     "{\"id\": 2, \"refs\": [], \"after\": {\"stop\": \"100\"}, \"event\": \"stop_raised\", \"before\": {\"stop\": \"96\"}, \"reason\": \"止损 96.00 → 100.00\", \"source\": \"host\", \"plan_id\": 1, \"session\": \"2026-11-02\"}",
+     "{\"id\": 3, \"refs\": [], \"after\": {\"stage\": 2, \"sell_shares\": 3}, \"event\": \"target2_hit\", \"before\": {\"stage\": 1}, \"reason\": \"最高 116.00 触及第 2 目标位 115.00\", \"source\": \"host\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"id\": 4, \"refs\": [], \"after\": {\"stop\": \"108\"}, \"event\": \"stop_raised\", \"before\": {\"stop\": \"100\"}, \"reason\": \"止损 100.00 → 108.00\", \"source\": \"host\", \"plan_id\": 1, \"session\": \"2026-11-04\"}"
+    ],
+    "plans": [
+     "{\"id\": 1, \"atr\": 2.000000, \"kind\": \"planned\", \"refs\": [], \"stop\": 108.000000, \"stage\": 2, \"origin\": \"brief\", \"shares\": null, \"sizing\": {}, \"status\": \"open\", \"thesis\": \"论点\", \"ticker\": \"AAA\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-10-30\", \"target1\": 108.000000, \"target2\": 115, \"target3\": 125, \"trailing\": false, \"warnings\": [], \"entry_low\": 99.000000, \"end_reason\": null, \"entry_high\": 101.000000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-11-02\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-09\", \"initial_stop\": 96.000000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"review-test\", \"ended_session\": null, \"levels_source\": \"host\", \"sell_quantity\": 3.000000, \"start_session\": \"2026-10-30\", \"target_sources\": null, \"tranche_shares\": 3, \"reviewed_through\": \"2026-11-04\", \"sell_instruction\": \"target\", \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": \"2026-11-02\", \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}"
+    ],
+    "result": {
+     "changes": [
+      {"after": {"sell_shares": 0, "stage": 1}, "before": {"stage": 0}, "event": "target_hit", "id": 1, "plan_id": 1, "reason": "最高 109.00 触及第 1 目标位 108.00", "refs": [], "session": "2026-11-02", "source": "host"},
+      {"after": {"stop": "100"}, "before": {"stop": "96"}, "event": "stop_raised", "id": 2, "plan_id": 1, "reason": "止损 96.00 → 100.00", "refs": [], "session": "2026-11-02", "source": "host"},
+      {"after": {"sell_shares": 3, "stage": 2}, "before": {"stage": 1}, "event": "target2_hit", "id": 3, "plan_id": 1, "reason": "最高 116.00 触及第 2 目标位 115.00", "refs": [], "session": "2026-11-04", "source": "host"},
+      {"after": {"stop": "108"}, "before": {"stop": "100"}, "event": "stop_raised", "id": 4, "plan_id": 1, "reason": "止损 100.00 → 108.00", "refs": [], "session": "2026-11-04", "source": "host"}
+     ],
+     "errors": [],
+     "unchecked": []
+    }
+   }
+  ]
+ },
+ "source": "scripts/contracts/export_scenario_cases.py"
+}

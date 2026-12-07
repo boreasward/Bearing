@@ -41,6 +41,45 @@ type scenario struct {
 	want map[string]json.RawMessage
 }
 
+// loadTables inserts the dumped rows as they were.
+func loadTables(t *testing.T, conn *gorm.DB, rows map[string][]string) {
+	t.Helper()
+	// parents before the rows that point at them
+	order := []string{"v3_runs", "v3_plans", "v3_trades", "v3_cash_flows", "v3_backtest_runs"}
+	var tables []string
+	for _, table := range order {
+		if rows[table] != nil {
+			tables = append(tables, table)
+		}
+	}
+	for table := range rows {
+		if !slices.Contains(order, table) {
+			tables = append(tables, table)
+		}
+	}
+	for _, table := range tables {
+		for _, row := range rows[table] {
+			insert := fmt.Sprintf("INSERT INTO %s SELECT * FROM json_populate_record(NULL::%s, $1::json)", table, table)
+			if err := conn.Exec(insert, row).Error; err != nil {
+				t.Fatalf("%s: %v\n%s", table, err, row)
+			}
+		}
+		// the ids were given, so the sequence has to follow them
+		var sequence *string
+		err := conn.Raw("SELECT CASE WHEN EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = "+
+			"current_schema() AND table_name = ? AND column_name = 'id' AND data_type IN ('bigint', 'integer')) "+
+			"THEN pg_get_serial_sequence(?, 'id') END", table, table).Row().Scan(&sequence)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if sequence != nil {
+			if err := conn.Exec(fmt.Sprintf("SELECT setval('%s', (SELECT max(id) FROM %s))", *sequence, table)).Error; err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
 // loadScenario is a schema holding the case's rows, with the config the exporter used.
 func loadScenario(t *testing.T, name string) scenario {
 	t.Helper()
@@ -62,40 +101,7 @@ func loadScenario(t *testing.T, name string) scenario {
 	if err := json.Unmarshal(s.Output, &s.want); err != nil {
 		t.Fatal(err)
 	}
-	// parents before the rows that point at them
-	order := []string{"v3_runs", "v3_plans", "v3_trades", "v3_cash_flows", "v3_backtest_runs"}
-	var tables []string
-	for _, table := range order {
-		if in.Tables[table] != nil {
-			tables = append(tables, table)
-		}
-	}
-	for table := range in.Tables {
-		if !slices.Contains(order, table) {
-			tables = append(tables, table)
-		}
-	}
-	for _, table := range tables {
-		for _, row := range in.Tables[table] {
-			insert := fmt.Sprintf("INSERT INTO %s SELECT * FROM json_populate_record(NULL::%s, $1::json)", table, table)
-			if err := s.conn.Exec(insert, row).Error; err != nil {
-				t.Fatalf("%s: %v\n%s", table, err, row)
-			}
-		}
-		// the ids were given, so the sequence has to follow them
-		var sequence *string
-		err := s.conn.Raw("SELECT CASE WHEN EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = "+
-			"current_schema() AND table_name = ? AND column_name = 'id' AND data_type IN ('bigint', 'integer')) "+
-			"THEN pg_get_serial_sequence(?, 'id') END", table, table).Row().Scan(&sequence)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if sequence != nil {
-			if err := s.conn.Exec(fmt.Sprintf("SELECT setval('%s', (SELECT max(id) FROM %s))", *sequence, table)).Error; err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
+	loadTables(t, s.conn, in.Tables)
 	return s
 }
 
