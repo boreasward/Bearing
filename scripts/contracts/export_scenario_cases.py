@@ -10,7 +10,9 @@ throwaway database on port 55433 is accepted; no network."""
 
 from __future__ import annotations
 
+import dataclasses
 import inspect
+import json
 import os
 import sys
 from collections.abc import Callable
@@ -22,12 +24,16 @@ from urllib.parse import urlsplit
 
 from investment_assistant.analysis.signals import SignalParams, signals_on
 from investment_assistant.config import AssistantConfig, WorkbenchConfig
+from investment_assistant.core.dbutil import _plan_json
 from investment_assistant.data import repo as data_repo
 from investment_assistant.data.calendar import add_trading_days
 from investment_assistant.data.identity import stock_id
 from investment_assistant.facts import checkups as facts_checkups
 from investment_assistant.facts import plan_repo
+from investment_assistant.facts import repo as facts_repo
 from investment_assistant.facts import review as facts_review
+from investment_assistant.facts import view as facts_view
+from investment_assistant.facts.brief import render_brief
 from scripts.contracts import common
 from scripts.contracts.export_golden import dumps, normalize
 
@@ -90,6 +96,9 @@ def dump_table(conn, table: str, *, order: str | None = None) -> list[str]:
     columns = _columns(conn, table)
     by = order or ('id' if columns.get('id') in ('bigint', 'integer') else 'ctid')
     fixed = [f"'{name}', '{SEEN.isoformat()}'" for name in ('created_at', 'updated_at') if name in columns]
+    if table == 'v3_backtest_runs':  # the database clock fills these in; a running row keeps its empty end
+        fixed += [f"'{name}', CASE WHEN t.{name} IS NOT NULL THEN '{SEEN.isoformat()}' END"
+                  for name in ('started_at', 'finished_at')]
     if columns.get('id') == 'uuid':
         fixed.append(f"'id', md5('{table}' || row_number() OVER (ORDER BY {by}))::uuid")
     override = f' || jsonb_build_object({", ".join(fixed)})' if fixed else ''
@@ -260,6 +269,131 @@ def review_scenarios() -> dict[str, dict]:
     return cases
 
 
+def _config_file(cfg: AssistantConfig) -> dict:
+    """The parts of the config the view reads, in the shape of the config file."""
+    v3 = {key: getattr(cfg.v3, key) for key in ('signals', 'signal_min_sample', 'signal_horizons', 'valid_sessions')}
+    return {'workbench': dataclasses.asdict(cfg.workbench), 'v3': v3, 'backtest': dataclasses.asdict(cfg.backtest)}
+
+
+def _view_call(conn, **kw) -> tuple[dict, dict]:
+    """One ``brief_view`` call: what it started from, and the brief and the holdings it gave."""
+    before = {'session': kw['session'], 'cutoff': kw['cutoff_at'], 'config': _config_file(kw['cfg']),
+              'run': {k: v for k, v in kw['run'].items() if k in ('market', 'coverage', 'checkups')},
+              'tables': seeded(conn)}
+    view = facts_view.brief_view(conn, **kw)
+    actions = facts_view.actions_by_ticker(conn, session=kw['session'], cutoff_at=kw['cutoff_at'], cfg=kw['cfg'])
+    return before, {
+        'draft': render_brief(view, final=False),
+        'final': render_brief(view, final=True),
+        'holdings': json.loads(_plan_json(view['holdings'])),
+        'actions': json.loads(_plan_json(actions)),
+    }
+
+
+def view_scenarios() -> dict[str, dict]:
+    """Every database test that builds the brief view, replayed, and one day that has everything at once."""
+    import test_backtest_view
+    import test_v3_brief
+    import test_v3_view
+
+    cases = {}
+    real = facts_view.brief_view
+    for module, prefix in ((test_v3_view, 'view'), (test_v3_brief, 'view.brief'), (test_backtest_view, 'view.backtest')):
+        tests = {name: fn for name, fn in inspect.getmembers(module, inspect.isfunction)
+                 if name.startswith('test_') and list(inspect.signature(fn).parameters) == ['v3_tx']}
+        for name, test in sorted(tests.items()):
+            calls: list[tuple[dict, dict]] = []
+
+            def recorded(conn, **kw):
+                calls.append(_view_call(conn, **kw))
+                return real(conn, **kw)
+
+            with disposable_schema() as conn:
+                module.brief_view = recorded
+                try:
+                    test(conn)
+                finally:
+                    module.brief_view = real
+            if calls:
+                cases[f'{prefix}.{name.removeprefix("test_")}'] = {
+                    'input': {'calls': [before for before, _ in calls]},
+                    'output': {'calls': [after for _, after in calls]},
+                }
+    with disposable_schema() as conn:
+        run = seed_full_day(conn)
+        conn.commit()
+        before, after = _view_call(conn, run=run, **KW)
+    cases['view.full_day'] = {'input': {'calls': [before]}, 'output': {'calls': [after]}}
+    return cases
+
+
+def seed_full_day(conn) -> dict:
+    """The check-up day after the job and the agent have been over it: signals confirmed or left unprocessed, holding
+    reviews, the saved brief with its model, an account with a recorded equity, scored signals and a previous day to
+    compare trends with. (A ledger that sells more than it holds makes Python's account view raise, so it has none.)"""
+    from checkup_support import buy, opening
+
+    from investment_assistant.facts import checkup_repo
+
+    seed_checkups(conn)
+    opening(conn, 50000)
+    buy(conn, 'BREK', 'brek-1', quantity=120, price=D('45.5'))
+    buy(conn, 'WEAK', 'weak-1', quantity=33, price=D('200.25'))
+    buy(conn, 'GONE', 'gone-1', quantity=5, price=D(20))
+    facts_repo.insert_equity(conn, {'request_id': 'equity-1', 'as_of': add_trading_days(SESSION, -2), 'equity': D('60000'), 'note': ''})
+    rows = facts_checkups.build(conn, industry={}, **KW)
+    facts_checkups.record_signals(conn, rows=rows, **KW)
+    facts_checkups.fill_returns(conn, **KW)
+    for day in range(25, 40):  # enough scored pullback signals for a table row
+        checkup_repo.insert_signals(conn, [signal(f'S{day:03d}', day)])
+    conn.execute('UPDATE v3_signals SET ret5 = (id %% 7 - 3) / 100.0, ret10 = (id %% 5 - 2) / 70.0 WHERE ticker LIKE %s',
+                 ('S%',))
+    checkup_repo.set_outcome(conn, ticker='AAAA', session=SESSION, outcome='vetoed', reason='量能不够')
+    checkup_repo.set_outcome(conn, ticker='PULL', session=SESSION, outcome='unprocessed', reason=None)
+    pending = plan_repo.insert_plan(conn, plan_row(
+        'OPEN', session=add_trading_days(SESSION, -1), signal_kinds=['pullback_end', 'range_breakout'],
+        target2=D(115), target3=D('120.5'), shares=12, sizing={'short_amount': '1234.5'},
+    ))
+    checkup_repo.set_outcome(conn, ticker='OPEN', session=SESSION, outcome='planned', plan_id=pending['id'])
+    held = plan_repo.active_plan(conn, 'WEAK')
+    plan_repo.update_plan(conn, held['id'], stage=1, tranche_shares=11, stop=D('201.5'), confirmed_stop_order=D(190),
+                          target2=D(300), target3=D(320), sell_instruction='target', sell_quantity=11)
+    plan_repo.insert_event(conn, {'plan_id': held['id'], 'session': add_trading_days(SESSION, -3),
+                                  'event': 'weakening', 'reason': '形态走弱', 'source': 'host', 'refs': []})
+    for event, reason in (('stop_raised', '止损 190.00 → 201.50'), ('target_hit', '最高 260.00 触及第 1 目标位')):
+        plan_repo.insert_event(conn, {'plan_id': held['id'], 'session': SESSION, 'event': event, 'reason': reason,
+                                      'source': 'host', 'refs': []})
+    plan_repo.insert_event(conn, {'plan_id': pending['id'], 'session': SESSION, 'event': 'created',
+                                  'reason': '回调结束', 'source': 'agent', 'refs': []})
+    earnings(conn, 'BREK', add_trading_days(SESSION, 12))
+    plan_repo.upsert_holding_review(conn, {'plan_id': held['id'], 'session': SESSION, 'verdict': 'holds',
+                                           'reasons': '订单仍在增长。 ', 'agent_session': 'seed'})
+    yesterday = add_trading_days(SESSION, -1)
+    facts_repo.insert_run(conn, {
+        'run_id': 'previous', 'session': yesterday, 'trigger': 'scheduled', 'status': 'ok', 'error': None,
+        'market': {'label': 'risk_on'}, 'factors': {}, 'coverage': {}, 'holdings': [], 'dropped': [], 'draft_md': '',
+        'started_at': SEEN, 'finished_at': SEEN,
+    })
+    checkup_repo.insert_checkups(conn, 'previous', [
+        {'session': yesterday, 'ticker': ticker, 'role': 'watch', 'status': 'ok', 'trend': trend, 'body': {}}
+        for ticker, trend in (('AAAA', 'flat'), ('WALK', 'up'), ('NEWW', 'down'), ('BRKO', 'insufficient'))
+    ])
+    plan_repo.upsert_brief(conn, {
+        'session': SESSION, 'run_id': 'previous', 'status': 'final', 'summary': '防守为主。', 'agenda': {},
+        'runtime': 'pi', 'provider': 'openai', 'model': 'gpt-x', 'usage': {'input': 1200, 'output': 340},
+        'elapsed_seconds': 75,
+    })
+    families = {'bars': {'total': 3, 'ok': 2, 'missing': [{'target': 'BBBB', 'reason': '超时'}], 'skipped': None},
+                'fred': {'total': 0, 'ok': 0, 'missing': [], 'skipped': '未配置 FRED_API_KEY'}}
+    market = {'label': 'neutral', 'regime_tier': 'neutral', 'spy_ret20': -0.0123,
+              'breadth': {'tickers': 10, 'eligible_50': 10, 'above_50': 6, 'eligible_200': 0, 'above_200': 0,
+                          'eligible_52w': 8, 'new_highs': 2, 'new_lows': 1, 'pct_50': 0.6, 'pct_200': None},
+              'etf_table': [{'etf': 'SMH', 'ret20': 0.05, 'rs20': 0.04, 'rs60': -0.01, 'state': 'mixed'}]}
+    return {'run_id': 'today', 'session': SESSION, 'market': market,
+            'coverage': {'families': families, 'missing_bars': ['BBBB']},
+            'checkups': facts_checkups.build(conn, industry={}, **KW)}
+
+
 SCENARIOS: dict[str, tuple[Callable, Callable, dict]] = {
     'checkups.mixed': (seed_checkups, run_checkups, {'industry': {'semis': {'tier': 'favorable'}}}),
 }
@@ -281,7 +415,7 @@ def run_scenarios() -> dict[str, dict]:
 def export(target: Path = TARGET) -> int:
     target.mkdir(parents=True, exist_ok=True)
     with common.deny_external_network():
-        cases = {**run_scenarios(), **review_scenarios()}
+        cases = {**run_scenarios(), **review_scenarios(), **view_scenarios()}
     for name, case in cases.items():
         head = {'source': 'scripts/contracts/export_scenario_cases.py', 'case': name}
         (target / f'{name}.json').write_text(dumps(normalize({**head, **case})), encoding='utf-8')

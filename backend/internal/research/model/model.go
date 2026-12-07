@@ -188,11 +188,17 @@ type HoldingReview struct {
 
 // Brief is the stored brief of a session (read only here).
 type Brief struct {
-	Session time.Time
-	RunID   *string
-	Status  string
-	Error   *string
-	Agenda  json.RawMessage
+	Session        time.Time
+	RunID          *string
+	Status         string
+	Error          *string
+	Agenda         json.RawMessage
+	Summary        *string
+	Runtime        *string
+	Provider       *string
+	Model          *string
+	Usage          json.RawMessage
+	ElapsedSeconds *int
 }
 
 // WatchlistItem is a watchlist_items row.

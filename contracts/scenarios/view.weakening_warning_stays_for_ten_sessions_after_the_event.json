@@ -1,0 +1,134 @@
+{
+ "case": "view.weakening_warning_stays_for_ten_sessions_after_the_event",
+ "input": {
+  "calls": [
+   {
+    "config": {
+     "backtest": {
+      "control_per_year": 4,
+      "control_seed": 20261120,
+      "control_stop_atr": 2.0,
+      "fetch_start": "2014-07-01",
+      "hold_cap": 252,
+      "max_fetch_failure": 0.1,
+      "min_sample": 30,
+      "slippage": 0.0005,
+      "stale_days": 90,
+      "start": "2016-01-01"
+     },
+     "v3": {"signal_horizons": [5, 10, 20], "signal_min_sample": 10, "signals": {}, "valid_sessions": 5},
+     "workbench": {"risk_pct": 0.01, "single_cap": 0.25, "total_cap": 0.8}
+    },
+    "cutoff": "2026-11-05T03:30:00+00:00",
+    "run": {"checkups": [], "coverage": {"families": {}, "missing_bars": []}, "market": {"label": "neutral"}},
+    "session": "2026-11-04",
+    "tables": {
+     "price_bars": [
+      "{\"id\": 1, \"low\": 99.000000, \"high\": 101.000000, \"open\": 100.000000, \"close\": 100.000000, \"source\": \"yfinance\", \"ticker\": \"AAA\", \"volume\": 1000, \"revision\": 1, \"adj_close\": 100.000000, \"created_at\": \"2026-11-05T01:30:00+00:00\", \"fetched_at\": \"2026-11-05T03:30:00+00:00\", \"price_date\": \"2026-11-04\", \"split_factor\": 1.000000}"
+     ],
+     "v3_plan_events": ["{\"id\": 1, \"refs\": [], \"after\": {}, \"event\": \"weakening\", \"before\": {}, \"reason\": \"x\", \"source\": \"host\", \"plan_id\": 1, \"session\": \"2026-10-21\", \"created_at\": \"2026-11-05T01:30:00+00:00\"}"],
+     "v3_plans": [
+      "{\"id\": 1, \"atr\": 2.000000, \"kind\": \"planned\", \"refs\": [], \"stop\": 96.000000, \"stage\": 0, \"origin\": \"brief\", \"shares\": 10, \"sizing\": {}, \"status\": \"open\", \"thesis\": \"论点\", \"ticker\": \"AAA\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-11-04\", \"target1\": 108.000000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 99.000000, \"created_at\": \"2026-11-05T01:30:00+00:00\", \"end_reason\": null, \"entry_high\": 101.000000, \"entry_type\": \"zone_limit\", \"updated_at\": \"2026-11-05T01:30:00+00:00\", \"valid_from\": \"2026-11-04\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-10\", \"initial_stop\": 96.000000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"view-test\", \"ended_session\": null, \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": \"2026-11-03\", \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": null, \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}"
+     ],
+     "v3_trades": [
+      "{\"id\": 1, \"fee\": 0.000000, \"note\": \"\", \"side\": \"buy\", \"price\": 100.000000, \"ticker\": \"AAA\", \"plan_id\": null, \"quantity\": 10.000000, \"voided_at\": null, \"created_at\": \"2026-11-05T01:30:00+00:00\", \"request_id\": \"AAA-buy\", \"executed_at\": \"2026-11-03T15:00:00+00:00\"}"
+     ]
+    }
+   },
+   {
+    "config": {
+     "backtest": {
+      "control_per_year": 4,
+      "control_seed": 20261120,
+      "control_stop_atr": 2.0,
+      "fetch_start": "2014-07-01",
+      "hold_cap": 252,
+      "max_fetch_failure": 0.1,
+      "min_sample": 30,
+      "slippage": 0.0005,
+      "stale_days": 90,
+      "start": "2016-01-01"
+     },
+     "v3": {"signal_horizons": [5, 10, 20], "signal_min_sample": 10, "signals": {}, "valid_sessions": 5},
+     "workbench": {"risk_pct": 0.01, "single_cap": 0.25, "total_cap": 0.8}
+    },
+    "cutoff": "2026-11-05T03:30:00+00:00",
+    "run": {"checkups": [], "coverage": {"families": {}, "missing_bars": []}, "market": {"label": "neutral"}},
+    "session": "2026-11-04",
+    "tables": {
+     "price_bars": [
+      "{\"id\": 1, \"low\": 99.000000, \"high\": 101.000000, \"open\": 100.000000, \"close\": 100.000000, \"source\": \"yfinance\", \"ticker\": \"AAA\", \"volume\": 1000, \"revision\": 1, \"adj_close\": 100.000000, \"created_at\": \"2026-11-05T01:30:00+00:00\", \"fetched_at\": \"2026-11-05T03:30:00+00:00\", \"price_date\": \"2026-11-04\", \"split_factor\": 1.000000}"
+     ],
+     "v3_plan_events": ["{\"id\": 1, \"refs\": [], \"after\": {}, \"event\": \"weakening\", \"before\": {}, \"reason\": \"x\", \"source\": \"host\", \"plan_id\": 1, \"session\": \"2026-10-20\", \"created_at\": \"2026-11-05T01:30:00+00:00\"}"],
+     "v3_plans": [
+      "{\"id\": 1, \"atr\": 2.000000, \"kind\": \"planned\", \"refs\": [], \"stop\": 96.000000, \"stage\": 0, \"origin\": \"brief\", \"shares\": 10, \"sizing\": {}, \"status\": \"open\", \"thesis\": \"论点\", \"ticker\": \"AAA\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-11-04\", \"target1\": 108.000000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 99.000000, \"created_at\": \"2026-11-05T01:30:00+00:00\", \"end_reason\": null, \"entry_high\": 101.000000, \"entry_type\": \"zone_limit\", \"updated_at\": \"2026-11-05T01:30:00+00:00\", \"valid_from\": \"2026-11-04\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-10\", \"initial_stop\": 96.000000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"view-test\", \"ended_session\": null, \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": \"2026-11-03\", \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": null, \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}"
+     ],
+     "v3_trades": [
+      "{\"id\": 1, \"fee\": 0.000000, \"note\": \"\", \"side\": \"buy\", \"price\": 100.000000, \"ticker\": \"AAA\", \"plan_id\": null, \"quantity\": 10.000000, \"voided_at\": null, \"created_at\": \"2026-11-05T01:30:00+00:00\", \"request_id\": \"AAA-buy\", \"executed_at\": \"2026-11-03T15:00:00+00:00\"}"
+     ]
+    }
+   }
+  ]
+ },
+ "output": {
+  "calls": [
+   {
+    "actions": {"AAA": {"kind": "stop_order", "reason": null, "sell_quantity": null, "stale_quantity": false, "stop": "96", "text": "未确认止损单"}},
+    "draft": "# 简报 · 2026-11-04\n二次确认未完成\n\n## 今日操作\n- AAA：未确认止损单\n\n## 和昨天比变了什么\n首次运行\n\n## 市场环境\n- 区制：中性（样本不足）\n- 广度：站上 50 日线 样本不足；站上 200 日线 样本不足\n- 52 周新高 0 只、新低 0 只\n- SPY 20 日样本不足\n\n## 持仓体检\n- AAA：未确认止损单，止损 96.00，未到目标位，下一目标位 108.00（距 +8.0%），预警：形态走弱，浮动盈亏 0.00（+0.0%）。\n\n## 新信号与待入场计划\n今天没有新的买入信号。\n今天没有待入场计划。\n\n## 关注名单一览\n关注名单是空的。\n\n## 信号计分\n- 回调结束：样本不足（出现 0 次）\n- 整理突破：样本不足（出现 0 次）\n- 超跌企稳：样本不足（出现 0 次）\n\n## 账户\n- 现金 —，总资产 —，浮动盈亏 0.00，已实现盈亏 0.00\n- 仓位占比 —（未提供账户资金）\n\n## 今天下不了结论的\n本次没有采集，用的是库里已有的数据。\n- 未完成：持仓复查 AAA\n- 未完成：一句话总结\n\n数据截至 2026-11-04 收盘（采集于北京时间 2026-11-05 11:30）。规则未经验证，不构成投资建议。金额单位美元。\n",
+    "final": "# 简报 · 2026-11-04\n\n## 今日操作\n- AAA：未确认止损单\n\n## 和昨天比变了什么\n首次运行\n\n## 市场环境\n- 区制：中性（样本不足）\n- 广度：站上 50 日线 样本不足；站上 200 日线 样本不足\n- 52 周新高 0 只、新低 0 只\n- SPY 20 日样本不足\n\n## 持仓体检\n- AAA：未确认止损单，止损 96.00，未到目标位，下一目标位 108.00（距 +8.0%），预警：形态走弱，浮动盈亏 0.00（+0.0%）。\n\n## 新信号与待入场计划\n今天没有新的买入信号。\n今天没有待入场计划。\n\n## 关注名单一览\n关注名单是空的。\n\n## 信号计分\n- 回调结束：样本不足（出现 0 次）\n- 整理突破：样本不足（出现 0 次）\n- 超跌企稳：样本不足（出现 0 次）\n\n## 账户\n- 现金 —，总资产 —，浮动盈亏 0.00，已实现盈亏 0.00\n- 仓位占比 —（未提供账户资金）\n\n## 今天下不了结论的\n本次没有采集，用的是库里已有的数据。\n- 未完成：持仓复查 AAA\n- 未完成：一句话总结\n\n数据截至 2026-11-04 收盘（采集于北京时间 2026-11-05 11:30）。规则未经验证，不构成投资建议。 未选定模型，二次确认未做。金额单位美元。\n",
+    "holdings": [
+     {
+      "avg_cost": "100",
+      "held_sessions": null,
+      "kind": "planned",
+      "last_close": 100.0,
+      "next_action": {"kind": "stop_order", "reason": null, "sell_quantity": null, "stale_quantity": false, "stop": "96", "text": "未确认止损单"},
+      "next_target": {"number": 1, "pct": 0.08000000000000007, "price": "108"},
+      "plan_id": 1,
+      "pnl_pct": 0.0,
+      "quantity": "10",
+      "review": null,
+      "stage": 0,
+      "stop": "96",
+      "stop_order_status": "none",
+      "ticker": "AAA",
+      "to_stop_pct": 0.04,
+      "trailing": false,
+      "trend_text": null,
+      "unrealized_pnl": 0.0,
+      "warning": "形态走弱"
+     }
+    ]
+   },
+   {
+    "actions": {"AAA": {"kind": "stop_order", "reason": null, "sell_quantity": null, "stale_quantity": false, "stop": "96", "text": "未确认止损单"}},
+    "draft": "# 简报 · 2026-11-04\n二次确认未完成\n\n## 今日操作\n- AAA：未确认止损单\n\n## 和昨天比变了什么\n首次运行\n\n## 市场环境\n- 区制：中性（样本不足）\n- 广度：站上 50 日线 样本不足；站上 200 日线 样本不足\n- 52 周新高 0 只、新低 0 只\n- SPY 20 日样本不足\n\n## 持仓体检\n- AAA：未确认止损单，止损 96.00，未到目标位，下一目标位 108.00（距 +8.0%），浮动盈亏 0.00（+0.0%）。\n\n## 新信号与待入场计划\n今天没有新的买入信号。\n今天没有待入场计划。\n\n## 关注名单一览\n关注名单是空的。\n\n## 信号计分\n- 回调结束：样本不足（出现 0 次）\n- 整理突破：样本不足（出现 0 次）\n- 超跌企稳：样本不足（出现 0 次）\n\n## 账户\n- 现金 —，总资产 —，浮动盈亏 0.00，已实现盈亏 0.00\n- 仓位占比 —（未提供账户资金）\n\n## 今天下不了结论的\n本次没有采集，用的是库里已有的数据。\n- 未完成：持仓复查 AAA\n- 未完成：一句话总结\n\n数据截至 2026-11-04 收盘（采集于北京时间 2026-11-05 11:30）。规则未经验证，不构成投资建议。金额单位美元。\n",
+    "final": "# 简报 · 2026-11-04\n\n## 今日操作\n- AAA：未确认止损单\n\n## 和昨天比变了什么\n首次运行\n\n## 市场环境\n- 区制：中性（样本不足）\n- 广度：站上 50 日线 样本不足；站上 200 日线 样本不足\n- 52 周新高 0 只、新低 0 只\n- SPY 20 日样本不足\n\n## 持仓体检\n- AAA：未确认止损单，止损 96.00，未到目标位，下一目标位 108.00（距 +8.0%），浮动盈亏 0.00（+0.0%）。\n\n## 新信号与待入场计划\n今天没有新的买入信号。\n今天没有待入场计划。\n\n## 关注名单一览\n关注名单是空的。\n\n## 信号计分\n- 回调结束：样本不足（出现 0 次）\n- 整理突破：样本不足（出现 0 次）\n- 超跌企稳：样本不足（出现 0 次）\n\n## 账户\n- 现金 —，总资产 —，浮动盈亏 0.00，已实现盈亏 0.00\n- 仓位占比 —（未提供账户资金）\n\n## 今天下不了结论的\n本次没有采集，用的是库里已有的数据。\n- 未完成：持仓复查 AAA\n- 未完成：一句话总结\n\n数据截至 2026-11-04 收盘（采集于北京时间 2026-11-05 11:30）。规则未经验证，不构成投资建议。 未选定模型，二次确认未做。金额单位美元。\n",
+    "holdings": [
+     {
+      "avg_cost": "100",
+      "held_sessions": null,
+      "kind": "planned",
+      "last_close": 100.0,
+      "next_action": {"kind": "stop_order", "reason": null, "sell_quantity": null, "stale_quantity": false, "stop": "96", "text": "未确认止损单"},
+      "next_target": {"number": 1, "pct": 0.08000000000000007, "price": "108"},
+      "plan_id": 1,
+      "pnl_pct": 0.0,
+      "quantity": "10",
+      "review": null,
+      "stage": 0,
+      "stop": "96",
+      "stop_order_status": "none",
+      "ticker": "AAA",
+      "to_stop_pct": 0.04,
+      "trailing": false,
+      "trend_text": null,
+      "unrealized_pnl": 0.0,
+      "warning": null
+     }
+    ]
+   }
+  ]
+ },
+ "source": "scripts/contracts/export_scenario_cases.py"
+}

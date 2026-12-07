@@ -49,9 +49,11 @@ func LatestEquity(conn *gorm.DB) (*model.Equity, error) {
 func Brief(conn *gorm.DB, session time.Time) (*model.Brief, error) {
 	return one(conn, func(rows scanner) (model.Brief, error) {
 		var b model.Brief
-		var agenda []byte
-		err := rows.Scan(&b.Session, &b.RunID, &b.Status, &b.Error, &agenda)
-		b.Agenda = raw(agenda)
+		var agenda, usage []byte
+		err := rows.Scan(&b.Session, &b.RunID, &b.Status, &b.Error, &agenda, &b.Summary, &b.Runtime, &b.Provider,
+			&b.Model, &usage, &b.ElapsedSeconds)
+		b.Agenda, b.Usage = raw(agenda), raw(usage)
 		return b, err
-	}, "SELECT session, run_id, status, error, agenda FROM v3_briefs WHERE session = ?", session)
+	}, "SELECT session, run_id, status, error, agenda, summary, runtime, provider, model, usage, elapsed_seconds "+
+		"FROM v3_briefs WHERE session = ?", session)
 }
