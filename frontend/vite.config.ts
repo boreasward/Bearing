@@ -10,6 +10,17 @@ export default defineConfig({
   plugins: [tailwindcss(), react()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: { proxy: { '/api': GATEWAY, '/healthz': GATEWAY } },
+  // third-party code in its own chunks: it changes rarely and keeps every file under the size warning
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: (id) => {
+          if (!id.includes('/node_modules/') || !id.endsWith('js')) return undefined
+          return /\/node_modules\/(react|react-dom|scheduler|react-router)\//.test(id) ? 'react' : 'vendor'
+        },
+      },
+    },
+  },
   test: {
     environment: 'jsdom',
     globals: true,
