@@ -423,3 +423,30 @@ flowchart LR
 12. 单仓、单 module、单库、单套迁移；不按服务拆库，表归属靠登记与审查守。
 13. 服务间只用内部 HTTP（JSON），不引入消息队列或 gRPC。
 14. 内部接口只监听回环地址、不鉴权。
+
+## 12. 修订（2026-12-07）：第 1–3 期的切分与归属
+
+第 0 期已完成（`56261fa`，go-yfinance 闸门按用户裁决的办法 A 通过）。用户要求第 1–3 期一起开工，仍由 herdr-team 执行。本节补充 §7 与 §11 没定的细节。
+
+### 12.1 两个运行并行
+
+| 运行 | 范围 | 主要目录 |
+| --- | --- | --- |
+| 运行一：第 1+2 期 | 只读接口与页面、写操作与账户 | `internal/portfolio/`、`internal/research/`（接口与视图）、`internal/domain/` 的执行侧子包、`internal/gateway/` 路由表、`frontend/` |
+| 运行二：第 3 期 | 采集与事实任务、回测 | `internal/marketdata/`、`internal/research/` 的计算侧、`internal/domain/` 的分析侧子包、`cmd/ia` 的 `facts` 子命令 |
+
+第 1、2 期放在同一个运行里依次做：都落在同一批接口与页面上，第 2 期直接接着第 1 期的代码写。第 3 期与它们文件基本不重叠（§7），并行做。两个运行都从 `go-react-migration` 切出，先合运行一、再合运行二，冲突由编排者解决。
+
+### 12.2 归属细节
+
+1. **简报、对话、设置这几个接口归 `agent`**：`/api/briefs*`、`/api/chats*`、`/api/settings*` 第 1–2 期仍经网关转给 Python，第 4 期随 `agent` 服务一起移植；React 的对话历史、设置页面在第 1–2 期按同样的接口契约做出来（请求经网关到 Python）。
+2. **`/api/today`、`/api/runs` 这类拼装接口**归数据大头所在的服务，缺的部分优先经 `internal/clients/<服务>` 取；确需直接读库的，在 `OWNERSHIP.md` 登记。
+3. **事实任务写别人的表**：Python 的事实任务会写计划与计划事件（`facts/review.py` 的复查结论），信号表另有 `daily/job.py` 与工具面写入。第 3 期 Go 版保留这些写入，在 `OWNERSHIP.md` 登记为临时例外；第 5 期 `scheduler` 编排时改成调 `portfolio` 的接口。
+4. **`internal/domain/` 按子包分给两个运行**：执行侧（account、plan、basis、targets、retrospect）归运行一，分析侧（calendar、indicators、signals、checkup、swings、regime、rules、backtest）归运行二。运行一需要分析侧的函数时，先在自己的包里写一份并登记在运行文档里，合并时由编排者去重。
+5. **`research` 的表模型与仓储归运行二**：运行一的只读视图在 `internal/research/view/` 里用自己的查询结构（可用 `db.Raw`），不建 `internal/research/model`、`repository` 下的文件。
+
+### 12.3 验收调整
+
+- 第 1 期"与线上 Svelte 页面逐页核对"：线上 8787 当时没在运行，与第 0 期一样改为对照一个临时 Python 页面服务（灌种子数据的一次性库，非 8787 端口），记录里写明。
+- 第 2 期"用户在 8790 上做一次真实操作"：留给用户在合并后做；运行内只在一次性库上两边各做一遍写操作并比对写后的表。
+- 第 3 期影子运行：运行内交付影子运行工具，并在种子数据 + 真实 Yahoo 取数上跑通一个交易日；连续 5 个交易日的影子运行需要真实库的 dump，合并后经用户同意再做。
