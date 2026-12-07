@@ -15,6 +15,11 @@ EXECUTION = {
     "basis": {"arithmetic", "bars_as_of", "factor_after", "from_json_number", "price_as_of", "texts"},
     "targets": {"adopted_targets", "signal_levels", "tranche_shares"},
     "account": {"build", "ledger", "reconcile", "sizing_snapshot"},
+    "plan": {
+        "add_trading_days", "close_outcome", "deviations", "earnings_flags", "held_sessions", "holding_check",
+        "last_completed_trading_day", "next_action", "nyse_holidays", "pending_check", "rule_levels", "size",
+        "split_adjust", "validity",
+    },
 }
 
 

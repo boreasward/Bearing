@@ -1,0 +1,1489 @@
+{
+ "cases": [
+  {
+   "args": {
+    "bar": null,
+    "earnings": {
+     "earnings_date": "2026-10-02",
+     "status": "known"
+    },
+    "plan": {
+     "atr": "3.333333",
+     "confirmed_stop_order": "92.000000",
+     "entry_high": "104.250000",
+     "entry_low": "96.000000",
+     "initial_stop": "95.123456",
+     "kind": "adopted",
+     "sell_instruction": "target",
+     "sell_quantity": null,
+     "shares": 100,
+     "stage": 1,
+     "start_session": "2026-10-02",
+     "stop": "110.000000",
+     "stop_hit_session": null,
+     "stop_quantity_stale": true,
+     "target1": "110.500000",
+     "target2": null,
+     "target3": "121.000000",
+     "tranche_shares": null,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "session": "2026-10-05"
+   },
+   "name": "p-0",
+   "want": null
+  },
+  {
+   "args": {
+    "bar": {
+     "close": "107.210285",
+     "high": "111.351085",
+     "low": "103.353476",
+     "open": "104.786014"
+    },
+    "earnings": null,
+    "plan": {
+     "atr": "3.333333",
+     "confirmed_stop_order": "130.000000",
+     "entry_high": "102.000000",
+     "entry_low": "98.500000",
+     "initial_stop": "95.123456",
+     "kind": "planned",
+     "sell_instruction": "max_hold",
+     "sell_quantity": "40.000000",
+     "shares": null,
+     "stage": 0,
+     "start_session": "2026-10-05",
+     "stop": null,
+     "stop_hit_session": null,
+     "stop_quantity_stale": true,
+     "target1": "110.500000",
+     "target2": null,
+     "target3": null,
+     "tranche_shares": null,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "session": "2026-10-06"
+   },
+   "name": "p-1",
+   "want": null
+  },
+  {
+   "args": {
+    "bar": {
+     "close": "103.103130",
+     "high": "110.842959",
+     "low": "100.617964",
+     "open": "101.892256"
+    },
+    "earnings": null,
+    "plan": {
+     "atr": "3.333333",
+     "confirmed_stop_order": "92.000000",
+     "entry_high": "104.250000",
+     "entry_low": "96.000000",
+     "initial_stop": "92.000000",
+     "kind": "adopted",
+     "sell_instruction": null,
+     "sell_quantity": "40.000000",
+     "shares": 100,
+     "stage": 1,
+     "start_session": "2026-10-06",
+     "stop": "95.000000",
+     "stop_hit_session": null,
+     "stop_quantity_stale": false,
+     "target1": "108.000000",
+     "target2": null,
+     "target3": null,
+     "tranche_shares": 33,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "session": "2026-10-12"
+   },
+   "name": "p-2",
+   "want": {
+    "event": "expired",
+    "reason": "5 个交易日未买入"
+   }
+  },
+  {
+   "args": {
+    "bar": {
+     "close": "92.970209",
+     "high": "101.124853",
+     "low": "87.721935",
+     "open": "88.023530"
+    },
+    "earnings": {
+     "earnings_date": "2026-10-06",
+     "status": "known"
+    },
+    "plan": {
+     "atr": "2.000000",
+     "confirmed_stop_order": null,
+     "entry_high": "102.000000",
+     "entry_low": "98.500000",
+     "initial_stop": "95.123456",
+     "kind": "adopted",
+     "sell_instruction": "trend_broken",
+     "sell_quantity": null,
+     "shares": 10,
+     "stage": 0,
+     "start_session": "2026-10-01",
+     "stop": "110.000000",
+     "stop_hit_session": null,
+     "stop_quantity_stale": true,
+     "target1": "108.000000",
+     "target2": "115.000000",
+     "target3": "121.000000",
+     "tranche_shares": null,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "session": "2026-10-06"
+   },
+   "name": "p-3",
+   "want": {
+    "event": "invalidated",
+    "reason": "收盘 92.97 跌破止损 110.00，未买入"
+   }
+  },
+  {
+   "args": {
+    "bar": {
+     "close": "119.121177",
+     "high": "125.809052",
+     "low": "116.286286",
+     "open": "117.186375"
+    },
+    "earnings": null,
+    "plan": {
+     "atr": "2.000000",
+     "confirmed_stop_order": "92.000000",
+     "entry_high": "102.000000",
+     "entry_low": "98.500000",
+     "initial_stop": "95.123456",
+     "kind": "planned",
+     "sell_instruction": null,
+     "sell_quantity": null,
+     "shares": 100,
+     "stage": 3,
+     "start_session": "2026-10-02",
+     "stop": "95.000000",
+     "stop_hit_session": "2026-10-09",
+     "stop_quantity_stale": true,
+     "target1": "110.500000",
+     "target2": null,
+     "target3": "121.000000",
+     "tranche_shares": null,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "session": "2026-10-08"
+   },
+   "name": "p-4",
+   "want": null
+  },
+  {
+   "args": {
+    "bar": null,
+    "earnings": {
+     "earnings_date": "2026-10-08",
+     "status": "known"
+    },
+    "plan": {
+     "atr": "3.333333",
+     "confirmed_stop_order": "92.000000",
+     "entry_high": "104.250000",
+     "entry_low": "96.000000",
+     "initial_stop": "92.000000",
+     "kind": "planned",
+     "sell_instruction": null,
+     "sell_quantity": null,
+     "shares": null,
+     "stage": 0,
+     "start_session": "2026-10-06",
+     "stop": "95.000000",
+     "stop_hit_session": null,
+     "stop_quantity_stale": false,
+     "target1": "110.500000",
+     "target2": "115.000000",
+     "target3": "121.000000",
+     "tranche_shares": null,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "session": "2026-10-05"
+   },
+   "name": "p-5",
+   "want": {
+    "event": "invalidated",
+    "reason": "财报进入有效期"
+   }
+  },
+  {
+   "args": {
+    "bar": null,
+    "earnings": null,
+    "plan": {
+     "atr": "2.000000",
+     "confirmed_stop_order": null,
+     "entry_high": "102.000000",
+     "entry_low": "96.000000",
+     "initial_stop": "95.123456",
+     "kind": "planned",
+     "sell_instruction": "thesis_broken",
+     "sell_quantity": "1.000000",
+     "shares": 3,
+     "stage": 2,
+     "start_session": "2026-10-06",
+     "stop": "110.000000",
+     "stop_hit_session": null,
+     "stop_quantity_stale": true,
+     "target1": "110.500000",
+     "target2": "115.000000",
+     "target3": "121.000000",
+     "tranche_shares": null,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "session": "2026-10-12"
+   },
+   "name": "p-6",
+   "want": {
+    "event": "expired",
+    "reason": "5 个交易日未买入"
+   }
+  },
+  {
+   "args": {
+    "bar": null,
+    "earnings": {
+     "earnings_date": "2026-10-12",
+     "status": "known"
+    },
+    "plan": {
+     "atr": "2.000000",
+     "confirmed_stop_order": "130.000000",
+     "entry_high": "104.250000",
+     "entry_low": "98.500000",
+     "initial_stop": "92.000000",
+     "kind": "planned",
+     "sell_instruction": null,
+     "sell_quantity": "40.000000",
+     "shares": 100,
+     "stage": 1,
+     "start_session": "2026-10-01",
+     "stop": "95.000000",
+     "stop_hit_session": null,
+     "stop_quantity_stale": false,
+     "target1": "110.500000",
+     "target2": "112.345678",
+     "target3": "121.000000",
+     "tranche_shares": 33,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "session": "2026-10-05"
+   },
+   "name": "p-7",
+   "want": null
+  },
+  {
+   "args": {
+    "bar": null,
+    "earnings": {
+     "earnings_date": "2026-10-15",
+     "status": "known"
+    },
+    "plan": {
+     "atr": "3.333333",
+     "confirmed_stop_order": null,
+     "entry_high": "104.250000",
+     "entry_low": "96.000000",
+     "initial_stop": "92.000000",
+     "kind": "planned",
+     "sell_instruction": "max_hold",
+     "sell_quantity": "40.000000",
+     "shares": 1,
+     "stage": 0,
+     "start_session": "2026-10-01",
+     "stop": "110.000000",
+     "stop_hit_session": null,
+     "stop_quantity_stale": true,
+     "target1": "108.000000",
+     "target2": "115.000000",
+     "target3": "121.000000",
+     "tranche_shares": 1,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "session": "2026-10-09"
+   },
+   "name": "p-8",
+   "want": {
+    "event": "expired",
+    "reason": "5 个交易日未买入"
+   }
+  },
+  {
+   "args": {
+    "bar": null,
+    "earnings": {
+     "earnings_date": "2026-10-05",
+     "status": "known"
+    },
+    "plan": {
+     "atr": "2.000000",
+     "confirmed_stop_order": null,
+     "entry_high": "104.250000",
+     "entry_low": "96.000000",
+     "initial_stop": "95.123456",
+     "kind": "adopted",
+     "sell_instruction": null,
+     "sell_quantity": "40.000000",
+     "shares": 3,
+     "stage": 0,
+     "start_session": "2026-10-05",
+     "stop": null,
+     "stop_hit_session": null,
+     "stop_quantity_stale": false,
+     "target1": "108.000000",
+     "target2": "115.000000",
+     "target3": null,
+     "tranche_shares": 33,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "session": "2026-10-08"
+   },
+   "name": "p-9",
+   "want": {
+    "event": "invalidated",
+    "reason": "财报进入有效期"
+   }
+  },
+  {
+   "args": {
+    "bar": null,
+    "earnings": {
+     "earnings_date": "2026-10-01",
+     "status": "known"
+    },
+    "plan": {
+     "atr": "3.333333",
+     "confirmed_stop_order": "92.000000",
+     "entry_high": "102.000000",
+     "entry_low": "98.500000",
+     "initial_stop": "92.000000",
+     "kind": "planned",
+     "sell_instruction": null,
+     "sell_quantity": "3.000000",
+     "shares": 1,
+     "stage": 0,
+     "start_session": "2026-10-06",
+     "stop": "95.000000",
+     "stop_hit_session": null,
+     "stop_quantity_stale": false,
+     "target1": "108.000000",
+     "target2": "112.345678",
+     "target3": "121.000000",
+     "tranche_shares": 1,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "session": "2026-10-05"
+   },
+   "name": "p-10",
+   "want": null
+  },
+  {
+   "args": {
+    "bar": null,
+    "earnings": null,
+    "plan": {
+     "atr": "3.333333",
+     "confirmed_stop_order": null,
+     "entry_high": "102.000000",
+     "entry_low": "96.000000",
+     "initial_stop": "92.000000",
+     "kind": "planned",
+     "sell_instruction": "trend_broken",
+     "sell_quantity": "3.000000",
+     "shares": 1,
+     "stage": 0,
+     "start_session": "2026-10-06",
+     "stop": null,
+     "stop_hit_session": null,
+     "stop_quantity_stale": true,
+     "target1": "108.000000",
+     "target2": "112.345678",
+     "target3": null,
+     "tranche_shares": 33,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "session": "2026-10-06"
+   },
+   "name": "p-11",
+   "want": null
+  },
+  {
+   "args": {
+    "bar": null,
+    "earnings": null,
+    "plan": {
+     "atr": "3.333333",
+     "confirmed_stop_order": null,
+     "entry_high": "102.000000",
+     "entry_low": "98.500000",
+     "initial_stop": "95.123456",
+     "kind": "planned",
+     "sell_instruction": null,
+     "sell_quantity": "3.000000",
+     "shares": 1,
+     "stage": 2,
+     "start_session": "2026-10-02",
+     "stop": "95.000000",
+     "stop_hit_session": null,
+     "stop_quantity_stale": false,
+     "target1": "108.000000",
+     "target2": null,
+     "target3": "121.000000",
+     "tranche_shares": null,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "session": "2026-10-12"
+   },
+   "name": "p-12",
+   "want": {
+    "event": "expired",
+    "reason": "5 个交易日未买入"
+   }
+  },
+  {
+   "args": {
+    "bar": null,
+    "earnings": {
+     "earnings_date": "2026-10-16",
+     "status": "known"
+    },
+    "plan": {
+     "atr": "3.333333",
+     "confirmed_stop_order": null,
+     "entry_high": "102.000000",
+     "entry_low": "98.500000",
+     "initial_stop": "95.123456",
+     "kind": "planned",
+     "sell_instruction": "thesis_broken",
+     "sell_quantity": "3.000000",
+     "shares": 1,
+     "stage": 0,
+     "start_session": "2026-10-05",
+     "stop": "110.000000",
+     "stop_hit_session": "2026-10-09",
+     "stop_quantity_stale": true,
+     "target1": "110.500000",
+     "target2": "115.000000",
+     "target3": null,
+     "tranche_shares": 3,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "session": "2026-10-08"
+   },
+   "name": "p-13",
+   "want": null
+  },
+  {
+   "args": {
+    "bar": {
+     "close": "110.252038",
+     "high": "116.196405",
+     "low": "108.114793",
+     "open": "110.976398"
+    },
+    "earnings": {
+     "earnings_date": "2026-10-07",
+     "status": "known"
+    },
+    "plan": {
+     "atr": "3.333333",
+     "confirmed_stop_order": "130.000000",
+     "entry_high": "104.250000",
+     "entry_low": "98.500000",
+     "initial_stop": "95.123456",
+     "kind": "planned",
+     "sell_instruction": "max_hold",
+     "sell_quantity": null,
+     "shares": 3,
+     "stage": 0,
+     "start_session": "2026-10-06",
+     "stop": "110.000000",
+     "stop_hit_session": "2026-10-09",
+     "stop_quantity_stale": true,
+     "target1": "108.000000",
+     "target2": null,
+     "target3": null,
+     "tranche_shares": 0,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "session": "2026-10-09"
+   },
+   "name": "p-14",
+   "want": {
+    "event": "invalidated",
+    "reason": "财报进入有效期"
+   }
+  },
+  {
+   "args": {
+    "bar": {
+     "close": "92.959751",
+     "high": "96.497339",
+     "low": "92.560446",
+     "open": "92.573755"
+    },
+    "earnings": null,
+    "plan": {
+     "atr": "3.333333",
+     "confirmed_stop_order": "130.000000",
+     "entry_high": "102.000000",
+     "entry_low": "98.500000",
+     "initial_stop": "95.123456",
+     "kind": "planned",
+     "sell_instruction": "target",
+     "sell_quantity": "40.000000",
+     "shares": 3,
+     "stage": 1,
+     "start_session": "2026-10-01",
+     "stop": "95.000000",
+     "stop_hit_session": null,
+     "stop_quantity_stale": true,
+     "target1": "108.000000",
+     "target2": "112.345678",
+     "target3": "121.000000",
+     "tranche_shares": 1,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "session": "2026-10-09"
+   },
+   "name": "p-15",
+   "want": {
+    "event": "invalidated",
+    "reason": "收盘 92.96 跌破止损 95.00，未买入"
+   }
+  },
+  {
+   "args": {
+    "bar": null,
+    "earnings": null,
+    "plan": {
+     "atr": "2.000000",
+     "confirmed_stop_order": "130.000000",
+     "entry_high": "102.000000",
+     "entry_low": "96.000000",
+     "initial_stop": "95.123456",
+     "kind": "planned",
+     "sell_instruction": "trend_broken",
+     "sell_quantity": "40.000000",
+     "shares": 100,
+     "stage": 3,
+     "start_session": "2026-10-06",
+     "stop": null,
+     "stop_hit_session": null,
+     "stop_quantity_stale": false,
+     "target1": "108.000000",
+     "target2": "112.345678",
+     "target3": "121.000000",
+     "tranche_shares": 1,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "session": "2026-10-08"
+   },
+   "name": "p-16",
+   "want": null
+  },
+  {
+   "args": {
+    "bar": {
+     "close": "119.618430",
+     "high": "126.200010",
+     "low": "114.396653",
+     "open": "114.975957"
+    },
+    "earnings": null,
+    "plan": {
+     "atr": "2.000000",
+     "confirmed_stop_order": "130.000000",
+     "entry_high": "104.250000",
+     "entry_low": "96.000000",
+     "initial_stop": "92.000000",
+     "kind": "planned",
+     "sell_instruction": "trend_broken",
+     "sell_quantity": "1.000000",
+     "shares": 2,
+     "stage": 0,
+     "start_session": "2026-10-02",
+     "stop": null,
+     "stop_hit_session": null,
+     "stop_quantity_stale": true,
+     "target1": "108.000000",
+     "target2": "112.345678",
+     "target3": null,
+     "tranche_shares": null,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "session": "2026-10-06"
+   },
+   "name": "p-17",
+   "want": null
+  },
+  {
+   "args": {
+    "bar": {
+     "close": "97.911192",
+     "high": "98.555326",
+     "low": "94.385353",
+     "open": "96.525863"
+    },
+    "earnings": {
+     "earnings_date": "2026-10-06",
+     "status": "known"
+    },
+    "plan": {
+     "atr": "2.000000",
+     "confirmed_stop_order": null,
+     "entry_high": "102.000000",
+     "entry_low": "98.500000",
+     "initial_stop": "92.000000",
+     "kind": "adopted",
+     "sell_instruction": "thesis_broken",
+     "sell_quantity": "40.000000",
+     "shares": 2,
+     "stage": 0,
+     "start_session": "2026-10-05",
+     "stop": "95.000000",
+     "stop_hit_session": "2026-10-09",
+     "stop_quantity_stale": true,
+     "target1": "110.500000",
+     "target2": null,
+     "target3": "121.000000",
+     "tranche_shares": 3,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "session": "2026-10-12"
+   },
+   "name": "p-18",
+   "want": {
+    "event": "invalidated",
+    "reason": "财报进入有效期"
+   }
+  },
+  {
+   "args": {
+    "bar": {
+     "close": "116.741098",
+     "high": "118.989728",
+     "low": "112.079337",
+     "open": "112.914074"
+    },
+    "earnings": {
+     "earnings_date": "2026-10-14",
+     "status": "known"
+    },
+    "plan": {
+     "atr": "2.000000",
+     "confirmed_stop_order": "130.000000",
+     "entry_high": "104.250000",
+     "entry_low": "96.000000",
+     "initial_stop": "92.000000",
+     "kind": "adopted",
+     "sell_instruction": "thesis_broken",
+     "sell_quantity": null,
+     "shares": 3,
+     "stage": 2,
+     "start_session": "2026-10-06",
+     "stop": "110.000000",
+     "stop_hit_session": "2026-10-09",
+     "stop_quantity_stale": true,
+     "target1": "108.000000",
+     "target2": null,
+     "target3": "121.000000",
+     "tranche_shares": 33,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "session": "2026-10-07"
+   },
+   "name": "p-19",
+   "want": null
+  },
+  {
+   "args": {
+    "bar": {
+     "close": "103.685058",
+     "high": "108.079447",
+     "low": "99.101762",
+     "open": "101.841492"
+    },
+    "earnings": null,
+    "plan": {
+     "atr": "2.000000",
+     "confirmed_stop_order": null,
+     "entry_high": "104.250000",
+     "entry_low": "98.500000",
+     "initial_stop": "92.000000",
+     "kind": "adopted",
+     "sell_instruction": "thesis_broken",
+     "sell_quantity": null,
+     "shares": 100,
+     "stage": 3,
+     "start_session": "2026-10-01",
+     "stop": "110.000000",
+     "stop_hit_session": null,
+     "stop_quantity_stale": true,
+     "target1": "108.000000",
+     "target2": "112.345678",
+     "target3": "121.000000",
+     "tranche_shares": 1,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "session": "2026-10-07"
+   },
+   "name": "p-20",
+   "want": {
+    "event": "invalidated",
+    "reason": "收盘 103.69 跌破止损 110.00，未买入"
+   }
+  },
+  {
+   "args": {
+    "bar": null,
+    "earnings": null,
+    "plan": {
+     "atr": "2.000000",
+     "confirmed_stop_order": null,
+     "entry_high": "102.000000",
+     "entry_low": "96.000000",
+     "initial_stop": "95.123456",
+     "kind": "planned",
+     "sell_instruction": "target",
+     "sell_quantity": "1.000000",
+     "shares": null,
+     "stage": 0,
+     "start_session": "2026-10-06",
+     "stop": null,
+     "stop_hit_session": null,
+     "stop_quantity_stale": true,
+     "target1": "110.500000",
+     "target2": "112.345678",
+     "target3": null,
+     "tranche_shares": null,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "session": "2026-10-13"
+   },
+   "name": "p-21",
+   "want": {
+    "event": "expired",
+    "reason": "5 个交易日未买入"
+   }
+  },
+  {
+   "args": {
+    "bar": {
+     "close": "104.383734",
+     "high": "110.494721",
+     "low": "99.014196",
+     "open": "99.814719"
+    },
+    "earnings": {
+     "earnings_date": "2026-10-05",
+     "status": "known"
+    },
+    "plan": {
+     "atr": "3.333333",
+     "confirmed_stop_order": "130.000000",
+     "entry_high": "104.250000",
+     "entry_low": "96.000000",
+     "initial_stop": "95.123456",
+     "kind": "planned",
+     "sell_instruction": "target",
+     "sell_quantity": null,
+     "shares": 10,
+     "stage": 2,
+     "start_session": "2026-10-01",
+     "stop": "110.000000",
+     "stop_hit_session": null,
+     "stop_quantity_stale": true,
+     "target1": "110.500000",
+     "target2": null,
+     "target3": "121.000000",
+     "tranche_shares": null,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "session": "2026-10-13"
+   },
+   "name": "p-22",
+   "want": {
+    "event": "invalidated",
+    "reason": "收盘 104.38 跌破止损 110.00，未买入"
+   }
+  },
+  {
+   "args": {
+    "bar": {
+     "close": "109.058325",
+     "high": "109.225340",
+     "low": "107.324252",
+     "open": "107.868283"
+    },
+    "earnings": {
+     "earnings_date": "2026-10-01",
+     "status": "known"
+    },
+    "plan": {
+     "atr": "3.333333",
+     "confirmed_stop_order": "92.000000",
+     "entry_high": "104.250000",
+     "entry_low": "96.000000",
+     "initial_stop": "92.000000",
+     "kind": "adopted",
+     "sell_instruction": "thesis_broken",
+     "sell_quantity": "1.000000",
+     "shares": 3,
+     "stage": 2,
+     "start_session": "2026-10-02",
+     "stop": "110.000000",
+     "stop_hit_session": null,
+     "stop_quantity_stale": true,
+     "target1": "110.500000",
+     "target2": "115.000000",
+     "target3": "121.000000",
+     "tranche_shares": null,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "session": "2026-10-07"
+   },
+   "name": "p-23",
+   "want": {
+    "event": "invalidated",
+    "reason": "收盘 109.06 跌破止损 110.00，未买入"
+   }
+  },
+  {
+   "args": {
+    "bar": null,
+    "earnings": {
+     "earnings_date": "2026-10-01",
+     "status": "known"
+    },
+    "plan": {
+     "atr": "3.333333",
+     "confirmed_stop_order": null,
+     "entry_high": "102.000000",
+     "entry_low": "98.500000",
+     "initial_stop": "92.000000",
+     "kind": "planned",
+     "sell_instruction": null,
+     "sell_quantity": "1.000000",
+     "shares": null,
+     "stage": 0,
+     "start_session": "2026-10-05",
+     "stop": "110.000000",
+     "stop_hit_session": null,
+     "stop_quantity_stale": true,
+     "target1": "110.500000",
+     "target2": null,
+     "target3": "121.000000",
+     "tranche_shares": 1,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "session": "2026-10-06"
+   },
+   "name": "p-24",
+   "want": null
+  },
+  {
+   "args": {
+    "bar": {
+     "close": "94.440693",
+     "high": "94.924859",
+     "low": "91.379067",
+     "open": "93.209557"
+    },
+    "earnings": null,
+    "plan": {
+     "atr": "2.000000",
+     "confirmed_stop_order": "92.000000",
+     "entry_high": "102.000000",
+     "entry_low": "96.000000",
+     "initial_stop": "95.123456",
+     "kind": "planned",
+     "sell_instruction": "trend_broken",
+     "sell_quantity": null,
+     "shares": 3,
+     "stage": 0,
+     "start_session": "2026-10-06",
+     "stop": "95.000000",
+     "stop_hit_session": null,
+     "stop_quantity_stale": true,
+     "target1": "108.000000",
+     "target2": "115.000000",
+     "target3": null,
+     "tranche_shares": 3,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "session": "2026-10-05"
+   },
+   "name": "p-25",
+   "want": {
+    "event": "invalidated",
+    "reason": "收盘 94.44 跌破止损 95.00，未买入"
+   }
+  },
+  {
+   "args": {
+    "bar": null,
+    "earnings": null,
+    "plan": {
+     "atr": "2.000000",
+     "confirmed_stop_order": null,
+     "entry_high": "102.000000",
+     "entry_low": "96.000000",
+     "initial_stop": "92.000000",
+     "kind": "adopted",
+     "sell_instruction": "max_hold",
+     "sell_quantity": null,
+     "shares": null,
+     "stage": 1,
+     "start_session": "2026-10-05",
+     "stop": "95.000000",
+     "stop_hit_session": null,
+     "stop_quantity_stale": false,
+     "target1": "108.000000",
+     "target2": null,
+     "target3": null,
+     "tranche_shares": 3,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "session": "2026-10-13"
+   },
+   "name": "p-26",
+   "want": {
+    "event": "expired",
+    "reason": "5 个交易日未买入"
+   }
+  },
+  {
+   "args": {
+    "bar": {
+     "close": "118.175103",
+     "high": "122.687584",
+     "low": "114.858534",
+     "open": "115.374680"
+    },
+    "earnings": {
+     "earnings_date": "2026-10-12",
+     "status": "known"
+    },
+    "plan": {
+     "atr": "3.333333",
+     "confirmed_stop_order": null,
+     "entry_high": "104.250000",
+     "entry_low": "96.000000",
+     "initial_stop": "95.123456",
+     "kind": "planned",
+     "sell_instruction": "target",
+     "sell_quantity": "3.000000",
+     "shares": 3,
+     "stage": 0,
+     "start_session": "2026-10-06",
+     "stop": null,
+     "stop_hit_session": "2026-10-09",
+     "stop_quantity_stale": true,
+     "target1": "110.500000",
+     "target2": "112.345678",
+     "target3": null,
+     "tranche_shares": 0,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "session": "2026-10-08"
+   },
+   "name": "p-27",
+   "want": null
+  },
+  {
+   "args": {
+    "bar": {
+     "close": "88.689969",
+     "high": "96.622150",
+     "low": "88.569889",
+     "open": "89.077037"
+    },
+    "earnings": null,
+    "plan": {
+     "atr": "2.000000",
+     "confirmed_stop_order": "92.000000",
+     "entry_high": "102.000000",
+     "entry_low": "98.500000",
+     "initial_stop": "92.000000",
+     "kind": "planned",
+     "sell_instruction": "trend_broken",
+     "sell_quantity": "40.000000",
+     "shares": 2,
+     "stage": 0,
+     "start_session": "2026-10-02",
+     "stop": "95.000000",
+     "stop_hit_session": null,
+     "stop_quantity_stale": false,
+     "target1": "108.000000",
+     "target2": "115.000000",
+     "target3": "121.000000",
+     "tranche_shares": null,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "session": "2026-10-05"
+   },
+   "name": "p-28",
+   "want": {
+    "event": "invalidated",
+    "reason": "收盘 88.69 跌破止损 95.00，未买入"
+   }
+  },
+  {
+   "args": {
+    "bar": null,
+    "earnings": {
+     "earnings_date": "2026-10-07",
+     "status": "known"
+    },
+    "plan": {
+     "atr": "2.000000",
+     "confirmed_stop_order": "130.000000",
+     "entry_high": "102.000000",
+     "entry_low": "98.500000",
+     "initial_stop": "95.123456",
+     "kind": "adopted",
+     "sell_instruction": "target",
+     "sell_quantity": "40.000000",
+     "shares": 100,
+     "stage": 0,
+     "start_session": "2026-10-01",
+     "stop": "95.000000",
+     "stop_hit_session": null,
+     "stop_quantity_stale": false,
+     "target1": "108.000000",
+     "target2": "115.000000",
+     "target3": null,
+     "tranche_shares": null,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "session": "2026-10-06"
+   },
+   "name": "p-29",
+   "want": {
+    "event": "invalidated",
+    "reason": "财报进入有效期"
+   }
+  },
+  {
+   "args": {
+    "bar": null,
+    "earnings": null,
+    "plan": {
+     "atr": "3.333333",
+     "confirmed_stop_order": null,
+     "entry_high": "102.000000",
+     "entry_low": "98.500000",
+     "initial_stop": "95.123456",
+     "kind": "planned",
+     "sell_instruction": "target",
+     "sell_quantity": "1.000000",
+     "shares": 10,
+     "stage": 3,
+     "start_session": "2026-10-06",
+     "stop": "110.000000",
+     "stop_hit_session": null,
+     "stop_quantity_stale": true,
+     "target1": "110.500000",
+     "target2": "115.000000",
+     "target3": "121.000000",
+     "tranche_shares": 0,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "session": "2026-10-13"
+   },
+   "name": "p-30",
+   "want": {
+    "event": "expired",
+    "reason": "5 个交易日未买入"
+   }
+  },
+  {
+   "args": {
+    "bar": null,
+    "earnings": {
+     "earnings_date": "2026-10-06",
+     "status": "known"
+    },
+    "plan": {
+     "atr": "2.000000",
+     "confirmed_stop_order": "130.000000",
+     "entry_high": "102.000000",
+     "entry_low": "98.500000",
+     "initial_stop": "95.123456",
+     "kind": "planned",
+     "sell_instruction": "target",
+     "sell_quantity": "1.000000",
+     "shares": 10,
+     "stage": 1,
+     "start_session": "2026-10-01",
+     "stop": null,
+     "stop_hit_session": null,
+     "stop_quantity_stale": false,
+     "target1": "108.000000",
+     "target2": "112.345678",
+     "target3": "121.000000",
+     "tranche_shares": null,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "session": "2026-10-09"
+   },
+   "name": "p-31",
+   "want": {
+    "event": "invalidated",
+    "reason": "财报进入有效期"
+   }
+  },
+  {
+   "args": {
+    "bar": {
+     "close": "101.850563",
+     "high": "106.603690",
+     "low": "99.560440",
+     "open": "101.109877"
+    },
+    "earnings": {
+     "earnings_date": "2026-10-01",
+     "status": "known"
+    },
+    "plan": {
+     "atr": "3.333333",
+     "confirmed_stop_order": "92.000000",
+     "entry_high": "102.000000",
+     "entry_low": "98.500000",
+     "initial_stop": "95.123456",
+     "kind": "planned",
+     "sell_instruction": "trend_broken",
+     "sell_quantity": "3.000000",
+     "shares": null,
+     "stage": 3,
+     "start_session": "2026-10-06",
+     "stop": "110.000000",
+     "stop_hit_session": null,
+     "stop_quantity_stale": false,
+     "target1": "110.500000",
+     "target2": null,
+     "target3": "121.000000",
+     "tranche_shares": null,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "session": "2026-10-08"
+   },
+   "name": "p-32",
+   "want": {
+    "event": "invalidated",
+    "reason": "收盘 101.85 跌破止损 110.00，未买入"
+   }
+  },
+  {
+   "args": {
+    "bar": null,
+    "earnings": {
+     "earnings_date": "2026-10-07",
+     "status": "known"
+    },
+    "plan": {
+     "atr": "3.333333",
+     "confirmed_stop_order": null,
+     "entry_high": "102.000000",
+     "entry_low": "98.500000",
+     "initial_stop": "95.123456",
+     "kind": "planned",
+     "sell_instruction": null,
+     "sell_quantity": "40.000000",
+     "shares": 100,
+     "stage": 0,
+     "start_session": "2026-10-01",
+     "stop": "110.000000",
+     "stop_hit_session": null,
+     "stop_quantity_stale": false,
+     "target1": "108.000000",
+     "target2": "112.345678",
+     "target3": null,
+     "tranche_shares": 0,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "session": "2026-10-07"
+   },
+   "name": "p-33",
+   "want": {
+    "event": "invalidated",
+    "reason": "财报进入有效期"
+   }
+  },
+  {
+   "args": {
+    "bar": null,
+    "earnings": {
+     "earnings_date": "2026-10-05",
+     "status": "known"
+    },
+    "plan": {
+     "atr": "2.000000",
+     "confirmed_stop_order": "92.000000",
+     "entry_high": "104.250000",
+     "entry_low": "98.500000",
+     "initial_stop": "95.123456",
+     "kind": "planned",
+     "sell_instruction": "max_hold",
+     "sell_quantity": "3.000000",
+     "shares": 100,
+     "stage": 0,
+     "start_session": "2026-10-02",
+     "stop": "110.000000",
+     "stop_hit_session": null,
+     "stop_quantity_stale": true,
+     "target1": "108.000000",
+     "target2": "112.345678",
+     "target3": "121.000000",
+     "tranche_shares": 0,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "session": "2026-10-12"
+   },
+   "name": "p-34",
+   "want": {
+    "event": "invalidated",
+    "reason": "财报进入有效期"
+   }
+  },
+  {
+   "args": {
+    "bar": {
+     "close": "116.639774",
+     "high": "122.688410",
+     "low": "111.453763",
+     "open": "113.568631"
+    },
+    "earnings": null,
+    "plan": {
+     "atr": "2.000000",
+     "confirmed_stop_order": "130.000000",
+     "entry_high": "104.250000",
+     "entry_low": "96.000000",
+     "initial_stop": "95.123456",
+     "kind": "planned",
+     "sell_instruction": "max_hold",
+     "sell_quantity": null,
+     "shares": 10,
+     "stage": 0,
+     "start_session": "2026-10-06",
+     "stop": "95.000000",
+     "stop_hit_session": null,
+     "stop_quantity_stale": true,
+     "target1": "108.000000",
+     "target2": "112.345678",
+     "target3": null,
+     "tranche_shares": null,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "session": "2026-10-08"
+   },
+   "name": "p-35",
+   "want": null
+  },
+  {
+   "args": {
+    "bar": {
+     "close": "106.162397",
+     "high": "113.662043",
+     "low": "105.636502",
+     "open": "106.569872"
+    },
+    "earnings": null,
+    "plan": {
+     "atr": "3.333333",
+     "confirmed_stop_order": "130.000000",
+     "entry_high": "104.250000",
+     "entry_low": "98.500000",
+     "initial_stop": "95.123456",
+     "kind": "adopted",
+     "sell_instruction": "thesis_broken",
+     "sell_quantity": null,
+     "shares": 2,
+     "stage": 0,
+     "start_session": "2026-10-05",
+     "stop": "95.000000",
+     "stop_hit_session": null,
+     "stop_quantity_stale": false,
+     "target1": "110.500000",
+     "target2": null,
+     "target3": null,
+     "tranche_shares": 33,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "session": "2026-10-08"
+   },
+   "name": "p-36",
+   "want": null
+  },
+  {
+   "args": {
+    "bar": {
+     "close": "118.426534",
+     "high": "120.024095",
+     "low": "116.554482",
+     "open": "118.432155"
+    },
+    "earnings": {
+     "earnings_date": "2026-10-19",
+     "status": "known"
+    },
+    "plan": {
+     "atr": "3.333333",
+     "confirmed_stop_order": "92.000000",
+     "entry_high": "104.250000",
+     "entry_low": "96.000000",
+     "initial_stop": "95.123456",
+     "kind": "planned",
+     "sell_instruction": "thesis_broken",
+     "sell_quantity": "3.000000",
+     "shares": 10,
+     "stage": 0,
+     "start_session": "2026-10-05",
+     "stop": null,
+     "stop_hit_session": null,
+     "stop_quantity_stale": true,
+     "target1": "108.000000",
+     "target2": "115.000000",
+     "target3": null,
+     "tranche_shares": 3,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "session": "2026-10-12"
+   },
+   "name": "p-37",
+   "want": {
+    "event": "expired",
+    "reason": "5 个交易日未买入"
+   }
+  },
+  {
+   "args": {
+    "bar": {
+     "close": "97.709373",
+     "high": "103.610995",
+     "low": "94.827651",
+     "open": "95.139366"
+    },
+    "earnings": {
+     "earnings_date": "2026-10-01",
+     "status": "known"
+    },
+    "plan": {
+     "atr": "3.333333",
+     "confirmed_stop_order": "130.000000",
+     "entry_high": "104.250000",
+     "entry_low": "96.000000",
+     "initial_stop": "92.000000",
+     "kind": "planned",
+     "sell_instruction": null,
+     "sell_quantity": "1.000000",
+     "shares": null,
+     "stage": 1,
+     "start_session": "2026-10-06",
+     "stop": null,
+     "stop_hit_session": null,
+     "stop_quantity_stale": true,
+     "target1": "108.000000",
+     "target2": null,
+     "target3": null,
+     "tranche_shares": 1,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "session": "2026-10-07"
+   },
+   "name": "p-38",
+   "want": null
+  },
+  {
+   "args": {
+    "bar": null,
+    "earnings": {
+     "earnings_date": "2026-10-07",
+     "status": "known"
+    },
+    "plan": {
+     "atr": "3.333333",
+     "confirmed_stop_order": "130.000000",
+     "entry_high": "104.250000",
+     "entry_low": "96.000000",
+     "initial_stop": "92.000000",
+     "kind": "planned",
+     "sell_instruction": "thesis_broken",
+     "sell_quantity": "40.000000",
+     "shares": 10,
+     "stage": 3,
+     "start_session": "2026-10-02",
+     "stop": "110.000000",
+     "stop_hit_session": "2026-10-09",
+     "stop_quantity_stale": false,
+     "target1": "108.000000",
+     "target2": null,
+     "target3": "121.000000",
+     "tranche_shares": null,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "session": "2026-10-12"
+   },
+   "name": "p-39",
+   "want": {
+    "event": "invalidated",
+    "reason": "财报进入有效期"
+   }
+  }
+ ],
+ "function": "pending_check"
+}

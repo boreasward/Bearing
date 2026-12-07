@@ -1,0 +1,135 @@
+{
+ "cases": [
+  {
+   "args": {
+    "atr": "2",
+    "ref_price": "100"
+   },
+   "name": "r-0",
+   "want": {
+    "entry_high": "101.00",
+    "entry_low": "99.00",
+    "stop": "96.00",
+    "target1": "108.00"
+   }
+  },
+  {
+   "args": {
+    "atr": "1.115000",
+    "ref_price": "37.125000"
+   },
+   "name": "r-1",
+   "want": {
+    "entry_high": "37.68",
+    "entry_low": "36.57",
+    "stop": "34.90",
+    "target1": "41.59"
+   }
+  },
+  {
+   "args": {
+    "atr": "6.022909",
+    "ref_price": "749.390653"
+   },
+   "name": "r-2",
+   "want": {
+    "entry_high": "752.40",
+    "entry_low": "746.38",
+    "stop": "737.34",
+    "target1": "773.48"
+   }
+  },
+  {
+   "args": {
+    "atr": "13.747436",
+    "ref_price": "425.133389"
+   },
+   "name": "r-3",
+   "want": {
+    "entry_high": "432.01",
+    "entry_low": "418.26",
+    "stop": "397.64",
+    "target1": "480.12"
+   }
+  },
+  {
+   "args": {
+    "atr": "5.706374",
+    "ref_price": "376.572481"
+   },
+   "name": "r-4",
+   "want": {
+    "entry_high": "379.43",
+    "entry_low": "373.72",
+    "stop": "365.16",
+    "target1": "399.40"
+   }
+  },
+  {
+   "args": {
+    "atr": "10.867287",
+    "ref_price": "721.580321"
+   },
+   "name": "r-5",
+   "want": {
+    "entry_high": "727.01",
+    "entry_low": "716.15",
+    "stop": "699.85",
+    "target1": "765.05"
+   }
+  },
+  {
+   "args": {
+    "atr": "18.897929",
+    "ref_price": "119.673570"
+   },
+   "name": "r-6",
+   "want": {
+    "entry_high": "129.12",
+    "entry_low": "110.22",
+    "stop": "81.88",
+    "target1": "195.27"
+   }
+  },
+  {
+   "args": {
+    "atr": "3.316113",
+    "ref_price": "647.219923"
+   },
+   "name": "r-7",
+   "want": {
+    "entry_high": "648.88",
+    "entry_low": "645.56",
+    "stop": "640.59",
+    "target1": "660.48"
+   }
+  },
+  {
+   "args": {
+    "atr": "11.525127",
+    "ref_price": "493.519025"
+   },
+   "name": "r-8",
+   "want": {
+    "entry_high": "499.28",
+    "entry_low": "487.76",
+    "stop": "470.47",
+    "target1": "539.62"
+   }
+  },
+  {
+   "args": {
+    "atr": "16.890163",
+    "ref_price": "454.621111"
+   },
+   "name": "r-9",
+   "want": {
+    "entry_high": "463.07",
+    "entry_low": "446.18",
+    "stop": "420.84",
+    "target1": "522.18"
+   }
+  }
+ ],
+ "function": "rule_levels"
+}
