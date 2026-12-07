@@ -2198,7 +2198,7 @@
    {"industry": "金融", "kind": "no_such_kind", "regime": null},
    {"industry": null, "kind": "no_such_kind", "regime": null}
   ],
-  "trades": [
+  "signal_trades": [
    {
     "exit_reason": "trend_broken",
     "fill_session": "2017-05-11",

@@ -1,5 +1,5 @@
 {
- "case": "backtest.trades.nvda_2y",
+ "case": "backtest.replay.nvda_2y",
  "input": {
   "bars": [
    {"adj_close": "42.892143", "close": "43.089001", "high": "43.445999", "low": "42.115002", "open": "42.459999", "price_date": "2023-09-28", "volume": 424663000},
@@ -1022,7 +1022,7 @@
     "trend": "flat"
    }
   ],
-  "trades": [
+  "signal_trades": [
    {
     "atr": "8.42",
     "atr_pct": "0.0791",

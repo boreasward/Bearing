@@ -87,7 +87,7 @@ func parityDatabase(ctx context.Context, plan parityPlan, root string, side *par
 }
 
 // runParity creates the two databases, collects into each, compares and drops them.
-func runParity(ctx context.Context, plan parityPlan, python, golang collectOnce) (result parityResult, err error) {
+func runParity(ctx context.Context, plan parityPlan, python, golang collectOnce) (result parityResult, failure error) {
 	root, err := config.RepoRoot()
 	if err != nil {
 		return result, err
@@ -129,11 +129,7 @@ func runParity(ctx context.Context, plan parityPlan, python, golang collectOnce)
 		}
 		drop, err := parityDatabase(ctx, plan, root, &side)
 		if drop != nil {
-			defer func() {
-				if dropErr := drop(); dropErr != nil {
-					err = errors.Join(err, fmt.Errorf("删除一次性库失败，请手工删掉 p3_cmp_%s：%w", side.name, dropErr))
-				}
-			}()
+			defer dropOwn(&failure, "p3_cmp_"+side.name, drop)
 		}
 		if err != nil {
 			return result, err

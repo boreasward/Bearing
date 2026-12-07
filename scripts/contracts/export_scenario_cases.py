@@ -476,7 +476,7 @@ def backtest_scenarios() -> dict[str, dict]:
             after['error'] = str(exc)
         after['progress'] = lines
         after['runs'] = _after(conn, 'v3_backtest_runs', 'started_at', 'finished_at')
-        after['trades'] = _after(conn, 'v3_backtest_trades')
+        after['trade_rows'] = _after(conn, 'v3_backtest_trades')
         conn.commit()
         return before, after
 

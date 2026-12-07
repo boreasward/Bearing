@@ -1361,7 +1361,7 @@
      "{\"id\": 1, \"params\": {\"start\": \"2016-01-04\", \"window\": 320, \"signals\": {\"swing_k\": \"3\", \"gap_lookback\": \"120\", \"level_lookback\": \"120\", \"level_merge_atr\": \"0.5\", \"stop_buffer_atr\": \"0.25\", \"big_bar_lookback\": \"60\", \"big_bar_range_atr\": \"1.5\", \"breakout_sessions\": \"15\", \"ma_slope_sessions\": \"10\", \"oversold_drawdown\": \"0.25\", \"oversold_lookback\": \"60\", \"no_repeat_sessions\": \"10\", \"pullback_touch_atr\": \"1\", \"big_bar_volume_ratio\": \"2\", \"breakout_far_stop_atr\": \"3\", \"breakout_volume_ratio\": \"1.5\", \"pullback_low_sessions\": \"5\", \"pullback_min_sessions\": \"3\", \"pullback_volume_ratio\": \"0.8\", \"breakout_max_range_atr\": \"4\", \"pullback_high_sessions\": \"20\", \"trend_break_volume_ratio\": \"1.5\", \"pullback_today_volume_ratio\": \"1.2\"}, \"hold_cap\": 252, \"slippage\": \"0.0005\", \"pool_size\": 4, \"zone_fill\": true, \"min_sample\": 3, \"pool_as_of\": \"2026-11-20\", \"fetch_start\": \"2014-07-01\", \"control_seed\": 20261120, \"valid_sessions\": 5, \"control_per_year\": 4, \"control_stop_atr\": \"2.0\"}, \"report\": {\"behind\": [], \"counts\": {\"signals\": 0, \"controls\": 0, \"unfinished\": 0}, \"errors\": {}, \"failed\": [], \"reason\": \"没有 SPY 的回测日线，行业强弱算不了；先补数据\", \"tickers\": [], \"market_missing\": []}, \"status\": \"failed\", \"summary\": null, \"through\": null}"
     ],
     "sector_targets": ["TAA", "TBB", "TCC", "TDD"],
-    "trades": []
+    "trade_rows": []
    }
   ]
  },

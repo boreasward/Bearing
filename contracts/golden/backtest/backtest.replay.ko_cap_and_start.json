@@ -1,5 +1,5 @@
 {
- "case": "backtest.trades.ko_cap_and_start",
+ "case": "backtest.replay.ko_cap_and_start",
  "input": {
   "bars": [
    {"adj_close": "54.664669", "close": "60.860001", "high": "61.080002", "low": "60.599998", "open": "60.73", "price_date": "2023-06-14", "volume": 14099700},
@@ -970,7 +970,7 @@
     "trend": "flat"
    }
   ],
-  "trades": [
+  "signal_trades": [
    {
     "atr": "1.06",
     "atr_pct": "0.0149",

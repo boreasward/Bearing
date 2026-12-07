@@ -99,6 +99,13 @@ func (s disposableServer) Create(ctx context.Context, name string) (string, func
 	return s.URL(name), drop, nil
 }
 
+// dropOwn drops a database this command created; failing to is added to the command's error.
+func dropOwn(failure *error, name string, drop func() error) {
+	if err := drop(); err != nil {
+		*failure = errors.Join(*failure, fmt.Errorf("删除一次性库失败，请手工删掉 %s：%w", name, err))
+	}
+}
+
 // childEnv is the environment of a child process: this one without any database or runtime setting that could point
 // it elsewhere (PG*, INVESTMENT_ASSISTANT_*), plus the given values.
 func childEnv(set map[string]string) []string {

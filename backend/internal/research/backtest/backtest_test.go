@@ -44,7 +44,7 @@ type want struct {
 	Error         *string         `json:"error"`
 	Progress      []string        `json:"progress"`
 	Runs          []string        `json:"runs"`
-	Trades        []string        `json:"trades"`
+	Trades        []string        `json:"trade_rows"`
 }
 
 func scenario(t *testing.T, name string) (call, want) {

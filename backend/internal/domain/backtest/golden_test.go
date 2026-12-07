@@ -21,7 +21,7 @@ func day(t *testing.T, text string) time.Time {
 }
 
 func TestTradesGolden(t *testing.T) {
-	for _, c := range golden.Prefixed(t, golden.Load(t, "backtest"), "backtest.trades.") {
+	for _, c := range golden.Prefixed(t, golden.Load(t, "backtest"), "backtest.replay.") {
 		t.Run(c.Name, func(t *testing.T) {
 			var in struct {
 				Ticker string           `json:"ticker"`
@@ -47,7 +47,7 @@ func TestTradesGolden(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			c.Check(t, map[string]any{"trades": trades, "controls": controls})
+			c.Check(t, map[string]any{"signal_trades": trades, "controls": controls})
 		})
 	}
 }
@@ -107,7 +107,7 @@ func TestSummaryGolden(t *testing.T) {
 	for _, c := range golden.Prefixed(t, golden.Load(t, "backtest"), "backtest.summary.") {
 		t.Run(c.Name, func(t *testing.T) {
 			var in struct {
-				Trades    []TradeRow `json:"trades"`
+				Trades    []TradeRow `json:"signal_trades"`
 				Controls  []TradeRow `json:"controls"`
 				MinSample int        `json:"min_sample"`
 				Picks     []struct {

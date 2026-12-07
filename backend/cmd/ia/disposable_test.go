@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"slices"
 	"strings"
@@ -117,5 +118,20 @@ func TestCreateAndDropOnlyOwnDatabases(t *testing.T) {
 		if _, _, err := server.Create(ctx, refused); err == nil {
 			t.Errorf("created %q", refused)
 		}
+	}
+}
+
+// A database that could not be dropped is an error of the command, on top of whatever else went wrong.
+func TestAFailedDropIsReported(t *testing.T) {
+	var failure error
+	dropOwn(&failure, "p3_x", func() error { return nil })
+	if failure != nil {
+		t.Fatalf("%v", failure)
+	}
+	first := errors.New("采集失败")
+	failure = first
+	dropOwn(&failure, "p3_x", func() error { return errors.New("busy") })
+	if !errors.Is(failure, first) || !strings.Contains(failure.Error(), "p3_x") || !strings.Contains(failure.Error(), "busy") {
+		t.Errorf("%v", failure)
 	}
 }

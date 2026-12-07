@@ -32,7 +32,7 @@ def _run(ticker: str, bars: list[dict], params: backtest.BacktestParams, start: 
     trades = backtest.ticker_trades(bars, ticker=ticker, signal_params=signal_params, params=params, start=start)
     controls = backtest.control_trades(bars, ticker=ticker, signal_days={row['session'] for row in trades},
                                        signal_params=signal_params, params=params, start=start)
-    return {'trades': trades, 'controls': controls}
+    return {'signal_trades': trades, 'controls': controls}
 
 
 def _trades(name: str, ticker: str, end: str, count: int, start: date | None = None, **changes) -> dict:
@@ -93,7 +93,7 @@ def _summary() -> list[dict]:
     trades, controls = [], []
     for ticker, industry in (('NVDA', '电子'), ('AAPL', '电子'), ('KO', '消费'), ('ARM', None)):
         found = _run(ticker, _bars(ticker, '2026-12-04', 2747), _params()[1], None)
-        for rows, into in ((found['trades'], trades), (found['controls'], controls)):
+        for rows, into in ((found['signal_trades'], trades), (found['controls'], controls)):
             for row in rows:
                 # The caller adds the market label and the industry; cycle through every kind of label here.
                 regime = ('risk_on', 'neutral', 'risk_off', 'insufficient', None)[(row['session'].day) % 5]
@@ -109,7 +109,7 @@ def _summary() -> list[dict]:
                  for industry in ('电子', '消费', '金融', None)]
         out.append({
             'source': 'analysis.backtest_stats.summarize, pick', 'case': name,
-            'input': {'trades': trades, 'controls': controls, 'min_sample': minimum, 'picks': asked},
+            'input': {'signal_trades': trades, 'controls': controls, 'min_sample': minimum, 'picks': asked},
             'output': {'summary': summary, 'picks': [backtest_stats.pick(summary, **query) for query in asked]},
         })
     return out
@@ -117,13 +117,13 @@ def _summary() -> list[dict]:
 
 def cases() -> list[dict]:
     return [
-        _trades('backtest.trades.nvda_2y', 'NVDA', '2026-12-04', 800),
-        _trades('backtest.trades.ko_cap_and_start', 'KO', '2025-12-31', 640, start=date(2025, 3, 3), hold_cap=15,
+        _trades('backtest.replay.nvda_2y', 'NVDA', '2026-12-04', 800),
+        _trades('backtest.replay.ko_cap_and_start', 'KO', '2025-12-31', 640, start=date(2025, 3, 3), hold_cap=15,
                 window=250, control_per_year=12),
-        _trades('backtest.trades.short_history_empty', 'ARM', '2024-02-29', 100),
-        _trades('backtest.trades.aapl_2020_unfilled_and_skipped', 'AAPL', '2020-12-31', 900),
+        _trades('backtest.replay.short_history_empty', 'ARM', '2024-02-29', 100),
+        _trades('backtest.replay.aapl_2020_unfilled_and_skipped', 'AAPL', '2020-12-31', 900),
         # A window this short makes swing points older than the window matter if they were not cut off.
-        _trades('backtest.trades.arm_short_window', 'ARM', '2025-06-30', 440, window=65),
+        _trades('backtest.replay.arm_short_window', 'ARM', '2025-06-30', 440, window=65),
         _draws(),
         _market(),
         *_summary(),

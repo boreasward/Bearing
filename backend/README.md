@@ -17,7 +17,7 @@ internal/marketdata/          marketdata 服务；datasource/yahoo/ 是 go-yfina
 internal/archtest/            结构规则检查
 internal/platform/config/     读进程环境与仓库根 .env
 internal/platform/universe/   读股票范围文件 config/universes/
-internal/research/            事实任务（facts/）、回测（backtest/）与研究侧的表（model、repository）
+internal/research/            事实任务（facts/）、回测（backtest/）、影子运行比对（shadow/）与研究侧的表（model、repository）
 internal/platform/db/         gorm 连接、迁移执行器；dbtest/ 是测试用的临时 schema
 internal/platform/httpserver/ 回环地址检查、信号与优雅退出
 scripts/dev.sh                一次起全部服务
@@ -172,6 +172,15 @@ go run ./cmd/ia collect-parity --python <装好依赖的 python> --out ../.local
 ```
 
 同一组股票用 Python 与 Go 各采集到一个一次性库再逐表比对；规则、退出码与最近一次结果见 [`docs/operations/go-yfinance-parity.md`](../docs/operations/go-yfinance-parity.md) 的「第 3 期采集对照」。
+
+## 影子运行（`ia shadow-run`）
+
+```bash
+cd backend
+go run ./cmd/ia shadow-run --dump <pg_dump -Fc 文件> --session <交易日> --python <装好依赖的 python>
+```
+
+同一份 dump 还原到两个一次性库，Python 与 Go 各跑一次事实任务（可加回测）再比对。构造输入、读报告、抹平规则，以及合并后用真实库 dump 的做法见 [`docs/operations/go-shadow-run.md`](../docs/operations/go-shadow-run.md)。
 
 ## Yahoo 取数与 `ia yahoo-compare`
 

@@ -61,7 +61,7 @@ def test_every_listed_case_has_a_golden_file():
 def test_golden_files_carry_no_account_data():
     """No cash, equity or trade records anywhere. The only holding is the made-up one of the rule tests (10 shares at
     100), which rules.evaluate takes as an argument."""
-    words = ('"cash_flows"', '"equity"', '"positions"', '"executed_at"', '"realized_pnl"', '"account"')
+    words = ('"cash_flow', '"equity"', '"positions"', '"executed_at"', '"realized_pnl"', '"account"')
     found = [(p.name, word) for p in GOLDEN.rglob('*.json') for word in words if word in p.read_text()]
     assert found == []
     for path in GOLDEN.rglob('*.json'):

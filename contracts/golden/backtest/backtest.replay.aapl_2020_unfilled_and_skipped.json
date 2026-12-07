@@ -1,5 +1,5 @@
 {
- "case": "backtest.trades.aapl_2020_unfilled_and_skipped",
+ "case": "backtest.replay.aapl_2020_unfilled_and_skipped",
  "input": {
   "bars": [
    {"adj_close": "35.988846", "close": "38.842499", "high": "38.994999", "low": "38.619999", "open": "38.755001", "price_date": "2017-06-07", "volume": 84278400},
@@ -1238,7 +1238,7 @@
     "trend": "flat"
    }
   ],
-  "trades": [
+  "signal_trades": [
    {
     "atr": "0.87",
     "atr_pct": "0.0220",

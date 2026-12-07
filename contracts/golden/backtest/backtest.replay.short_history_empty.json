@@ -1,5 +1,5 @@
 {
- "case": "backtest.trades.short_history_empty",
+ "case": "backtest.replay.short_history_empty",
  "input": {
   "bars": [
    {"adj_close": "54.080002", "close": "54.080002", "high": "54.209999", "low": "51.549999", "open": "52.720001", "price_date": "2023-10-06", "volume": 4009200},
@@ -107,6 +107,6 @@
   "start": null,
   "ticker": "ARM"
  },
- "output": {"controls": [], "trades": []},
+ "output": {"controls": [], "signal_trades": []},
  "source": "analysis.backtest.ticker_trades, control_trades"
 }

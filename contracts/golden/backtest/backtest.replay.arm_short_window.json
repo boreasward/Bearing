@@ -1,5 +1,5 @@
 {
- "case": "backtest.trades.arm_short_window",
+ "case": "backtest.replay.arm_short_window",
  "input": {
   "bars": [
    {"adj_close": "52.990002", "close": "52.990002", "high": "54.41", "low": "51.789001", "open": "54.400002", "price_date": "2023-09-27", "volume": 6866700},
@@ -714,7 +714,7 @@
     "trend": "flat"
    }
   ],
-  "trades": [
+  "signal_trades": [
    {
     "atr": "3.45",
     "atr_pct": "0.0448",
