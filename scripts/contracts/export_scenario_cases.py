@@ -12,9 +12,11 @@ from __future__ import annotations
 
 import dataclasses
 import inspect
+import itertools
 import json
 import os
 import sys
+import tempfile
 from collections.abc import Callable
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta
@@ -64,15 +66,15 @@ KW = {'session': SESSION, 'cutoff_at': NOW, 'cfg': CFG}
 
 
 @contextmanager
-def disposable_schema():
-    """A fresh migrated schema, dropped afterwards."""
+def disposable_schema(until: str = '999'):
+    """A fresh schema migrated up to (not including) migration ``until``, dropped afterwards."""
     url = os.environ.get('INVESTMENT_ASSISTANT_TEST_DATABASE_URL', '')
     parts = urlsplit(url)
     if parts.hostname not in ('127.0.0.1', 'localhost') or parts.port != 55433:
         raise SystemExit('INVESTMENT_ASSISTANT_TEST_DATABASE_URL must be a throwaway database on 127.0.0.1:55433')
     previous = Path.cwd()
     os.chdir(common.ROOT)  # the migration files are read from here
-    schema = _workbench_schema(('014_us_research.sql', *WORKBENCH_MIGRATIONS))
+    schema = _workbench_schema(('014_us_research.sql', *(m for m in WORKBENCH_MIGRATIONS if m < until)))
     try:
         conn = next(schema)
         conn.execute("SET TIME ZONE 'UTC'")
@@ -106,8 +108,12 @@ def dump_table(conn, table: str, *, order: str | None = None) -> list[str]:
     return [row[0] for row in conn.execute(query).fetchall()]
 
 
+def _exists(conn, table: str) -> bool:
+    return conn.execute('SELECT to_regclass(%s) IS NOT NULL', (table,)).fetchone()[0]
+
+
 def seeded(conn) -> dict[str, list[str]]:
-    return {table: rows for table in TABLES if (rows := dump_table(conn, table))}
+    return {table: rows for table in TABLES if _exists(conn, table) and (rows := dump_table(conn, table))}
 
 
 # --------------------------------------------------------------------------------------------------------- seeding
@@ -327,6 +333,129 @@ def view_scenarios() -> dict[str, dict]:
     return cases
 
 
+def _plain(value):
+    """A returned value as JSON holds it: dates and times in ISO form, Decimals as text."""
+    if isinstance(value, dict):
+        return {key: _plain(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_plain(item) for item in value]
+    if isinstance(value, (date, datetime)):
+        return value.isoformat()
+    return str(value) if isinstance(value, D) else value
+
+
+def _job_call(conn, real: Callable, **kw) -> tuple[dict, dict, dict]:
+    """One facts run without collection: the rows it started from, what it returned and what it left behind."""
+    ledger = ([row[0] for row in conn.execute('SELECT filename FROM schema_migrations').fetchall()]
+              if _exists(conn, 'schema_migrations') else None)
+    before = {
+        'now': kw['now'], 'trigger': kw.get('trigger', 'manual_batch'), 'config': _config_file(kw['cfg']),
+        'migrated': ledger is not None and '040_v3_5_watch_checkup.sql' in ledger,
+        'ledger': ledger is not None, 'checkup_tables': _exists(conn, 'v3_checkups'), 'tables': seeded(conn),
+    }
+    conn.commit()  # the job's first statement is SET TRANSACTION READ ONLY
+    result = real(**kw)
+    returned = {k: v for k, v in result.items() if k not in ('run_id', 'draft_path')}
+    returned['review'] = _plain({**result['review'], 'changes': [
+        {k: v for k, v in row.items() if k != 'created_at'} for row in result['review']['changes']]})
+    where = "WHERE run_id = %s"
+    run = conn.execute('SELECT (to_jsonb(t) - \'{id,run_id,started_at,finished_at,created_at}\'::text[])::text '
+                       f'FROM v3_runs t {where}', (result['run_id'],)).fetchone()[0]
+    after = {'result': returned, 'run': run, 'draft': Path(result['draft_path']).read_text(encoding='utf-8')}
+    if before['checkup_tables']:
+        after['checkups'] = [row[0] for row in conn.execute(
+            "SELECT (to_jsonb(t) - '{id,run_id,created_at}'::text[])::text FROM v3_checkups t "
+            f'{where} ORDER BY ticker', (result['run_id'],)).fetchall()]
+        after['signals'] = _after(conn, 'v3_signals', 'created_at', 'updated_at')
+        after['plans'] = _after(conn, 'v3_plans', 'created_at', 'updated_at')
+        after['events'] = _after(conn, 'v3_plan_events', 'created_at')
+    conn.commit()
+    return before, after, result
+
+
+def _hold(conn, ticker: str, request_id: str) -> None:
+    facts_repo.insert_trade(conn, {'request_id': request_id, 'ticker': ticker, 'side': 'buy', 'quantity': 10,
+                                   'price': D(120), 'executed_at': datetime(2026, 11, 2, 15, tzinfo=NOW.tzinfo)})
+
+
+def job_scenarios() -> dict[str, dict]:
+    """The facts job without collection: the three ways it writes an error brief, and a run over the day that has
+    everything."""
+    import pytest
+    import test_v3_job
+    from checkup_support import store
+
+    from investment_assistant.data import collect as data_collect
+    from investment_assistant.facts import collect as facts_collect
+    from investment_assistant.facts.job import run_facts
+
+    cases: dict[str, dict] = {}
+
+    def scenario(name: str, steps: list[Callable], *, until: str = '999', collect: bool = False,
+                 trigger: str = 'manual_batch') -> None:
+        with disposable_schema(until) as conn, pytest.MonkeyPatch.context() as patch, \
+                tempfile.TemporaryDirectory() as briefs:
+            _isolate_job(patch, conn, briefs)
+            patch.setattr(facts_collect, 'collect_daily', lambda **kw: (_ for _ in ()).throw(AssertionError('collected')))
+            ids = itertools.count(1)  # run ids and times would otherwise differ between two exports
+            patch.setattr(facts_collect, 'new_run_id', lambda now: f'v3-{now:%Y%m%d%H%M%S}-{next(ids):08d}')
+            patch.setattr(data_collect, 'wall_clock', lambda: SEEN)
+            cfg = dataclasses.replace(CFG, v3=dataclasses.replace(CFG.v3, briefs_dir=briefs))
+            calls = []
+            for step in steps:
+                step(conn)
+                conn.commit()
+                calls.append(_job_call(conn, run_facts, now=NOW, trigger=trigger, collect=collect, cfg=cfg)[:2])
+        cases[f'job.{name}'] = {'input': {'calls': [{**b, 'collect': collect} for b, _ in calls]},
+                                'output': {'calls': [a for _, a in calls]}}
+
+    scenario('no_migration_040', [lambda conn: _hold(conn, 'HELD', 'held-1')], until='040', collect=True,
+             trigger='scheduled')
+    scenario('no_migration_ledger', [lambda conn: conn.execute('DROP TABLE schema_migrations')])
+
+    def spy_only(conn) -> None:
+        _hold(conn, 'HELD', 'held-1')
+        test_v3_job.seed_bars(conn, ('SPY',))
+        store(conn, 'QQQ', flat(10))
+
+    scenario('benchmark_missing', [lambda conn: None, spy_only])
+
+    def everything(conn) -> None:
+        seed_full_day(conn)
+        test_v3_job.seed_bars(conn, ('QQQ', 'SMH', 'XLK', *test_v3_job.STOCKS[:3]))
+        for ticker in test_v3_job.STOCKS[:3]:
+            conn.execute('INSERT INTO sector_classifications (ticker, "group", source, fetched_at) '
+                         "VALUES (%s, '半导体', 't', %s)", (ticker, test_v3_job.SEEN_AT))
+        for series, value in (('T10Y2Y', '0.42'), ('BAMLH0A0HYM2', '3.15')):
+            for back, delta in ((25, D('0.30')), (1, D(0))):
+                conn.execute('INSERT INTO macro_observations (series_id, obs_date, value, fetched_at) '
+                             'VALUES (%s, %s, %s, %s)',
+                             (series, add_trading_days(SESSION, -back), D(value) + delta, test_v3_job.SEEN_AT))
+        # a holding whose low goes through its stop today, so the review has something to change
+        rows = store(conn, 'HELD', quiet_shape(), now=test_v3_job.SEEN_AT)
+        data_repo.store_bars(conn, 'HELD', [{**rows[-1], 'low': 99.0, 'adj_close': rows[-1]['close']}],
+                             now=test_v3_job.SEEN_AT + timedelta(minutes=1))
+        plan_repo.insert_plan(conn, plan_row('HELD', status='open', stop=D(100), target1=D(300), target2=D(310),
+                                             target3=D(320), start_session=add_trading_days(SESSION, -3),
+                                             reviewed_through=add_trading_days(SESSION, -1)))
+        _hold(conn, 'HELD', 'held-1')
+
+    scenario('full_day', [everything], trigger='scheduled')
+    return cases
+
+
+def _isolate_job(patch, conn, briefs: str) -> None:
+    """Point the job at this schema and keep it away from the caller's environment."""
+    from conftest import _swap_connection
+
+    _swap_connection(conn, patch)
+    for name in ('FRED_API_KEY', 'INVESTMENT_ASSISTANT_RUNTIME_BASE', 'INVESTMENT_ASSISTANT_DATABASE_URL'):
+        patch.delenv(name, raising=False)
+    config = Path(briefs) / 'assistant.json'
+    config.write_text(json.dumps({'v3': {'briefs_dir': briefs}}), encoding='utf-8')
+    patch.setenv('INVESTMENT_ASSISTANT_CONFIG', str(config))
+
+
 def seed_full_day(conn) -> dict:
     """The check-up day after the job and the agent have been over it: signals confirmed or left unprocessed, holding
     reviews, the saved brief with its model, an account with a recorded equity, scored signals and a previous day to
@@ -415,7 +544,7 @@ def run_scenarios() -> dict[str, dict]:
 def export(target: Path = TARGET) -> int:
     target.mkdir(parents=True, exist_ok=True)
     with common.deny_external_network():
-        cases = {**run_scenarios(), **review_scenarios(), **view_scenarios()}
+        cases = {**run_scenarios(), **review_scenarios(), **view_scenarios(), **job_scenarios()}
     for name, case in cases.items():
         head = {'source': 'scripts/contracts/export_scenario_cases.py', 'case': name}
         (target / f'{name}.json').write_text(dumps(normalize({**head, **case})), encoding='utf-8')

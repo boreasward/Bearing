@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"github.com/boreasward/Bearing/backend/internal/domain/identity"
-	"github.com/boreasward/Bearing/backend/internal/marketdata/datasource/universe"
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
 	"github.com/boreasward/Bearing/backend/internal/platform/golden"
+	"github.com/boreasward/Bearing/backend/internal/platform/universe"
 )
 
 func TestLoadMatchesPython(t *testing.T) {

@@ -11,11 +11,13 @@ v4 迁移的 Go 后端：gin + gorm，单仓单 module，**按领域拆成多个
 ```text
 cmd/gateway/                  对外唯一入口
 cmd/marketdata/               外部数据采集服务（第 3 期起可采集写库）
-cmd/ia/                       运维命令（不常驻）：migrate、yahoo-compare
+cmd/ia/                       运维命令（不常驻）：migrate、facts、yahoo-compare
 internal/gateway/             鉴权、路由表、反向代理、静态文件
 internal/marketdata/          marketdata 服务；datasource/yahoo/ 是 go-yfinance 的唯一入口，yahooparity/ 是它的对照
 internal/archtest/            结构规则检查
 internal/platform/config/     读进程环境与仓库根 .env
+internal/platform/universe/   读股票范围文件 config/universes/
+internal/research/            事实任务（facts/）与研究侧的表（model、repository）
 internal/platform/db/         gorm 连接、迁移执行器；dbtest/ 是测试用的临时 schema
 internal/platform/httpserver/ 回环地址检查、信号与优雅退出
 scripts/dev.sh                一次起全部服务
@@ -106,6 +108,46 @@ go run ./cmd/marketdata
 失败时返回 `{"error": 种类, "message": 说明}`：`400 invalid_request`、`502 fetch_failed`、`500 internal`，数据库没配置或连不上是 `503 database_unavailable`（此时服务照常启动、健康检查照常）。
 
 采集用到的配置：`INVESTMENT_ASSISTANT_DATABASE_URL`、`INVESTMENT_ASSISTANT_CONFIG`（`v3.collect_workers`、`v3.sec_workers`、`filings.output_dir`、`sec_monitor.state_dir`）、`SEC_USER_AGENT`、`FRED_API_KEY`、`HTTPS_PROXY`。缺 `SEC_USER_AGENT` 时 SEC 数据族记失败，缺 `FRED_API_KEY` 时 FRED 记跳过，都不发请求、不写数据。
+
+## 事实任务（`ia facts run / show`）
+
+```bash
+cd backend
+go run ./cmd/marketdata &                       # 带采集时需要它在跑
+go run ./cmd/ia facts run                       # 采集 → 市场与行业 → 复查与体检 → 草稿
+go run ./cmd/ia facts run --no-collect          # 只用库里已有的数据
+go run ./cmd/ia facts show --session 2026-12-04 # 打印那天最新一条运行的草稿
+```
+
+输出、提示文案和退出码与 `python -m investment_assistant.facts` 相同：`run` 向标准输出打印一行 JSON，结果 `ok` 退出 0、否则 1；`show` 没有运行记录时打印「还没有运行记录。」退出 1；数据库不可用时两者都向标准错误写「数据库不可用：…」退出 2。Go 版不推送 Discord、不启动 Pi。
+
+```mermaid
+flowchart TD
+  M{迁移 040 已执行?} -- 否 --> E[错误运行 + 错误简报]
+  M -- 是 --> C["经 marketdata 采集（--no-collect 跳过）"]
+  C --> B{SPY 与 QQQ 当天日线可用?}
+  B -- 否 --> E
+  B -- 是 --> T["一个事务：计划复查 → 体检 → 信号 → 后续涨跌"]
+  T --> X["给有买入信号的股票补采资讯、公告、基本面"]
+  X --> W["草稿 → v3_runs、v3_checkups、briefs_dir/{session}.draft.md"]
+```
+
+- research 不直接取数，只经 `internal/clients/marketdata` 请 `marketdata` 采集（`IA_MARKETDATA_ADDR`）。
+- **`marketdata` 连不上时**：这次要采的每一族记一条合成的失败记录（原因「marketdata 不可达」），只进覆盖率与草稿、不写 `data_fetch_runs`（那是 `marketdata` 的表）；运行继续用库里已有的数据，退出码仍按结果走。Python 版没有这种情形。
+- `marketdata` 回答说它的数据库没就绪时，按「数据库不可用」处理（退出 2）。
+- 简报目录：`v3.briefs_dir`，否则 `$INVESTMENT_ASSISTANT_RUNTIME_BASE/briefs`，否则 `.local/v3/briefs`；相对路径按仓库根算。
+
+带采集的联网测试需要一个迁移好的一次性库和一个指向它的 `marketdata`（示例用 8891，避开默认端口）：
+
+```bash
+createdb -h 127.0.0.1 -p 55433 -U test p3_live
+export DB=postgresql://test@127.0.0.1:55433/p3_live
+INVESTMENT_ASSISTANT_DATABASE_URL=$DB go run ./cmd/ia migrate
+INVESTMENT_ASSISTANT_DATABASE_URL=$DB IA_MARKETDATA_ADDR=127.0.0.1:8891 HTTPS_PROXY=http://127.0.0.1:1082 go run ./cmd/marketdata &
+IA_LIVE_MARKETDATA_URL=http://127.0.0.1:8891 IA_LIVE_DATABASE_URL=$DB go test -tags live -run Live -v ./internal/research/facts/
+```
+
+跑完停掉 `marketdata` 并 `dropdb -h 127.0.0.1 -p 55433 -U test p3_live`。
 
 ## Yahoo 取数与 `ia yahoo-compare`
 

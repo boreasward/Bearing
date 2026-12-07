@@ -12,10 +12,10 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/marketdata/datasource/fred"
 	"github.com/boreasward/Bearing/backend/internal/marketdata/datasource/nasdaq"
 	"github.com/boreasward/Bearing/backend/internal/marketdata/datasource/sec"
-	"github.com/boreasward/Bearing/backend/internal/marketdata/datasource/universe"
 	"github.com/boreasward/Bearing/backend/internal/marketdata/datasource/yahoo"
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
 	"github.com/boreasward/Bearing/backend/internal/platform/db"
+	"github.com/boreasward/Bearing/backend/internal/platform/universe"
 )
 
 // database connects on first use and keeps trying: the service starts, and answers its health check, without one.
