@@ -23,6 +23,7 @@ const (
 	RuleIsolation = "isolation"   // services do not import each other
 	RuleLayer     = "layering"    // spec §4.1, inside every service
 	RuleLibrary   = "go-yfinance" // only the Yahoo wrapper imports the library
+	RuleDeps      = "dependency"  // datasource and domain never reach the database, however indirectly
 )
 
 var services = []string{"gateway", "marketdata", "research", "portfolio", "agent", "scheduler"}
@@ -35,6 +36,7 @@ type Package struct {
 	Imports      []string
 	TestImports  []string
 	XTestImports []string
+	Deps         []string // every package the shipped code reaches, directly or not
 }
 
 // Violation is one import (or, for RuleTop, one package) that breaks a rule.
@@ -71,8 +73,41 @@ func serviceOf(path string) string {
 	return ""
 }
 
-// Check applies every rule to packages. Layering and isolation look at the imports of the shipped code; the library
-// boundary also looks at test files.
+// isDatasource reports whether a package lies in some service's datasource layer.
+func isDatasource(path string) bool {
+	parts := split(path)
+	return serviceOf(path) != "" && len(parts) > 1 && parts[1] == "datasource"
+}
+
+// datasourceMayUse is what a datasource may reach inside the module: platform packages other than the database one,
+// and the datasource layer of its own service.
+func datasourceMayUse(path, dependency string) bool {
+	if under(dependency, internalPrefix+"platform") {
+		return !under(dependency, internalPrefix+"platform/db")
+	}
+	return under(dependency, internalPrefix+serviceOf(path)+"/datasource")
+}
+
+// isDatabase reports whether a package talks to a database. database/sql/driver holds only value interfaces
+// (shopspring/decimal implements them), so it does not count.
+func isDatabase(path string) bool {
+	return path == "database/sql" || under(path, "gorm.io") || strings.HasPrefix(path, "github.com/jackc/pgx")
+}
+
+// breaksDependencies applies the rules that hold through any number of intermediate packages.
+func breaksDependencies(path, dependency string) bool {
+	parts := split(path)
+	switch {
+	case isDatasource(path):
+		return isDatabase(dependency) || under(dependency, Module) && !datasourceMayUse(path, dependency)
+	case parts != nil && parts[0] == "domain":
+		return isDatabase(dependency)
+	}
+	return false
+}
+
+// Check applies every rule to packages. Layering and isolation look at the imports of the shipped code, the dependency
+// rule at everything that code reaches; the library boundary also looks at test files.
 func Check(packages []Package) []Violation {
 	var found []Violation
 	for _, p := range packages {
@@ -85,6 +120,14 @@ func Check(packages []Package) []Violation {
 				found = append(found, Violation{RuleIsolation, p.ImportPath, imported})
 			} else if breaksLayering(p.ImportPath, imported) {
 				found = append(found, Violation{RuleLayer, p.ImportPath, imported})
+			}
+		}
+		for _, dependency := range p.Deps {
+			// A direct import that breaks a rule is already reported above.
+			direct := slices.Contains(p.Imports, dependency) &&
+				(breaksIsolation(p.ImportPath, dependency) || breaksLayering(p.ImportPath, dependency))
+			if !direct && breaksDependencies(p.ImportPath, dependency) {
+				found = append(found, Violation{RuleDeps, p.ImportPath, dependency})
 			}
 		}
 		if p.ImportPath == yahooPackage {
@@ -144,7 +187,7 @@ func breaksLayering(path, imported string) bool {
 	}
 	switch parts[1] {
 	case "datasource":
-		return gorm || repository || database
+		return gorm || repository || database || under(imported, Module) && !datasourceMayUse(path, imported)
 	case "repository":
 		return under(imported, Module) && !database &&
 			!under(imported, internalPrefix+parts[0]+"/model") &&

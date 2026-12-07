@@ -133,6 +133,7 @@ flowchart LR
 - **服务之间不互相导入**，只能经 `internal/clients/<对方>`（第 0 期还没有服务间调用，该目录尚未建立）；clients、platform、domain 不导入任何服务。`cmd/` 是装配处，不受此限。
 - 服务内部分层（spec §4.1）：`domain` 只依赖标准库、`shopspring/decimal` 与 `domain`；`datasource` 不碰库；`repository` 的内部导入只有本服务 `model`、`domain`、`platform/db`；`handler`、`router`、`mcp` 只被本服务装配包与 `cmd/<服务>` 导入。
 - 只有 `internal/marketdata/datasource/yahoo` 能导入 go-yfinance（测试文件与 `cmd/` 也不行）。
+- `datasource` 与 `domain` 另按**传递依赖**（`go list -json` 的 `Deps`）检查：经任何中间包到达 `database/sql`、pgx、gorm 都算违规；`datasource` 在模块内只能到达 `platform` 下不碰库的包（不含 `platform/db`）和本服务的 `datasource`。
 
 表归属见 [OWNERSHIP.md](OWNERSHIP.md)：一张表只归一个服务写，跨领域直读须登记。
 
