@@ -64,6 +64,21 @@ describe('retrospect', () => {
     }
   })
 
+  it('leaves the missing R and end reason of the week blank', async () => {
+    const data = filled()
+    data.weekly = {
+      ...data.weekly,
+      closed: [{ plan_id: 9, ticker: 'ZZZ', r_multiple: null, exit_reason: 'manual', tags: [] }],
+      not_bought: [{ plan_id: 10, ticker: 'KO', end_reason: null, hypothetical: null }],
+    }
+    mockApi({ 'GET /api/retrospect?limit=20': { status: 200, body: data } })
+    renderWithClient(<RetrospectPage />)
+    const week = await screen.findByRole('region', { name: '周汇总' })
+    expect(week).toHaveTextContent('ZZZ：R （手动）')
+    expect(week).toHaveTextContent('KO：')
+    expect(week).not.toHaveTextContent('null')
+  })
+
   it('reads another week when one is picked', async () => {
     const other = filled()
     other.weekly = { ...other.weekly, week_start: '2026-10-26', week_end: '2026-10-30', ended: 5 }
@@ -77,7 +92,8 @@ describe('retrospect', () => {
     await userEvent.click(screen.getByRole('option', { name: '2026-10-26–2026-10-30' }))
     await waitFor(() => expect(region('周汇总')).toHaveTextContent('已结束 5 份'))
     expect(api.urls()).toContain('GET /api/retrospect?limit=20&week=2026-10-30')
-    expect(screen.getByRole('combobox', { name: '选择周' })).toHaveTextContent('2026-10-26–2026-10-30')
+    // the closed trigger shows the Friday alone, as web/ does
+    expect(screen.getByRole('combobox', { name: '选择周' })).toHaveTextContent(/^2026-10-30$/)
   })
 
   it('pages the records 20 → 50 and shows a failure', async () => {

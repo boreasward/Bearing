@@ -16,7 +16,7 @@ export function WeeklySection({ weekly, weeks, selected, onSelect }: Props) {
         {weeks.length > 0 && (
           <Select value={selected} onValueChange={onSelect}>
             <SelectTrigger aria-label="选择周" size="sm">
-              <SelectValue />
+              <SelectValue>{selected}</SelectValue>
             </SelectTrigger>
             <SelectContent>
               {weeks.map((week) => (
@@ -51,11 +51,11 @@ export function WeeklySection({ weekly, weeks, selected, onSelect }: Props) {
             {tags.length > 0 && <li>本周偏差：{tags.map(([tag, count]) => `${tag} ×${count}`).join('；')}</li>}
             {weekly.closed.map((row) => (
               <li key={row.plan_id}>
-                {`${row.ticker}：R ${row.r_multiple}（${EXIT_TEXT[row.exit_reason ?? ''] ?? row.exit_reason}）${row.tags.length ? ` · ${row.tags.join('、')}` : ''}`}
+                {`${row.ticker}：R ${row.r_multiple ?? ''}（${EXIT_TEXT[row.exit_reason ?? ''] ?? row.exit_reason}）${row.tags.length ? ` · ${row.tags.join('、')}` : ''}`}
               </li>
             ))}
             {weekly.not_bought.map((row) => (
-              <li key={row.plan_id}>{`${row.ticker}：${row.end_reason}${row.hypothetical ? `；${hypotheticalText(row.hypothetical)}` : ''}`}</li>
+              <li key={row.plan_id}>{`${row.ticker}：${row.end_reason ?? ''}${row.hypothetical ? `；${hypotheticalText(row.hypothetical)}` : ''}`}</li>
             ))}
             {signals && <li>本周信号：{signals}</li>}
           </ul>

@@ -31,7 +31,7 @@ export function PlanReference({ planId }: { planId: number }) {
           <div className="grid gap-1.5 rounded-md border border-border p-2 text-sm">
             <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
               <span className="font-medium text-foreground">历史参照</span>
-              <span>{`${data.level_text}${data.run ? ` · 回测截至 ${data.run.through}` : ''}`}</span>
+              <span>{`${data.level_text ?? ''}${data.run ? ` · 回测截至 ${data.run.through}` : ''}`}</span>
               {data.optimistic && <TonePill tone="warn" text="偏乐观" />}
               {data.run?.stale && <span className="text-warn">回测已超过 90 天，建议重跑</span>}
             </p>

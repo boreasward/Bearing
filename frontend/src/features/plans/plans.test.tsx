@@ -114,4 +114,15 @@ describe('plans', () => {
     await waitFor(() => expect(card('NVDA')).toHaveTextContent('服务暂时不可用，请稍后重试'))
     expect(card('NVDA')).toHaveTextContent('入场 $99.00–$101.00')
   })
+
+  it('leaves the group level of the reference blank when there is none', async () => {
+    const base = fixture<Record<string, unknown>>('GET_backtest_reference__plan_id')
+    const stats = { signals: 4, filled: 3, fill_rate: '0.75', tickers: 2, months: 2, win_rate: null, avg_r: null, median_r: null, q1_r: null, q3_r: null, payoff: null, max_losing_streak: 0, hold_median: 1, hold_q1: 1, hold_q3: 1, exits: {}, targets: {}, ret: {} }
+    const body = { ...base, status: 'ok', kind: 'pullback_end', level_text: null, run: { id: 1, through: '2026-11-19', stale: false }, stats, control: null, others: [] }
+    mockApi({ ...REFERENCES, 'GET /api/backtest/reference?plan_id=2': { status: 200, body } })
+    renderWithClient(<PlansPage id={null} />)
+    const region = await within(await screen.findByRole('article', { name: /^CCC / })).findByRole('region', { name: '历史参照' })
+    await waitFor(() => expect(region).toHaveTextContent('回测截至 2026-11-19'))
+    expect(region).not.toHaveTextContent('null')
+  })
 })
