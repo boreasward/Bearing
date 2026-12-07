@@ -218,7 +218,7 @@ describe('when a request answers 500', () => {
     expect(within(block).getByRole('button', { name: '重试' })).toBeInTheDocument()
   })
 
-  // as in web/, these two show what the server answered
+  // neither of these two is put into Chinese: web/ shows the code for the first and "HTTP 500" for the second
   it('shows the answer for a plan outside the lists that cannot be read', async () => {
     mockApi({ ...REFERENCES, 'GET /api/plans/999999': broken })
     renderWithClient(<PlansPage id={999999} />)
