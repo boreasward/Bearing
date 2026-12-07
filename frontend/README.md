@@ -104,6 +104,16 @@ flowchart LR
 
 对话只读：没有发消息、取消、新开对话，结果卡片里也没有写按钮和「带进对话」。
 
+## 页面对照
+
+`scripts/page-parity.mjs` 用系统 Chrome 无头模式比较旧页面与新页面在同一份数据上显示的数字与文字（16 项：各页面、设置与四个右侧面板）。两套服务要先自己起好，指向同一个一次性库：
+
+```bash
+node scripts/page-parity.mjs --old http://127.0.0.1:8798 --new http://127.0.0.1:8790 --plan 1 --chat <对话 id>
+```
+
+脚本只打开页面，不提交表单；有任何差异时退出码为 1，逐页文本写到 `.local/parity/`。
+
 ## 设计守护
 
 令牌与用法见 [设计标准](../docs/design-system.md)。`src/design-guards.test.ts` 扫描 `src/`（测试文件与 `src/test/` 除外），规则与 `tests/test_frontend_design_guards.py` 相同：禁原色与黑白类名、十六进制与 `rgb()/hsl()/oklch()` 颜色、emoji、`<style`、裸 `<button>`（只许在 `components/ui/button.tsx`）、原生对话框、`dangerouslySetInnerHTML`。`components/ui/` 下的 shadcn 组件只受裸 `<button>` 一条约束。
