@@ -1,5 +1,5 @@
-// The two-step write of the page endpoints: ask for the preview, let the user confirm, send the same request with
-// confirmed: true.
+// The two-step write of the page endpoints: ask for the preview (confirmed: false), let the user confirm, send the
+// same request with confirmed: true.
 import { useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { post } from './client'
@@ -37,13 +37,13 @@ export function useTwoStepWrite(kind: WriteKind) {
     }
   }
 
-  /** Step one: no confirmed key, the server only describes what it would write. */
+  /** Step one: confirmed is false (the server requires the key) and it only describes what it would write. */
   const submit = (path: string, body: Record<string, unknown>) =>
     send('previewing', async () => {
       const input = JSON.stringify([path, body])
       const requestId = pending.current?.input === input ? pending.current.requestId : crypto.randomUUID()
       pending.current = { path, body, input, requestId }
-      const first = await post<WritePreview>(path, { ...body, request_id: requestId })
+      const first = await post<WritePreview>(path, { ...body, request_id: requestId, confirmed: false })
       setPreview(first.preview ?? '')
     })
 

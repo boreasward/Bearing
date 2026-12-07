@@ -71,7 +71,7 @@ describe('two-step write', () => {
   const written = { status: 200, body: { write: true } }
   const answer = (call: { body: unknown }) => ((call.body as { confirmed?: boolean }).confirmed ? written : preview)
 
-  it('previews without confirmed, then writes with the same request_id and refreshes', async () => {
+  it('previews with confirmed false (the server requires the key), then writes with the same request_id and refreshes', async () => {
     const api = mockApi({ 'POST /api/cash-flows': answer })
     const { client, wrapper } = withClient()
     const invalidate = vi.spyOn(client, 'invalidateQueries')
@@ -83,7 +83,7 @@ describe('two-step write', () => {
     await act(() => result.current.confirm())
 
     const [first, second] = api.calls.map((c) => c.body as Record<string, unknown>)
-    expect(first).toEqual({ kind: 'deposit', amount: 100, request_id: first.request_id })
+    expect(first).toEqual({ kind: 'deposit', amount: 100, request_id: first.request_id, confirmed: false })
     expect(first.request_id).toMatch(/^[0-9a-f-]{36}$/)
     expect(second).toEqual({ ...first, confirmed: true })
     expect(result.current.preview).toBeNull()
