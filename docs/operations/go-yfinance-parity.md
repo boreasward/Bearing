@@ -87,6 +87,7 @@ HTTPS_PROXY=http://127.0.0.1:1082 go run ./cmd/ia yahoo-compare --diffs <文件>
 
 | 差异 | 处理 |
 | --- | --- |
+| go-yfinance 的 `chartBarAt` 在 `adjclose` 为 null 时把 `AdjClose` 填成 `Close`；`filterValidBars` 还会把开高低收全空但有成交量的行整行丢掉。Python 的 `normalize_history` 对前者记跳过日期，对后者也记跳过日期 | 封装不再经 `ticker.History`，自己读 chart 响应（`datasource/yahoo/chart.go`），按 yfinance 的规则取行：只有整条 `adjclose` 序列缺席时才用收盘价顶替，序列里的 null 保持缺失、该日记进跳过日期；开高低收、复权价、成交量、分红、拆股全空的行才丢弃。离线对照 `TestChartAnswerIsReadLikePython`，标准答案由 `python -m scripts.contracts.yahoo_chart` 用线上同一套代码从同一份原始响应生成 |
 | `adj_close` 抖动（float32 精度，每次请求都不同） | 相对容差 5e-6（办法 A）；实测最大相对差 1.6e-6。如果以后超过容差，先重跑确认不是偶发，再回到这里重新裁决 |
 | 连接失败（代理掉线）被 go-yfinance 报成鉴权错误或解析错误，搜索接口还丢掉状态码 | 封装对认不出种类的失败再发一次最小的搜索请求：连不上记 `ErrNetwork`，429 记 `ErrRateLimited`（`datasource/yahoo/errors.go`） |
 | go-yfinance 把缺失的成交量报成 0；Python 跳过缺失值、保留真实的 0 | 无法区分，按 0 保留。本次 4 只股票两边都没有跳过日期，也没有成交量为 0 的日子 |

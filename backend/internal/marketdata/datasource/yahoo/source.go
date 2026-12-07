@@ -1,6 +1,8 @@
 package yahoo
 
 import (
+	"fmt"
+
 	"github.com/wnjoon/go-yfinance/pkg/client"
 	"github.com/wnjoon/go-yfinance/pkg/models"
 	"github.com/wnjoon/go-yfinance/pkg/search"
@@ -18,11 +20,14 @@ type source interface {
 const probeURL = "https://query2.finance.yahoo.com/v1/finance/search?q=SPY&quotesCount=0&newsCount=0&listsCount=0"
 
 // liveSource asks Yahoo over one shared HTTP client; tickers and searches are made per request.
-type liveSource struct{ client *client.Client }
+type liveSource struct {
+	client *client.Client
+	get    getter // set by tests; nil means the crumb-authenticated GET of client
+}
 
 // explain probes Yahoo once when a failure is of no known kind.
 func (s *liveSource) explain(err error) error {
-	if err == nil || kindOf(err) != nil {
+	if err == nil || kindOf(err) != nil || s.client == nil {
 		return err
 	}
 	response, probeErr := s.client.Get(probeURL, nil)
@@ -30,12 +35,18 @@ func (s *liveSource) explain(err error) error {
 }
 
 func (s *liveSource) History(symbol string, p models.HistoryParams) ([]models.Bar, error) {
-	t, err := ticker.New(symbol, ticker.WithClient(s.client))
-	if err != nil {
-		return nil, err
+	get := s.get
+	if get == nil {
+		get = client.NewAuthManager(s.client).GetWithCrumb
 	}
-	defer t.Close()
-	bars, err := t.History(p)
+	response, err := get(chartURL+symbol, chartParams(p))
+	if err == nil {
+		err = statusError(response)
+	}
+	if err != nil {
+		return nil, s.explain(fmt.Errorf("failed to fetch history: %w", err))
+	}
+	bars, err := parseChart(symbol, response.Body)
 	return bars, s.explain(err)
 }
 
