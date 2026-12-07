@@ -126,6 +126,7 @@ HTTPS_PROXY=http://127.0.0.1:1082 .venv/bin/python -m scripts.contracts.export_y
 - 不连数据库、不联网；输入取现有测试夹具与 `yahoo/` 的真实日线截取，不含账户数据。
 - 文件是 `golden/<Go 包>/<用例>.json`：`{"source": 导出它的 Python 函数, "case": 用例名, "input": …, "output": …}`。键排序、短对象一行、结尾换行，重复导出没有 diff；删掉或改名的用例不留旧文件。
 - 名字与 `tests/fixtures/numbers_snapshot.json` 的键相同的用例，导出时顺带与旧值比对，不一致的打印出来（不改 snapshot）。
+- `golden/collect/` 是采集记账（`data/tally.py`）的对照样本，`backend/internal/marketdata/collect` 的测试读它。
 - `golden/adapters/` 是采集适配器的对照样本，由 `scripts.contracts.export_adapter_cases` 导出。
 
 比较规则（`backend/internal/platform/golden`）：

@@ -1,0 +1,106 @@
+{
+ "case": "tally.partial_with_backup",
+ "input": {
+  "detail": {},
+  "family": "earnings",
+  "run_id": "v3-20261205010000-0000abcd",
+  "scope": "daily",
+  "steps": [
+   {
+    "attempts": [{"elapsed_ms": 5, "kind": "http_5xx", "n": 1, "status": 503}, {"elapsed_ms": 5, "kind": "http_5xx", "n": 2, "status": 503}, {"elapsed_ms": 5, "kind": "http_5xx", "n": 3, "status": 503}],
+    "elapsed_ms": 10050,
+    "fallback": {"reason": null, "tried": false},
+    "kind": "http_5xx",
+    "message": "HTTP 503 (3 attempts)",
+    "op": "error",
+    "rows": 0,
+    "source_used": null,
+    "status": 503,
+    "target": "NVDA"
+   },
+   {
+    "attempts": [{"elapsed_ms": 5, "kind": "empty", "n": 1, "status": null}, {"elapsed_ms": 5, "kind": null, "n": 2, "status": 200}],
+    "elapsed_ms": 40,
+    "fallback": {"reason": "no answer", "tried": true},
+    "latest": null,
+    "op": "ok",
+    "rows": 0,
+    "source_used": "nasdaq",
+    "target": "MSFT"
+   },
+   {
+    "attempts": [{"elapsed_ms": 5, "kind": null, "n": 1, "status": 200}],
+    "elapsed_ms": 12,
+    "fallback": {"reason": null, "tried": false},
+    "latest": "2026-12-04",
+    "op": "ok",
+    "rows": 3,
+    "source_used": "yfinance",
+    "target": "AAPL"
+   }
+  ],
+  "targets": ["MSFT", "AAPL", "NVDA"]
+ },
+ "output": {
+  "detail": {
+   "policy": "fetch-1",
+   "source_counts": {"nasdaq": 1, "yfinance": 1},
+   "source_counts_complete": true,
+   "targets": [
+    {
+     "attempts": 1,
+     "elapsed_ms": 12,
+     "error_kind": null,
+     "fallback": {"reason": null, "tried": false},
+     "http_status": 200,
+     "latest": "2026-12-04",
+     "ok": true,
+     "reason": null,
+     "rows": 3,
+     "source_used": "yfinance",
+     "target": "AAPL"
+    },
+    {
+     "attempts": 2,
+     "elapsed_ms": 40,
+     "error_kind": null,
+     "fallback": {"reason": "no answer", "tried": true},
+     "http_status": 200,
+     "latest": null,
+     "ok": true,
+     "reason": null,
+     "rows": 0,
+     "source_used": "nasdaq",
+     "target": "MSFT"
+    },
+    {
+     "attempts": 3,
+     "elapsed_ms": 10050,
+     "error_kind": "http_5xx",
+     "fallback": {"reason": null, "tried": false},
+     "http_status": 503,
+     "latest": null,
+     "ok": false,
+     "reason": "HTTP 503 (3 attempts)",
+     "rows": 0,
+     "source_used": null,
+     "target": "NVDA"
+    }
+   ]
+  },
+  "failures": [{"reason": "HTTP 503 (3 attempts)", "target": "NVDA"}],
+  "family": "earnings",
+  "finished_at": "2026-12-05T01:02:03.450000+00:00",
+  "job": "v3",
+  "ok_count": 2,
+  "run_id": "v3-20261205010000-0000abcd",
+  "scope": "daily",
+  "session": "2026-12-04",
+  "started_at": "2026-12-05T01:00:00+00:00",
+  "status": "partial",
+  "target_count": 3,
+  "ticker": null,
+  "trigger": "scheduled"
+ },
+ "source": "investment_assistant.data.tally.Tally.row"
+}

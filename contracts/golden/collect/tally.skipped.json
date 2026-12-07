@@ -1,0 +1,65 @@
+{
+ "case": "tally.skipped",
+ "input": {
+  "detail": {},
+  "family": "fred",
+  "run_id": "v3-20261205010000-0000abcd",
+  "scope": "daily",
+  "steps": [
+   {"attempts": [], "elapsed_ms": 0, "kind": "other", "message": "FRED_API_KEY 未配置", "op": "error", "rows": 0, "target": "BAMLH0A0HYM2"},
+   {"attempts": [], "elapsed_ms": 0, "kind": "other", "message": "FRED_API_KEY 未配置", "op": "error", "rows": 0, "target": "T10Y2Y"},
+   {"op": "skip", "reason": "FRED_API_KEY 未配置"}
+  ],
+  "targets": ["BAMLH0A0HYM2", "T10Y2Y"]
+ },
+ "output": {
+  "detail": {
+   "policy": "fetch-1",
+   "reason": "FRED_API_KEY 未配置",
+   "source_counts": {},
+   "source_counts_complete": true,
+   "targets": [
+    {
+     "attempts": null,
+     "elapsed_ms": null,
+     "error_kind": "other",
+     "fallback": {"reason": null, "tried": false},
+     "http_status": null,
+     "latest": null,
+     "ok": false,
+     "reason": "FRED_API_KEY 未配置",
+     "rows": 0,
+     "source_used": null,
+     "target": "BAMLH0A0HYM2"
+    },
+    {
+     "attempts": null,
+     "elapsed_ms": null,
+     "error_kind": "other",
+     "fallback": {"reason": null, "tried": false},
+     "http_status": null,
+     "latest": null,
+     "ok": false,
+     "reason": "FRED_API_KEY 未配置",
+     "rows": 0,
+     "source_used": null,
+     "target": "T10Y2Y"
+    }
+   ]
+  },
+  "failures": [{"reason": "FRED_API_KEY 未配置", "target": "BAMLH0A0HYM2"}, {"reason": "FRED_API_KEY 未配置", "target": "T10Y2Y"}],
+  "family": "fred",
+  "finished_at": "2026-12-05T01:02:03.450000+00:00",
+  "job": "v3",
+  "ok_count": 0,
+  "run_id": "v3-20261205010000-0000abcd",
+  "scope": "daily",
+  "session": "2026-12-04",
+  "started_at": "2026-12-05T01:00:00+00:00",
+  "status": "skipped",
+  "target_count": 2,
+  "ticker": null,
+  "trigger": "scheduled"
+ },
+ "source": "investment_assistant.data.tally.Tally.row"
+}

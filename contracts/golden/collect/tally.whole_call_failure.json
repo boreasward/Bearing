@@ -1,0 +1,46 @@
+{
+ "case": "tally.whole_call_failure",
+ "input": {
+  "detail": {},
+  "family": "sec_filings",
+  "run_id": "v3-20261205010000-0000abcd",
+  "scope": "daily",
+  "steps": [
+   {
+    "attempts": [{"elapsed_ms": 5, "kind": "http_5xx", "n": 1, "status": 503}, {"elapsed_ms": 5, "kind": "http_5xx", "n": 2, "status": 503}, {"elapsed_ms": 5, "kind": "http_5xx", "n": 3, "status": 503}],
+    "elapsed_ms": 10050,
+    "fallback": {"reason": null, "tried": false},
+    "kind": "http_5xx",
+    "message": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "op": "error",
+    "rows": 0,
+    "source_used": null,
+    "status": 503,
+    "target": "*"
+   }
+  ],
+  "targets": ["MSFT", "AAPL"]
+ },
+ "output": {
+  "detail": {"failed_targets": ["AAPL", "MSFT"], "source_counts": {}, "source_counts_complete": true},
+  "failures": [
+   {
+    "reason": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "target": "*"
+   }
+  ],
+  "family": "sec_filings",
+  "finished_at": "2026-12-05T01:02:03.450000+00:00",
+  "job": "v3",
+  "ok_count": 0,
+  "run_id": "v3-20261205010000-0000abcd",
+  "scope": "daily",
+  "session": "2026-12-04",
+  "started_at": "2026-12-05T01:00:00+00:00",
+  "status": "failed",
+  "target_count": 2,
+  "ticker": null,
+  "trigger": "scheduled"
+ },
+ "source": "investment_assistant.data.tally.Tally.row"
+}
