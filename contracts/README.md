@@ -146,3 +146,30 @@ HTTPS_PROXY=http://127.0.0.1:1082 .venv/bin/python -m scripts.contracts.export_y
 | `news.json` | `news.fetch_yfinance` + `normalize_yfinance` | `{"exported_at","news_count":20,"items":{代码:[{"title","url","publisher","published_at"}]}}` |
 
 财报日与资讯覆盖 10 只：`AAPL MSFT NVDA AMZN GOOGL META TSLA AVGO KO ARM`。这些数据随时间变化（复权价在分红后整段改写），所以导出后要尽快对照；全部股票取到才写文件，中途失败时旧文件原样保留。yfinance 的缓存写在仓库内被忽略的 `.local/yfinance-cache/`。
+
+## 写操作对照：`writes/`
+
+页面的 7 个写接口（成交、出入金、对账、作废、挂单确认、上调止损、取消计划）上 Python 与 Go 的对照。
+
+| 文件 | 内容 |
+| --- | --- |
+| `sequence.json` | **手工维护**的操作序列：`setup_sql`（种子之外要补的行）与 `steps`（`name`、`path`、`body`、`expect_status`，预览与重放另标 `kind`）。成功执行的步骤时间字段全部显式 |
+| `expected.json` | Python 跑完序列的结果（导出产物）：每步的状态码、响应体（`*_at` 抹平）和它改动过的表 |
+
+```mermaid
+flowchart LR
+  SEQ["writes/sequence.json"] --> EXP["write_parity export<br/>Python · 临时 schema"]
+  EXP --> EXPJ["writes/expected.json"]
+  EXPJ --> GO["go test<br/>TestWriteSequenceMatchesPython"]
+  SEQ --> GO
+  SEQ --> CMP["write_parity compare<br/>两个一次性库双跑"]
+```
+
+```bash
+.venv/bin/python -m scripts.contracts.write_parity export    # 改了序列或 Python 的写规则后重新导出
+.venv/bin/python -m scripts.contracts.write_parity compare   # 建 p12_parity_py / p12_parity_go，Python 与 portfolio 进程各跑一遍
+```
+
+- 表内容指六张写入表（`v3_trades`、`v3_cash_flows`、`v3_equity`、`v3_voids`、`v3_plans`、`v3_plan_events`）按 `id` 排序后逐行的 PostgreSQL JSON 文本，去掉 `id`、`created_at`、`updated_at`；`expected.json` 只记每步改动过的表。
+- 报错、预览和重放的步骤必须不改任何表，导出时与 Go 测试里都断言。
+- `compare` 只接受本机 55433 的一次性库地址（取 `INVESTMENT_ASSISTANT_TEST_DATABASE_URL`），需要 `go` 在 PATH 里且 8793 端口空闲；两个对照库结束时删除，同名库已存在时直接拒绝。任何差异以非 0 退出。

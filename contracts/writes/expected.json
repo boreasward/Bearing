@@ -1,0 +1,1743 @@
+{
+ "steps": [
+  {
+   "name": "cash_flow_preview",
+   "status": 200,
+   "body": {
+    "write": false,
+    "preview": "将记录入金 5000.5（生效 2026-11-04T15:00:00+00:00）。确认后写入。"
+   },
+   "changed": {}
+  },
+  {
+   "name": "cash_flow_deposit",
+   "status": 200,
+   "body": {
+    "id": 2,
+    "request_id": "w-cash",
+    "kind": "deposit",
+    "amount": "5000.50",
+    "effective_at": "<ts>",
+    "note": "入金",
+    "created_at": "<ts>"
+   },
+   "changed": {
+    "v3_cash_flows": [
+     "{\"kind\": \"opening\", \"note\": \"\", \"amount\": 100000.00, \"request_id\": \"seed-opening\", \"effective_at\": \"2026-10-01T14:00:00+00:00\"}",
+     "{\"kind\": \"deposit\", \"note\": \"入金\", \"amount\": 5000.50, \"request_id\": \"w-cash\", \"effective_at\": \"2026-11-04T15:00:00+00:00\"}"
+    ]
+   }
+  },
+  {
+   "name": "cash_flow_replay",
+   "status": 200,
+   "body": {
+    "id": 2,
+    "request_id": "w-cash",
+    "kind": "deposit",
+    "amount": "5000.50",
+    "effective_at": "<ts>",
+    "note": "入金",
+    "created_at": "<ts>"
+   },
+   "changed": {}
+  },
+  {
+   "name": "cash_flow_second_opening",
+   "status": 400,
+   "body": {
+    "error": "opening_exists",
+    "detail": "已有有效期初现金，要重记先作废旧的"
+   },
+   "changed": {}
+  },
+  {
+   "name": "void_cash_flow",
+   "status": 200,
+   "body": {
+    "void": {
+     "id": 1,
+     "request_id": "w-void-cash",
+     "kind": "cash_flow",
+     "target_id": 2,
+     "reason": "录错",
+     "created_at": "<ts>"
+    },
+    "plan": null
+   },
+   "changed": {
+    "v3_voids": [
+     "{\"kind\": \"cash_flow\", \"reason\": \"录错\", \"target_id\": 2, \"request_id\": \"w-void-cash\"}"
+    ]
+   }
+  },
+  {
+   "name": "void_already_voided",
+   "status": 400,
+   "body": {
+    "error": "already_voided",
+    "detail": "这条记录已被另一个请求作废"
+   },
+   "changed": {}
+  },
+  {
+   "name": "void_unknown_target",
+   "status": 404,
+   "body": {
+    "error": "unknown_target"
+   },
+   "changed": {}
+  },
+  {
+   "name": "cash_flow_adjustment",
+   "status": 200,
+   "body": {
+    "id": 4,
+    "request_id": "w-adjust",
+    "kind": "adjustment",
+    "amount": "-12.50",
+    "effective_at": "<ts>",
+    "note": "",
+    "created_at": "<ts>"
+   },
+   "changed": {
+    "v3_cash_flows": [
+     "{\"kind\": \"opening\", \"note\": \"\", \"amount\": 100000.00, \"request_id\": \"seed-opening\", \"effective_at\": \"2026-10-01T14:00:00+00:00\"}",
+     "{\"kind\": \"deposit\", \"note\": \"入金\", \"amount\": 5000.50, \"request_id\": \"w-cash\", \"effective_at\": \"2026-11-04T15:00:00+00:00\"}",
+     "{\"kind\": \"adjustment\", \"note\": \"\", \"amount\": -12.50, \"request_id\": \"w-adjust\", \"effective_at\": \"2026-11-04T14:30:00+00:00\"}"
+    ]
+   }
+  },
+  {
+   "name": "reconcile",
+   "status": 200,
+   "body": {
+    "id": 1,
+    "request_id": "w-equity",
+    "as_of": "2026-11-04",
+    "equity": "100200.00",
+    "note": "",
+    "created_at": "<ts>",
+    "reconciliation": {
+     "reported": "100200",
+     "computed": "100148.000000000000",
+     "difference": "52.000000000000"
+    }
+   },
+   "changed": {
+    "v3_equity": [
+     "{\"note\": \"\", \"as_of\": \"2026-11-04\", \"equity\": 100200.00, \"request_id\": \"w-equity\"}"
+    ]
+   }
+  },
+  {
+   "name": "reconcile_zero",
+   "status": 400,
+   "body": {
+    "error": "invalid_argument",
+    "detail": "equity 必须大于零"
+   },
+   "changed": {}
+  },
+  {
+   "name": "stop_order_wrong_price",
+   "status": 400,
+   "body": {
+    "error": "stop_mismatch",
+    "detail": "挂单价需等于当前止损 36.000000"
+   },
+   "changed": {}
+  },
+  {
+   "name": "stop_order",
+   "status": 200,
+   "body": {
+    "plan": {
+     "id": 1,
+     "session": "2026-10-27",
+     "ticker": "AAA",
+     "status": "open",
+     "kind": "planned",
+     "origin": "brief",
+     "entry_type": "zone_limit",
+     "entry_low": "38.500000",
+     "entry_high": "40.500000",
+     "stop": "36.000000",
+     "target1": "48.000000",
+     "initial_stop": "36.000000",
+     "atr": "2.000000",
+     "trailing": false,
+     "confirmed_stop_order": "36.000000",
+     "levels_source": "host",
+     "valid_from": "2026-10-28",
+     "valid_until": "2026-11-02",
+     "shares": null,
+     "sizing": {},
+     "warnings": [],
+     "thesis": "论点",
+     "invalidation": "作废条件",
+     "counter": "",
+     "refs": [],
+     "agent_session": "seed",
+     "start_session": "2026-10-28",
+     "reviewed_through": "2026-11-03",
+     "stop_hit_session": null,
+     "target_hit_session": null,
+     "sell_instruction": null,
+     "ended_session": null,
+     "end_reason": null,
+     "outcome": {},
+     "sell_quantity": null,
+     "stop_quantity_stale": false,
+     "target2": null,
+     "target3": null,
+     "target_sources": null,
+     "stage": 0,
+     "tranche_shares": null,
+     "signal_kinds": null,
+     "created_at": "<ts>",
+     "updated_at": "<ts>"
+    },
+    "event": {
+     "id": 1,
+     "plan_id": 1,
+     "session": "2026-11-04",
+     "event": "stop_order_confirmed",
+     "reason": "已确认挂单，价位 36，数量 301 股",
+     "before": {},
+     "after": {
+      "stop_quantity_stale": false,
+      "confirmed_stop_order": "36"
+     },
+     "source": "user",
+     "refs": [
+      "w-order"
+     ],
+     "created_at": "<ts>"
+    }
+   },
+   "changed": {
+    "v3_plans": [
+     "{\"atr\": 2.000000, \"kind\": \"planned\", \"refs\": [], \"stop\": 36.000000, \"stage\": 0, \"origin\": \"brief\", \"shares\": null, \"sizing\": {}, \"status\": \"open\", \"thesis\": \"论点\", \"ticker\": \"AAA\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-10-27\", \"target1\": 48.000000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 38.500000, \"end_reason\": null, \"entry_high\": 40.500000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-10-28\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-02\", \"initial_stop\": 36.000000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": null, \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": \"2026-10-28\", \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": \"2026-11-03\", \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": 36.000000, \"funded_by_rotation_id\": null}",
+     "{\"atr\": 2.000000, \"kind\": \"adopted\", \"refs\": [], \"stop\": 38.980000, \"stage\": 0, \"origin\": \"brief\", \"shares\": null, \"sizing\": {}, \"status\": \"open\", \"thesis\": \"论点\", \"ticker\": \"CCC\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-10-27\", \"target1\": 50.980000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 41.970000, \"end_reason\": null, \"entry_high\": 43.970000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-10-28\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-02\", \"initial_stop\": 38.980000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": null, \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": \"2026-10-28\", \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": \"2026-11-03\", \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}",
+     "{\"atr\": 2.000000, \"kind\": \"planned\", \"refs\": [], \"stop\": 96.000000, \"stage\": 0, \"origin\": \"brief\", \"shares\": null, \"sizing\": {}, \"status\": \"pending\", \"thesis\": \"论点\", \"ticker\": \"NVDA\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-11-03\", \"target1\": 108.000000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 99.000000, \"end_reason\": null, \"entry_high\": 101.000000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-10-28\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-09\", \"initial_stop\": 96.000000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": null, \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": null, \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": null, \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}",
+     "{\"atr\": 1.500000, \"kind\": \"planned\", \"refs\": [], \"stop\": 57.000000, \"stage\": 0, \"origin\": \"brief\", \"shares\": 10, \"sizing\": {}, \"status\": \"pending\", \"thesis\": \"论点\", \"ticker\": \"KO\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-11-03\", \"target1\": 70.000000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 60.000000, \"end_reason\": null, \"entry_high\": 62.000000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-11-04\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-10\", \"initial_stop\": 57.000000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": null, \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": null, \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": null, \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}"
+    ],
+    "v3_plan_events": [
+     "{\"refs\": [\"w-order\"], \"after\": {\"stop_quantity_stale\": false, \"confirmed_stop_order\": \"36\"}, \"event\": \"stop_order_confirmed\", \"before\": {}, \"reason\": \"已确认挂单，价位 36，数量 301 股\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}"
+    ]
+   }
+  },
+  {
+   "name": "raise_stop_lower",
+   "status": 400,
+   "body": {
+    "error": "stop_not_higher",
+    "detail": "止损只上调，不下调"
+   },
+   "changed": {}
+  },
+  {
+   "name": "raise_stop",
+   "status": 200,
+   "body": {
+    "plan": {
+     "id": 1,
+     "session": "2026-10-27",
+     "ticker": "AAA",
+     "status": "open",
+     "kind": "planned",
+     "origin": "brief",
+     "entry_type": "zone_limit",
+     "entry_low": "38.500000",
+     "entry_high": "40.500000",
+     "stop": "37.500000",
+     "target1": "48.000000",
+     "initial_stop": "36.000000",
+     "atr": "2.000000",
+     "trailing": false,
+     "confirmed_stop_order": "36.000000",
+     "levels_source": "host",
+     "valid_from": "2026-10-28",
+     "valid_until": "2026-11-02",
+     "shares": null,
+     "sizing": {},
+     "warnings": [],
+     "thesis": "论点",
+     "invalidation": "作废条件",
+     "counter": "",
+     "refs": [],
+     "agent_session": "seed",
+     "start_session": "2026-10-28",
+     "reviewed_through": "2026-11-03",
+     "stop_hit_session": null,
+     "target_hit_session": null,
+     "sell_instruction": null,
+     "ended_session": null,
+     "end_reason": null,
+     "outcome": {},
+     "sell_quantity": null,
+     "stop_quantity_stale": false,
+     "target2": null,
+     "target3": null,
+     "target_sources": null,
+     "stage": 0,
+     "tranche_shares": null,
+     "signal_kinds": null,
+     "created_at": "<ts>",
+     "updated_at": "<ts>"
+    },
+    "event": {
+     "id": 2,
+     "plan_id": 1,
+     "session": "2026-11-04",
+     "event": "stop_raised",
+     "reason": "用户上调止损 36.00 → 37.50",
+     "before": {
+      "stop": "36"
+     },
+     "after": {
+      "stop": "37.5"
+     },
+     "source": "user",
+     "refs": [
+      "w-raise"
+     ],
+     "created_at": "<ts>"
+    }
+   },
+   "changed": {
+    "v3_plans": [
+     "{\"atr\": 2.000000, \"kind\": \"planned\", \"refs\": [], \"stop\": 37.500000, \"stage\": 0, \"origin\": \"brief\", \"shares\": null, \"sizing\": {}, \"status\": \"open\", \"thesis\": \"论点\", \"ticker\": \"AAA\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-10-27\", \"target1\": 48.000000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 38.500000, \"end_reason\": null, \"entry_high\": 40.500000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-10-28\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-02\", \"initial_stop\": 36.000000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": null, \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": \"2026-10-28\", \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": \"2026-11-03\", \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": 36.000000, \"funded_by_rotation_id\": null}",
+     "{\"atr\": 2.000000, \"kind\": \"adopted\", \"refs\": [], \"stop\": 38.980000, \"stage\": 0, \"origin\": \"brief\", \"shares\": null, \"sizing\": {}, \"status\": \"open\", \"thesis\": \"论点\", \"ticker\": \"CCC\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-10-27\", \"target1\": 50.980000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 41.970000, \"end_reason\": null, \"entry_high\": 43.970000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-10-28\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-02\", \"initial_stop\": 38.980000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": null, \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": \"2026-10-28\", \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": \"2026-11-03\", \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}",
+     "{\"atr\": 2.000000, \"kind\": \"planned\", \"refs\": [], \"stop\": 96.000000, \"stage\": 0, \"origin\": \"brief\", \"shares\": null, \"sizing\": {}, \"status\": \"pending\", \"thesis\": \"论点\", \"ticker\": \"NVDA\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-11-03\", \"target1\": 108.000000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 99.000000, \"end_reason\": null, \"entry_high\": 101.000000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-10-28\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-09\", \"initial_stop\": 96.000000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": null, \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": null, \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": null, \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}",
+     "{\"atr\": 1.500000, \"kind\": \"planned\", \"refs\": [], \"stop\": 57.000000, \"stage\": 0, \"origin\": \"brief\", \"shares\": 10, \"sizing\": {}, \"status\": \"pending\", \"thesis\": \"论点\", \"ticker\": \"KO\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-11-03\", \"target1\": 70.000000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 60.000000, \"end_reason\": null, \"entry_high\": 62.000000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-11-04\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-10\", \"initial_stop\": 57.000000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": null, \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": null, \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": null, \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}"
+    ],
+    "v3_plan_events": [
+     "{\"refs\": [\"w-order\"], \"after\": {\"stop_quantity_stale\": false, \"confirmed_stop_order\": \"36\"}, \"event\": \"stop_order_confirmed\", \"before\": {}, \"reason\": \"已确认挂单，价位 36，数量 301 股\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-raise\"], \"after\": {\"stop\": \"37.5\"}, \"event\": \"stop_raised\", \"before\": {\"stop\": \"36\"}, \"reason\": \"用户上调止损 36.00 → 37.50\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}"
+    ]
+   }
+  },
+  {
+   "name": "cancel_open_plan",
+   "status": 400,
+   "body": {
+    "error": "not_pending"
+   },
+   "changed": {}
+  },
+  {
+   "name": "cancel_pending_plan",
+   "status": 200,
+   "body": {
+    "plan": {
+     "id": 4,
+     "session": "2026-11-03",
+     "ticker": "KO",
+     "status": "cancelled",
+     "kind": "planned",
+     "origin": "brief",
+     "entry_type": "zone_limit",
+     "entry_low": "60.000000",
+     "entry_high": "62.000000",
+     "stop": "57.000000",
+     "target1": "70.000000",
+     "initial_stop": "57.000000",
+     "atr": "1.500000",
+     "trailing": false,
+     "confirmed_stop_order": null,
+     "levels_source": "host",
+     "valid_from": "2026-11-04",
+     "valid_until": "2026-11-10",
+     "shares": 10,
+     "sizing": {},
+     "warnings": [],
+     "thesis": "论点",
+     "invalidation": "作废条件",
+     "counter": "",
+     "refs": [],
+     "agent_session": "seed",
+     "start_session": null,
+     "reviewed_through": null,
+     "stop_hit_session": null,
+     "target_hit_session": null,
+     "sell_instruction": null,
+     "ended_session": "2026-11-04",
+     "end_reason": "不等了",
+     "outcome": {},
+     "sell_quantity": null,
+     "stop_quantity_stale": false,
+     "target2": null,
+     "target3": null,
+     "target_sources": null,
+     "stage": 0,
+     "tranche_shares": null,
+     "signal_kinds": null,
+     "created_at": "<ts>",
+     "updated_at": "<ts>"
+    },
+    "event": {
+     "id": 3,
+     "plan_id": 4,
+     "session": "2026-11-04",
+     "event": "cancelled",
+     "reason": "不等了",
+     "before": {
+      "status": "pending"
+     },
+     "after": {
+      "status": "cancelled"
+     },
+     "source": "user",
+     "refs": [
+      "w-cancel"
+     ],
+     "created_at": "<ts>"
+    }
+   },
+   "changed": {
+    "v3_plans": [
+     "{\"atr\": 2.000000, \"kind\": \"planned\", \"refs\": [], \"stop\": 37.500000, \"stage\": 0, \"origin\": \"brief\", \"shares\": null, \"sizing\": {}, \"status\": \"open\", \"thesis\": \"论点\", \"ticker\": \"AAA\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-10-27\", \"target1\": 48.000000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 38.500000, \"end_reason\": null, \"entry_high\": 40.500000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-10-28\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-02\", \"initial_stop\": 36.000000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": null, \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": \"2026-10-28\", \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": \"2026-11-03\", \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": 36.000000, \"funded_by_rotation_id\": null}",
+     "{\"atr\": 2.000000, \"kind\": \"adopted\", \"refs\": [], \"stop\": 38.980000, \"stage\": 0, \"origin\": \"brief\", \"shares\": null, \"sizing\": {}, \"status\": \"open\", \"thesis\": \"论点\", \"ticker\": \"CCC\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-10-27\", \"target1\": 50.980000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 41.970000, \"end_reason\": null, \"entry_high\": 43.970000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-10-28\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-02\", \"initial_stop\": 38.980000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": null, \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": \"2026-10-28\", \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": \"2026-11-03\", \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}",
+     "{\"atr\": 2.000000, \"kind\": \"planned\", \"refs\": [], \"stop\": 96.000000, \"stage\": 0, \"origin\": \"brief\", \"shares\": null, \"sizing\": {}, \"status\": \"pending\", \"thesis\": \"论点\", \"ticker\": \"NVDA\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-11-03\", \"target1\": 108.000000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 99.000000, \"end_reason\": null, \"entry_high\": 101.000000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-10-28\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-09\", \"initial_stop\": 96.000000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": null, \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": null, \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": null, \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}",
+     "{\"atr\": 1.500000, \"kind\": \"planned\", \"refs\": [], \"stop\": 57.000000, \"stage\": 0, \"origin\": \"brief\", \"shares\": 10, \"sizing\": {}, \"status\": \"cancelled\", \"thesis\": \"论点\", \"ticker\": \"KO\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-11-03\", \"target1\": 70.000000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 60.000000, \"end_reason\": \"不等了\", \"entry_high\": 62.000000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-11-04\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-10\", \"initial_stop\": 57.000000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": \"2026-11-04\", \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": null, \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": null, \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}"
+    ],
+    "v3_plan_events": [
+     "{\"refs\": [\"w-order\"], \"after\": {\"stop_quantity_stale\": false, \"confirmed_stop_order\": \"36\"}, \"event\": \"stop_order_confirmed\", \"before\": {}, \"reason\": \"已确认挂单，价位 36，数量 301 股\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-raise\"], \"after\": {\"stop\": \"37.5\"}, \"event\": \"stop_raised\", \"before\": {\"stop\": \"36\"}, \"reason\": \"用户上调止损 36.00 → 37.50\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-cancel\"], \"after\": {\"status\": \"cancelled\"}, \"event\": \"cancelled\", \"before\": {\"status\": \"pending\"}, \"reason\": \"不等了\", \"source\": \"user\", \"plan_id\": 4, \"session\": \"2026-11-04\"}"
+    ]
+   }
+  },
+  {
+   "name": "trade_preview",
+   "status": 200,
+   "body": {
+    "write": false,
+    "preview": "将记录成交：NVDA 买入 5 股，价格 105，时间 2026-11-04T15:00:00+00:00。确认后写入。"
+   },
+   "changed": {}
+  },
+  {
+   "name": "trade_buy_pending",
+   "status": 200,
+   "body": {
+    "trade": {
+     "id": 3,
+     "request_id": "w-nvda-1",
+     "ticker": "NVDA",
+     "side": "buy",
+     "quantity": "5.000000",
+     "price": "105.000000",
+     "fee": "1.000000",
+     "executed_at": "<ts>",
+     "plan_id": 3,
+     "note": "追高",
+     "voided_at": null,
+     "created_at": "<ts>"
+    },
+    "plan": {
+     "id": 3,
+     "session": "2026-11-03",
+     "ticker": "NVDA",
+     "status": "open",
+     "kind": "planned",
+     "origin": "brief",
+     "entry_type": "zone_limit",
+     "entry_low": "99.000000",
+     "entry_high": "101.000000",
+     "stop": "96.000000",
+     "target1": "108.000000",
+     "initial_stop": "96.000000",
+     "atr": "2.000000",
+     "trailing": false,
+     "confirmed_stop_order": null,
+     "levels_source": "host",
+     "valid_from": "2026-10-28",
+     "valid_until": "2026-11-09",
+     "shares": null,
+     "sizing": {},
+     "warnings": [],
+     "thesis": "论点",
+     "invalidation": "作废条件",
+     "counter": "",
+     "refs": [],
+     "agent_session": "seed",
+     "start_session": "2026-11-04",
+     "reviewed_through": null,
+     "stop_hit_session": null,
+     "target_hit_session": null,
+     "sell_instruction": null,
+     "ended_session": null,
+     "end_reason": null,
+     "outcome": {},
+     "sell_quantity": null,
+     "stop_quantity_stale": false,
+     "target2": null,
+     "target3": null,
+     "target_sources": null,
+     "stage": 0,
+     "tranche_shares": null,
+     "signal_kinds": null,
+     "created_at": "<ts>",
+     "updated_at": "<ts>"
+    },
+    "stop_order": {
+     "price": "96.000000",
+     "quantity": "5.000000"
+    },
+    "outcome": null,
+    "over_cap": null,
+    "stop_order_quantity": null
+   },
+   "changed": {
+    "v3_trades": [
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"buy\", \"price\": 39.500000, \"ticker\": \"AAA\", \"plan_id\": null, \"quantity\": 301.000000, \"voided_at\": null, \"request_id\": \"seed-buy-AAA\", \"executed_at\": \"2026-10-28T15:00:00+00:00\"}",
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"buy\", \"price\": 42.970000, \"ticker\": \"CCC\", \"plan_id\": null, \"quantity\": 1000.000000, \"voided_at\": null, \"request_id\": \"seed-buy-CCC\", \"executed_at\": \"2026-10-28T15:00:00+00:00\"}",
+     "{\"fee\": 1.000000, \"note\": \"追高\", \"side\": \"buy\", \"price\": 105.000000, \"ticker\": \"NVDA\", \"plan_id\": 3, \"quantity\": 5.000000, \"voided_at\": null, \"request_id\": \"w-nvda-1\", \"executed_at\": \"2026-11-04T15:00:00+00:00\"}"
+    ],
+    "v3_plans": [
+     "{\"atr\": 2.000000, \"kind\": \"planned\", \"refs\": [], \"stop\": 37.500000, \"stage\": 0, \"origin\": \"brief\", \"shares\": null, \"sizing\": {}, \"status\": \"open\", \"thesis\": \"论点\", \"ticker\": \"AAA\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-10-27\", \"target1\": 48.000000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 38.500000, \"end_reason\": null, \"entry_high\": 40.500000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-10-28\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-02\", \"initial_stop\": 36.000000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": null, \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": \"2026-10-28\", \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": \"2026-11-03\", \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": 36.000000, \"funded_by_rotation_id\": null}",
+     "{\"atr\": 2.000000, \"kind\": \"adopted\", \"refs\": [], \"stop\": 38.980000, \"stage\": 0, \"origin\": \"brief\", \"shares\": null, \"sizing\": {}, \"status\": \"open\", \"thesis\": \"论点\", \"ticker\": \"CCC\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-10-27\", \"target1\": 50.980000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 41.970000, \"end_reason\": null, \"entry_high\": 43.970000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-10-28\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-02\", \"initial_stop\": 38.980000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": null, \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": \"2026-10-28\", \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": \"2026-11-03\", \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}",
+     "{\"atr\": 2.000000, \"kind\": \"planned\", \"refs\": [], \"stop\": 96.000000, \"stage\": 0, \"origin\": \"brief\", \"shares\": null, \"sizing\": {}, \"status\": \"open\", \"thesis\": \"论点\", \"ticker\": \"NVDA\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-11-03\", \"target1\": 108.000000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 99.000000, \"end_reason\": null, \"entry_high\": 101.000000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-10-28\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-09\", \"initial_stop\": 96.000000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": null, \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": \"2026-11-04\", \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": null, \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}",
+     "{\"atr\": 1.500000, \"kind\": \"planned\", \"refs\": [], \"stop\": 57.000000, \"stage\": 0, \"origin\": \"brief\", \"shares\": 10, \"sizing\": {}, \"status\": \"cancelled\", \"thesis\": \"论点\", \"ticker\": \"KO\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-11-03\", \"target1\": 70.000000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 60.000000, \"end_reason\": \"不等了\", \"entry_high\": 62.000000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-11-04\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-10\", \"initial_stop\": 57.000000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": \"2026-11-04\", \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": null, \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": null, \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}"
+    ],
+    "v3_plan_events": [
+     "{\"refs\": [\"w-order\"], \"after\": {\"stop_quantity_stale\": false, \"confirmed_stop_order\": \"36\"}, \"event\": \"stop_order_confirmed\", \"before\": {}, \"reason\": \"已确认挂单，价位 36，数量 301 股\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-raise\"], \"after\": {\"stop\": \"37.5\"}, \"event\": \"stop_raised\", \"before\": {\"stop\": \"36\"}, \"reason\": \"用户上调止损 36.00 → 37.50\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-cancel\"], \"after\": {\"status\": \"cancelled\"}, \"event\": \"cancelled\", \"before\": {\"status\": \"pending\"}, \"reason\": \"不等了\", \"source\": \"user\", \"plan_id\": 4, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-nvda-1\"], \"after\": {\"status\": \"open\"}, \"event\": \"bought\", \"before\": {\"status\": \"pending\"}, \"reason\": \"买入 5.000000 股 @ 105.000000\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-nvda-1\"], \"after\": {}, \"event\": \"deviation\", \"before\": {}, \"reason\": \"成交价 105.000000 不在入场区间 99.000000–101.000000\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}"
+    ]
+   }
+  },
+  {
+   "name": "trade_buy_replay",
+   "status": 200,
+   "body": {
+    "trade": {
+     "id": 3,
+     "request_id": "w-nvda-1",
+     "ticker": "NVDA",
+     "side": "buy",
+     "quantity": "5.000000",
+     "price": "105.000000",
+     "fee": "1.000000",
+     "executed_at": "<ts>",
+     "plan_id": 3,
+     "note": "追高",
+     "voided_at": null,
+     "created_at": "<ts>"
+    },
+    "plan": {
+     "id": 3,
+     "session": "2026-11-03",
+     "ticker": "NVDA",
+     "status": "open",
+     "kind": "planned",
+     "origin": "brief",
+     "entry_type": "zone_limit",
+     "entry_low": "99.000000",
+     "entry_high": "101.000000",
+     "stop": "96.000000",
+     "target1": "108.000000",
+     "initial_stop": "96.000000",
+     "atr": "2.000000",
+     "trailing": false,
+     "confirmed_stop_order": null,
+     "levels_source": "host",
+     "valid_from": "2026-10-28",
+     "valid_until": "2026-11-09",
+     "shares": null,
+     "sizing": {},
+     "warnings": [],
+     "thesis": "论点",
+     "invalidation": "作废条件",
+     "counter": "",
+     "refs": [],
+     "agent_session": "seed",
+     "start_session": "2026-11-04",
+     "reviewed_through": null,
+     "stop_hit_session": null,
+     "target_hit_session": null,
+     "sell_instruction": null,
+     "ended_session": null,
+     "end_reason": null,
+     "outcome": {},
+     "sell_quantity": null,
+     "stop_quantity_stale": false,
+     "target2": null,
+     "target3": null,
+     "target_sources": null,
+     "stage": 0,
+     "tranche_shares": null,
+     "signal_kinds": null,
+     "created_at": "<ts>",
+     "updated_at": "<ts>"
+    },
+    "stop_order": {
+     "price": "96.000000",
+     "quantity": "5.000000"
+    },
+    "outcome": null,
+    "over_cap": null,
+    "stop_order_quantity": null
+   },
+   "changed": {}
+  },
+  {
+   "name": "trade_add_over_cap",
+   "status": 200,
+   "body": {
+    "trade": {
+     "id": 4,
+     "request_id": "w-nvda-2",
+     "ticker": "NVDA",
+     "side": "buy",
+     "quantity": "300.000000",
+     "price": "100.000000",
+     "fee": "0.000000",
+     "executed_at": "<ts>",
+     "plan_id": null,
+     "note": "",
+     "voided_at": null,
+     "created_at": "<ts>"
+    },
+    "plan": {
+     "id": 3,
+     "session": "2026-11-03",
+     "ticker": "NVDA",
+     "status": "open",
+     "kind": "planned",
+     "origin": "brief",
+     "entry_type": "zone_limit",
+     "entry_low": "99.000000",
+     "entry_high": "101.000000",
+     "stop": "96.000000",
+     "target1": "108.000000",
+     "initial_stop": "96.000000",
+     "atr": "2.000000",
+     "trailing": false,
+     "confirmed_stop_order": null,
+     "levels_source": "host",
+     "valid_from": "2026-10-28",
+     "valid_until": "2026-11-09",
+     "shares": null,
+     "sizing": {},
+     "warnings": [],
+     "thesis": "论点",
+     "invalidation": "作废条件",
+     "counter": "",
+     "refs": [],
+     "agent_session": "seed",
+     "start_session": "2026-11-04",
+     "reviewed_through": null,
+     "stop_hit_session": null,
+     "target_hit_session": null,
+     "sell_instruction": null,
+     "ended_session": null,
+     "end_reason": null,
+     "outcome": {},
+     "sell_quantity": null,
+     "stop_quantity_stale": false,
+     "target2": null,
+     "target3": null,
+     "target_sources": null,
+     "stage": 0,
+     "tranche_shares": null,
+     "signal_kinds": null,
+     "created_at": "<ts>",
+     "updated_at": "<ts>"
+    },
+    "stop_order": {
+     "price": "96.000000",
+     "quantity": "305.000000"
+    },
+    "outcome": null,
+    "over_cap": {
+     "pct": "1.2212",
+     "cap": "0.8"
+    },
+    "stop_order_quantity": null
+   },
+   "changed": {
+    "v3_trades": [
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"buy\", \"price\": 39.500000, \"ticker\": \"AAA\", \"plan_id\": null, \"quantity\": 301.000000, \"voided_at\": null, \"request_id\": \"seed-buy-AAA\", \"executed_at\": \"2026-10-28T15:00:00+00:00\"}",
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"buy\", \"price\": 42.970000, \"ticker\": \"CCC\", \"plan_id\": null, \"quantity\": 1000.000000, \"voided_at\": null, \"request_id\": \"seed-buy-CCC\", \"executed_at\": \"2026-10-28T15:00:00+00:00\"}",
+     "{\"fee\": 1.000000, \"note\": \"追高\", \"side\": \"buy\", \"price\": 105.000000, \"ticker\": \"NVDA\", \"plan_id\": 3, \"quantity\": 5.000000, \"voided_at\": null, \"request_id\": \"w-nvda-1\", \"executed_at\": \"2026-11-04T15:00:00+00:00\"}",
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"buy\", \"price\": 100.000000, \"ticker\": \"NVDA\", \"plan_id\": null, \"quantity\": 300.000000, \"voided_at\": null, \"request_id\": \"w-nvda-2\", \"executed_at\": \"2026-11-04T16:00:00+00:00\"}"
+    ],
+    "v3_plan_events": [
+     "{\"refs\": [\"w-order\"], \"after\": {\"stop_quantity_stale\": false, \"confirmed_stop_order\": \"36\"}, \"event\": \"stop_order_confirmed\", \"before\": {}, \"reason\": \"已确认挂单，价位 36，数量 301 股\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-raise\"], \"after\": {\"stop\": \"37.5\"}, \"event\": \"stop_raised\", \"before\": {\"stop\": \"36\"}, \"reason\": \"用户上调止损 36.00 → 37.50\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-cancel\"], \"after\": {\"status\": \"cancelled\"}, \"event\": \"cancelled\", \"before\": {\"status\": \"pending\"}, \"reason\": \"不等了\", \"source\": \"user\", \"plan_id\": 4, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-nvda-1\"], \"after\": {\"status\": \"open\"}, \"event\": \"bought\", \"before\": {\"status\": \"pending\"}, \"reason\": \"买入 5.000000 股 @ 105.000000\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-nvda-1\"], \"after\": {}, \"event\": \"deviation\", \"before\": {}, \"reason\": \"成交价 105.000000 不在入场区间 99.000000–101.000000\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-nvda-2\"], \"after\": {}, \"event\": \"added\", \"before\": {}, \"reason\": \"加仓 300.000000 股 @ 100.000000\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-nvda-2\"], \"after\": {\"cap\": \"0.8\", \"exposure_pct\": \"1.2212\"}, \"event\": \"deviation\", \"before\": {}, \"reason\": \"买入后仓位占比 122.1%，高于上限 80%\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}"
+    ]
+   }
+  },
+  {
+   "name": "trade_sell_not_held",
+   "status": 400,
+   "body": {
+    "error": "position_invalid",
+    "detail": "sell None exceeds the open position"
+   },
+   "changed": {}
+  },
+  {
+   "name": "trade_partial_sell",
+   "status": 200,
+   "body": {
+    "trade": {
+     "id": 5,
+     "request_id": "w-aaa-1",
+     "ticker": "AAA",
+     "side": "sell",
+     "quantity": "40.000000",
+     "price": "45.000000",
+     "fee": "0.000000",
+     "executed_at": "<ts>",
+     "plan_id": null,
+     "note": "",
+     "voided_at": null,
+     "created_at": "<ts>"
+    },
+    "plan": {
+     "id": 1,
+     "session": "2026-10-27",
+     "ticker": "AAA",
+     "status": "open",
+     "kind": "planned",
+     "origin": "brief",
+     "entry_type": "zone_limit",
+     "entry_low": "38.500000",
+     "entry_high": "40.500000",
+     "stop": "37.500000",
+     "target1": "48.000000",
+     "initial_stop": "36.000000",
+     "atr": "2.000000",
+     "trailing": false,
+     "confirmed_stop_order": "36.000000",
+     "levels_source": "host",
+     "valid_from": "2026-10-28",
+     "valid_until": "2026-11-02",
+     "shares": null,
+     "sizing": {},
+     "warnings": [],
+     "thesis": "论点",
+     "invalidation": "作废条件",
+     "counter": "",
+     "refs": [],
+     "agent_session": "seed",
+     "start_session": "2026-10-28",
+     "reviewed_through": "2026-11-03",
+     "stop_hit_session": null,
+     "target_hit_session": null,
+     "sell_instruction": null,
+     "ended_session": null,
+     "end_reason": null,
+     "outcome": {},
+     "sell_quantity": null,
+     "stop_quantity_stale": true,
+     "target2": null,
+     "target3": null,
+     "target_sources": null,
+     "stage": 0,
+     "tranche_shares": null,
+     "signal_kinds": null,
+     "created_at": "<ts>",
+     "updated_at": "<ts>"
+    },
+    "stop_order": null,
+    "outcome": null,
+    "over_cap": null,
+    "stop_order_quantity": "261.000000"
+   },
+   "changed": {
+    "v3_trades": [
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"buy\", \"price\": 39.500000, \"ticker\": \"AAA\", \"plan_id\": null, \"quantity\": 301.000000, \"voided_at\": null, \"request_id\": \"seed-buy-AAA\", \"executed_at\": \"2026-10-28T15:00:00+00:00\"}",
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"buy\", \"price\": 42.970000, \"ticker\": \"CCC\", \"plan_id\": null, \"quantity\": 1000.000000, \"voided_at\": null, \"request_id\": \"seed-buy-CCC\", \"executed_at\": \"2026-10-28T15:00:00+00:00\"}",
+     "{\"fee\": 1.000000, \"note\": \"追高\", \"side\": \"buy\", \"price\": 105.000000, \"ticker\": \"NVDA\", \"plan_id\": 3, \"quantity\": 5.000000, \"voided_at\": null, \"request_id\": \"w-nvda-1\", \"executed_at\": \"2026-11-04T15:00:00+00:00\"}",
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"buy\", \"price\": 100.000000, \"ticker\": \"NVDA\", \"plan_id\": null, \"quantity\": 300.000000, \"voided_at\": null, \"request_id\": \"w-nvda-2\", \"executed_at\": \"2026-11-04T16:00:00+00:00\"}",
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"sell\", \"price\": 45.000000, \"ticker\": \"AAA\", \"plan_id\": null, \"quantity\": 40.000000, \"voided_at\": null, \"request_id\": \"w-aaa-1\", \"executed_at\": \"2026-11-04T15:00:00+00:00\"}"
+    ],
+    "v3_plans": [
+     "{\"atr\": 2.000000, \"kind\": \"planned\", \"refs\": [], \"stop\": 37.500000, \"stage\": 0, \"origin\": \"brief\", \"shares\": null, \"sizing\": {}, \"status\": \"open\", \"thesis\": \"论点\", \"ticker\": \"AAA\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-10-27\", \"target1\": 48.000000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 38.500000, \"end_reason\": null, \"entry_high\": 40.500000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-10-28\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-02\", \"initial_stop\": 36.000000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": null, \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": \"2026-10-28\", \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": \"2026-11-03\", \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": true, \"confirmed_stop_order\": 36.000000, \"funded_by_rotation_id\": null}",
+     "{\"atr\": 2.000000, \"kind\": \"adopted\", \"refs\": [], \"stop\": 38.980000, \"stage\": 0, \"origin\": \"brief\", \"shares\": null, \"sizing\": {}, \"status\": \"open\", \"thesis\": \"论点\", \"ticker\": \"CCC\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-10-27\", \"target1\": 50.980000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 41.970000, \"end_reason\": null, \"entry_high\": 43.970000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-10-28\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-02\", \"initial_stop\": 38.980000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": null, \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": \"2026-10-28\", \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": \"2026-11-03\", \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}",
+     "{\"atr\": 2.000000, \"kind\": \"planned\", \"refs\": [], \"stop\": 96.000000, \"stage\": 0, \"origin\": \"brief\", \"shares\": null, \"sizing\": {}, \"status\": \"open\", \"thesis\": \"论点\", \"ticker\": \"NVDA\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-11-03\", \"target1\": 108.000000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 99.000000, \"end_reason\": null, \"entry_high\": 101.000000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-10-28\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-09\", \"initial_stop\": 96.000000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": null, \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": \"2026-11-04\", \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": null, \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}",
+     "{\"atr\": 1.500000, \"kind\": \"planned\", \"refs\": [], \"stop\": 57.000000, \"stage\": 0, \"origin\": \"brief\", \"shares\": 10, \"sizing\": {}, \"status\": \"cancelled\", \"thesis\": \"论点\", \"ticker\": \"KO\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-11-03\", \"target1\": 70.000000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 60.000000, \"end_reason\": \"不等了\", \"entry_high\": 62.000000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-11-04\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-10\", \"initial_stop\": 57.000000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": \"2026-11-04\", \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": null, \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": null, \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}"
+    ],
+    "v3_plan_events": [
+     "{\"refs\": [\"w-order\"], \"after\": {\"stop_quantity_stale\": false, \"confirmed_stop_order\": \"36\"}, \"event\": \"stop_order_confirmed\", \"before\": {}, \"reason\": \"已确认挂单，价位 36，数量 301 股\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-raise\"], \"after\": {\"stop\": \"37.5\"}, \"event\": \"stop_raised\", \"before\": {\"stop\": \"36\"}, \"reason\": \"用户上调止损 36.00 → 37.50\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-cancel\"], \"after\": {\"status\": \"cancelled\"}, \"event\": \"cancelled\", \"before\": {\"status\": \"pending\"}, \"reason\": \"不等了\", \"source\": \"user\", \"plan_id\": 4, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-nvda-1\"], \"after\": {\"status\": \"open\"}, \"event\": \"bought\", \"before\": {\"status\": \"pending\"}, \"reason\": \"买入 5.000000 股 @ 105.000000\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-nvda-1\"], \"after\": {}, \"event\": \"deviation\", \"before\": {}, \"reason\": \"成交价 105.000000 不在入场区间 99.000000–101.000000\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-nvda-2\"], \"after\": {}, \"event\": \"added\", \"before\": {}, \"reason\": \"加仓 300.000000 股 @ 100.000000\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-nvda-2\"], \"after\": {\"cap\": \"0.8\", \"exposure_pct\": \"1.2212\"}, \"event\": \"deviation\", \"before\": {}, \"reason\": \"买入后仓位占比 122.1%，高于上限 80%\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-aaa-1\"], \"after\": {}, \"event\": \"sold\", \"before\": {}, \"reason\": \"卖出 40.000000 股 @ 45.000000\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-aaa-1\"], \"after\": {\"quantity\": \"261\", \"stop_quantity_stale\": true}, \"event\": \"stop_quantity_stale\", \"before\": {}, \"reason\": \"止损单数量需改为 261 股\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}"
+    ]
+   }
+  },
+  {
+   "name": "trade_sell_out",
+   "status": 200,
+   "body": {
+    "trade": {
+     "id": 6,
+     "request_id": "w-aaa-2",
+     "ticker": "AAA",
+     "side": "sell",
+     "quantity": "261.000000",
+     "price": "44.500000",
+     "fee": "2.500000",
+     "executed_at": "<ts>",
+     "plan_id": null,
+     "note": "",
+     "voided_at": null,
+     "created_at": "<ts>"
+    },
+    "plan": {
+     "id": 1,
+     "session": "2026-10-27",
+     "ticker": "AAA",
+     "status": "closed",
+     "kind": "planned",
+     "origin": "brief",
+     "entry_type": "zone_limit",
+     "entry_low": "38.500000",
+     "entry_high": "40.500000",
+     "stop": "37.500000",
+     "target1": "48.000000",
+     "initial_stop": "36.000000",
+     "atr": "2.000000",
+     "trailing": false,
+     "confirmed_stop_order": "36.000000",
+     "levels_source": "host",
+     "valid_from": "2026-10-28",
+     "valid_until": "2026-11-02",
+     "shares": null,
+     "sizing": {},
+     "warnings": [],
+     "thesis": "论点",
+     "invalidation": "作废条件",
+     "counter": "",
+     "refs": [],
+     "agent_session": "seed",
+     "start_session": "2026-10-28",
+     "reviewed_through": "2026-11-03",
+     "stop_hit_session": null,
+     "target_hit_session": null,
+     "sell_instruction": null,
+     "ended_session": "2026-11-04",
+     "end_reason": "用户自行卖出",
+     "outcome": {
+      "r_text": null,
+      "r_multiple": "1.45",
+      "exit_reason": "manual",
+      "realized_pct": "0.1280541654400942007653812187",
+      "realized_pnl": "1522.5",
+      "entry_in_zone": true,
+      "stop_delay_sessions": null
+     },
+     "sell_quantity": null,
+     "stop_quantity_stale": true,
+     "target2": null,
+     "target3": null,
+     "target_sources": null,
+     "stage": 0,
+     "tranche_shares": null,
+     "signal_kinds": null,
+     "created_at": "<ts>",
+     "updated_at": "<ts>"
+    },
+    "stop_order": null,
+    "outcome": {
+     "realized_pnl": "1522.500000000000",
+     "realized_pct": "0.1280541654400942007653812187",
+     "r_multiple": "1.45",
+     "r_text": null,
+     "exit_reason": "manual",
+     "stop_delay_sessions": null,
+     "entry_in_zone": true
+    },
+    "over_cap": null,
+    "stop_order_quantity": null
+   },
+   "changed": {
+    "v3_trades": [
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"buy\", \"price\": 39.500000, \"ticker\": \"AAA\", \"plan_id\": null, \"quantity\": 301.000000, \"voided_at\": null, \"request_id\": \"seed-buy-AAA\", \"executed_at\": \"2026-10-28T15:00:00+00:00\"}",
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"buy\", \"price\": 42.970000, \"ticker\": \"CCC\", \"plan_id\": null, \"quantity\": 1000.000000, \"voided_at\": null, \"request_id\": \"seed-buy-CCC\", \"executed_at\": \"2026-10-28T15:00:00+00:00\"}",
+     "{\"fee\": 1.000000, \"note\": \"追高\", \"side\": \"buy\", \"price\": 105.000000, \"ticker\": \"NVDA\", \"plan_id\": 3, \"quantity\": 5.000000, \"voided_at\": null, \"request_id\": \"w-nvda-1\", \"executed_at\": \"2026-11-04T15:00:00+00:00\"}",
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"buy\", \"price\": 100.000000, \"ticker\": \"NVDA\", \"plan_id\": null, \"quantity\": 300.000000, \"voided_at\": null, \"request_id\": \"w-nvda-2\", \"executed_at\": \"2026-11-04T16:00:00+00:00\"}",
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"sell\", \"price\": 45.000000, \"ticker\": \"AAA\", \"plan_id\": null, \"quantity\": 40.000000, \"voided_at\": null, \"request_id\": \"w-aaa-1\", \"executed_at\": \"2026-11-04T15:00:00+00:00\"}",
+     "{\"fee\": 2.500000, \"note\": \"\", \"side\": \"sell\", \"price\": 44.500000, \"ticker\": \"AAA\", \"plan_id\": null, \"quantity\": 261.000000, \"voided_at\": null, \"request_id\": \"w-aaa-2\", \"executed_at\": \"2026-11-04T15:00:00+00:00\"}"
+    ],
+    "v3_plans": [
+     "{\"atr\": 2.000000, \"kind\": \"planned\", \"refs\": [], \"stop\": 37.500000, \"stage\": 0, \"origin\": \"brief\", \"shares\": null, \"sizing\": {}, \"status\": \"closed\", \"thesis\": \"论点\", \"ticker\": \"AAA\", \"counter\": \"\", \"outcome\": {\"r_text\": null, \"r_multiple\": \"1.45\", \"exit_reason\": \"manual\", \"realized_pct\": \"0.1280541654400942007653812187\", \"realized_pnl\": \"1522.5\", \"entry_in_zone\": true, \"stop_delay_sessions\": null}, \"session\": \"2026-10-27\", \"target1\": 48.000000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 38.500000, \"end_reason\": \"用户自行卖出\", \"entry_high\": 40.500000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-10-28\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-02\", \"initial_stop\": 36.000000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": \"2026-11-04\", \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": \"2026-10-28\", \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": \"2026-11-03\", \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": true, \"confirmed_stop_order\": 36.000000, \"funded_by_rotation_id\": null}",
+     "{\"atr\": 2.000000, \"kind\": \"adopted\", \"refs\": [], \"stop\": 38.980000, \"stage\": 0, \"origin\": \"brief\", \"shares\": null, \"sizing\": {}, \"status\": \"open\", \"thesis\": \"论点\", \"ticker\": \"CCC\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-10-27\", \"target1\": 50.980000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 41.970000, \"end_reason\": null, \"entry_high\": 43.970000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-10-28\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-02\", \"initial_stop\": 38.980000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": null, \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": \"2026-10-28\", \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": \"2026-11-03\", \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}",
+     "{\"atr\": 2.000000, \"kind\": \"planned\", \"refs\": [], \"stop\": 96.000000, \"stage\": 0, \"origin\": \"brief\", \"shares\": null, \"sizing\": {}, \"status\": \"open\", \"thesis\": \"论点\", \"ticker\": \"NVDA\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-11-03\", \"target1\": 108.000000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 99.000000, \"end_reason\": null, \"entry_high\": 101.000000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-10-28\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-09\", \"initial_stop\": 96.000000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": null, \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": \"2026-11-04\", \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": null, \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}",
+     "{\"atr\": 1.500000, \"kind\": \"planned\", \"refs\": [], \"stop\": 57.000000, \"stage\": 0, \"origin\": \"brief\", \"shares\": 10, \"sizing\": {}, \"status\": \"cancelled\", \"thesis\": \"论点\", \"ticker\": \"KO\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-11-03\", \"target1\": 70.000000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 60.000000, \"end_reason\": \"不等了\", \"entry_high\": 62.000000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-11-04\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-10\", \"initial_stop\": 57.000000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": \"2026-11-04\", \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": null, \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": null, \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}"
+    ],
+    "v3_plan_events": [
+     "{\"refs\": [\"w-order\"], \"after\": {\"stop_quantity_stale\": false, \"confirmed_stop_order\": \"36\"}, \"event\": \"stop_order_confirmed\", \"before\": {}, \"reason\": \"已确认挂单，价位 36，数量 301 股\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-raise\"], \"after\": {\"stop\": \"37.5\"}, \"event\": \"stop_raised\", \"before\": {\"stop\": \"36\"}, \"reason\": \"用户上调止损 36.00 → 37.50\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-cancel\"], \"after\": {\"status\": \"cancelled\"}, \"event\": \"cancelled\", \"before\": {\"status\": \"pending\"}, \"reason\": \"不等了\", \"source\": \"user\", \"plan_id\": 4, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-nvda-1\"], \"after\": {\"status\": \"open\"}, \"event\": \"bought\", \"before\": {\"status\": \"pending\"}, \"reason\": \"买入 5.000000 股 @ 105.000000\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-nvda-1\"], \"after\": {}, \"event\": \"deviation\", \"before\": {}, \"reason\": \"成交价 105.000000 不在入场区间 99.000000–101.000000\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-nvda-2\"], \"after\": {}, \"event\": \"added\", \"before\": {}, \"reason\": \"加仓 300.000000 股 @ 100.000000\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-nvda-2\"], \"after\": {\"cap\": \"0.8\", \"exposure_pct\": \"1.2212\"}, \"event\": \"deviation\", \"before\": {}, \"reason\": \"买入后仓位占比 122.1%，高于上限 80%\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-aaa-1\"], \"after\": {}, \"event\": \"sold\", \"before\": {}, \"reason\": \"卖出 40.000000 股 @ 45.000000\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-aaa-1\"], \"after\": {\"quantity\": \"261\", \"stop_quantity_stale\": true}, \"event\": \"stop_quantity_stale\", \"before\": {}, \"reason\": \"止损单数量需改为 261 股\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-aaa-2\"], \"after\": {}, \"event\": \"sold\", \"before\": {}, \"reason\": \"卖出 261.000000 股 @ 44.500000\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-aaa-2\"], \"after\": {\"status\": \"closed\"}, \"event\": \"closed\", \"before\": {\"status\": \"open\"}, \"reason\": \"已平仓：用户自行卖出\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}"
+    ]
+   }
+  },
+  {
+   "name": "trade_adopt",
+   "status": 200,
+   "body": {
+    "trade": {
+     "id": 7,
+     "request_id": "w-msft-1",
+     "ticker": "MSFT",
+     "side": "buy",
+     "quantity": "10.000000",
+     "price": "151.000000",
+     "fee": "0.000000",
+     "executed_at": "<ts>",
+     "plan_id": null,
+     "note": "",
+     "voided_at": null,
+     "created_at": "<ts>"
+    },
+    "plan": {
+     "id": 5,
+     "session": "2026-11-04",
+     "ticker": "MSFT",
+     "status": "open",
+     "kind": "adopted",
+     "origin": "host",
+     "entry_type": "next_open",
+     "entry_low": "149.330000",
+     "entry_high": "151.680000",
+     "stop": "145.800000",
+     "target1": "161.400000",
+     "initial_stop": "145.800000",
+     "atr": "2.350000",
+     "trailing": false,
+     "confirmed_stop_order": null,
+     "levels_source": "host",
+     "valid_from": "2026-11-05",
+     "valid_until": "2026-11-11",
+     "shares": null,
+     "sizing": {},
+     "warnings": [],
+     "thesis": "补录持仓，没有入场论点",
+     "invalidation": "",
+     "counter": "",
+     "refs": [],
+     "agent_session": "web",
+     "start_session": "2026-11-04",
+     "reviewed_through": null,
+     "stop_hit_session": null,
+     "target_hit_session": null,
+     "sell_instruction": null,
+     "ended_session": null,
+     "end_reason": null,
+     "outcome": {},
+     "sell_quantity": null,
+     "stop_quantity_stale": false,
+     "target2": "166.60",
+     "target3": "171.80",
+     "target_sources": [
+      "风险的 2 倍",
+      "风险的 3 倍",
+      "风险的 4 倍"
+     ],
+     "stage": 0,
+     "tranche_shares": null,
+     "signal_kinds": null,
+     "created_at": "<ts>",
+     "updated_at": "<ts>"
+    },
+    "stop_order": {
+     "price": "145.800000",
+     "quantity": "10.000000"
+    },
+    "outcome": null,
+    "over_cap": null,
+    "stop_order_quantity": null
+   },
+   "changed": {
+    "v3_trades": [
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"buy\", \"price\": 39.500000, \"ticker\": \"AAA\", \"plan_id\": null, \"quantity\": 301.000000, \"voided_at\": null, \"request_id\": \"seed-buy-AAA\", \"executed_at\": \"2026-10-28T15:00:00+00:00\"}",
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"buy\", \"price\": 42.970000, \"ticker\": \"CCC\", \"plan_id\": null, \"quantity\": 1000.000000, \"voided_at\": null, \"request_id\": \"seed-buy-CCC\", \"executed_at\": \"2026-10-28T15:00:00+00:00\"}",
+     "{\"fee\": 1.000000, \"note\": \"追高\", \"side\": \"buy\", \"price\": 105.000000, \"ticker\": \"NVDA\", \"plan_id\": 3, \"quantity\": 5.000000, \"voided_at\": null, \"request_id\": \"w-nvda-1\", \"executed_at\": \"2026-11-04T15:00:00+00:00\"}",
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"buy\", \"price\": 100.000000, \"ticker\": \"NVDA\", \"plan_id\": null, \"quantity\": 300.000000, \"voided_at\": null, \"request_id\": \"w-nvda-2\", \"executed_at\": \"2026-11-04T16:00:00+00:00\"}",
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"sell\", \"price\": 45.000000, \"ticker\": \"AAA\", \"plan_id\": null, \"quantity\": 40.000000, \"voided_at\": null, \"request_id\": \"w-aaa-1\", \"executed_at\": \"2026-11-04T15:00:00+00:00\"}",
+     "{\"fee\": 2.500000, \"note\": \"\", \"side\": \"sell\", \"price\": 44.500000, \"ticker\": \"AAA\", \"plan_id\": null, \"quantity\": 261.000000, \"voided_at\": null, \"request_id\": \"w-aaa-2\", \"executed_at\": \"2026-11-04T15:00:00+00:00\"}",
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"buy\", \"price\": 151.000000, \"ticker\": \"MSFT\", \"plan_id\": null, \"quantity\": 10.000000, \"voided_at\": null, \"request_id\": \"w-msft-1\", \"executed_at\": \"2026-11-04T15:00:00+00:00\"}"
+    ],
+    "v3_plans": [
+     "{\"atr\": 2.000000, \"kind\": \"planned\", \"refs\": [], \"stop\": 37.500000, \"stage\": 0, \"origin\": \"brief\", \"shares\": null, \"sizing\": {}, \"status\": \"closed\", \"thesis\": \"论点\", \"ticker\": \"AAA\", \"counter\": \"\", \"outcome\": {\"r_text\": null, \"r_multiple\": \"1.45\", \"exit_reason\": \"manual\", \"realized_pct\": \"0.1280541654400942007653812187\", \"realized_pnl\": \"1522.5\", \"entry_in_zone\": true, \"stop_delay_sessions\": null}, \"session\": \"2026-10-27\", \"target1\": 48.000000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 38.500000, \"end_reason\": \"用户自行卖出\", \"entry_high\": 40.500000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-10-28\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-02\", \"initial_stop\": 36.000000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": \"2026-11-04\", \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": \"2026-10-28\", \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": \"2026-11-03\", \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": true, \"confirmed_stop_order\": 36.000000, \"funded_by_rotation_id\": null}",
+     "{\"atr\": 2.000000, \"kind\": \"adopted\", \"refs\": [], \"stop\": 38.980000, \"stage\": 0, \"origin\": \"brief\", \"shares\": null, \"sizing\": {}, \"status\": \"open\", \"thesis\": \"论点\", \"ticker\": \"CCC\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-10-27\", \"target1\": 50.980000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 41.970000, \"end_reason\": null, \"entry_high\": 43.970000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-10-28\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-02\", \"initial_stop\": 38.980000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": null, \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": \"2026-10-28\", \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": \"2026-11-03\", \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}",
+     "{\"atr\": 2.000000, \"kind\": \"planned\", \"refs\": [], \"stop\": 96.000000, \"stage\": 0, \"origin\": \"brief\", \"shares\": null, \"sizing\": {}, \"status\": \"open\", \"thesis\": \"论点\", \"ticker\": \"NVDA\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-11-03\", \"target1\": 108.000000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 99.000000, \"end_reason\": null, \"entry_high\": 101.000000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-10-28\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-09\", \"initial_stop\": 96.000000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": null, \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": \"2026-11-04\", \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": null, \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}",
+     "{\"atr\": 1.500000, \"kind\": \"planned\", \"refs\": [], \"stop\": 57.000000, \"stage\": 0, \"origin\": \"brief\", \"shares\": 10, \"sizing\": {}, \"status\": \"cancelled\", \"thesis\": \"论点\", \"ticker\": \"KO\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-11-03\", \"target1\": 70.000000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 60.000000, \"end_reason\": \"不等了\", \"entry_high\": 62.000000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-11-04\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-10\", \"initial_stop\": 57.000000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": \"2026-11-04\", \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": null, \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": null, \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}",
+     "{\"atr\": 2.350000, \"kind\": \"adopted\", \"refs\": [], \"stop\": 145.800000, \"stage\": 0, \"origin\": \"host\", \"shares\": null, \"sizing\": {}, \"status\": \"open\", \"thesis\": \"补录持仓，没有入场论点\", \"ticker\": \"MSFT\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-11-04\", \"target1\": 161.400000, \"target2\": 166.60, \"target3\": 171.80, \"trailing\": false, \"warnings\": [], \"entry_low\": 149.330000, \"end_reason\": null, \"entry_high\": 151.680000, \"entry_type\": \"next_open\", \"valid_from\": \"2026-11-05\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-11\", \"initial_stop\": 145.800000, \"invalidation\": \"\", \"signal_kinds\": null, \"agent_session\": \"web\", \"ended_session\": null, \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": \"2026-11-04\", \"target_sources\": [\"风险的 2 倍\", \"风险的 3 倍\", \"风险的 4 倍\"], \"tranche_shares\": null, \"reviewed_through\": null, \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}"
+    ],
+    "v3_plan_events": [
+     "{\"refs\": [\"w-order\"], \"after\": {\"stop_quantity_stale\": false, \"confirmed_stop_order\": \"36\"}, \"event\": \"stop_order_confirmed\", \"before\": {}, \"reason\": \"已确认挂单，价位 36，数量 301 股\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-raise\"], \"after\": {\"stop\": \"37.5\"}, \"event\": \"stop_raised\", \"before\": {\"stop\": \"36\"}, \"reason\": \"用户上调止损 36.00 → 37.50\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-cancel\"], \"after\": {\"status\": \"cancelled\"}, \"event\": \"cancelled\", \"before\": {\"status\": \"pending\"}, \"reason\": \"不等了\", \"source\": \"user\", \"plan_id\": 4, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-nvda-1\"], \"after\": {\"status\": \"open\"}, \"event\": \"bought\", \"before\": {\"status\": \"pending\"}, \"reason\": \"买入 5.000000 股 @ 105.000000\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-nvda-1\"], \"after\": {}, \"event\": \"deviation\", \"before\": {}, \"reason\": \"成交价 105.000000 不在入场区间 99.000000–101.000000\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-nvda-2\"], \"after\": {}, \"event\": \"added\", \"before\": {}, \"reason\": \"加仓 300.000000 股 @ 100.000000\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-nvda-2\"], \"after\": {\"cap\": \"0.8\", \"exposure_pct\": \"1.2212\"}, \"event\": \"deviation\", \"before\": {}, \"reason\": \"买入后仓位占比 122.1%，高于上限 80%\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-aaa-1\"], \"after\": {}, \"event\": \"sold\", \"before\": {}, \"reason\": \"卖出 40.000000 股 @ 45.000000\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-aaa-1\"], \"after\": {\"quantity\": \"261\", \"stop_quantity_stale\": true}, \"event\": \"stop_quantity_stale\", \"before\": {}, \"reason\": \"止损单数量需改为 261 股\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-aaa-2\"], \"after\": {}, \"event\": \"sold\", \"before\": {}, \"reason\": \"卖出 261.000000 股 @ 44.500000\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-aaa-2\"], \"after\": {\"status\": \"closed\"}, \"event\": \"closed\", \"before\": {\"status\": \"open\"}, \"reason\": \"已平仓：用户自行卖出\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-msft-1\"], \"after\": {\"status\": \"open\"}, \"event\": \"adopted\", \"before\": {}, \"reason\": \"没有有效计划的买入，补录为已买入持仓\", \"source\": \"host\", \"plan_id\": 5, \"session\": \"2026-11-04\"}"
+    ]
+   }
+  },
+  {
+   "name": "trade_adopted_sell_out",
+   "status": 200,
+   "body": {
+    "trade": {
+     "id": 8,
+     "request_id": "w-msft-2",
+     "ticker": "MSFT",
+     "side": "sell",
+     "quantity": "10.000000",
+     "price": "149.250000",
+     "fee": "0.000000",
+     "executed_at": "<ts>",
+     "plan_id": null,
+     "note": "",
+     "voided_at": null,
+     "created_at": "<ts>"
+    },
+    "plan": {
+     "id": 5,
+     "session": "2026-11-04",
+     "ticker": "MSFT",
+     "status": "closed",
+     "kind": "adopted",
+     "origin": "host",
+     "entry_type": "next_open",
+     "entry_low": "149.330000",
+     "entry_high": "151.680000",
+     "stop": "145.800000",
+     "target1": "161.400000",
+     "initial_stop": "145.800000",
+     "atr": "2.350000",
+     "trailing": false,
+     "confirmed_stop_order": null,
+     "levels_source": "host",
+     "valid_from": "2026-11-05",
+     "valid_until": "2026-11-11",
+     "shares": null,
+     "sizing": {},
+     "warnings": [],
+     "thesis": "补录持仓，没有入场论点",
+     "invalidation": "",
+     "counter": "",
+     "refs": [],
+     "agent_session": "web",
+     "start_session": "2026-11-04",
+     "reviewed_through": null,
+     "stop_hit_session": null,
+     "target_hit_session": null,
+     "sell_instruction": null,
+     "ended_session": "2026-11-04",
+     "end_reason": "用户自行卖出",
+     "outcome": {
+      "r_text": "补录，不计",
+      "r_multiple": null,
+      "exit_reason": "manual",
+      "realized_pct": "-0.01158940397350993377483443709",
+      "realized_pnl": "-17.5",
+      "entry_in_zone": true,
+      "stop_delay_sessions": null
+     },
+     "sell_quantity": null,
+     "stop_quantity_stale": false,
+     "target2": "166.60",
+     "target3": "171.80",
+     "target_sources": [
+      "风险的 2 倍",
+      "风险的 3 倍",
+      "风险的 4 倍"
+     ],
+     "stage": 0,
+     "tranche_shares": null,
+     "signal_kinds": null,
+     "created_at": "<ts>",
+     "updated_at": "<ts>"
+    },
+    "stop_order": null,
+    "outcome": {
+     "realized_pnl": "-17.500000000000",
+     "realized_pct": "-0.01158940397350993377483443709",
+     "r_multiple": null,
+     "r_text": "补录，不计",
+     "exit_reason": "manual",
+     "stop_delay_sessions": null,
+     "entry_in_zone": true
+    },
+    "over_cap": null,
+    "stop_order_quantity": null
+   },
+   "changed": {
+    "v3_trades": [
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"buy\", \"price\": 39.500000, \"ticker\": \"AAA\", \"plan_id\": null, \"quantity\": 301.000000, \"voided_at\": null, \"request_id\": \"seed-buy-AAA\", \"executed_at\": \"2026-10-28T15:00:00+00:00\"}",
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"buy\", \"price\": 42.970000, \"ticker\": \"CCC\", \"plan_id\": null, \"quantity\": 1000.000000, \"voided_at\": null, \"request_id\": \"seed-buy-CCC\", \"executed_at\": \"2026-10-28T15:00:00+00:00\"}",
+     "{\"fee\": 1.000000, \"note\": \"追高\", \"side\": \"buy\", \"price\": 105.000000, \"ticker\": \"NVDA\", \"plan_id\": 3, \"quantity\": 5.000000, \"voided_at\": null, \"request_id\": \"w-nvda-1\", \"executed_at\": \"2026-11-04T15:00:00+00:00\"}",
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"buy\", \"price\": 100.000000, \"ticker\": \"NVDA\", \"plan_id\": null, \"quantity\": 300.000000, \"voided_at\": null, \"request_id\": \"w-nvda-2\", \"executed_at\": \"2026-11-04T16:00:00+00:00\"}",
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"sell\", \"price\": 45.000000, \"ticker\": \"AAA\", \"plan_id\": null, \"quantity\": 40.000000, \"voided_at\": null, \"request_id\": \"w-aaa-1\", \"executed_at\": \"2026-11-04T15:00:00+00:00\"}",
+     "{\"fee\": 2.500000, \"note\": \"\", \"side\": \"sell\", \"price\": 44.500000, \"ticker\": \"AAA\", \"plan_id\": null, \"quantity\": 261.000000, \"voided_at\": null, \"request_id\": \"w-aaa-2\", \"executed_at\": \"2026-11-04T15:00:00+00:00\"}",
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"buy\", \"price\": 151.000000, \"ticker\": \"MSFT\", \"plan_id\": null, \"quantity\": 10.000000, \"voided_at\": null, \"request_id\": \"w-msft-1\", \"executed_at\": \"2026-11-04T15:00:00+00:00\"}",
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"sell\", \"price\": 149.250000, \"ticker\": \"MSFT\", \"plan_id\": null, \"quantity\": 10.000000, \"voided_at\": null, \"request_id\": \"w-msft-2\", \"executed_at\": \"2026-11-04T16:00:00+00:00\"}"
+    ],
+    "v3_plans": [
+     "{\"atr\": 2.000000, \"kind\": \"planned\", \"refs\": [], \"stop\": 37.500000, \"stage\": 0, \"origin\": \"brief\", \"shares\": null, \"sizing\": {}, \"status\": \"closed\", \"thesis\": \"论点\", \"ticker\": \"AAA\", \"counter\": \"\", \"outcome\": {\"r_text\": null, \"r_multiple\": \"1.45\", \"exit_reason\": \"manual\", \"realized_pct\": \"0.1280541654400942007653812187\", \"realized_pnl\": \"1522.5\", \"entry_in_zone\": true, \"stop_delay_sessions\": null}, \"session\": \"2026-10-27\", \"target1\": 48.000000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 38.500000, \"end_reason\": \"用户自行卖出\", \"entry_high\": 40.500000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-10-28\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-02\", \"initial_stop\": 36.000000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": \"2026-11-04\", \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": \"2026-10-28\", \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": \"2026-11-03\", \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": true, \"confirmed_stop_order\": 36.000000, \"funded_by_rotation_id\": null}",
+     "{\"atr\": 2.000000, \"kind\": \"adopted\", \"refs\": [], \"stop\": 38.980000, \"stage\": 0, \"origin\": \"brief\", \"shares\": null, \"sizing\": {}, \"status\": \"open\", \"thesis\": \"论点\", \"ticker\": \"CCC\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-10-27\", \"target1\": 50.980000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 41.970000, \"end_reason\": null, \"entry_high\": 43.970000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-10-28\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-02\", \"initial_stop\": 38.980000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": null, \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": \"2026-10-28\", \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": \"2026-11-03\", \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}",
+     "{\"atr\": 2.000000, \"kind\": \"planned\", \"refs\": [], \"stop\": 96.000000, \"stage\": 0, \"origin\": \"brief\", \"shares\": null, \"sizing\": {}, \"status\": \"open\", \"thesis\": \"论点\", \"ticker\": \"NVDA\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-11-03\", \"target1\": 108.000000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 99.000000, \"end_reason\": null, \"entry_high\": 101.000000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-10-28\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-09\", \"initial_stop\": 96.000000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": null, \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": \"2026-11-04\", \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": null, \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}",
+     "{\"atr\": 1.500000, \"kind\": \"planned\", \"refs\": [], \"stop\": 57.000000, \"stage\": 0, \"origin\": \"brief\", \"shares\": 10, \"sizing\": {}, \"status\": \"cancelled\", \"thesis\": \"论点\", \"ticker\": \"KO\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-11-03\", \"target1\": 70.000000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 60.000000, \"end_reason\": \"不等了\", \"entry_high\": 62.000000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-11-04\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-10\", \"initial_stop\": 57.000000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": \"2026-11-04\", \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": null, \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": null, \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}",
+     "{\"atr\": 2.350000, \"kind\": \"adopted\", \"refs\": [], \"stop\": 145.800000, \"stage\": 0, \"origin\": \"host\", \"shares\": null, \"sizing\": {}, \"status\": \"closed\", \"thesis\": \"补录持仓，没有入场论点\", \"ticker\": \"MSFT\", \"counter\": \"\", \"outcome\": {\"r_text\": \"补录，不计\", \"r_multiple\": null, \"exit_reason\": \"manual\", \"realized_pct\": \"-0.01158940397350993377483443709\", \"realized_pnl\": \"-17.5\", \"entry_in_zone\": true, \"stop_delay_sessions\": null}, \"session\": \"2026-11-04\", \"target1\": 161.400000, \"target2\": 166.60, \"target3\": 171.80, \"trailing\": false, \"warnings\": [], \"entry_low\": 149.330000, \"end_reason\": \"用户自行卖出\", \"entry_high\": 151.680000, \"entry_type\": \"next_open\", \"valid_from\": \"2026-11-05\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-11\", \"initial_stop\": 145.800000, \"invalidation\": \"\", \"signal_kinds\": null, \"agent_session\": \"web\", \"ended_session\": \"2026-11-04\", \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": \"2026-11-04\", \"target_sources\": [\"风险的 2 倍\", \"风险的 3 倍\", \"风险的 4 倍\"], \"tranche_shares\": null, \"reviewed_through\": null, \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}"
+    ],
+    "v3_plan_events": [
+     "{\"refs\": [\"w-order\"], \"after\": {\"stop_quantity_stale\": false, \"confirmed_stop_order\": \"36\"}, \"event\": \"stop_order_confirmed\", \"before\": {}, \"reason\": \"已确认挂单，价位 36，数量 301 股\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-raise\"], \"after\": {\"stop\": \"37.5\"}, \"event\": \"stop_raised\", \"before\": {\"stop\": \"36\"}, \"reason\": \"用户上调止损 36.00 → 37.50\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-cancel\"], \"after\": {\"status\": \"cancelled\"}, \"event\": \"cancelled\", \"before\": {\"status\": \"pending\"}, \"reason\": \"不等了\", \"source\": \"user\", \"plan_id\": 4, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-nvda-1\"], \"after\": {\"status\": \"open\"}, \"event\": \"bought\", \"before\": {\"status\": \"pending\"}, \"reason\": \"买入 5.000000 股 @ 105.000000\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-nvda-1\"], \"after\": {}, \"event\": \"deviation\", \"before\": {}, \"reason\": \"成交价 105.000000 不在入场区间 99.000000–101.000000\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-nvda-2\"], \"after\": {}, \"event\": \"added\", \"before\": {}, \"reason\": \"加仓 300.000000 股 @ 100.000000\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-nvda-2\"], \"after\": {\"cap\": \"0.8\", \"exposure_pct\": \"1.2212\"}, \"event\": \"deviation\", \"before\": {}, \"reason\": \"买入后仓位占比 122.1%，高于上限 80%\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-aaa-1\"], \"after\": {}, \"event\": \"sold\", \"before\": {}, \"reason\": \"卖出 40.000000 股 @ 45.000000\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-aaa-1\"], \"after\": {\"quantity\": \"261\", \"stop_quantity_stale\": true}, \"event\": \"stop_quantity_stale\", \"before\": {}, \"reason\": \"止损单数量需改为 261 股\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-aaa-2\"], \"after\": {}, \"event\": \"sold\", \"before\": {}, \"reason\": \"卖出 261.000000 股 @ 44.500000\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-aaa-2\"], \"after\": {\"status\": \"closed\"}, \"event\": \"closed\", \"before\": {\"status\": \"open\"}, \"reason\": \"已平仓：用户自行卖出\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-msft-1\"], \"after\": {\"status\": \"open\"}, \"event\": \"adopted\", \"before\": {}, \"reason\": \"没有有效计划的买入，补录为已买入持仓\", \"source\": \"host\", \"plan_id\": 5, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-msft-2\"], \"after\": {}, \"event\": \"sold\", \"before\": {}, \"reason\": \"卖出 10.000000 股 @ 149.250000\", \"source\": \"user\", \"plan_id\": 5, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-msft-2\"], \"after\": {\"status\": \"closed\"}, \"event\": \"closed\", \"before\": {\"status\": \"open\"}, \"reason\": \"已平仓：用户自行卖出\", \"source\": \"user\", \"plan_id\": 5, \"session\": \"2026-11-04\"}"
+    ]
+   }
+  },
+  {
+   "name": "trade_missing_argument",
+   "status": 400,
+   "body": {
+    "error": "missing_argument",
+    "detail": "side"
+   },
+   "changed": {}
+  },
+  {
+   "name": "trade_unknown_argument",
+   "status": 400,
+   "body": {
+    "error": "unknown_argument",
+    "detail": "shares"
+   },
+   "changed": {}
+  },
+  {
+   "name": "void_second_buy",
+   "status": 200,
+   "body": {
+    "void": {
+     "id": 2,
+     "request_id": "w-void-nvda-2",
+     "kind": "trade",
+     "target_id": 4,
+     "reason": "",
+     "created_at": "<ts>"
+    },
+    "plan": {
+     "id": 3,
+     "session": "2026-11-03",
+     "ticker": "NVDA",
+     "status": "open",
+     "kind": "planned",
+     "origin": "brief",
+     "entry_type": "zone_limit",
+     "entry_low": "99.000000",
+     "entry_high": "101.000000",
+     "stop": "96.000000",
+     "target1": "108.000000",
+     "initial_stop": "96.000000",
+     "atr": "2.000000",
+     "trailing": false,
+     "confirmed_stop_order": null,
+     "levels_source": "host",
+     "valid_from": "2026-10-28",
+     "valid_until": "2026-11-09",
+     "shares": null,
+     "sizing": {},
+     "warnings": [],
+     "thesis": "论点",
+     "invalidation": "作废条件",
+     "counter": "",
+     "refs": [],
+     "agent_session": "seed",
+     "start_session": "2026-11-04",
+     "reviewed_through": null,
+     "stop_hit_session": null,
+     "target_hit_session": null,
+     "sell_instruction": null,
+     "ended_session": null,
+     "end_reason": null,
+     "outcome": {},
+     "sell_quantity": null,
+     "stop_quantity_stale": false,
+     "target2": null,
+     "target3": null,
+     "target_sources": null,
+     "stage": 0,
+     "tranche_shares": null,
+     "signal_kinds": null,
+     "created_at": "<ts>",
+     "updated_at": "<ts>"
+    }
+   },
+   "changed": {
+    "v3_voids": [
+     "{\"kind\": \"cash_flow\", \"reason\": \"录错\", \"target_id\": 2, \"request_id\": \"w-void-cash\"}",
+     "{\"kind\": \"trade\", \"reason\": \"\", \"target_id\": 4, \"request_id\": \"w-void-nvda-2\"}"
+    ]
+   }
+  },
+  {
+   "name": "void_only_buy",
+   "status": 200,
+   "body": {
+    "void": {
+     "id": 3,
+     "request_id": "w-void-nvda-1",
+     "kind": "trade",
+     "target_id": 3,
+     "reason": "",
+     "created_at": "<ts>"
+    },
+    "plan": {
+     "id": 3,
+     "session": "2026-11-03",
+     "ticker": "NVDA",
+     "status": "cancelled",
+     "kind": "planned",
+     "origin": "brief",
+     "entry_type": "zone_limit",
+     "entry_low": "99.000000",
+     "entry_high": "101.000000",
+     "stop": "96.000000",
+     "target1": "108.000000",
+     "initial_stop": "96.000000",
+     "atr": "2.000000",
+     "trailing": false,
+     "confirmed_stop_order": null,
+     "levels_source": "host",
+     "valid_from": "2026-10-28",
+     "valid_until": "2026-11-09",
+     "shares": null,
+     "sizing": {},
+     "warnings": [],
+     "thesis": "论点",
+     "invalidation": "作废条件",
+     "counter": "",
+     "refs": [],
+     "agent_session": "seed",
+     "start_session": "2026-11-04",
+     "reviewed_through": null,
+     "stop_hit_session": null,
+     "target_hit_session": null,
+     "sell_instruction": null,
+     "ended_session": "2026-11-04",
+     "end_reason": "成交作废",
+     "outcome": {},
+     "sell_quantity": null,
+     "stop_quantity_stale": false,
+     "target2": null,
+     "target3": null,
+     "target_sources": null,
+     "stage": 0,
+     "tranche_shares": null,
+     "signal_kinds": null,
+     "created_at": "<ts>",
+     "updated_at": "<ts>"
+    }
+   },
+   "changed": {
+    "v3_voids": [
+     "{\"kind\": \"cash_flow\", \"reason\": \"录错\", \"target_id\": 2, \"request_id\": \"w-void-cash\"}",
+     "{\"kind\": \"trade\", \"reason\": \"\", \"target_id\": 4, \"request_id\": \"w-void-nvda-2\"}",
+     "{\"kind\": \"trade\", \"reason\": \"\", \"target_id\": 3, \"request_id\": \"w-void-nvda-1\"}"
+    ],
+    "v3_plans": [
+     "{\"atr\": 2.000000, \"kind\": \"planned\", \"refs\": [], \"stop\": 37.500000, \"stage\": 0, \"origin\": \"brief\", \"shares\": null, \"sizing\": {}, \"status\": \"closed\", \"thesis\": \"论点\", \"ticker\": \"AAA\", \"counter\": \"\", \"outcome\": {\"r_text\": null, \"r_multiple\": \"1.45\", \"exit_reason\": \"manual\", \"realized_pct\": \"0.1280541654400942007653812187\", \"realized_pnl\": \"1522.5\", \"entry_in_zone\": true, \"stop_delay_sessions\": null}, \"session\": \"2026-10-27\", \"target1\": 48.000000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 38.500000, \"end_reason\": \"用户自行卖出\", \"entry_high\": 40.500000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-10-28\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-02\", \"initial_stop\": 36.000000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": \"2026-11-04\", \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": \"2026-10-28\", \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": \"2026-11-03\", \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": true, \"confirmed_stop_order\": 36.000000, \"funded_by_rotation_id\": null}",
+     "{\"atr\": 2.000000, \"kind\": \"adopted\", \"refs\": [], \"stop\": 38.980000, \"stage\": 0, \"origin\": \"brief\", \"shares\": null, \"sizing\": {}, \"status\": \"open\", \"thesis\": \"论点\", \"ticker\": \"CCC\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-10-27\", \"target1\": 50.980000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 41.970000, \"end_reason\": null, \"entry_high\": 43.970000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-10-28\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-02\", \"initial_stop\": 38.980000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": null, \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": \"2026-10-28\", \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": \"2026-11-03\", \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}",
+     "{\"atr\": 2.000000, \"kind\": \"planned\", \"refs\": [], \"stop\": 96.000000, \"stage\": 0, \"origin\": \"brief\", \"shares\": null, \"sizing\": {}, \"status\": \"cancelled\", \"thesis\": \"论点\", \"ticker\": \"NVDA\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-11-03\", \"target1\": 108.000000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 99.000000, \"end_reason\": \"成交作废\", \"entry_high\": 101.000000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-10-28\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-09\", \"initial_stop\": 96.000000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": \"2026-11-04\", \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": \"2026-11-04\", \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": null, \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}",
+     "{\"atr\": 1.500000, \"kind\": \"planned\", \"refs\": [], \"stop\": 57.000000, \"stage\": 0, \"origin\": \"brief\", \"shares\": 10, \"sizing\": {}, \"status\": \"cancelled\", \"thesis\": \"论点\", \"ticker\": \"KO\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-11-03\", \"target1\": 70.000000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 60.000000, \"end_reason\": \"不等了\", \"entry_high\": 62.000000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-11-04\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-10\", \"initial_stop\": 57.000000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": \"2026-11-04\", \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": null, \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": null, \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}",
+     "{\"atr\": 2.350000, \"kind\": \"adopted\", \"refs\": [], \"stop\": 145.800000, \"stage\": 0, \"origin\": \"host\", \"shares\": null, \"sizing\": {}, \"status\": \"closed\", \"thesis\": \"补录持仓，没有入场论点\", \"ticker\": \"MSFT\", \"counter\": \"\", \"outcome\": {\"r_text\": \"补录，不计\", \"r_multiple\": null, \"exit_reason\": \"manual\", \"realized_pct\": \"-0.01158940397350993377483443709\", \"realized_pnl\": \"-17.5\", \"entry_in_zone\": true, \"stop_delay_sessions\": null}, \"session\": \"2026-11-04\", \"target1\": 161.400000, \"target2\": 166.60, \"target3\": 171.80, \"trailing\": false, \"warnings\": [], \"entry_low\": 149.330000, \"end_reason\": \"用户自行卖出\", \"entry_high\": 151.680000, \"entry_type\": \"next_open\", \"valid_from\": \"2026-11-05\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-11\", \"initial_stop\": 145.800000, \"invalidation\": \"\", \"signal_kinds\": null, \"agent_session\": \"web\", \"ended_session\": \"2026-11-04\", \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": \"2026-11-04\", \"target_sources\": [\"风险的 2 倍\", \"风险的 3 倍\", \"风险的 4 倍\"], \"tranche_shares\": null, \"reviewed_through\": null, \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}"
+    ],
+    "v3_plan_events": [
+     "{\"refs\": [\"w-order\"], \"after\": {\"stop_quantity_stale\": false, \"confirmed_stop_order\": \"36\"}, \"event\": \"stop_order_confirmed\", \"before\": {}, \"reason\": \"已确认挂单，价位 36，数量 301 股\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-raise\"], \"after\": {\"stop\": \"37.5\"}, \"event\": \"stop_raised\", \"before\": {\"stop\": \"36\"}, \"reason\": \"用户上调止损 36.00 → 37.50\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-cancel\"], \"after\": {\"status\": \"cancelled\"}, \"event\": \"cancelled\", \"before\": {\"status\": \"pending\"}, \"reason\": \"不等了\", \"source\": \"user\", \"plan_id\": 4, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-nvda-1\"], \"after\": {\"status\": \"open\"}, \"event\": \"bought\", \"before\": {\"status\": \"pending\"}, \"reason\": \"买入 5.000000 股 @ 105.000000\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-nvda-1\"], \"after\": {}, \"event\": \"deviation\", \"before\": {}, \"reason\": \"成交价 105.000000 不在入场区间 99.000000–101.000000\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-nvda-2\"], \"after\": {}, \"event\": \"added\", \"before\": {}, \"reason\": \"加仓 300.000000 股 @ 100.000000\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-nvda-2\"], \"after\": {\"cap\": \"0.8\", \"exposure_pct\": \"1.2212\"}, \"event\": \"deviation\", \"before\": {}, \"reason\": \"买入后仓位占比 122.1%，高于上限 80%\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-aaa-1\"], \"after\": {}, \"event\": \"sold\", \"before\": {}, \"reason\": \"卖出 40.000000 股 @ 45.000000\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-aaa-1\"], \"after\": {\"quantity\": \"261\", \"stop_quantity_stale\": true}, \"event\": \"stop_quantity_stale\", \"before\": {}, \"reason\": \"止损单数量需改为 261 股\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-aaa-2\"], \"after\": {}, \"event\": \"sold\", \"before\": {}, \"reason\": \"卖出 261.000000 股 @ 44.500000\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-aaa-2\"], \"after\": {\"status\": \"closed\"}, \"event\": \"closed\", \"before\": {\"status\": \"open\"}, \"reason\": \"已平仓：用户自行卖出\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-msft-1\"], \"after\": {\"status\": \"open\"}, \"event\": \"adopted\", \"before\": {}, \"reason\": \"没有有效计划的买入，补录为已买入持仓\", \"source\": \"host\", \"plan_id\": 5, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-msft-2\"], \"after\": {}, \"event\": \"sold\", \"before\": {}, \"reason\": \"卖出 10.000000 股 @ 149.250000\", \"source\": \"user\", \"plan_id\": 5, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-msft-2\"], \"after\": {\"status\": \"closed\"}, \"event\": \"closed\", \"before\": {\"status\": \"open\"}, \"reason\": \"已平仓：用户自行卖出\", \"source\": \"user\", \"plan_id\": 5, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-void-nvda-1\"], \"after\": {\"status\": \"cancelled\"}, \"event\": \"cancelled\", \"before\": {\"status\": \"open\"}, \"reason\": \"成交作废\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}"
+    ]
+   }
+  },
+  {
+   "name": "trade_zzz_first",
+   "status": 200,
+   "body": {
+    "trade": {
+     "id": 9,
+     "request_id": "w-zzz-1",
+     "ticker": "ZZZ",
+     "side": "buy",
+     "quantity": "10.000000",
+     "price": "20.000000",
+     "fee": "0.000000",
+     "executed_at": "<ts>",
+     "plan_id": null,
+     "note": "",
+     "voided_at": null,
+     "created_at": "<ts>"
+    },
+    "plan": {
+     "id": 6,
+     "session": "2026-11-04",
+     "ticker": "ZZZ",
+     "status": "open",
+     "kind": "adopted",
+     "origin": "host",
+     "entry_type": "next_open",
+     "entry_low": null,
+     "entry_high": null,
+     "stop": null,
+     "target1": null,
+     "initial_stop": null,
+     "atr": null,
+     "trailing": false,
+     "confirmed_stop_order": null,
+     "levels_source": "host",
+     "valid_from": "2026-11-05",
+     "valid_until": "2026-11-11",
+     "shares": null,
+     "sizing": {},
+     "warnings": [],
+     "thesis": "补录持仓，没有入场论点",
+     "invalidation": "",
+     "counter": "",
+     "refs": [],
+     "agent_session": "web",
+     "start_session": "2026-11-04",
+     "reviewed_through": null,
+     "stop_hit_session": null,
+     "target_hit_session": null,
+     "sell_instruction": null,
+     "ended_session": null,
+     "end_reason": null,
+     "outcome": {},
+     "sell_quantity": null,
+     "stop_quantity_stale": false,
+     "target2": null,
+     "target3": null,
+     "target_sources": null,
+     "stage": 0,
+     "tranche_shares": null,
+     "signal_kinds": null,
+     "created_at": "<ts>",
+     "updated_at": "<ts>"
+    },
+    "stop_order": null,
+    "outcome": null,
+    "over_cap": null,
+    "stop_order_quantity": null
+   },
+   "changed": {
+    "v3_trades": [
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"buy\", \"price\": 39.500000, \"ticker\": \"AAA\", \"plan_id\": null, \"quantity\": 301.000000, \"voided_at\": null, \"request_id\": \"seed-buy-AAA\", \"executed_at\": \"2026-10-28T15:00:00+00:00\"}",
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"buy\", \"price\": 42.970000, \"ticker\": \"CCC\", \"plan_id\": null, \"quantity\": 1000.000000, \"voided_at\": null, \"request_id\": \"seed-buy-CCC\", \"executed_at\": \"2026-10-28T15:00:00+00:00\"}",
+     "{\"fee\": 1.000000, \"note\": \"追高\", \"side\": \"buy\", \"price\": 105.000000, \"ticker\": \"NVDA\", \"plan_id\": 3, \"quantity\": 5.000000, \"voided_at\": null, \"request_id\": \"w-nvda-1\", \"executed_at\": \"2026-11-04T15:00:00+00:00\"}",
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"buy\", \"price\": 100.000000, \"ticker\": \"NVDA\", \"plan_id\": null, \"quantity\": 300.000000, \"voided_at\": null, \"request_id\": \"w-nvda-2\", \"executed_at\": \"2026-11-04T16:00:00+00:00\"}",
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"sell\", \"price\": 45.000000, \"ticker\": \"AAA\", \"plan_id\": null, \"quantity\": 40.000000, \"voided_at\": null, \"request_id\": \"w-aaa-1\", \"executed_at\": \"2026-11-04T15:00:00+00:00\"}",
+     "{\"fee\": 2.500000, \"note\": \"\", \"side\": \"sell\", \"price\": 44.500000, \"ticker\": \"AAA\", \"plan_id\": null, \"quantity\": 261.000000, \"voided_at\": null, \"request_id\": \"w-aaa-2\", \"executed_at\": \"2026-11-04T15:00:00+00:00\"}",
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"buy\", \"price\": 151.000000, \"ticker\": \"MSFT\", \"plan_id\": null, \"quantity\": 10.000000, \"voided_at\": null, \"request_id\": \"w-msft-1\", \"executed_at\": \"2026-11-04T15:00:00+00:00\"}",
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"sell\", \"price\": 149.250000, \"ticker\": \"MSFT\", \"plan_id\": null, \"quantity\": 10.000000, \"voided_at\": null, \"request_id\": \"w-msft-2\", \"executed_at\": \"2026-11-04T16:00:00+00:00\"}",
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"buy\", \"price\": 20.000000, \"ticker\": \"ZZZ\", \"plan_id\": null, \"quantity\": 10.000000, \"voided_at\": null, \"request_id\": \"w-zzz-1\", \"executed_at\": \"2026-11-02T15:00:00+00:00\"}"
+    ],
+    "v3_plans": [
+     "{\"atr\": 2.000000, \"kind\": \"planned\", \"refs\": [], \"stop\": 37.500000, \"stage\": 0, \"origin\": \"brief\", \"shares\": null, \"sizing\": {}, \"status\": \"closed\", \"thesis\": \"论点\", \"ticker\": \"AAA\", \"counter\": \"\", \"outcome\": {\"r_text\": null, \"r_multiple\": \"1.45\", \"exit_reason\": \"manual\", \"realized_pct\": \"0.1280541654400942007653812187\", \"realized_pnl\": \"1522.5\", \"entry_in_zone\": true, \"stop_delay_sessions\": null}, \"session\": \"2026-10-27\", \"target1\": 48.000000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 38.500000, \"end_reason\": \"用户自行卖出\", \"entry_high\": 40.500000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-10-28\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-02\", \"initial_stop\": 36.000000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": \"2026-11-04\", \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": \"2026-10-28\", \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": \"2026-11-03\", \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": true, \"confirmed_stop_order\": 36.000000, \"funded_by_rotation_id\": null}",
+     "{\"atr\": 2.000000, \"kind\": \"adopted\", \"refs\": [], \"stop\": 38.980000, \"stage\": 0, \"origin\": \"brief\", \"shares\": null, \"sizing\": {}, \"status\": \"open\", \"thesis\": \"论点\", \"ticker\": \"CCC\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-10-27\", \"target1\": 50.980000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 41.970000, \"end_reason\": null, \"entry_high\": 43.970000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-10-28\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-02\", \"initial_stop\": 38.980000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": null, \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": \"2026-10-28\", \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": \"2026-11-03\", \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}",
+     "{\"atr\": 2.000000, \"kind\": \"planned\", \"refs\": [], \"stop\": 96.000000, \"stage\": 0, \"origin\": \"brief\", \"shares\": null, \"sizing\": {}, \"status\": \"cancelled\", \"thesis\": \"论点\", \"ticker\": \"NVDA\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-11-03\", \"target1\": 108.000000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 99.000000, \"end_reason\": \"成交作废\", \"entry_high\": 101.000000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-10-28\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-09\", \"initial_stop\": 96.000000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": \"2026-11-04\", \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": \"2026-11-04\", \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": null, \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}",
+     "{\"atr\": 1.500000, \"kind\": \"planned\", \"refs\": [], \"stop\": 57.000000, \"stage\": 0, \"origin\": \"brief\", \"shares\": 10, \"sizing\": {}, \"status\": \"cancelled\", \"thesis\": \"论点\", \"ticker\": \"KO\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-11-03\", \"target1\": 70.000000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 60.000000, \"end_reason\": \"不等了\", \"entry_high\": 62.000000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-11-04\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-10\", \"initial_stop\": 57.000000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": \"2026-11-04\", \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": null, \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": null, \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}",
+     "{\"atr\": 2.350000, \"kind\": \"adopted\", \"refs\": [], \"stop\": 145.800000, \"stage\": 0, \"origin\": \"host\", \"shares\": null, \"sizing\": {}, \"status\": \"closed\", \"thesis\": \"补录持仓，没有入场论点\", \"ticker\": \"MSFT\", \"counter\": \"\", \"outcome\": {\"r_text\": \"补录，不计\", \"r_multiple\": null, \"exit_reason\": \"manual\", \"realized_pct\": \"-0.01158940397350993377483443709\", \"realized_pnl\": \"-17.5\", \"entry_in_zone\": true, \"stop_delay_sessions\": null}, \"session\": \"2026-11-04\", \"target1\": 161.400000, \"target2\": 166.60, \"target3\": 171.80, \"trailing\": false, \"warnings\": [], \"entry_low\": 149.330000, \"end_reason\": \"用户自行卖出\", \"entry_high\": 151.680000, \"entry_type\": \"next_open\", \"valid_from\": \"2026-11-05\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-11\", \"initial_stop\": 145.800000, \"invalidation\": \"\", \"signal_kinds\": null, \"agent_session\": \"web\", \"ended_session\": \"2026-11-04\", \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": \"2026-11-04\", \"target_sources\": [\"风险的 2 倍\", \"风险的 3 倍\", \"风险的 4 倍\"], \"tranche_shares\": null, \"reviewed_through\": null, \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}",
+     "{\"atr\": null, \"kind\": \"adopted\", \"refs\": [], \"stop\": null, \"stage\": 0, \"origin\": \"host\", \"shares\": null, \"sizing\": {}, \"status\": \"open\", \"thesis\": \"补录持仓，没有入场论点\", \"ticker\": \"ZZZ\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-11-04\", \"target1\": null, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": null, \"end_reason\": null, \"entry_high\": null, \"entry_type\": \"next_open\", \"valid_from\": \"2026-11-05\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-11\", \"initial_stop\": null, \"invalidation\": \"\", \"signal_kinds\": null, \"agent_session\": \"web\", \"ended_session\": null, \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": \"2026-11-04\", \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": null, \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}"
+    ],
+    "v3_plan_events": [
+     "{\"refs\": [\"w-order\"], \"after\": {\"stop_quantity_stale\": false, \"confirmed_stop_order\": \"36\"}, \"event\": \"stop_order_confirmed\", \"before\": {}, \"reason\": \"已确认挂单，价位 36，数量 301 股\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-raise\"], \"after\": {\"stop\": \"37.5\"}, \"event\": \"stop_raised\", \"before\": {\"stop\": \"36\"}, \"reason\": \"用户上调止损 36.00 → 37.50\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-cancel\"], \"after\": {\"status\": \"cancelled\"}, \"event\": \"cancelled\", \"before\": {\"status\": \"pending\"}, \"reason\": \"不等了\", \"source\": \"user\", \"plan_id\": 4, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-nvda-1\"], \"after\": {\"status\": \"open\"}, \"event\": \"bought\", \"before\": {\"status\": \"pending\"}, \"reason\": \"买入 5.000000 股 @ 105.000000\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-nvda-1\"], \"after\": {}, \"event\": \"deviation\", \"before\": {}, \"reason\": \"成交价 105.000000 不在入场区间 99.000000–101.000000\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-nvda-2\"], \"after\": {}, \"event\": \"added\", \"before\": {}, \"reason\": \"加仓 300.000000 股 @ 100.000000\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-nvda-2\"], \"after\": {\"cap\": \"0.8\", \"exposure_pct\": \"1.2212\"}, \"event\": \"deviation\", \"before\": {}, \"reason\": \"买入后仓位占比 122.1%，高于上限 80%\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-aaa-1\"], \"after\": {}, \"event\": \"sold\", \"before\": {}, \"reason\": \"卖出 40.000000 股 @ 45.000000\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-aaa-1\"], \"after\": {\"quantity\": \"261\", \"stop_quantity_stale\": true}, \"event\": \"stop_quantity_stale\", \"before\": {}, \"reason\": \"止损单数量需改为 261 股\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-aaa-2\"], \"after\": {}, \"event\": \"sold\", \"before\": {}, \"reason\": \"卖出 261.000000 股 @ 44.500000\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-aaa-2\"], \"after\": {\"status\": \"closed\"}, \"event\": \"closed\", \"before\": {\"status\": \"open\"}, \"reason\": \"已平仓：用户自行卖出\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-msft-1\"], \"after\": {\"status\": \"open\"}, \"event\": \"adopted\", \"before\": {}, \"reason\": \"没有有效计划的买入，补录为已买入持仓\", \"source\": \"host\", \"plan_id\": 5, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-msft-2\"], \"after\": {}, \"event\": \"sold\", \"before\": {}, \"reason\": \"卖出 10.000000 股 @ 149.250000\", \"source\": \"user\", \"plan_id\": 5, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-msft-2\"], \"after\": {\"status\": \"closed\"}, \"event\": \"closed\", \"before\": {\"status\": \"open\"}, \"reason\": \"已平仓：用户自行卖出\", \"source\": \"user\", \"plan_id\": 5, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-void-nvda-1\"], \"after\": {\"status\": \"cancelled\"}, \"event\": \"cancelled\", \"before\": {\"status\": \"open\"}, \"reason\": \"成交作废\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-zzz-1\"], \"after\": {\"status\": \"open\"}, \"event\": \"adopted\", \"before\": {}, \"reason\": \"没有有效计划的买入，补录为已买入持仓\", \"source\": \"host\", \"plan_id\": 6, \"session\": \"2026-11-04\"}"
+    ]
+   }
+  },
+  {
+   "name": "trade_zzz_second",
+   "status": 200,
+   "body": {
+    "trade": {
+     "id": 10,
+     "request_id": "w-zzz-2",
+     "ticker": "ZZZ",
+     "side": "buy",
+     "quantity": "10.000000",
+     "price": "22.000000",
+     "fee": "0.000000",
+     "executed_at": "<ts>",
+     "plan_id": null,
+     "note": "",
+     "voided_at": null,
+     "created_at": "<ts>"
+    },
+    "plan": {
+     "id": 6,
+     "session": "2026-11-04",
+     "ticker": "ZZZ",
+     "status": "open",
+     "kind": "adopted",
+     "origin": "host",
+     "entry_type": "next_open",
+     "entry_low": null,
+     "entry_high": null,
+     "stop": null,
+     "target1": null,
+     "initial_stop": null,
+     "atr": null,
+     "trailing": false,
+     "confirmed_stop_order": null,
+     "levels_source": "host",
+     "valid_from": "2026-11-05",
+     "valid_until": "2026-11-11",
+     "shares": null,
+     "sizing": {},
+     "warnings": [],
+     "thesis": "补录持仓，没有入场论点",
+     "invalidation": "",
+     "counter": "",
+     "refs": [],
+     "agent_session": "web",
+     "start_session": "2026-11-04",
+     "reviewed_through": null,
+     "stop_hit_session": null,
+     "target_hit_session": null,
+     "sell_instruction": null,
+     "ended_session": null,
+     "end_reason": null,
+     "outcome": {},
+     "sell_quantity": null,
+     "stop_quantity_stale": false,
+     "target2": null,
+     "target3": null,
+     "target_sources": null,
+     "stage": 0,
+     "tranche_shares": null,
+     "signal_kinds": null,
+     "created_at": "<ts>",
+     "updated_at": "<ts>"
+    },
+    "stop_order": null,
+    "outcome": null,
+    "over_cap": null,
+    "stop_order_quantity": null
+   },
+   "changed": {
+    "v3_trades": [
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"buy\", \"price\": 39.500000, \"ticker\": \"AAA\", \"plan_id\": null, \"quantity\": 301.000000, \"voided_at\": null, \"request_id\": \"seed-buy-AAA\", \"executed_at\": \"2026-10-28T15:00:00+00:00\"}",
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"buy\", \"price\": 42.970000, \"ticker\": \"CCC\", \"plan_id\": null, \"quantity\": 1000.000000, \"voided_at\": null, \"request_id\": \"seed-buy-CCC\", \"executed_at\": \"2026-10-28T15:00:00+00:00\"}",
+     "{\"fee\": 1.000000, \"note\": \"追高\", \"side\": \"buy\", \"price\": 105.000000, \"ticker\": \"NVDA\", \"plan_id\": 3, \"quantity\": 5.000000, \"voided_at\": null, \"request_id\": \"w-nvda-1\", \"executed_at\": \"2026-11-04T15:00:00+00:00\"}",
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"buy\", \"price\": 100.000000, \"ticker\": \"NVDA\", \"plan_id\": null, \"quantity\": 300.000000, \"voided_at\": null, \"request_id\": \"w-nvda-2\", \"executed_at\": \"2026-11-04T16:00:00+00:00\"}",
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"sell\", \"price\": 45.000000, \"ticker\": \"AAA\", \"plan_id\": null, \"quantity\": 40.000000, \"voided_at\": null, \"request_id\": \"w-aaa-1\", \"executed_at\": \"2026-11-04T15:00:00+00:00\"}",
+     "{\"fee\": 2.500000, \"note\": \"\", \"side\": \"sell\", \"price\": 44.500000, \"ticker\": \"AAA\", \"plan_id\": null, \"quantity\": 261.000000, \"voided_at\": null, \"request_id\": \"w-aaa-2\", \"executed_at\": \"2026-11-04T15:00:00+00:00\"}",
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"buy\", \"price\": 151.000000, \"ticker\": \"MSFT\", \"plan_id\": null, \"quantity\": 10.000000, \"voided_at\": null, \"request_id\": \"w-msft-1\", \"executed_at\": \"2026-11-04T15:00:00+00:00\"}",
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"sell\", \"price\": 149.250000, \"ticker\": \"MSFT\", \"plan_id\": null, \"quantity\": 10.000000, \"voided_at\": null, \"request_id\": \"w-msft-2\", \"executed_at\": \"2026-11-04T16:00:00+00:00\"}",
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"buy\", \"price\": 20.000000, \"ticker\": \"ZZZ\", \"plan_id\": null, \"quantity\": 10.000000, \"voided_at\": null, \"request_id\": \"w-zzz-1\", \"executed_at\": \"2026-11-02T15:00:00+00:00\"}",
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"buy\", \"price\": 22.000000, \"ticker\": \"ZZZ\", \"plan_id\": null, \"quantity\": 10.000000, \"voided_at\": null, \"request_id\": \"w-zzz-2\", \"executed_at\": \"2026-11-03T15:00:00+00:00\"}"
+    ],
+    "v3_plan_events": [
+     "{\"refs\": [\"w-order\"], \"after\": {\"stop_quantity_stale\": false, \"confirmed_stop_order\": \"36\"}, \"event\": \"stop_order_confirmed\", \"before\": {}, \"reason\": \"已确认挂单，价位 36，数量 301 股\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-raise\"], \"after\": {\"stop\": \"37.5\"}, \"event\": \"stop_raised\", \"before\": {\"stop\": \"36\"}, \"reason\": \"用户上调止损 36.00 → 37.50\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-cancel\"], \"after\": {\"status\": \"cancelled\"}, \"event\": \"cancelled\", \"before\": {\"status\": \"pending\"}, \"reason\": \"不等了\", \"source\": \"user\", \"plan_id\": 4, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-nvda-1\"], \"after\": {\"status\": \"open\"}, \"event\": \"bought\", \"before\": {\"status\": \"pending\"}, \"reason\": \"买入 5.000000 股 @ 105.000000\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-nvda-1\"], \"after\": {}, \"event\": \"deviation\", \"before\": {}, \"reason\": \"成交价 105.000000 不在入场区间 99.000000–101.000000\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-nvda-2\"], \"after\": {}, \"event\": \"added\", \"before\": {}, \"reason\": \"加仓 300.000000 股 @ 100.000000\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-nvda-2\"], \"after\": {\"cap\": \"0.8\", \"exposure_pct\": \"1.2212\"}, \"event\": \"deviation\", \"before\": {}, \"reason\": \"买入后仓位占比 122.1%，高于上限 80%\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-aaa-1\"], \"after\": {}, \"event\": \"sold\", \"before\": {}, \"reason\": \"卖出 40.000000 股 @ 45.000000\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-aaa-1\"], \"after\": {\"quantity\": \"261\", \"stop_quantity_stale\": true}, \"event\": \"stop_quantity_stale\", \"before\": {}, \"reason\": \"止损单数量需改为 261 股\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-aaa-2\"], \"after\": {}, \"event\": \"sold\", \"before\": {}, \"reason\": \"卖出 261.000000 股 @ 44.500000\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-aaa-2\"], \"after\": {\"status\": \"closed\"}, \"event\": \"closed\", \"before\": {\"status\": \"open\"}, \"reason\": \"已平仓：用户自行卖出\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-msft-1\"], \"after\": {\"status\": \"open\"}, \"event\": \"adopted\", \"before\": {}, \"reason\": \"没有有效计划的买入，补录为已买入持仓\", \"source\": \"host\", \"plan_id\": 5, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-msft-2\"], \"after\": {}, \"event\": \"sold\", \"before\": {}, \"reason\": \"卖出 10.000000 股 @ 149.250000\", \"source\": \"user\", \"plan_id\": 5, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-msft-2\"], \"after\": {\"status\": \"closed\"}, \"event\": \"closed\", \"before\": {\"status\": \"open\"}, \"reason\": \"已平仓：用户自行卖出\", \"source\": \"user\", \"plan_id\": 5, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-void-nvda-1\"], \"after\": {\"status\": \"cancelled\"}, \"event\": \"cancelled\", \"before\": {\"status\": \"open\"}, \"reason\": \"成交作废\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-zzz-1\"], \"after\": {\"status\": \"open\"}, \"event\": \"adopted\", \"before\": {}, \"reason\": \"没有有效计划的买入，补录为已买入持仓\", \"source\": \"host\", \"plan_id\": 6, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-zzz-2\"], \"after\": {}, \"event\": \"added\", \"before\": {}, \"reason\": \"加仓 10.000000 股 @ 22.000000\", \"source\": \"user\", \"plan_id\": 6, \"session\": \"2026-11-04\"}"
+    ]
+   }
+  },
+  {
+   "name": "trade_zzz_sell",
+   "status": 200,
+   "body": {
+    "trade": {
+     "id": 11,
+     "request_id": "w-zzz-3",
+     "ticker": "ZZZ",
+     "side": "sell",
+     "quantity": "10.000000",
+     "price": "25.000000",
+     "fee": "0.000000",
+     "executed_at": "<ts>",
+     "plan_id": null,
+     "note": "",
+     "voided_at": null,
+     "created_at": "<ts>"
+    },
+    "plan": {
+     "id": 6,
+     "session": "2026-11-04",
+     "ticker": "ZZZ",
+     "status": "open",
+     "kind": "adopted",
+     "origin": "host",
+     "entry_type": "next_open",
+     "entry_low": null,
+     "entry_high": null,
+     "stop": null,
+     "target1": null,
+     "initial_stop": null,
+     "atr": null,
+     "trailing": false,
+     "confirmed_stop_order": null,
+     "levels_source": "host",
+     "valid_from": "2026-11-05",
+     "valid_until": "2026-11-11",
+     "shares": null,
+     "sizing": {},
+     "warnings": [],
+     "thesis": "补录持仓，没有入场论点",
+     "invalidation": "",
+     "counter": "",
+     "refs": [],
+     "agent_session": "web",
+     "start_session": "2026-11-04",
+     "reviewed_through": null,
+     "stop_hit_session": null,
+     "target_hit_session": null,
+     "sell_instruction": null,
+     "ended_session": null,
+     "end_reason": null,
+     "outcome": {},
+     "sell_quantity": null,
+     "stop_quantity_stale": false,
+     "target2": null,
+     "target3": null,
+     "target_sources": null,
+     "stage": 0,
+     "tranche_shares": null,
+     "signal_kinds": null,
+     "created_at": "<ts>",
+     "updated_at": "<ts>"
+    },
+    "stop_order": null,
+    "outcome": null,
+    "over_cap": null,
+    "stop_order_quantity": null
+   },
+   "changed": {
+    "v3_trades": [
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"buy\", \"price\": 39.500000, \"ticker\": \"AAA\", \"plan_id\": null, \"quantity\": 301.000000, \"voided_at\": null, \"request_id\": \"seed-buy-AAA\", \"executed_at\": \"2026-10-28T15:00:00+00:00\"}",
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"buy\", \"price\": 42.970000, \"ticker\": \"CCC\", \"plan_id\": null, \"quantity\": 1000.000000, \"voided_at\": null, \"request_id\": \"seed-buy-CCC\", \"executed_at\": \"2026-10-28T15:00:00+00:00\"}",
+     "{\"fee\": 1.000000, \"note\": \"追高\", \"side\": \"buy\", \"price\": 105.000000, \"ticker\": \"NVDA\", \"plan_id\": 3, \"quantity\": 5.000000, \"voided_at\": null, \"request_id\": \"w-nvda-1\", \"executed_at\": \"2026-11-04T15:00:00+00:00\"}",
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"buy\", \"price\": 100.000000, \"ticker\": \"NVDA\", \"plan_id\": null, \"quantity\": 300.000000, \"voided_at\": null, \"request_id\": \"w-nvda-2\", \"executed_at\": \"2026-11-04T16:00:00+00:00\"}",
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"sell\", \"price\": 45.000000, \"ticker\": \"AAA\", \"plan_id\": null, \"quantity\": 40.000000, \"voided_at\": null, \"request_id\": \"w-aaa-1\", \"executed_at\": \"2026-11-04T15:00:00+00:00\"}",
+     "{\"fee\": 2.500000, \"note\": \"\", \"side\": \"sell\", \"price\": 44.500000, \"ticker\": \"AAA\", \"plan_id\": null, \"quantity\": 261.000000, \"voided_at\": null, \"request_id\": \"w-aaa-2\", \"executed_at\": \"2026-11-04T15:00:00+00:00\"}",
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"buy\", \"price\": 151.000000, \"ticker\": \"MSFT\", \"plan_id\": null, \"quantity\": 10.000000, \"voided_at\": null, \"request_id\": \"w-msft-1\", \"executed_at\": \"2026-11-04T15:00:00+00:00\"}",
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"sell\", \"price\": 149.250000, \"ticker\": \"MSFT\", \"plan_id\": null, \"quantity\": 10.000000, \"voided_at\": null, \"request_id\": \"w-msft-2\", \"executed_at\": \"2026-11-04T16:00:00+00:00\"}",
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"buy\", \"price\": 20.000000, \"ticker\": \"ZZZ\", \"plan_id\": null, \"quantity\": 10.000000, \"voided_at\": null, \"request_id\": \"w-zzz-1\", \"executed_at\": \"2026-11-02T15:00:00+00:00\"}",
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"buy\", \"price\": 22.000000, \"ticker\": \"ZZZ\", \"plan_id\": null, \"quantity\": 10.000000, \"voided_at\": null, \"request_id\": \"w-zzz-2\", \"executed_at\": \"2026-11-03T15:00:00+00:00\"}",
+     "{\"fee\": 0.000000, \"note\": \"\", \"side\": \"sell\", \"price\": 25.000000, \"ticker\": \"ZZZ\", \"plan_id\": null, \"quantity\": 10.000000, \"voided_at\": null, \"request_id\": \"w-zzz-3\", \"executed_at\": \"2026-11-04T15:00:00+00:00\"}"
+    ],
+    "v3_plan_events": [
+     "{\"refs\": [\"w-order\"], \"after\": {\"stop_quantity_stale\": false, \"confirmed_stop_order\": \"36\"}, \"event\": \"stop_order_confirmed\", \"before\": {}, \"reason\": \"已确认挂单，价位 36，数量 301 股\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-raise\"], \"after\": {\"stop\": \"37.5\"}, \"event\": \"stop_raised\", \"before\": {\"stop\": \"36\"}, \"reason\": \"用户上调止损 36.00 → 37.50\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-cancel\"], \"after\": {\"status\": \"cancelled\"}, \"event\": \"cancelled\", \"before\": {\"status\": \"pending\"}, \"reason\": \"不等了\", \"source\": \"user\", \"plan_id\": 4, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-nvda-1\"], \"after\": {\"status\": \"open\"}, \"event\": \"bought\", \"before\": {\"status\": \"pending\"}, \"reason\": \"买入 5.000000 股 @ 105.000000\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-nvda-1\"], \"after\": {}, \"event\": \"deviation\", \"before\": {}, \"reason\": \"成交价 105.000000 不在入场区间 99.000000–101.000000\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-nvda-2\"], \"after\": {}, \"event\": \"added\", \"before\": {}, \"reason\": \"加仓 300.000000 股 @ 100.000000\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-nvda-2\"], \"after\": {\"cap\": \"0.8\", \"exposure_pct\": \"1.2212\"}, \"event\": \"deviation\", \"before\": {}, \"reason\": \"买入后仓位占比 122.1%，高于上限 80%\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-aaa-1\"], \"after\": {}, \"event\": \"sold\", \"before\": {}, \"reason\": \"卖出 40.000000 股 @ 45.000000\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-aaa-1\"], \"after\": {\"quantity\": \"261\", \"stop_quantity_stale\": true}, \"event\": \"stop_quantity_stale\", \"before\": {}, \"reason\": \"止损单数量需改为 261 股\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-aaa-2\"], \"after\": {}, \"event\": \"sold\", \"before\": {}, \"reason\": \"卖出 261.000000 股 @ 44.500000\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-aaa-2\"], \"after\": {\"status\": \"closed\"}, \"event\": \"closed\", \"before\": {\"status\": \"open\"}, \"reason\": \"已平仓：用户自行卖出\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-msft-1\"], \"after\": {\"status\": \"open\"}, \"event\": \"adopted\", \"before\": {}, \"reason\": \"没有有效计划的买入，补录为已买入持仓\", \"source\": \"host\", \"plan_id\": 5, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-msft-2\"], \"after\": {}, \"event\": \"sold\", \"before\": {}, \"reason\": \"卖出 10.000000 股 @ 149.250000\", \"source\": \"user\", \"plan_id\": 5, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-msft-2\"], \"after\": {\"status\": \"closed\"}, \"event\": \"closed\", \"before\": {\"status\": \"open\"}, \"reason\": \"已平仓：用户自行卖出\", \"source\": \"user\", \"plan_id\": 5, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-void-nvda-1\"], \"after\": {\"status\": \"cancelled\"}, \"event\": \"cancelled\", \"before\": {\"status\": \"open\"}, \"reason\": \"成交作废\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-zzz-1\"], \"after\": {\"status\": \"open\"}, \"event\": \"adopted\", \"before\": {}, \"reason\": \"没有有效计划的买入，补录为已买入持仓\", \"source\": \"host\", \"plan_id\": 6, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-zzz-2\"], \"after\": {}, \"event\": \"added\", \"before\": {}, \"reason\": \"加仓 10.000000 股 @ 22.000000\", \"source\": \"user\", \"plan_id\": 6, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-zzz-3\"], \"after\": {}, \"event\": \"sold\", \"before\": {}, \"reason\": \"卖出 10.000000 股 @ 25.000000\", \"source\": \"user\", \"plan_id\": 6, \"session\": \"2026-11-04\"}"
+    ]
+   }
+  },
+  {
+   "name": "void_buy_closes_plan",
+   "status": 200,
+   "body": {
+    "void": {
+     "id": 4,
+     "request_id": "w-void-zzz-1",
+     "kind": "trade",
+     "target_id": 9,
+     "reason": "",
+     "created_at": "<ts>"
+    },
+    "plan": {
+     "id": 6,
+     "session": "2026-11-04",
+     "ticker": "ZZZ",
+     "status": "closed",
+     "kind": "adopted",
+     "origin": "host",
+     "entry_type": "next_open",
+     "entry_low": null,
+     "entry_high": null,
+     "stop": null,
+     "target1": null,
+     "initial_stop": null,
+     "atr": null,
+     "trailing": false,
+     "confirmed_stop_order": null,
+     "levels_source": "host",
+     "valid_from": "2026-11-05",
+     "valid_until": "2026-11-11",
+     "shares": null,
+     "sizing": {},
+     "warnings": [],
+     "thesis": "补录持仓，没有入场论点",
+     "invalidation": "",
+     "counter": "",
+     "refs": [],
+     "agent_session": "web",
+     "start_session": "2026-11-04",
+     "reviewed_through": null,
+     "stop_hit_session": null,
+     "target_hit_session": null,
+     "sell_instruction": null,
+     "ended_session": "2026-11-04",
+     "end_reason": "成交作废",
+     "outcome": {
+      "r_text": "补录，不计",
+      "r_multiple": null,
+      "exit_reason": "manual",
+      "realized_pct": "0.1363636363636363636363636364",
+      "realized_pnl": "30",
+      "entry_in_zone": null,
+      "stop_delay_sessions": null
+     },
+     "sell_quantity": null,
+     "stop_quantity_stale": false,
+     "target2": null,
+     "target3": null,
+     "target_sources": null,
+     "stage": 0,
+     "tranche_shares": null,
+     "signal_kinds": null,
+     "created_at": "<ts>",
+     "updated_at": "<ts>"
+    }
+   },
+   "changed": {
+    "v3_voids": [
+     "{\"kind\": \"cash_flow\", \"reason\": \"录错\", \"target_id\": 2, \"request_id\": \"w-void-cash\"}",
+     "{\"kind\": \"trade\", \"reason\": \"\", \"target_id\": 4, \"request_id\": \"w-void-nvda-2\"}",
+     "{\"kind\": \"trade\", \"reason\": \"\", \"target_id\": 3, \"request_id\": \"w-void-nvda-1\"}",
+     "{\"kind\": \"trade\", \"reason\": \"\", \"target_id\": 9, \"request_id\": \"w-void-zzz-1\"}"
+    ],
+    "v3_plans": [
+     "{\"atr\": 2.000000, \"kind\": \"planned\", \"refs\": [], \"stop\": 37.500000, \"stage\": 0, \"origin\": \"brief\", \"shares\": null, \"sizing\": {}, \"status\": \"closed\", \"thesis\": \"论点\", \"ticker\": \"AAA\", \"counter\": \"\", \"outcome\": {\"r_text\": null, \"r_multiple\": \"1.45\", \"exit_reason\": \"manual\", \"realized_pct\": \"0.1280541654400942007653812187\", \"realized_pnl\": \"1522.5\", \"entry_in_zone\": true, \"stop_delay_sessions\": null}, \"session\": \"2026-10-27\", \"target1\": 48.000000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 38.500000, \"end_reason\": \"用户自行卖出\", \"entry_high\": 40.500000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-10-28\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-02\", \"initial_stop\": 36.000000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": \"2026-11-04\", \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": \"2026-10-28\", \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": \"2026-11-03\", \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": true, \"confirmed_stop_order\": 36.000000, \"funded_by_rotation_id\": null}",
+     "{\"atr\": 2.000000, \"kind\": \"adopted\", \"refs\": [], \"stop\": 38.980000, \"stage\": 0, \"origin\": \"brief\", \"shares\": null, \"sizing\": {}, \"status\": \"open\", \"thesis\": \"论点\", \"ticker\": \"CCC\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-10-27\", \"target1\": 50.980000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 41.970000, \"end_reason\": null, \"entry_high\": 43.970000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-10-28\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-02\", \"initial_stop\": 38.980000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": null, \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": \"2026-10-28\", \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": \"2026-11-03\", \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}",
+     "{\"atr\": 2.000000, \"kind\": \"planned\", \"refs\": [], \"stop\": 96.000000, \"stage\": 0, \"origin\": \"brief\", \"shares\": null, \"sizing\": {}, \"status\": \"cancelled\", \"thesis\": \"论点\", \"ticker\": \"NVDA\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-11-03\", \"target1\": 108.000000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 99.000000, \"end_reason\": \"成交作废\", \"entry_high\": 101.000000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-10-28\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-09\", \"initial_stop\": 96.000000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": \"2026-11-04\", \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": \"2026-11-04\", \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": null, \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}",
+     "{\"atr\": 1.500000, \"kind\": \"planned\", \"refs\": [], \"stop\": 57.000000, \"stage\": 0, \"origin\": \"brief\", \"shares\": 10, \"sizing\": {}, \"status\": \"cancelled\", \"thesis\": \"论点\", \"ticker\": \"KO\", \"counter\": \"\", \"outcome\": {}, \"session\": \"2026-11-03\", \"target1\": 70.000000, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": 60.000000, \"end_reason\": \"不等了\", \"entry_high\": 62.000000, \"entry_type\": \"zone_limit\", \"valid_from\": \"2026-11-04\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-10\", \"initial_stop\": 57.000000, \"invalidation\": \"作废条件\", \"signal_kinds\": null, \"agent_session\": \"seed\", \"ended_session\": \"2026-11-04\", \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": null, \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": null, \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}",
+     "{\"atr\": 2.350000, \"kind\": \"adopted\", \"refs\": [], \"stop\": 145.800000, \"stage\": 0, \"origin\": \"host\", \"shares\": null, \"sizing\": {}, \"status\": \"closed\", \"thesis\": \"补录持仓，没有入场论点\", \"ticker\": \"MSFT\", \"counter\": \"\", \"outcome\": {\"r_text\": \"补录，不计\", \"r_multiple\": null, \"exit_reason\": \"manual\", \"realized_pct\": \"-0.01158940397350993377483443709\", \"realized_pnl\": \"-17.5\", \"entry_in_zone\": true, \"stop_delay_sessions\": null}, \"session\": \"2026-11-04\", \"target1\": 161.400000, \"target2\": 166.60, \"target3\": 171.80, \"trailing\": false, \"warnings\": [], \"entry_low\": 149.330000, \"end_reason\": \"用户自行卖出\", \"entry_high\": 151.680000, \"entry_type\": \"next_open\", \"valid_from\": \"2026-11-05\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-11\", \"initial_stop\": 145.800000, \"invalidation\": \"\", \"signal_kinds\": null, \"agent_session\": \"web\", \"ended_session\": \"2026-11-04\", \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": \"2026-11-04\", \"target_sources\": [\"风险的 2 倍\", \"风险的 3 倍\", \"风险的 4 倍\"], \"tranche_shares\": null, \"reviewed_through\": null, \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}",
+     "{\"atr\": null, \"kind\": \"adopted\", \"refs\": [], \"stop\": null, \"stage\": 0, \"origin\": \"host\", \"shares\": null, \"sizing\": {}, \"status\": \"closed\", \"thesis\": \"补录持仓，没有入场论点\", \"ticker\": \"ZZZ\", \"counter\": \"\", \"outcome\": {\"r_text\": \"补录，不计\", \"r_multiple\": null, \"exit_reason\": \"manual\", \"realized_pct\": \"0.1363636363636363636363636364\", \"realized_pnl\": \"30\", \"entry_in_zone\": null, \"stop_delay_sessions\": null}, \"session\": \"2026-11-04\", \"target1\": null, \"target2\": null, \"target3\": null, \"trailing\": false, \"warnings\": [], \"entry_low\": null, \"end_reason\": \"成交作废\", \"entry_high\": null, \"entry_type\": \"next_open\", \"valid_from\": \"2026-11-05\", \"research_id\": null, \"rotation_id\": null, \"valid_until\": \"2026-11-11\", \"initial_stop\": null, \"invalidation\": \"\", \"signal_kinds\": null, \"agent_session\": \"web\", \"ended_session\": \"2026-11-04\", \"levels_source\": \"host\", \"sell_quantity\": null, \"start_session\": \"2026-11-04\", \"target_sources\": null, \"tranche_shares\": null, \"reviewed_through\": null, \"sell_instruction\": null, \"stop_hit_session\": null, \"max_hold_sessions\": 20, \"target_hit_session\": null, \"stop_quantity_stale\": false, \"confirmed_stop_order\": null, \"funded_by_rotation_id\": null}"
+    ],
+    "v3_plan_events": [
+     "{\"refs\": [\"w-order\"], \"after\": {\"stop_quantity_stale\": false, \"confirmed_stop_order\": \"36\"}, \"event\": \"stop_order_confirmed\", \"before\": {}, \"reason\": \"已确认挂单，价位 36，数量 301 股\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-raise\"], \"after\": {\"stop\": \"37.5\"}, \"event\": \"stop_raised\", \"before\": {\"stop\": \"36\"}, \"reason\": \"用户上调止损 36.00 → 37.50\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-cancel\"], \"after\": {\"status\": \"cancelled\"}, \"event\": \"cancelled\", \"before\": {\"status\": \"pending\"}, \"reason\": \"不等了\", \"source\": \"user\", \"plan_id\": 4, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-nvda-1\"], \"after\": {\"status\": \"open\"}, \"event\": \"bought\", \"before\": {\"status\": \"pending\"}, \"reason\": \"买入 5.000000 股 @ 105.000000\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-nvda-1\"], \"after\": {}, \"event\": \"deviation\", \"before\": {}, \"reason\": \"成交价 105.000000 不在入场区间 99.000000–101.000000\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-nvda-2\"], \"after\": {}, \"event\": \"added\", \"before\": {}, \"reason\": \"加仓 300.000000 股 @ 100.000000\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-nvda-2\"], \"after\": {\"cap\": \"0.8\", \"exposure_pct\": \"1.2212\"}, \"event\": \"deviation\", \"before\": {}, \"reason\": \"买入后仓位占比 122.1%，高于上限 80%\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-aaa-1\"], \"after\": {}, \"event\": \"sold\", \"before\": {}, \"reason\": \"卖出 40.000000 股 @ 45.000000\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-aaa-1\"], \"after\": {\"quantity\": \"261\", \"stop_quantity_stale\": true}, \"event\": \"stop_quantity_stale\", \"before\": {}, \"reason\": \"止损单数量需改为 261 股\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-aaa-2\"], \"after\": {}, \"event\": \"sold\", \"before\": {}, \"reason\": \"卖出 261.000000 股 @ 44.500000\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-aaa-2\"], \"after\": {\"status\": \"closed\"}, \"event\": \"closed\", \"before\": {\"status\": \"open\"}, \"reason\": \"已平仓：用户自行卖出\", \"source\": \"user\", \"plan_id\": 1, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-msft-1\"], \"after\": {\"status\": \"open\"}, \"event\": \"adopted\", \"before\": {}, \"reason\": \"没有有效计划的买入，补录为已买入持仓\", \"source\": \"host\", \"plan_id\": 5, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-msft-2\"], \"after\": {}, \"event\": \"sold\", \"before\": {}, \"reason\": \"卖出 10.000000 股 @ 149.250000\", \"source\": \"user\", \"plan_id\": 5, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-msft-2\"], \"after\": {\"status\": \"closed\"}, \"event\": \"closed\", \"before\": {\"status\": \"open\"}, \"reason\": \"已平仓：用户自行卖出\", \"source\": \"user\", \"plan_id\": 5, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-void-nvda-1\"], \"after\": {\"status\": \"cancelled\"}, \"event\": \"cancelled\", \"before\": {\"status\": \"open\"}, \"reason\": \"成交作废\", \"source\": \"user\", \"plan_id\": 3, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-zzz-1\"], \"after\": {\"status\": \"open\"}, \"event\": \"adopted\", \"before\": {}, \"reason\": \"没有有效计划的买入，补录为已买入持仓\", \"source\": \"host\", \"plan_id\": 6, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-zzz-2\"], \"after\": {}, \"event\": \"added\", \"before\": {}, \"reason\": \"加仓 10.000000 股 @ 22.000000\", \"source\": \"user\", \"plan_id\": 6, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-zzz-3\"], \"after\": {}, \"event\": \"sold\", \"before\": {}, \"reason\": \"卖出 10.000000 股 @ 25.000000\", \"source\": \"user\", \"plan_id\": 6, \"session\": \"2026-11-04\"}",
+     "{\"refs\": [\"w-void-zzz-1\"], \"after\": {\"status\": \"closed\"}, \"event\": \"closed\", \"before\": {\"status\": \"open\"}, \"reason\": \"成交作废（买入部分作废后持仓为零）\", \"source\": \"user\", \"plan_id\": 6, \"session\": \"2026-11-04\"}"
+    ]
+   }
+  },
+  {
+   "name": "void_breaks_position",
+   "status": 400,
+   "body": {
+    "error": "position_invalid",
+    "detail": "作废后剩余成交无法核算持仓：sell 11 exceeds the open position"
+   },
+   "changed": {}
+  }
+ ]
+}
