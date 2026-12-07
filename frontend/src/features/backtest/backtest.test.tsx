@@ -42,4 +42,23 @@ describe('backtest', () => {
     renderWithClient(<BacktestPage />)
     expect(await screen.findByRole('alert')).toHaveTextContent('服务暂时不可用，请稍后重试')
   })
+
+  it('names the stocks the run could not use in full, and warns that it is old', async () => {
+    const data = fixture<Data>('GET_backtest')
+    const run = { ...data.run!, stale: true, errors: ['ERR1'], market_missing: ['MISS1', 'MISS2'], behind: ['OLD1'] }
+    mockApi({ 'GET /api/backtest': { status: 200, body: { ...data, run } } })
+    renderWithClient(<BacktestPage />)
+    const info = await screen.findByRole('region', { name: '运行信息' })
+    for (const text of ['重放出错 1 只：ERR1', '纳指 100 里没有日线 2 只：MISS1、MISS2', '日线不是最新 1 只：OLD1', '回测已超过 90 天，建议重跑']) {
+      expect(info).toHaveTextContent(text)
+    }
+  })
+
+  it('says there is no result before the first backtest', async () => {
+    mockApi({ 'GET /api/backtest': { status: 200, body: fixture('empty/GET_backtest') } })
+    renderWithClient(<BacktestPage />)
+    expect(await screen.findByText('还没有回测结果')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: '运行信息' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  })
 })

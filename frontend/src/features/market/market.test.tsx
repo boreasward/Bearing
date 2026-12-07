@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/react'
-import { mockApi } from '@/test/fixtures'
+import { fixture, mockApi } from '@/test/fixtures'
 import { renderWithClient } from '@/test/render'
 import { MarketPage } from './MarketPage'
 
@@ -34,5 +34,33 @@ describe('market', () => {
     renderWithClient(<MarketPage />)
     expect(await screen.findByRole('alert')).toHaveTextContent('服务暂时不可用，请稍后重试')
     expect(screen.getByRole('button', { name: '重试' })).toBeInTheDocument()
+  })
+
+  const withMarket = async (patch: Record<string, unknown>) => {
+    mockApi({ 'GET /api/market': { status: 200, body: { ...fixture<Record<string, unknown>>('GET_market'), ...patch } } })
+    renderWithClient(<MarketPage />)
+    return screen.findByRole('region', { name: '市场温度' })
+  }
+
+  it.each<[string, Record<string, unknown>, string, string]>([
+    ['ETF figures', { etf_table: [] }, '板块 ETF', '没有 ETF 数据'],
+    ['macro series', { macro: {} }, '宏观', '没有宏观数据'],
+    ['watched stocks', { watch: [] }, '关注的标的', '没有关注的标的'],
+  ])('says there are no %s', async (_name, patch, section, message) => {
+    const card = await withMarket(patch)
+    expect(within(within(card).getByRole('region', { name: section })).getByText(message)).toBeInTheDocument()
+  })
+
+  it('says which figures were not computed', async () => {
+    const card = await withMarket({ session: null, breadth: {}, etf_table: [], macro: { DGS10: { value: 4.1, change: 0.1, obs_date: null, change_from: null } } })
+    for (const text of ['交易日 没算', '（没算/没算）', '没算 / 没算（样本 没算）', '领涨没算', '观测日 没算', '（起点 没算）']) {
+      expect(card).toHaveTextContent(text)
+    }
+  })
+
+  it('says the state of an ETF was not computed', async () => {
+    const card = await withMarket({ etf_table: [{ etf: 'XLK', ret20: 0.02, rs20: 0.01, rs60: 0.03, state: null }] })
+    const row = within(within(card).getByRole('table', { name: '板块 ETF' })).getAllByRole('row')[1]
+    expect(within(row).getAllByRole('cell').at(-1)).toHaveTextContent('没算')
   })
 })

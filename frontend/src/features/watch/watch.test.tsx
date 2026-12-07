@@ -80,4 +80,86 @@ describe('watch', () => {
     renderWithClient(<WatchPage ticker={null} />)
     expect(await screen.findByText('关注名单是空的：在对话里让助手把股票加进关注名单。')).toBeInTheDocument()
   })
+
+  const stock = (patch: (detail: WatchDetail) => void) => {
+    const detail = fixture<WatchDetail>('GET_watchlist_MSFT')
+    patch(detail)
+    return { ...HISTORY, 'GET /api/watchlist/MSFT': { status: 200, body: detail } }
+  }
+  const pendingPlan = () => fixture<{ plans: WatchDetail['plan'][] }>('GET_plans__group_pending').plans[0]!
+
+  it('says there is no signal record yet', async () => {
+    mockApi({ 'GET /api/signals/stats': { status: 200, body: { kinds: [] } } })
+    renderWithClient(<WatchPage ticker={null} />)
+    expect(await within(await screen.findByRole('region', { name: '信号计分' })).findByText('还没有信号记录')).toBeInTheDocument()
+  })
+
+  it('says a stock without daily bars was not computed, whatever levels it carries', async () => {
+    const list = fixture<{ items: Record<string, unknown>[] }>('GET_watchlist')
+    list.items[0].status = 'no_bar'
+    mockApi({ 'GET /api/watchlist': { status: 200, body: list } })
+    renderWithClient(<WatchPage ticker={null} />)
+    const row = within(await screen.findByRole('region', { name: '关注名单' })).getAllByRole('row')[1]
+    expect(row).toHaveTextContent('缺日线')
+    expect(row).toHaveTextContent('没算')
+    expect(row).not.toHaveTextContent('缺口下沿')
+  })
+
+  it.each([
+    ['no_bar', '缺日线'],
+    ['insufficient', '数据不足'],
+  ] as const)('flags a checkup whose status is %s and shows no key levels', async (status, label) => {
+    mockApi(stock((detail) => { detail.checkup.status = status; detail.checkup.trend_text = '没有走势' }))
+    renderWithClient(<WatchPage ticker="MSFT" />)
+    expect(await screen.findByRole('region', { name: '结论' })).toHaveTextContent(label)
+    expect(screen.queryByRole('region', { name: '关键价位' })).not.toBeInTheDocument()
+  })
+
+  it('says no plan is made on a day without a buy signal', async () => {
+    mockApi(stock((detail) => { detail.plan = null; detail.checkup.signals = [] }))
+    renderWithClient(<WatchPage ticker="MSFT" />)
+    expect(await screen.findByRole('region', { name: '买入计划' })).toHaveTextContent('今天没有买入信号，不出计划。')
+  })
+
+  it('says the shares of a plan were not computed', async () => {
+    mockApi(stock((detail) => { detail.plan = { ...pendingPlan(), ticker: 'MSFT', shares: null } }))
+    renderWithClient(<WatchPage ticker="MSFT" />)
+    const card = await screen.findByRole('region', { name: '买入计划' })
+    expect(within(card).getByText('股数').nextElementSibling?.textContent).toBe('没算')
+  })
+
+  it('says a loss-making stock has no PE', async () => {
+    mockApi(stock((detail) => { detail.checkup.background.pe = { status: 'loss', pe: null, low: null, high: null, position: null } }))
+    renderWithClient(<WatchPage ticker="MSFT" />)
+    expect(await screen.findByRole('region', { name: '背景' })).toHaveTextContent('亏损，无 PE')
+  })
+
+  it('says there is nothing to score on a day without signals', async () => {
+    mockApi(stock((detail) => { detail.stats = [] }))
+    renderWithClient(<WatchPage ticker="MSFT" />)
+    expect(await screen.findByRole('region', { name: '该信号的计分' })).toHaveTextContent('今天没有信号，没有计分可看。')
+  })
+
+  const pastSignals = async (body: unknown) => {
+    mockApi({ 'GET /api/backtest/history?ticker=MSFT': { status: 200, body } })
+    renderWithClient(<WatchPage ticker="MSFT" />)
+    return screen.findByRole('region', { name: '这只股票的历史信号' })
+  }
+  const noHistory = fixture<Record<string, unknown>>('empty/GET_backtest_history')
+  const run = { id: 1, through: '2026-11-19', stale: false }
+
+  it.each<[string, Record<string, unknown>, string]>([
+    ['there is no finished backtest', noHistory, '还没有回测结果'],
+    ['the last backtest left the stock out', { ...noHistory, status: 'insufficient', note: '上次回测不含这只股票，重跑后才有', run }, '上次回测不含这只股票，重跑后才有'],
+    ['the stock never had a buy signal', { ...noHistory, status: 'ok', note: null, run }, '回测区间里这只股票没有出现过买入信号'],
+  ])('says why there is no past signal to list when %s', async (_name, body, message) => {
+    const block = await pastSignals(body)
+    expect(await within(block).findByText(message)).toBeInTheDocument()
+    expect(within(block).queryByRole('table')).not.toBeInTheDocument()
+  })
+
+  it('warns that the backtest behind the past signals is old', async () => {
+    const block = await pastSignals({ ...noHistory, status: 'ok', note: null, run: { ...run, stale: true } })
+    await waitFor(() => expect(block).toHaveTextContent('回测已超过 90 天，建议重跑'))
+  })
 })

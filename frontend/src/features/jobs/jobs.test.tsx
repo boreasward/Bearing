@@ -38,4 +38,14 @@ describe('jobs', () => {
     renderWithClient(<JobsPage />)
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('服务暂时不可用，请稍后重试'))
   })
+
+  it('marks a brief that was left unfinished', async () => {
+    const data = fixture<RunsData>('GET_runs')
+    data.runs[0].brief = { ...data.runs[0].brief!, status: 'draft', unfinished: true }
+    mockApi({ 'GET /api/runs': { status: 200, body: data } })
+    renderWithClient(<JobsPage />)
+    const row = within(await screen.findByRole('table', { name: '运行记录' })).getAllByRole('row')[1]
+    expect(row).toHaveTextContent('降级')
+    expect(row).toHaveTextContent('未做完')
+  })
 })
