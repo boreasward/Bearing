@@ -1,0 +1,16 @@
+{
+ "case": "sec_filings.submissions_empty_body",
+ "input": {
+  "end": "2026-11-20",
+  "now": "2026-11-20T23:30:00+00:00",
+  "responses": {
+   "https://data.sec.gov/submissions/CIK0000002000.json": {"body": "", "status": 200},
+   "https://www.sec.gov/files/company_tickers.json": {"body": "{\"0\": {\"cik_str\": 2000, \"ticker\": \"SNDK\", \"title\": \"Sandisk\"}, \"1\": {\"cik_str\": 3000, \"ticker\": \"TSLA\", \"title\": \"Tesla\"}}", "status": 200}
+  },
+  "start": "2025-09-27",
+  "ticker": "SNDK",
+  "user_agent": true
+ },
+ "output": {"attempts": 2, "error": "SEC 返回空正文: https://data.sec.gov/submissions/CIK0000002000.json", "kind": "other", "status": null, "target": "sec:submissions:0000002000"},
+ "source": "investment_assistant.data.adapters.sec_listing"
+}

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import tempfile
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
@@ -22,8 +23,8 @@ import pandas as pd
 
 from investment_assistant.data import fetch_policy, repo
 from investment_assistant.data.adapter_types import AdapterDeps
-from investment_assistant.data.adapters import bars, earnings, news, universe
-from investment_assistant.data.sources import nasdaq
+from investment_assistant.data.adapters import bars, earnings, fundamentals, news, sec_listing, sector, universe
+from investment_assistant.data.sources import edgar, nasdaq
 from scripts.contracts import common
 from scripts.contracts.export_golden import dumps, normalize
 
@@ -265,6 +266,220 @@ def earnings_cases() -> list[dict]:
     return out
 
 
+# ------------------------------------------------------------------ SEC
+
+# Passes the "has a contact" check without being anybody's address.
+USER_AGENT = 'fixture-agent @'
+TICKERS_URL = 'https://www.sec.gov/files/company_tickers.json'
+
+
+def _submissions(cik: int) -> str:
+    return f'https://data.sec.gov/submissions/CIK{cik:010d}.json'
+
+
+def _answer(body, status: int = 200) -> dict:
+    return {'status': status, 'body': body if isinstance(body, str) else json.dumps(body)}
+
+
+DIRECTORY = _answer({'0': {'cik_str': 2000, 'ticker': 'SNDK', 'title': 'Sandisk'},
+                     '1': {'cik_str': 3000, 'ticker': 'TSLA', 'title': 'Tesla'}})
+
+
+def _sec_error(exc: BaseException) -> dict:
+    return {**_error(exc), 'target': getattr(exc, 'target', None),
+            'attempts': len(getattr(exc, 'attempts', []) or []) or None}
+
+
+def _sec_fetch(adapter, responses: dict, *, ticker: str, start: str, end: str, user_agent: bool = True):
+    """The adapter's own fetch over canned HTTP answers: (rows or None, error or None, attempts)."""
+
+    class Session:
+        def get(self, url, **kwargs):
+            found = responses.get(url, {'status': 404, 'body': 'not found'})
+            return SimpleNamespace(status_code=found['status'], content=found['body'].encode(), headers={})
+
+    environment = {'SEC_USER_AGENT': USER_AGENT} if user_agent else {'SEC_USER_AGENT': ''}
+    with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, environment):
+        source = edgar.EdgarSource(Path(directory), session=Session(), sleep=lambda s: None)
+        deps = AdapterDeps(transaction=lambda: None, filing_source=source)
+        last = date.fromisoformat(end)
+        try:
+            outcome = adapter.sources[0].fetch(ticker, session=last, start=date.fromisoformat(start), end=last,
+                                               deps=deps, now=NOW)
+        except Exception as exc:  # noqa: BLE001 - the error is the expected answer
+            return None, _sec_error(exc), None
+        if isinstance(outcome, fetch_policy.Fetched):
+            return outcome.value, None, len(outcome.attempts)
+        return outcome, None, None
+
+
+def _recent(rows: list[dict]) -> dict:
+    keys = ('form', 'filingDate', 'accessionNumber', 'primaryDocument', 'acceptanceDateTime', 'items')
+    return {key: [row.get(key, '') for row in rows] for key in keys}
+
+
+def _filing(form, day, number, accepted='', items='', document=None):
+    return {'form': form, 'filingDate': day, 'accessionNumber': f'0000002000-26-{number:06d}',
+            'primaryDocument': document or f'doc{number}.htm', 'acceptanceDateTime': accepted, 'items': items}
+
+
+def sec_filings_cases() -> list[dict]:
+    listing = {
+        'filings': {
+            'recent': _recent([
+                _filing('8-K', '2026-11-19', 1, '2026-11-19T21:05:09.000Z', '2.02,9.01'),
+                _filing('4', '2026-11-18', 2, '2026-11-18T20:00:00.000Z'),
+                _filing('10-Q', '2026-11-05', 3, '2026-11-05T21:00:00Z'),
+                _filing('10-K', '2026-09-01', 4, 'not a time', None),
+                _filing('8-K', '2026-11-20', 5, '2026-11-21T00:30:00.000Z', ' 5.02 , '),
+                _filing('8-K', '2025-01-01', 6),
+                _filing('10-Q', '2026-11-05', 3, '2026-11-05T21:00:00Z'),
+            ]),
+            'files': [
+                {'name': 'CIK0000002000-submissions-001.json', 'filingFrom': '2024-01-01', 'filingTo': '2025-12-31'},
+                {'name': 'CIK0000002000-submissions-002.json', 'filingFrom': '2010-01-01', 'filingTo': '2023-12-31'},
+            ],
+        }
+    }
+    archive = _recent([_filing('10-Q', '2025-11-06', 7, '2025-11-06T21:00:00.000Z')])
+    good = {TICKERS_URL: DIRECTORY, _submissions(2000): _answer(listing),
+            'https://data.sec.gov/submissions/CIK0000002000-submissions-001.json': _answer(archive)}
+    tesla = {TICKERS_URL: DIRECTORY, _submissions(3000): _answer({'filings': {'files': [], 'recent': _recent([
+        _filing('10-K', '2026-02-01', 8, '2026-02-01T21:00:00Z'),
+        _filing('10-Q', '2026-11-02', 9, '2026-11-02T21:00:00Z')])}})}
+
+    def case(name, responses, *, ticker='SNDK', user_agent=True):
+        start, end = '2025-09-27', '2026-11-20'
+        given = {'ticker': ticker, 'start': start, 'end': end, 'now': NOW, 'user_agent': user_agent,
+                 'responses': responses}
+        rows, error, attempts = _sec_fetch(sec_listing.ADAPTER, responses, ticker=ticker, start=start, end=end,
+                                           user_agent=user_agent)
+        if error is None:
+            kept, dropped = edgar.drop_after_cutoff(rows, NOW)
+            output = {'metas': rows, 'attempts': attempts, 'dropped': dropped,
+                      'news': [{**item, 'tickers': tickers} for item, tickers in news.filing_news(kept)],
+                      'latest': max((r['filing_date'] for r in kept), default=None)}
+        else:
+            output = error
+        return _case('adapters.sec_listing', name, given, output)
+
+    def with_listing(body, status=200):
+        return {TICKERS_URL: DIRECTORY, _submissions(2000): _answer(body, status)}
+
+    bad_name = {'filings': {'recent': _recent([]), 'files': [
+        {'name': '../x.json', 'filingFrom': '2026-01-01', 'filingTo': '2026-12-31'}]}}
+    bad_accession = {'filings': {'files': [], 'recent': _recent([
+        {**_filing('10-Q', '2026-11-05', 3), 'accessionNumber': 'x'}])}}
+    return [
+        case('sec_filings.recent_and_archive', good),
+        case('sec_filings.tsla_without_annual', tesla, ticker='TSLA'),
+        case('sec_filings.unknown_ticker', {TICKERS_URL: DIRECTORY}, ticker='NOPE'),
+        case('sec_filings.no_user_agent', good, user_agent=False),
+        case('sec_filings.directory_503', {TICKERS_URL: _answer('down', 503)}),
+        case('sec_filings.directory_not_json', {TICKERS_URL: _answer('<html>')}),
+        case('sec_filings.submissions_404', {TICKERS_URL: DIRECTORY}),
+        case('sec_filings.submissions_not_json', with_listing('<html>')),
+        case('sec_filings.submissions_empty_body', with_listing('')),
+        case('sec_filings.no_files_index', with_listing({'filings': {'recent': _recent([])}})),
+        case('sec_filings.uneven_arrays', with_listing({'filings': {'files': [], 'recent': {
+            'form': ['10-Q'], 'filingDate': [], 'accessionNumber': [], 'primaryDocument': []}}})),
+        case('sec_filings.bad_archive_name', with_listing(bad_name)),
+        case('sec_filings.bad_accession', with_listing(bad_accession)),
+    ]
+
+
+def _fact(value, end, filed, *, start=None, number=1, form='10-Q', **over):
+    row = {'val': value, 'end': end, 'filed': filed, 'accn': f'0000002000-26-{number:06d}', 'form': form,
+           'fy': 2026, 'fp': 'Q3', **over}
+    if start:
+        row['start'] = start
+    return row
+
+
+def fundamentals_cases() -> list[dict]:
+    quarter = {'start': '2026-07-01'}
+    facts = {'cik': 2000, 'entityName': 'Sandisk', 'facts': {'us-gaap': {
+        'Revenues': {'units': {'USD': [
+            _fact(1500000000, '2026-09-30', '2026-11-05', frame='CY2026Q3', **quarter),
+            _fact(1500000000, '2026-09-30', '2026-11-05', **quarter),
+            _fact(1400000000.5, '2026-06-30', '2026-08-05', start='2026-04-01', number=2),
+            _fact(1, '2026-06-30', '2026-08-05', start='2026-07-01', number=3),
+            _fact(None, '2026-03-31', '2026-05-05', number=4),
+            _fact(9, '2026-03-31', '2026-05-05', number=5, form='S-1'),
+            _fact(9, 'sometime', '2026-05-05', number=6),
+            {**_fact(9, '2026-03-31', '2026-05-05'), 'accn': 'x'},
+        ], 'USDm': [_fact(9, '2026-09-30', '2026-11-05')]}},
+        'EarningsPerShareDiluted': {'units': {'USD/shares': [
+            _fact(1.25, '2026-09-30', '2026-11-05', **quarter),
+            _fact(1.3, '2026-09-30', '2026-11-09', **quarter),
+        ], 'USD': [_fact(9, '2026-09-30', '2026-11-05')]}},
+        'CommonStockSharesOutstanding': {'units': {'shares': [_fact(145000000, '2026-09-30', '2026-11-05')]}},
+        'ProfitLoss': {'units': {'USD': [_fact(-25000000.0, '2026-09-30', '2026-11-05', **quarter)]}},
+        'NetIncomeLoss': {'units': {'USD': [_fact(1e16, '2026-09-30', '2026-11-05', **quarter)]}},
+        'SomethingElse': {'units': {'USD': [_fact(9, '2026-09-30', '2026-11-05')]}},
+    }}}
+    url = 'https://data.sec.gov/api/xbrl/companyfacts/CIK0000002000.json'
+
+    def case(name, responses, *, ticker='SNDK', user_agent=True):
+        given = {'ticker': ticker, 'user_agent': user_agent, 'responses': responses}
+        rows, error, attempts = _sec_fetch(fundamentals.ADAPTER, responses, ticker=ticker, start='2025-09-27',
+                                           end='2026-11-20', user_agent=user_agent)
+        if error is None:
+            for row in rows:
+                row['payload'].pop('snapshot_path', None)
+                for candidate in row['payload'].get('conflicts', []):
+                    candidate.pop('snapshot_path', None)
+            output = {'attempts': attempts, 'rows': [
+                {**{k: row[k] for k in ('natural_key', 'disclosed_at', 'source_url', 'source_hash')},
+                 'payload': json.dumps(row['payload'], ensure_ascii=False, sort_keys=True, allow_nan=False)}
+                for row in rows]}
+        else:
+            output = error
+        return _case('adapters.fundamentals', name, given, output)
+
+    def answered(body, status=200):
+        return {TICKERS_URL: DIRECTORY, url: _answer(body, status)}
+
+    tesla = {**facts, 'cik': 3000}
+    return [
+        case('fundamentals.facts_and_conflicts', answered(facts)),
+        case('fundamentals.tsla_without_annual', {TICKERS_URL: DIRECTORY, url.replace('0000002000', '0000003000'): _answer(
+            {**tesla, 'facts': {'us-gaap': {'Revenues': {'units': {'USD': [
+                _fact(1, '2025-12-31', '2026-02-01', form='10-K'), _fact(2, '2026-09-30', '2026-11-02')]}}}}})},
+            ticker='TSLA'),
+        case('fundamentals.no_user_agent', answered(facts), user_agent=False),
+        case('fundamentals.unknown_ticker', answered(facts), ticker='NOPE'),
+        case('fundamentals.empty_directory', {TICKERS_URL: _answer({})}),
+        case('fundamentals.identity_mismatch', answered({**facts, 'cik': 1})),
+        case('fundamentals.no_us_gaap', answered({'cik': 2000, 'entityName': 'x', 'facts': {}})),
+        case('fundamentals.not_json', answered('<html>')),
+        case('fundamentals.http_403', answered('no', 403)),
+    ]
+
+
+def sector_cases() -> list[dict]:
+    def case(name, body, *, ticker='SNDK', status=200, user_agent=True):
+        responses = {TICKERS_URL: DIRECTORY, _submissions(2000): _answer(body, status)}
+        given = {'ticker': ticker, 'user_agent': user_agent, 'responses': responses}
+        rows, error, attempts = _sec_fetch(sector.ADAPTER, responses, ticker=ticker, start='2025-09-27',
+                                           end='2026-11-20', user_agent=user_agent)
+        return _case('adapters.sector', name, given,
+                     error if error is not None else {'attempts': attempts, 'row': rows[0]})
+
+    return [
+        case('sector.semiconductors', {'sic': '3672', 'sicDescription': ' Printed Circuit Boards '}),
+        case('sector.number_is_padded', {'sic': 700, 'sicDescription': 'Agriculture'}),
+        case('sector.zero_is_unknown', {'sic': '0000', 'sicDescription': ''}),
+        case('sector.absent', {}),
+        case('sector.unmapped_group', {'sic': '9999'}),
+        case('sector.bad_sic', {'sic': 'abcd'}),
+        case('sector.bad_description', {'sic': '3672', 'sicDescription': 5}),
+        case('sector.unknown_ticker', {}, ticker='NOPE'),
+        case('sector.http_500', 'x', status=500),
+        case('sector.no_user_agent', {}, user_agent=False),
+    ]
+
+
 # ------------------------------------------------------------------ universe
 
 def universe_cases() -> list[dict]:
@@ -295,7 +510,8 @@ def universe_cases() -> list[dict]:
     return out
 
 
-FAMILIES = {'bars': bars_cases, 'news': news_cases, 'earnings': earnings_cases, 'universe': universe_cases}
+FAMILIES = {'bars': bars_cases, 'news': news_cases, 'earnings': earnings_cases, 'universe': universe_cases,
+            'sec_filings': sec_filings_cases, 'fundamentals': fundamentals_cases, 'sector': sector_cases}
 
 
 def export(target: Path = TARGET, only: list[str] | None = None) -> None:

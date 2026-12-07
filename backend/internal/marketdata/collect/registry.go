@@ -13,6 +13,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/boreasward/Bearing/backend/internal/marketdata/datasource/sec"
 	"github.com/boreasward/Bearing/backend/internal/platform/httpx"
 )
 
@@ -87,7 +88,10 @@ type Datasources struct {
 	Calendar   CalendarSource
 	Nasdaq     NasdaqSource
 	Universe   func() (UniverseRange, error)
-	Sleep      func(time.Duration) // between the retries a source makes itself
+	// SEC is one source per collection run: its ticker directory and its failure are shared by the SEC families.
+	SEC          *sec.Edgar
+	SectorGroups func() (groups, overrides map[string]*string, err error)
+	Sleep        func(time.Duration) // between the retries a source makes itself
 }
 
 // Registry is every family in the order of data/registry.py.
@@ -101,16 +105,19 @@ func Registry(ds Datasources) []Adapter {
 			Source{ID: "yfinance", Policy: httpx.Default(), Fetch: fetchBars(ds)}),
 		fetched("news", "news_items", true, storeNews,
 			Source{ID: "yfinance", Policy: httpx.Default(), Fetch: fetchNews(ds)}),
-		fetched("sec_filings", "filings + news_items(sec_8k)", true, nil),
+		fetched("sec_filings", "filings + news_items(sec_8k)", true, storeSECFilings,
+			Source{ID: "sec", Policy: httpx.Once(), Fetch: fetchSECFilings(ds)}),
 		fetched("earnings", "earnings_dates", true, storeEarnings,
 			Source{ID: "yfinance", Policy: httpx.Once(), Fetch: fetchCalendar(ds)},
 			Source{ID: "nasdaq", Policy: httpx.Once(), Fetch: fetchNasdaq(ds)}),
 		fetched("fred", "macro_observations", false, nil),
 		{ID: "universe", Table: "config/universes/nasdaq100.json", Kind: "manual", Store: storeUniverse,
 			Sources: []Source{{ID: "file", Policy: httpx.Once(), Fetch: fetchUniverse(ds)}}},
-		fetched("fundamentals", "us_research_observations(financials)", true, nil),
+		fetched("fundamentals", "us_research_observations(financials)", true, storeFundamentals,
+			Source{ID: "sec", Policy: httpx.Once(), Fetch: fetchFundamentals(ds)}),
 		fetched("sec_text", "filings + us_research_observations(filings)", true, nil),
-		fetched("sector", "sector_classifications", true, nil),
+		fetched("sector", "sector_classifications", true, storeSector,
+			Source{ID: "sec", Policy: httpx.Once(), Fetch: fetchSector(ds)}),
 	}
 }
 

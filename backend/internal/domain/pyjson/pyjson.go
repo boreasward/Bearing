@@ -26,12 +26,25 @@ func Decode(data []byte) (any, error) {
 // Dumps is json.dumps(value, ensure_ascii=False, sort_keys=True, allow_nan=False). It accepts nil, bool, string, int,
 // int64, float64, json.Number, *string, *int and maps and slices of those.
 func Dumps(value any) (string, error) {
-	var b strings.Builder
-	err := write(&b, value)
-	return b.String(), err
+	w := writer{item: ", ", key: ": "}
+	err := w.write(value)
+	return w.String(), err
 }
 
-func write(b *strings.Builder, value any) error {
+// Compact is Dumps with separators=(',', ':').
+func Compact(value any) (string, error) {
+	w := writer{item: ",", key: ":"}
+	err := w.write(value)
+	return w.String(), err
+}
+
+type writer struct {
+	strings.Builder
+	item, key string // the separators
+}
+
+func (w *writer) write(value any) error {
+	b := &w.Builder
 	switch v := value.(type) {
 	case nil:
 		b.WriteString("null")
@@ -63,38 +76,38 @@ func write(b *strings.Builder, value any) error {
 		b.WriteByte('{')
 		for i, key := range slices.Sorted(maps.Keys(v)) {
 			if i > 0 {
-				b.WriteString(", ")
+				b.WriteString(w.item)
 			}
 			quote(b, key)
-			b.WriteString(": ")
-			if err := write(b, v[key]); err != nil {
+			b.WriteString(w.key)
+			if err := w.write(v[key]); err != nil {
 				return err
 			}
 		}
 		b.WriteByte('}')
 	case []any:
-		return list(b, v)
+		return list(w, v)
 	case []string:
-		return list(b, v)
+		return list(w, v)
 	case []map[string]any:
-		return list(b, v)
+		return list(w, v)
 	default:
 		return fmt.Errorf("pyjson: cannot write %T", value)
 	}
 	return nil
 }
 
-func list[T any](b *strings.Builder, items []T) error {
-	b.WriteByte('[')
+func list[T any](w *writer, items []T) error {
+	w.WriteByte('[')
 	for i, item := range items {
 		if i > 0 {
-			b.WriteString(", ")
+			w.WriteString(w.item)
 		}
-		if err := write(b, item); err != nil {
+		if err := w.write(item); err != nil {
 			return err
 		}
 	}
-	b.WriteByte(']')
+	w.WriteByte(']')
 	return nil
 }
 

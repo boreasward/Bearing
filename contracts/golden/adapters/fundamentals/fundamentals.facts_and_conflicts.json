@@ -1,0 +1,62 @@
+{
+ "case": "fundamentals.facts_and_conflicts",
+ "input": {
+  "responses": {
+   "https://data.sec.gov/api/xbrl/companyfacts/CIK0000002000.json": {
+    "body": "{\"cik\": 2000, \"entityName\": \"Sandisk\", \"facts\": {\"us-gaap\": {\"Revenues\": {\"units\": {\"USD\": [{\"val\": 1500000000, \"end\": \"2026-09-30\", \"filed\": \"2026-11-05\", \"accn\": \"0000002000-26-000001\", \"form\": \"10-Q\", \"fy\": 2026, \"fp\": \"Q3\", \"frame\": \"CY2026Q3\", \"start\": \"2026-07-01\"}, {\"val\": 1500000000, \"end\": \"2026-09-30\", \"filed\": \"2026-11-05\", \"accn\": \"0000002000-26-000001\", \"form\": \"10-Q\", \"fy\": 2026, \"fp\": \"Q3\", \"start\": \"2026-07-01\"}, {\"val\": 1400000000.5, \"end\": \"2026-06-30\", \"filed\": \"2026-08-05\", \"accn\": \"0000002000-26-000002\", \"form\": \"10-Q\", \"fy\": 2026, \"fp\": \"Q3\", \"start\": \"2026-04-01\"}, {\"val\": 1, \"end\": \"2026-06-30\", \"filed\": \"2026-08-05\", \"accn\": \"0000002000-26-000003\", \"form\": \"10-Q\", \"fy\": 2026, \"fp\": \"Q3\", \"start\": \"2026-07-01\"}, {\"val\": null, \"end\": \"2026-03-31\", \"filed\": \"2026-05-05\", \"accn\": \"0000002000-26-000004\", \"form\": \"10-Q\", \"fy\": 2026, \"fp\": \"Q3\"}, {\"val\": 9, \"end\": \"2026-03-31\", \"filed\": \"2026-05-05\", \"accn\": \"0000002000-26-000005\", \"form\": \"S-1\", \"fy\": 2026, \"fp\": \"Q3\"}, {\"val\": 9, \"end\": \"sometime\", \"filed\": \"2026-05-05\", \"accn\": \"0000002000-26-000006\", \"form\": \"10-Q\", \"fy\": 2026, \"fp\": \"Q3\"}, {\"val\": 9, \"end\": \"2026-03-31\", \"filed\": \"2026-05-05\", \"accn\": \"x\", \"form\": \"10-Q\", \"fy\": 2026, \"fp\": \"Q3\"}], \"USDm\": [{\"val\": 9, \"end\": \"2026-09-30\", \"filed\": \"2026-11-05\", \"accn\": \"0000002000-26-000001\", \"form\": \"10-Q\", \"fy\": 2026, \"fp\": \"Q3\"}]}}, \"EarningsPerShareDiluted\": {\"units\": {\"USD/shares\": [{\"val\": 1.25, \"end\": \"2026-09-30\", \"filed\": \"2026-11-05\", \"accn\": \"0000002000-26-000001\", \"form\": \"10-Q\", \"fy\": 2026, \"fp\": \"Q3\", \"start\": \"2026-07-01\"}, {\"val\": 1.3, \"end\": \"2026-09-30\", \"filed\": \"2026-11-09\", \"accn\": \"0000002000-26-000001\", \"form\": \"10-Q\", \"fy\": 2026, \"fp\": \"Q3\", \"start\": \"2026-07-01\"}], \"USD\": [{\"val\": 9, \"end\": \"2026-09-30\", \"filed\": \"2026-11-05\", \"accn\": \"0000002000-26-000001\", \"form\": \"10-Q\", \"fy\": 2026, \"fp\": \"Q3\"}]}}, \"CommonStockSharesOutstanding\": {\"units\": {\"shares\": [{\"val\": 145000000, \"end\": \"2026-09-30\", \"filed\": \"2026-11-05\", \"accn\": \"0000002000-26-000001\", \"form\": \"10-Q\", \"fy\": 2026, \"fp\": \"Q3\"}]}}, \"ProfitLoss\": {\"units\": {\"USD\": [{\"val\": -25000000.0, \"end\": \"2026-09-30\", \"filed\": \"2026-11-05\", \"accn\": \"0000002000-26-000001\", \"form\": \"10-Q\", \"fy\": 2026, \"fp\": \"Q3\", \"start\": \"2026-07-01\"}]}}, \"NetIncomeLoss\": {\"units\": {\"USD\": [{\"val\": 1e+16, \"end\": \"2026-09-30\", \"filed\": \"2026-11-05\", \"accn\": \"0000002000-26-000001\", \"form\": \"10-Q\", \"fy\": 2026, \"fp\": \"Q3\", \"start\": \"2026-07-01\"}]}}, \"SomethingElse\": {\"units\": {\"USD\": [{\"val\": 9, \"end\": \"2026-09-30\", \"filed\": \"2026-11-05\", \"accn\": \"0000002000-26-000001\", \"form\": \"10-Q\", \"fy\": 2026, \"fp\": \"Q3\"}]}}}}}",
+    "status": 200
+   },
+   "https://www.sec.gov/files/company_tickers.json": {"body": "{\"0\": {\"cik_str\": 2000, \"ticker\": \"SNDK\", \"title\": \"Sandisk\"}, \"1\": {\"cik_str\": 3000, \"ticker\": \"TSLA\", \"title\": \"Tesla\"}}", "status": 200}
+  },
+  "ticker": "SNDK",
+  "user_agent": true
+ },
+ "output": {
+  "attempts": 2,
+  "rows": [
+   {
+    "disclosed_at": "2026-08-05",
+    "natural_key": "[\"revenue\",\"USD\",\"us-gaap:consolidated\",\"2026-04-01\",\"2026-06-30\",\"0000002000-26-000002\",\"Revenues\"]",
+    "payload": "{\"accession\": \"0000002000-26-000002\", \"basis\": \"us-gaap:consolidated\", \"concept\": \"Revenues\", \"end\": \"2026-06-30\", \"filed\": \"2026-08-05\", \"fiscal_period_reported\": \"Q3\", \"fiscal_year_reported\": 2026, \"form\": \"10-Q\", \"frame\": null, \"metric\": \"revenue\", \"period_kind\": \"duration\", \"source_hash\": \"6280e00636a950d709f202790b827f8f100035b47538db3597facede1dd68f06\", \"source_locator\": \"/facts/us-gaap/Revenues/units/USD/2\", \"source_url\": \"https://www.sec.gov/Archives/edgar/data/2000/000000200026000002/0000002000-26-000002-index.html\", \"start\": \"2026-04-01\", \"unit\": \"USD\", \"value\": 1400000000.5}",
+    "source_hash": "6280e00636a950d709f202790b827f8f100035b47538db3597facede1dd68f06",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/2000/000000200026000002/0000002000-26-000002-index.html"
+   },
+   {
+    "disclosed_at": "2026-11-05",
+    "natural_key": "[\"consolidated_net_income\",\"USD\",\"us-gaap:consolidated\",\"2026-07-01\",\"2026-09-30\",\"0000002000-26-000001\",\"ProfitLoss\"]",
+    "payload": "{\"accession\": \"0000002000-26-000001\", \"basis\": \"us-gaap:consolidated\", \"concept\": \"ProfitLoss\", \"end\": \"2026-09-30\", \"filed\": \"2026-11-05\", \"fiscal_period_reported\": \"Q3\", \"fiscal_year_reported\": 2026, \"form\": \"10-Q\", \"frame\": null, \"metric\": \"consolidated_net_income\", \"period_kind\": \"duration\", \"source_hash\": \"6280e00636a950d709f202790b827f8f100035b47538db3597facede1dd68f06\", \"source_locator\": \"/facts/us-gaap/ProfitLoss/units/USD/0\", \"source_url\": \"https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/0000002000-26-000001-index.html\", \"start\": \"2026-07-01\", \"unit\": \"USD\", \"value\": -25000000.0}",
+    "source_hash": "6280e00636a950d709f202790b827f8f100035b47538db3597facede1dd68f06",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/0000002000-26-000001-index.html"
+   },
+   {
+    "disclosed_at": "2026-11-09",
+    "natural_key": "[\"eps_diluted\",\"USD/shares\",\"us-gaap:reported_share_basis_unverified\",\"2026-07-01\",\"2026-09-30\",\"0000002000-26-000001\",\"EarningsPerShareDiluted\"]",
+    "payload": "{\"accession\": \"0000002000-26-000001\", \"basis\": \"us-gaap:reported_share_basis_unverified\", \"concept\": \"EarningsPerShareDiluted\", \"conflicts\": [{\"accession\": \"0000002000-26-000001\", \"basis\": \"us-gaap:reported_share_basis_unverified\", \"concept\": \"EarningsPerShareDiluted\", \"end\": \"2026-09-30\", \"filed\": \"2026-11-05\", \"fiscal_period_reported\": \"Q3\", \"fiscal_year_reported\": 2026, \"form\": \"10-Q\", \"frame\": null, \"metric\": \"eps_diluted\", \"period_kind\": \"duration\", \"source_hash\": \"6280e00636a950d709f202790b827f8f100035b47538db3597facede1dd68f06\", \"source_locator\": \"/facts/us-gaap/EarningsPerShareDiluted/units/USD~1shares/0\", \"source_url\": \"https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/0000002000-26-000001-index.html\", \"start\": \"2026-07-01\", \"unit\": \"USD/shares\", \"value\": 1.25}, {\"accession\": \"0000002000-26-000001\", \"basis\": \"us-gaap:reported_share_basis_unverified\", \"concept\": \"EarningsPerShareDiluted\", \"end\": \"2026-09-30\", \"filed\": \"2026-11-09\", \"fiscal_period_reported\": \"Q3\", \"fiscal_year_reported\": 2026, \"form\": \"10-Q\", \"frame\": null, \"metric\": \"eps_diluted\", \"period_kind\": \"duration\", \"source_hash\": \"6280e00636a950d709f202790b827f8f100035b47538db3597facede1dd68f06\", \"source_locator\": \"/facts/us-gaap/EarningsPerShareDiluted/units/USD~1shares/1\", \"source_url\": \"https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/0000002000-26-000001-index.html\", \"start\": \"2026-07-01\", \"unit\": \"USD/shares\", \"value\": 1.3}], \"end\": \"2026-09-30\", \"filed\": \"2026-11-05\", \"fiscal_period_reported\": \"Q3\", \"fiscal_year_reported\": 2026, \"form\": \"10-Q\", \"frame\": null, \"metric\": \"eps_diluted\", \"period_kind\": \"duration\", \"source_hash\": \"6280e00636a950d709f202790b827f8f100035b47538db3597facede1dd68f06\", \"source_locator\": null, \"source_url\": \"https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/0000002000-26-000001-index.html\", \"start\": \"2026-07-01\", \"unit\": \"USD/shares\", \"value\": null}",
+    "source_hash": "6280e00636a950d709f202790b827f8f100035b47538db3597facede1dd68f06",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/0000002000-26-000001-index.html"
+   },
+   {
+    "disclosed_at": "2026-11-05",
+    "natural_key": "[\"net_income\",\"USD\",\"us-gaap:parent\",\"2026-07-01\",\"2026-09-30\",\"0000002000-26-000001\",\"NetIncomeLoss\"]",
+    "payload": "{\"accession\": \"0000002000-26-000001\", \"basis\": \"us-gaap:parent\", \"concept\": \"NetIncomeLoss\", \"end\": \"2026-09-30\", \"filed\": \"2026-11-05\", \"fiscal_period_reported\": \"Q3\", \"fiscal_year_reported\": 2026, \"form\": \"10-Q\", \"frame\": null, \"metric\": \"net_income\", \"period_kind\": \"duration\", \"source_hash\": \"6280e00636a950d709f202790b827f8f100035b47538db3597facede1dd68f06\", \"source_locator\": \"/facts/us-gaap/NetIncomeLoss/units/USD/0\", \"source_url\": \"https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/0000002000-26-000001-index.html\", \"start\": \"2026-07-01\", \"unit\": \"USD\", \"value\": 1e+16}",
+    "source_hash": "6280e00636a950d709f202790b827f8f100035b47538db3597facede1dd68f06",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/0000002000-26-000001-index.html"
+   },
+   {
+    "disclosed_at": "2026-11-05",
+    "natural_key": "[\"revenue\",\"USD\",\"us-gaap:consolidated\",\"2026-07-01\",\"2026-09-30\",\"0000002000-26-000001\",\"Revenues\"]",
+    "payload": "{\"accession\": \"0000002000-26-000001\", \"basis\": \"us-gaap:consolidated\", \"concept\": \"Revenues\", \"end\": \"2026-09-30\", \"filed\": \"2026-11-05\", \"fiscal_period_reported\": \"Q3\", \"fiscal_year_reported\": 2026, \"form\": \"10-Q\", \"frame\": null, \"metric\": \"revenue\", \"period_kind\": \"duration\", \"source_hash\": \"6280e00636a950d709f202790b827f8f100035b47538db3597facede1dd68f06\", \"source_locator\": \"/facts/us-gaap/Revenues/units/USD/1\", \"source_url\": \"https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/0000002000-26-000001-index.html\", \"start\": \"2026-07-01\", \"unit\": \"USD\", \"value\": 1500000000}",
+    "source_hash": "6280e00636a950d709f202790b827f8f100035b47538db3597facede1dd68f06",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/0000002000-26-000001-index.html"
+   },
+   {
+    "disclosed_at": "2026-11-05",
+    "natural_key": "[\"shares\",\"shares\",\"us-gaap:reported_share_basis_unverified\",null,\"2026-09-30\",\"0000002000-26-000001\",\"CommonStockSharesOutstanding\"]",
+    "payload": "{\"accession\": \"0000002000-26-000001\", \"basis\": \"us-gaap:reported_share_basis_unverified\", \"concept\": \"CommonStockSharesOutstanding\", \"end\": \"2026-09-30\", \"filed\": \"2026-11-05\", \"fiscal_period_reported\": \"Q3\", \"fiscal_year_reported\": 2026, \"form\": \"10-Q\", \"frame\": null, \"metric\": \"shares\", \"period_kind\": \"instant\", \"source_hash\": \"6280e00636a950d709f202790b827f8f100035b47538db3597facede1dd68f06\", \"source_locator\": \"/facts/us-gaap/CommonStockSharesOutstanding/units/shares/0\", \"source_url\": \"https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/0000002000-26-000001-index.html\", \"start\": null, \"unit\": \"shares\", \"value\": 145000000}",
+    "source_hash": "6280e00636a950d709f202790b827f8f100035b47538db3597facede1dd68f06",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/0000002000-26-000001-index.html"
+   }
+  ]
+ },
+ "source": "investment_assistant.data.adapters.fundamentals"
+}

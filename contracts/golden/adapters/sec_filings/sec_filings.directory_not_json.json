@@ -1,0 +1,6 @@
+{
+ "case": "sec_filings.directory_not_json",
+ "input": {"end": "2026-11-20", "now": "2026-11-20T23:30:00+00:00", "responses": {"https://www.sec.gov/files/company_tickers.json": {"body": "<html>", "status": 200}}, "start": "2025-09-27", "ticker": "SNDK", "user_agent": true},
+ "output": {"attempts": 2, "error": "SEC JSON 无效: https://www.sec.gov/files/company_tickers.json", "kind": "parse", "status": null, "target": "sec:company_tickers"},
+ "source": "investment_assistant.data.adapters.sec_listing"
+}

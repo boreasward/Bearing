@@ -1,0 +1,6 @@
+{
+ "case": "sec_filings.directory_503",
+ "input": {"end": "2026-11-20", "now": "2026-11-20T23:30:00+00:00", "responses": {"https://www.sec.gov/files/company_tickers.json": {"body": "down", "status": 503}}, "start": "2025-09-27", "ticker": "SNDK", "user_agent": true},
+ "output": {"attempts": 3, "error": "SEC HTTP 503; Retry-After=无: https://www.sec.gov/files/company_tickers.json (3 attempts)", "kind": "http_5xx", "status": 503, "target": "sec:company_tickers"},
+ "source": "investment_assistant.data.adapters.sec_listing"
+}

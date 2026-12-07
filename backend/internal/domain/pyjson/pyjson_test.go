@@ -56,3 +56,15 @@ func TestDateTimeTexts(t *testing.T) {
 		}
 	}
 }
+
+// json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=False)
+func TestCompact(t *testing.T) {
+	value, err := pyjson.Decode([]byte(`{"b": [1, 1.50, "分, 号: x"], "a": {"c": null}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := pyjson.Compact(value)
+	if want := `{"a":{"c":null},"b":[1,1.5,"分, 号: x"]}`; err != nil || got != want {
+		t.Errorf("got %s %v, want %s", got, err, want)
+	}
+}

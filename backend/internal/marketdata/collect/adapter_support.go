@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/boreasward/Bearing/backend/internal/domain/pyjson"
+	"github.com/boreasward/Bearing/backend/internal/marketdata/datasource/sec"
 	"github.com/boreasward/Bearing/backend/internal/marketdata/datasource/yahoo"
 	"github.com/boreasward/Bearing/backend/internal/platform/httpx"
 )
@@ -54,4 +55,40 @@ func latestMoment(moments []time.Time) *string {
 	}
 	text := pyjson.Isoformat(slices.MaxFunc(moments, time.Time.Compare).UTC())
 	return &text
+}
+
+// secOutcome keeps the real per-request attempts of one target's SEC requests, successful retries before a parsing
+// failure included (adapter_support.sec_outcome).
+func secOutcome(trace *sec.Trace, rows any, err error) (Output, error) {
+	var attempts []httpx.Attempt
+	elapsed := 0
+	for _, outcome := range trace.Outcomes {
+		attempts = append(attempts, outcome.Attempts...)
+		elapsed += outcome.ElapsedMS
+	}
+	if err == nil {
+		if len(trace.Outcomes) == 0 {
+			return Output{Rows: rows}, nil
+		}
+		return Output{Rows: rows, Inner: &Inner{Attempts: attempts, ElapsedMS: elapsed}}, nil
+	}
+	var failure *httpx.Error
+	if errors.As(err, &failure) {
+		own := len(trace.Outcomes) > 0 && trace.Outcomes[len(trace.Outcomes)-1].Err == error(failure)
+		if len(trace.Outcomes) > 0 && !own {
+			attempts = append(attempts, failure.Attempts...)
+		}
+		if len(attempts) == 0 {
+			attempts = failure.Attempts
+		}
+		return Output{}, &httpx.Error{Message: failure.Message, Kind: failure.Kind, Status: failure.Status,
+			Target: failure.Target, Attempts: attempts, TotalMS: &elapsed}
+	}
+	kind, status := httpx.Classify(err)
+	var refused *sec.InvalidError
+	if kind == httpx.Other && errors.As(err, &refused) {
+		kind = httpx.Parse
+	}
+	return Output{}, &httpx.Error{Message: err.Error(), Kind: kind, Status: status, Attempts: attempts,
+		TotalMS: &elapsed}
 }
