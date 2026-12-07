@@ -1,0 +1,1 @@
+{"case": "facts.pool.empty", "input": [{"status": "archived", "tags": [], "ticker": "AMD"}], "output": {"error": "股票池为空：观察名单中没有 active 的美股"}, "source": "investment_assistant.analysis.pool.from_watchlist"}

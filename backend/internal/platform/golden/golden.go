@@ -45,9 +45,21 @@ func Dir(t testing.TB) string {
 // Load reads every case of contracts/golden/<module>; none at all fails the test.
 func Load(t testing.TB, module string) []Case {
 	t.Helper()
-	paths, err := filepath.Glob(filepath.Join(Dir(t), module, "*.json"))
+	return load(t, filepath.Join(Dir(t), module))
+}
+
+// LoadContract reads the cases of contracts/<name>: the ones with made-up account data, which contracts/golden does
+// not hold.
+func LoadContract(t testing.TB, name string) []Case {
+	t.Helper()
+	return load(t, filepath.Join(Dir(t), "..", name))
+}
+
+func load(t testing.TB, directory string) []Case {
+	t.Helper()
+	paths, err := filepath.Glob(filepath.Join(directory, "*.json"))
 	if err != nil || len(paths) == 0 {
-		t.Fatalf("no golden files for %s (%v)", module, err)
+		t.Fatalf("no golden files in %s (%v)", directory, err)
 	}
 	var cases []Case
 	for _, path := range paths {

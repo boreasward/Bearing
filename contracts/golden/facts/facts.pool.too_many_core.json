@@ -1,0 +1,23 @@
+{
+ "case": "facts.pool.too_many_core",
+ "input": [
+  {"status": "active", "tags": ["core"], "ticker": "T0"},
+  {"status": "active", "tags": ["core"], "ticker": "T1"},
+  {"status": "active", "tags": ["core"], "ticker": "T2"},
+  {"status": "active", "tags": ["core"], "ticker": "T3"},
+  {"status": "active", "tags": ["core"], "ticker": "T4"},
+  {"status": "active", "tags": ["core"], "ticker": "T5"},
+  {"status": "active", "tags": ["core"], "ticker": "T6"},
+  {"status": "active", "tags": ["core"], "ticker": "T7"},
+  {"status": "active", "tags": ["core"], "ticker": "T8"},
+  {"status": "active", "tags": ["core"], "ticker": "T9"},
+  {"status": "active", "tags": ["core"], "ticker": "T10"},
+  {"status": "active", "tags": ["core"], "ticker": "T11"},
+  {"status": "active", "tags": ["core"], "ticker": "T12"},
+  {"status": "active", "tags": ["core"], "ticker": "T13"},
+  {"status": "active", "tags": ["core"], "ticker": "T14"},
+  {"status": "active", "tags": ["core"], "ticker": "T15"}
+ ],
+ "output": {"error": "核心池超出上限：16 > 15"},
+ "source": "investment_assistant.analysis.pool.from_watchlist"
+}

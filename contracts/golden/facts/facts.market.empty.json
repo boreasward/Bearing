@@ -1,0 +1,36 @@
+{
+ "case": "facts.market.empty",
+ "input": {
+  "etfs": [],
+  "macro": [],
+  "session": "2026-10-22",
+  "shapes": [],
+  "spy": [
+   {"adj_close": 100.0, "close": 100.0, "high": 100.0, "id": 1, "low": 100.0, "open": 100.0, "price_date": "2026-10-09", "split_factor": 1.0, "volume": 1000},
+   {"adj_close": 100.0, "close": 100.0, "high": 100.0, "id": 2, "low": 100.0, "open": 100.0, "price_date": "2026-10-12", "split_factor": 1.0, "volume": 1000},
+   {"adj_close": 100.0, "close": 100.0, "high": 100.0, "id": 3, "low": 100.0, "open": 100.0, "price_date": "2026-10-13", "split_factor": 1.0, "volume": 1000},
+   {"adj_close": 100.0, "close": 100.0, "high": 100.0, "id": 4, "low": 100.0, "open": 100.0, "price_date": "2026-10-14", "split_factor": 1.0, "volume": 1000},
+   {"adj_close": 100.0, "close": 100.0, "high": 100.0, "id": 5, "low": 100.0, "open": 100.0, "price_date": "2026-10-15", "split_factor": 1.0, "volume": 1000},
+   {"adj_close": 100.0, "close": 100.0, "high": 100.0, "id": 6, "low": 100.0, "open": 100.0, "price_date": "2026-10-16", "split_factor": 1.0, "volume": 1000},
+   {"adj_close": 100.0, "close": 100.0, "high": 100.0, "id": 7, "low": 100.0, "open": 100.0, "price_date": "2026-10-19", "split_factor": 1.0, "volume": 1000},
+   {"adj_close": 100.0, "close": 100.0, "high": 100.0, "id": 8, "low": 100.0, "open": 100.0, "price_date": "2026-10-20", "split_factor": 1.0, "volume": 1000},
+   {"adj_close": 100.0, "close": 100.0, "high": 100.0, "id": 9, "low": 100.0, "open": 100.0, "price_date": "2026-10-21", "split_factor": 1.0, "volume": 1000},
+   {"adj_close": 100.0, "close": 100.0, "high": 100.0, "id": 10, "low": 100.0, "open": 100.0, "price_date": "2026-10-22", "split_factor": 1.0, "volume": 1000}
+  ],
+  "status": {},
+  "universe": []
+ },
+ "output": {
+  "breadth": {"above_200": 0, "above_50": 0, "eligible_200": 0, "eligible_50": 0, "eligible_52w": 0, "new_highs": 0, "new_lows": 0, "pct_200": null, "pct_50": null, "tickers": 0},
+  "calc_version": "regime-2",
+  "etf_table": [],
+  "inputs": {"etfs": [], "macro_status": {}, "series": [], "tickers": []},
+  "label": "insufficient",
+  "macro": {},
+  "regime_tier": "insufficient",
+  "sectors": {},
+  "session": "2026-10-22",
+  "spy_ret20": null
+ },
+ "source": "investment_assistant.facts.market.market_view"
+}

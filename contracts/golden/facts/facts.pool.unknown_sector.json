@@ -1,0 +1,6 @@
+{
+ "case": "facts.pool.unknown_sector",
+ "input": [{"status": "active", "tags": ["sector:XLE"], "ticker": "A"}],
+ "output": {"error": "未知行业 ETF：sector:XLE（可选 SMH、XLK、QQQ）"},
+ "source": "investment_assistant.analysis.pool.from_watchlist"
+}

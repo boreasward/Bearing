@@ -1,0 +1,21 @@
+{
+ "case": "brief.texts",
+ "input": ["-2736.000000000000", "12.345", "12.355", "120.000000", "0.500000", "75.870000", "100", "1000000.000", "-0.004", "0", "0.00", "1E+3", "98.000000", "-12.5000"],
+ "output": [
+  {"money": "-2736.00", "price": "-2736.00", "quantity": "-2736"},
+  {"money": "12.35", "price": "12.35", "quantity": "12.345"},
+  {"money": "12.36", "price": "12.36", "quantity": "12.355"},
+  {"money": "120.00", "price": "120.00", "quantity": "120"},
+  {"money": "0.50", "price": "0.50", "quantity": "0.5"},
+  {"money": "75.87", "price": "75.87", "quantity": "75.87"},
+  {"money": "100.00", "price": "100.00", "quantity": "100"},
+  {"money": "1000000.00", "price": "1000000.00", "quantity": "1000000"},
+  {"money": "-0.00", "price": "-0.00", "quantity": "-0.004"},
+  {"money": "0.00", "price": "0.00", "quantity": "0"},
+  {"money": "0.00", "price": "0.00", "quantity": "0"},
+  {"money": "1000.00", "price": "1000.00", "quantity": "1000"},
+  {"money": "98.00", "price": "98.00", "quantity": "98"},
+  {"money": "-12.50", "price": "-12.50", "quantity": "-12.5"}
+ ],
+ "source": "investment_assistant.core.texts"
+}

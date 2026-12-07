@@ -1,0 +1,6 @@
+{
+ "case": "facts.pool.two_sectors",
+ "input": [{"status": "active", "tags": ["sector:XLK", "sector:QQQ"], "ticker": "A"}],
+ "output": {"error": "最多一个 sector: 标签：sector:QQQ"},
+ "source": "investment_assistant.analysis.pool.from_watchlist"
+}

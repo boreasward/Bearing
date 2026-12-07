@@ -1,0 +1,26 @@
+{
+ "case": "facts.coverage.stale_bars",
+ "input": {
+  "rows": [
+   {
+    "detail": {
+     "targets": [{"latest": "2026-11-19", "ok": true, "target": "AAPL"}, {"latest": "2026-11-18", "ok": true, "target": "FER"}, {"latest": "2026-11-18", "ok": true, "target": "GOOG"}, {"latest": null, "ok": false, "target": "ZZZ"}]
+    },
+    "failures": [{"reason": "boom", "target": "ZZZ"}],
+    "family": "bars",
+    "ok_count": 3,
+    "status": "success",
+    "target_count": 4
+   }
+  ],
+  "session": "2026-11-19"
+ },
+ "output": {
+  "coverage": {
+   "families": {"bars": {"missing": [{"reason": "当天日线缺失（最新 2026-11-18）", "target": "FER"}, {"reason": "当天日线缺失（最新 2026-11-18）", "target": "GOOG"}, {"reason": "boom", "target": "ZZZ"}], "ok": 1, "skipped": null, "total": 4}},
+   "missing_bars": ["FER", "GOOG", "ZZZ"]
+  },
+  "lines": ["日线：1/4，缺 FER、GOOG、ZZZ"]
+ },
+ "source": "investment_assistant.facts.coverage.coverage"
+}
