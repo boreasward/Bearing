@@ -158,6 +158,6 @@ HTTPS_PROXY=http://127.0.0.1:1082 .venv/bin/python -m scripts.contracts.export_y
 | 目录 | 内容 | 导出 |
 | --- | --- | --- |
 | `brief/` | 简报排版：给定视图数据，渲染出的 Markdown | `.venv/bin/python -m scripts.contracts.export_brief_cases` |
-| `scenarios/` | 数据库场景：用 Python 灌一个一次性 schema，存下灌好的行，跑一步 Python 并存下结果；Go 把同样的行载进自己的 schema，跑自己的那一步，结果要一样（体检与信号、计划复查、简报装配、事实任务、回测） | `.venv/bin/python -m scripts.contracts.export_scenario_cases`（需要 `INVESTMENT_ASSISTANT_TEST_DATABASE_URL`） |
+| `scenarios/` | 数据库场景：用 Python 灌一个一次性 schema，存下灌好的行，跑一步 Python 并存下结果；Go 把同样的行载进自己的 schema，跑自己的那一步，结果要一样（体检与信号、计划复查、简报装配、事实任务、回测）。采集写库的两个场景（`collect.*`，`scripts/contracts/collect_scenarios.py`）同样如此，但输入是虚构的上游应答或写库行：`collect.writes` 跑九个数据族三轮，逐表比较写下的行与 `data_fetch_runs`；`collect.filing_texts` 用固定路径写公告原文，逐位比较 `content_hash` 与 `revision`（原文的本地路径计入哈希，只能这样比） | `.venv/bin/python -m scripts.contracts.export_scenario_cases`（需要 `INVESTMENT_ASSISTANT_TEST_DATABASE_URL`） |
 
 行时间与随机 id 在导出时固定下来，重复导出没有 diff（`scripts/contracts/test_export_scenario_cases.py` 守着）。两边整条链路的端到端对照见 [影子运行](../docs/operations/go-shadow-run.md) 与 [采集对照](../docs/operations/go-yfinance-parity.md)。

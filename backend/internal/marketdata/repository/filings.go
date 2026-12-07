@@ -93,7 +93,8 @@ func filingObservation(id int64, ticker string, row model.FilingText) model.Obse
 	limitations := []any{}
 	var disclosed any
 	if row.AcceptedAt != nil {
-		disclosed = row.AcceptedAt.UTC()
+		// Python hands the content hash the ISO text edgar_acceptance returned ('T'), not str(datetime) (a space).
+		disclosed = pyjson.Isoformat(row.AcceptedAt.UTC())
 	} else {
 		limitations = append(limitations, "SEC接受时间未知；不以申报日推定披露时刻")
 	}

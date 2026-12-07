@@ -1,4 +1,4 @@
-"""Export database scenarios for the Go facts job: seed a disposable schema with made-up data, save the seeded rows,
+"""Export database scenarios for the Go facts job and collection (``collect_scenarios``): seed a disposable schema with made-up data, save the seeded rows,
 run the Python step and save what it returned. Go loads the same rows into its own schema, runs its step and must
 return the same.
 
@@ -38,6 +38,7 @@ from investment_assistant.facts import review as facts_review
 from investment_assistant.facts import view as facts_view
 from investment_assistant.facts.brief import render_brief
 from scripts.contracts import common
+from scripts.contracts.collect_scenarios import collect_scenarios
 from scripts.contracts.export_golden import dumps, normalize
 
 sys.path.insert(0, str(common.ROOT / 'tests'))  # the seeding helpers of the daily-flow tests
@@ -614,7 +615,7 @@ def export(target: Path = TARGET) -> int:
     target.mkdir(parents=True, exist_ok=True)
     with common.deny_external_network():
         cases = {**run_scenarios(), **review_scenarios(), **view_scenarios(), **job_scenarios(),
-                 **backtest_scenarios()}
+                 **backtest_scenarios(), **collect_scenarios(disposable_schema)}
     for name, case in cases.items():
         head = {'source': 'scripts/contracts/export_scenario_cases.py', 'case': name}
         (target / f'{name}.json').write_text(dumps(normalize({**head, **case})), encoding='utf-8')
