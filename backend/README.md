@@ -164,6 +164,15 @@ go run ./cmd/ia facts backtest-run                    # 用已补的日线重放
 - 与 Python 版的差别：行业分类一次请求发给 `marketdata`（SEC 代码表只读一次），所以这部分的进度行在它答复后一起打印；`marketdata` 连不上时整条命令以「回测失败：marketdata 不可达」结束，不逐只记失败。
 - 小样本联网测试同样需要一次性库与指向它的 `marketdata`：`go test -tags live -run Live -v ./internal/research/backtest/`。
 
+## 采集对照（`ia collect-parity`）
+
+```bash
+cd backend
+go run ./cmd/ia collect-parity --python <装好依赖的 python> --out ../.local/parity
+```
+
+同一组股票用 Python 与 Go 各采集到一个一次性库再逐表比对；规则、退出码与最近一次结果见 [`docs/operations/go-yfinance-parity.md`](../docs/operations/go-yfinance-parity.md) 的「第 3 期采集对照」。
+
 ## Yahoo 取数与 `ia yahoo-compare`
 
 `internal/marketdata/datasource/yahoo` 提供 `DailyBars`、`NextEarnings`、`News`，区间、时区、舍入与过滤规则和 Python 适配器一致；失败可用 `errors.Is` 判为 `ErrEmpty`、`ErrRateLimited`、`ErrNetwork`（超时另是 `ErrTimeout`）。采集经 `internal/marketdata/collect` 调用它。

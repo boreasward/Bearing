@@ -250,3 +250,51 @@ TSLA 两边没有相同链接，标题并列（只记录，不判失败）：
 | Nvidia faces major governance and financial transparency risk | Jim Cramer Picks Micron Over SK Hynix — Analyst Sees NVDA And GOOG Driving 75% Of AI Memory Demand Next Year |
 | Better AI Stock: Anthropic vs. Nvidia | Nvidia Stock Price Prediction: Could NVDA Reach $300 By 2028? |
 | Lucid’s Deliveries Slipped. Gravity Gave Investors an Intriguing Silver Lining. | NVDA Rose 31% the Day Nvidia Reinstated Jensen Huang. Trump Says He ‘Made The Deal’ While Owning Up to $62 Million in Nvidia Stock. |
+
+## 第 3 期采集对照（`ia collect-parity`）
+
+第 0 期对照的是取数库本身；这一节对照的是整条采集链路写进数据库的行。同一组股票、同一个已收盘交易日、同一个采集时刻，Python（`facts.collect.collect_daily`，经 `scripts/shadow/py_collect.py`，业务代码不改）与 Go（`marketdata` 的采集服务）各写进一个新建的一次性库，逐表比对后删库。
+
+```mermaid
+flowchart LR
+  N[同一组股票 · 交易日 · 采集时刻] --> PY[Python 采集] --> A[(p3_cmp_py)]
+  N --> GO[Go 采集] --> B[(p3_cmp_go)]
+  A & B --> C[collectparity 逐表比对] --> R[.local/parity/…/report.md]
+```
+
+```bash
+cd backend
+go run ./cmd/ia collect-parity --python <装好依赖的 python> --out ../.local/parity   # 默认样本 NVDA,AAPL,KO,ARM
+go run ./cmd/ia collect-parity --session 2026-12-04 --tickers NVDA,KO --families bars,news
+```
+
+- 差异为 0 退出 0；有差异退出 1；跑不起来（地址不在范围、不是已收盘交易日、某一侧采集出错）退出 2。
+- 只接受本机 55433 端口的一次性库服务器（`--server`）；自建 `p3_cmp_py`、`p3_cmp_go`，结束时删掉；不读 `INVESTMENT_ASSISTANT_DATABASE_URL`。
+- 设了 `SEC_USER_AGENT` / `FRED_API_KEY`（环境变量或仓库根的 `.env`）时自动把对应数据族纳入联网对照；没设时报告里标「只做了离线验证」。
+
+比对规则：除下面几项外逐位相等。
+
+| 项 | 规则 |
+| --- | --- |
+| `price_bars.adj_close` | 相对容差 5e-6（上面的办法 A），只此一列 |
+| 时刻文本 | 同一时刻写成不同时区或精度算相等 |
+| 资讯（`news_items`） | 第 0 期口径：标题与链接非空、发布时间可解析、条数不少于参照的一半，链接不重合只记录 |
+| 运行记录（`data_fetch_runs`） | 不比 `run_id`、起止时间与 `detail` 里的 `elapsed_ms`；资讯族另不比写入条数与最新时间 |
+| 各表 | 不比自增 id 与 `fetched_at`、`created_at` 一类时间戳列 |
+
+两边都没取到不算通过：某只股票两边都没有日线、Nasdaq 两边都失败、Python 侧某族状态不是 `success`，都记为差异（多半是代理或限流，先查错误再重跑）。
+
+### 结果（2026-12-07 联网一次，交易日 2026-12-04）
+
+样本 AAPL、ARM、KO、NVDA；日线另含 SPY 与 13 只行业 ETF。**差异 0。**
+
+| 来源 | 方式 | Python 行 | Go 行 | 差异 |
+| --- | --- | --- | --- | --- |
+| 日线 | 联网 | 5220 | 5220 | 0（每只 290 行，交易日集合相同） |
+| 财报日（yfinance） | 联网 | 4 | 4 | 0 |
+| 财报日（Nasdaq 备源） | 联网 | 4 | 4 | 0 |
+| 资讯 | 联网 | 76 | 76 | 0（76 条链接全部相同） |
+| 股票范围文件 | 本地文件 | 100 | 100 | 0 |
+| 运行记录 | 联网 | 5 | 5 | 0 |
+
+**只做了离线验证**（本次没有凭据，没有联网对照）：FRED 宏观序列、行业分类、SEC filing 列表、SEC filing 文本、SEC 财务事实。它们的结论来自 `contracts/golden/adapters/` 里由 Python 录出的夹具（`go test ./internal/marketdata/...`），夹具不能发现上游接口本身的变化。合并后在有凭据的机器上重跑一次本命令即可补上联网对照。

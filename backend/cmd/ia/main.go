@@ -22,7 +22,7 @@ func newRootCommand() *cobra.Command {
 		SilenceErrors:     true,
 		CompletionOptions: cobra.CompletionOptions{DisableDefaultCmd: true},
 	}
-	root.AddCommand(newMigrateCommand(), newYahooCompareCommand(), newFactsCommand())
+	root.AddCommand(newMigrateCommand(), newYahooCompareCommand(), newFactsCommand(), newCollectParityCommand())
 	return root
 }
 
