@@ -43,6 +43,13 @@ describe('chat history', () => {
     expect(screen.queryByRole('button', { name: /新开对话|发送|取消/ })).not.toBeInTheDocument()
   })
 
+  it('says there is no chat yet', async () => {
+    mockApi({ 'GET /api/chats': { status: 200, body: { chats: [] } } })
+    renderWithClient(<ChatPage chatId={null} />)
+    expect(await screen.findByText('还没有对话')).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: '全部对话' })).not.toBeInTheDocument()
+  })
+
   it('shows the messages and the result of each call', async () => {
     const api = mockApi({ [`GET /api/chats/${ID}`]: detail(), [callKey('call:1')]: call('get_account', { equity: '100000.00', as_of: '2026-11-03' }) })
     renderWithClient(<ChatPage chatId={ID} />)
