@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
+	researchclient "github.com/boreasward/Bearing/backend/internal/clients/research"
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
 	"github.com/boreasward/Bearing/backend/internal/platform/pyapi"
 	"github.com/boreasward/Bearing/backend/internal/portfolio/handler"
@@ -21,6 +22,7 @@ type Deps struct {
 	DB        *gorm.DB
 	Now       func() time.Time
 	Assistant func() (config.Assistant, error)
+	Research  researchclient.Client // the today page's signals
 }
 
 // New builds the engine.
@@ -32,7 +34,7 @@ func New(d Deps) *gin.Engine {
 		pyapi.Fail(c, pyapi.Internal)
 		c.Abort()
 	}))
-	h := &handler.Handler{DB: d.DB, Clock: service.Clock{Now: d.Now, Assistant: d.Assistant}}
+	h := &handler.Handler{DB: d.DB, Clock: service.Clock{Now: d.Now, Assistant: d.Assistant}, Research: d.Research}
 
 	engine.GET("/internal/healthz", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) })
 	engine.GET("/api/account", h.Account)
@@ -40,6 +42,7 @@ func New(d Deps) *gin.Engine {
 	engine.GET("/api/plans", h.Plans)
 	engine.GET("/api/plans/:plan_id", h.Plan)
 	engine.GET("/api/retrospect", h.Retrospect)
+	engine.GET("/api/today", h.Today)
 	engine.GET("/internal/plan-context", h.PlanContext)
 	engine.GET("/internal/plans/:plan_id", h.PlanRow)
 	engine.GET("/internal/plans/:plan_id/card", h.PlanCard)

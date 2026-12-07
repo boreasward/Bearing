@@ -32,3 +32,7 @@
 | `v3_signals` | portfolio | research | 周复盘的信号计数与结果 |
 | `v3_candidates` | portfolio | research | 没有信号类型的旧计划按保存当天的筛选行分组 |
 | `watchlist_items` | portfolio | research | 复盘按行业分组 |
+
+## 页面接口归属
+
+`/api/today` 归 portfolio（操作、账户条与计数都是账本侧的数据），当天买入信号经 `internal/clients/research` 取。

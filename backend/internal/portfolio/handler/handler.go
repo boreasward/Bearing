@@ -9,14 +9,16 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
+	researchclient "github.com/boreasward/Bearing/backend/internal/clients/research"
 	"github.com/boreasward/Bearing/backend/internal/platform/pyapi"
 	"github.com/boreasward/Bearing/backend/internal/portfolio/service"
 )
 
 // Handler holds what the routes share.
 type Handler struct {
-	DB    *gorm.DB
-	Clock service.Clock
+	DB       *gorm.DB
+	Clock    service.Clock
+	Research researchclient.Client
 }
 
 // read runs fn in one read-only transaction (core_tx.read_only_tx).

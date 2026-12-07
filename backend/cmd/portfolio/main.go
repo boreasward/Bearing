@@ -13,6 +13,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	researchclient "github.com/boreasward/Bearing/backend/internal/clients/research"
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
 	"github.com/boreasward/Bearing/backend/internal/platform/db"
 	"github.com/boreasward/Bearing/backend/internal/platform/httpserver"
@@ -48,6 +49,7 @@ func run(ctx context.Context, cfg config.Config) error {
 		DB:        conn,
 		Now:       time.Now,
 		Assistant: func() (config.Assistant, error) { return config.LoadAssistant(cfg.AssistantConfigPath) },
+		Research:  researchclient.New("http://"+cfg.ResearchAddr, nil),
 	})
 	srv := &http.Server{Addr: cfg.PortfolioAddr, Handler: engine, ReadHeaderTimeout: 10 * time.Second}
 	fmt.Fprintf(os.Stderr, "portfolio listening on http://%s\n", cfg.PortfolioAddr)
