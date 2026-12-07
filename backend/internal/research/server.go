@@ -49,6 +49,9 @@ func New(d Deps) *gin.Engine {
 	engine.GET("/api/signals/stats", h.SignalStats)
 	engine.GET("/api/market", h.Market)
 	engine.GET("/api/runs", h.Runs)
+	engine.GET("/api/backtest", h.Backtest)
+	engine.GET("/api/backtest/reference", h.BacktestReference)
+	engine.GET("/api/backtest/history", h.BacktestHistory)
 	engine.GET("/internal/signals/today", h.SignalsToday)
 	engine.NoRoute(func(c *gin.Context) { c.JSON(http.StatusNotFound, gin.H{"detail": "Not Found"}) })
 	return engine

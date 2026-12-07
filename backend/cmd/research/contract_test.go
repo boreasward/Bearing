@@ -24,6 +24,9 @@ var served = []*regexp.Regexp{
 	regexp.MustCompile(`^/api/signals/stats$`),
 	regexp.MustCompile(`^/api/market$`),
 	regexp.MustCompile(`^/api/runs$`),
+	regexp.MustCompile(`^/api/backtest$`),
+	regexp.MustCompile(`^/api/backtest/reference$`),
+	regexp.MustCompile(`^/api/backtest/history$`),
 }
 
 func clock() time.Time { return contracttest.SeedNow }
