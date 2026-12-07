@@ -44,7 +44,17 @@ OWNERSHIP.md                  表归属登记
 | `IA_PYTHON_UPSTREAM` | `http://127.0.0.1:8787` | 尚未迁移的接口转给它 |
 | `IA_MARKETDATA_ADDR` | `127.0.0.1:8791` | `marketdata` 监听地址，只能是回环地址 |
 
-仓库根目录是从当前工作目录向上第一个同时含 `migrations/` 与 `backend/` 的目录，所以命令要在仓库内运行。
+仓库根目录是从当前工作目录向上第一个同时含 `migrations/` 与 `backend/` 的目录。**只有需要它时才去找**：读默认的 `.env`，或 `IA_MIGRATIONS_DIR`、`IA_STATIC_DIR` 里有哪一个没给而要用默认值。两个目录都显式给出时，可以在仓库之外启动（LaunchAgent、systemd）；此时找不到仓库根就当作没有 `.env`，所有取值只来自进程环境。要用默认值却找不到仓库根才报错。
+
+### `.env` 的解析规则与 Python 的差异
+
+`.env` 由 `internal/platform/config/dotenv.go` 按 python-dotenv 的规则解析（Python 服务用的就是它）：
+
+- 不展开裸 `$VAR`：`B=p$W0RD#x` 读成字面 `p$W0RD#x`，`C="q$HOME"` 读成字面 `q$HOME`（早先用 godotenv 时会被展开成 `p#x`、`q`）。
+- 未加引号的值里，只有「空白 + `#`」才开始注释；引号内的 `#` 与空白原样保留；支持 `export ` 前缀、单引号字面量、双引号内的转义与跨行的引号值。
+- `${VAR}`、`${VAR:-默认}` 会展开，先看进程环境，再看文件里更早的行。
+
+**鉴权变量的取值来源与 Python 不同。** Python 的 `api/auth.py` 在导入时就从进程环境读 `HERMES_DASHBOARD_USER`、`SERVER_PWD` / `HERMES_DASHBOARD_PASSWORD`、`HERMES_DASHBOARD_HOST`、`HERMES_DASHBOARD_ALLOW_PUBLIC`，而 `server.py` 的 `load_dotenv()` 在这之后才执行，所以 Python 实际**不从 `.env` 取**这些鉴权变量，只认进程环境。Go 版（`gateway`）两处都读：进程环境优先，其次是 `.env`。因此只在 `.env` 里写了密码时，Python 不鉴权而 Go 鉴权；部署时以进程环境为准，两边就一致。
 
 ## `ia migrate`
 

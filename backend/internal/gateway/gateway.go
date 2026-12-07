@@ -21,6 +21,11 @@ func New(cfg config.Config) (*gin.Engine, error) {
 		return nil, fmt.Errorf("IA_PYTHON_UPSTREAM: %w", err)
 	}
 	proxies := map[Target]http.Handler{TargetPython: newProxy(python)}
+	for _, route := range Routes {
+		if proxies[route.Target] == nil {
+			return nil, fmt.Errorf("route table sends %q to destination %q, which has no proxy", route.Prefix, route.Target)
+		}
+	}
 
 	engine := gin.New()
 	engine.RedirectTrailingSlash = false

@@ -1,6 +1,8 @@
 package gateway
 
 import (
+	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -22,6 +24,9 @@ func newProxy(target *url.URL) *httputil.ReverseProxy {
 		Transport:     transport,
 		FlushInterval: -1, // flush every write: SSE frames reach the browser one by one
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+			if errors.Is(err, context.Canceled) || errors.Is(r.Context().Err(), context.Canceled) {
+				return // the client left before the upstream answered; nobody is listening
+			}
 			slog.Warn("upstream unavailable", "upstream", target.Redacted(), "path", r.URL.Path, "error", err)
 			w.Header().Set("Content-Type", "application/json; charset=utf-8")
 			w.WriteHeader(http.StatusBadGateway)

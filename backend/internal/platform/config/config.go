@@ -9,8 +9,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-
-	"github.com/joho/godotenv"
 )
 
 // Config is everything the Go services and ia read. Nothing is validated here: a service without a database still
@@ -46,22 +44,57 @@ const (
 // Load reads envFile (the repository's .env when empty; a missing file is not an error). A variable set in the
 // process environment wins over the file, and the file is never written into the process environment.
 func Load(envFile string) (Config, error) {
-	root, err := RepoRoot()
-	if err != nil {
-		return Config{}, err
+	// The repository root is only looked for when something needs it: the default .env, or a default for a directory
+	// that was not given. A service started elsewhere (LaunchAgent, systemd) with explicit directories never needs it.
+	var (
+		root      string
+		rootErr   error
+		rootFound bool
+	)
+	repoRoot := func() (string, error) {
+		if !rootFound {
+			root, rootErr = RepoRoot()
+			rootFound = true
+		}
+		return root, rootErr
 	}
 	if envFile == "" {
-		envFile = filepath.Join(root, ".env")
+		if dir, err := repoRoot(); err == nil {
+			envFile = filepath.Join(dir, ".env")
+		} // no repository above the working directory: there is no .env to read
 	}
-	file, err := godotenv.Read(envFile)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return Config{}, fmt.Errorf("read %s: %w", envFile, err)
+	var file map[string]string
+	if envFile != "" {
+		content, err := os.ReadFile(envFile)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return Config{}, fmt.Errorf("read %s: %w", envFile, err)
+		}
+		file = parseDotenv(string(content), os.LookupEnv)
 	}
 	get := func(key string) string {
 		if value, ok := os.LookupEnv(key); ok {
 			return value
 		}
 		return file[key]
+	}
+	// dirOr is the value of key, else a path under the repository root.
+	dirOr := func(key string, elems ...string) (string, error) {
+		if value := get(key); value != "" {
+			return value, nil
+		}
+		dir, err := repoRoot()
+		if err != nil {
+			return "", fmt.Errorf("%s is not set and %w", key, err)
+		}
+		return filepath.Join(append([]string{dir}, elems...)...), nil
+	}
+	migrationsDir, err := dirOr("IA_MIGRATIONS_DIR", "migrations")
+	if err != nil {
+		return Config{}, err
+	}
+	staticDir, err := dirOr("IA_STATIC_DIR", "frontend", "dist")
+	if err != nil {
+		return Config{}, err
 	}
 	or := func(value, fallback string) string {
 		if value == "" {
@@ -86,8 +119,8 @@ func Load(envFile string) (Config, error) {
 	return Config{
 		DatabaseURL:     get("INVESTMENT_ASSISTANT_DATABASE_URL"),
 		TestDatabaseURL: get("INVESTMENT_ASSISTANT_TEST_DATABASE_URL"),
-		MigrationsDir:   or(get("IA_MIGRATIONS_DIR"), filepath.Join(root, "migrations")),
-		StaticDir:       or(get("IA_STATIC_DIR"), filepath.Join(root, "frontend", "dist")),
+		MigrationsDir:   migrationsDir,
+		StaticDir:       staticDir,
 		PythonUpstream:  or(get("IA_PYTHON_UPSTREAM"), defaultPythonUpstream),
 		MarketdataAddr:  or(get("IA_MARKETDATA_ADDR"), defaultMarketdataAddr),
 		AllowDropV2:     get("INVESTMENT_ASSISTANT_ALLOW_DROP_V2_TABLES") == "1",

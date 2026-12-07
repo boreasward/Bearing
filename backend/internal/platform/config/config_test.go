@@ -145,3 +145,57 @@ func TestFlags(t *testing.T) {
 		}
 	}
 }
+
+// chdirOutsideRepo runs the test from a directory that has no migrations/ and backend/ above it, the way a
+// LaunchAgent or systemd unit starts the service.
+func chdirOutsideRepo(t *testing.T) {
+	t.Helper()
+	start, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(start) })
+}
+
+// python-dotenv does not expand a bare $VAR and treats # as a comment only after whitespace.
+func TestLoadDoesNotExpandBareVariables(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("W0RD", "expanded")
+	t.Setenv("HOME", "/home/someone")
+	cfg := load(t, "INVESTMENT_ASSISTANT_DATABASE_URL=p$W0RD#x\nHERMES_DASHBOARD_USER=\"q$HOME\"\n")
+	if cfg.DatabaseURL != "p$W0RD#x" {
+		t.Fatalf("DatabaseURL = %q, want the literal p$W0RD#x", cfg.DatabaseURL)
+	}
+	if cfg.Server.User != "q$HOME" {
+		t.Fatalf("User = %q, want the literal q$HOME", cfg.Server.User)
+	}
+}
+
+func TestLoadExplicitDirsNeedNoRepoRoot(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("IA_MIGRATIONS_DIR", "/srv/ia/migrations")
+	t.Setenv("IA_STATIC_DIR", "/srv/ia/dist")
+	chdirOutsideRepo(t)
+	cfg, err := Load("")
+	if err != nil {
+		t.Fatalf("Load outside the repository with both directories given: %v", err)
+	}
+	if cfg.MigrationsDir != "/srv/ia/migrations" || cfg.StaticDir != "/srv/ia/dist" {
+		t.Fatalf("got %+v", cfg)
+	}
+}
+
+func TestLoadDefaultsNeedRepoRoot(t *testing.T) {
+	clearEnv(t)
+	chdirOutsideRepo(t)
+	if _, err := Load(""); err == nil || !strings.Contains(err.Error(), "repository root") {
+		t.Fatalf("err = %v, want the repository root error", err)
+	}
+	t.Setenv("IA_MIGRATIONS_DIR", "/srv/ia/migrations") // the static default still needs the root
+	if _, err := Load(""); err == nil || !strings.Contains(err.Error(), "repository root") {
+		t.Fatalf("err = %v, want the repository root error", err)
+	}
+}

@@ -2,11 +2,14 @@ package gateway
 
 import (
 	"bufio"
+	"context"
 	"encoding/base64"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -433,5 +436,60 @@ func TestNewRejectsBadUpstream(t *testing.T) {
 		if _, err := New(config.Config{PythonUpstream: raw}); err == nil {
 			t.Errorf("upstream %q accepted", raw)
 		}
+	}
+}
+
+// A route table that names a destination without a proxy must fail at start-up, not panic on the first request.
+func TestNewRejectsRouteWithoutProxy(t *testing.T) {
+	saved := Routes
+	t.Cleanup(func() { Routes = saved })
+	Routes = append([]Route{{Prefix: "/api/plans", Method: "GET", Target: "portfolio"}}, saved...)
+	_, err := New(config.Config{PythonUpstream: "http://127.0.0.1:1", StaticDir: t.TempDir()})
+	if err == nil || !strings.Contains(err.Error(), "portfolio") {
+		t.Fatalf("err = %v, want an error naming the missing destination portfolio", err)
+	}
+}
+
+// A client that leaves before the upstream answered is not an upstream failure: nothing is written, nothing logged.
+func TestProxyClientCanceledIsSilent(t *testing.T) {
+	var logs strings.Builder
+	saved := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(saved) })
+
+	started := make(chan struct{})
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	target := upstream(t, func(w http.ResponseWriter, r *http.Request) {
+		close(started)
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	})
+	parsed, _ := url.Parse(target)
+	proxy := newProxy(parsed)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	request := httptest.NewRequest("GET", "/api/today", nil).WithContext(ctx)
+	recorder := httptest.NewRecorder()
+	done := make(chan struct{})
+	go func() { proxy.ServeHTTP(recorder, request); close(done) }()
+	<-started
+	cancel()
+	<-done
+	if recorder.Code != 200 || recorder.Body.Len() != 0 || recorder.Flushed {
+		t.Fatalf("a canceled request got a response: %d %q", recorder.Code, recorder.Body.String())
+	}
+	if strings.Contains(logs.String(), "upstream unavailable") {
+		t.Fatalf("a canceled request was logged as unavailable: %s", logs.String())
+	}
+
+	// Any other failure still answers 502 with the usual body.
+	down, _ := url.Parse(closedUpstream(t))
+	recorder = httptest.NewRecorder()
+	newProxy(down).ServeHTTP(recorder, httptest.NewRequest("GET", "/api/today", nil))
+	if recorder.Code != 502 || recorder.Body.String() != `{"error":"upstream_unavailable"}` {
+		t.Fatalf("unreachable upstream: %d %q", recorder.Code, recorder.Body.String())
 	}
 }
