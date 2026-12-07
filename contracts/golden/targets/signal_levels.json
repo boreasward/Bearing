@@ -1,0 +1,2007 @@
+{
+ "cases": [
+  {
+   "args": {
+    "atr": "2",
+    "close": "100",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [
+     {
+      "kind": "swing_high",
+      "price": "103"
+     },
+     {
+      "kind": "gap_top",
+      "price": "112"
+     },
+     {
+      "kind": "ma20",
+      "price": "99"
+     }
+    ],
+    "signal_stop": "96"
+   },
+   "name": "near-resistance",
+   "want": {
+    "entry_high": "101.00",
+    "entry_low": "99.00",
+    "near_resistance": "103.00",
+    "risk": "4.00",
+    "stop": "96.00",
+    "target1": "112.00",
+    "target2": "116.00",
+    "target3": "120.00",
+    "target_sources": [
+     "缺口上沿",
+     "风险的 4 倍",
+     "风险的 5 倍"
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "args": {
+    "atr": "2",
+    "close": "100",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [],
+    "signal_stop": "96"
+   },
+   "name": "no-levels",
+   "want": {
+    "entry_high": "101.00",
+    "entry_low": "99.00",
+    "near_resistance": null,
+    "risk": "4.00",
+    "stop": "96.00",
+    "target1": "108.00",
+    "target2": "112.00",
+    "target3": "116.00",
+    "target_sources": [
+     "风险的 2 倍",
+     "风险的 3 倍",
+     "风险的 4 倍"
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "args": {
+    "atr": "2",
+    "close": "100",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [],
+    "signal_stop": "98.80"
+   },
+   "name": "widened-stop",
+   "want": {
+    "entry_high": "101.00",
+    "entry_low": "99.00",
+    "near_resistance": null,
+    "risk": "2.00",
+    "stop": "98.00",
+    "target1": "104.00",
+    "target2": "106.00",
+    "target3": "108.00",
+    "target_sources": [
+     "风险的 2 倍",
+     "风险的 3 倍",
+     "风险的 4 倍"
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "args": {
+    "atr": "2",
+    "close": "100",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [],
+    "signal_stop": "93"
+   },
+   "name": "far-stop",
+   "want": {
+    "entry_high": "101.00",
+    "entry_low": "99.00",
+    "near_resistance": null,
+    "risk": "7.00",
+    "stop": "93.00",
+    "target1": "114.00",
+    "target2": "121.00",
+    "target3": "128.00",
+    "target_sources": [
+     "风险的 2 倍",
+     "风险的 3 倍",
+     "风险的 4 倍"
+    ],
+    "warnings": [
+     "stop_far"
+    ]
+   }
+  },
+  {
+   "args": {
+    "atr": "2",
+    "close": "100",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [
+     {
+      "kind": "swing_high",
+      "price": "105"
+     },
+     {
+      "kind": "gap_top",
+      "price": "105.50"
+     },
+     {
+      "kind": "swing_high",
+      "price": "110"
+     }
+    ],
+    "signal_stop": "96"
+   },
+   "name": "half-atr-apart",
+   "want": {
+    "entry_high": "101.00",
+    "entry_low": "99.00",
+    "near_resistance": null,
+    "risk": "4.00",
+    "stop": "96.00",
+    "target1": "105.00",
+    "target2": "110.00",
+    "target3": "112.00",
+    "target_sources": [
+     "波段高点",
+     "波段高点",
+     "风险的 3 倍"
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "args": {
+    "atr": "2",
+    "close": "100",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [
+     {
+      "kind": "gap_top",
+      "price": "110"
+     },
+     {
+      "kind": "swing_high",
+      "price": "110"
+     },
+     {
+      "kind": "unknown_kind",
+      "price": "111.005"
+     }
+    ],
+    "signal_stop": "96"
+   },
+   "name": "equal-prices",
+   "want": {
+    "entry_high": "101.00",
+    "entry_low": "99.00",
+    "near_resistance": null,
+    "risk": "4.00",
+    "stop": "96.00",
+    "target1": "110.00",
+    "target2": "111.01",
+    "target3": "116.00",
+    "target_sources": [
+     "缺口上沿",
+     "unknown_kind",
+     "风险的 4 倍"
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "args": {
+    "atr": "0",
+    "close": "100",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [],
+    "signal_stop": "100"
+   },
+   "error": "risk must be positive",
+   "name": "zero-atr-and-stop-at-close"
+  },
+  {
+   "args": {
+    "atr": "4.123456",
+    "close": "187.34",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [
+     {
+      "kind": "ma20",
+      "price": "199.994999"
+     }
+    ],
+    "signal_stop": "178.999999"
+   },
+   "name": "float-like",
+   "want": {
+    "entry_high": "189.40",
+    "entry_low": "185.28",
+    "near_resistance": null,
+    "risk": "8.34",
+    "stop": "179.00",
+    "target1": "199.99",
+    "target2": "204.02",
+    "target3": "212.36",
+    "target_sources": [
+     "20 日线",
+     "风险的 2 倍",
+     "风险的 3 倍"
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "args": {
+    "atr": "23.134481",
+    "close": "539.46",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [
+     {
+      "kind": "gap_top",
+      "price": "618.66"
+     },
+     {
+      "kind": "ma20",
+      "price": "597.317986"
+     }
+    ],
+    "signal_stop": "504.4244"
+   },
+   "name": "random-0",
+   "want": {
+    "entry_high": "551.03",
+    "entry_low": "527.89",
+    "near_resistance": null,
+    "risk": "35.04",
+    "stop": "504.42",
+    "target1": "597.32",
+    "target2": "618.66",
+    "target3": "644.58",
+    "target_sources": [
+     "20 日线",
+     "缺口上沿",
+     "风险的 3 倍"
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "args": {
+    "atr": "54.443640",
+    "close": "726.919727",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [],
+    "signal_stop": "638.5518"
+   },
+   "name": "random-1",
+   "want": {
+    "entry_high": "754.14",
+    "entry_low": "699.70",
+    "near_resistance": null,
+    "risk": "88.37",
+    "stop": "638.55",
+    "target1": "903.66",
+    "target2": "992.03",
+    "target3": "1080.40",
+    "target_sources": [
+     "风险的 2 倍",
+     "风险的 3 倍",
+     "风险的 4 倍"
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "args": {
+    "atr": "15.891877",
+    "close": "415.57",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [],
+    "signal_stop": "391.9825"
+   },
+   "name": "random-2",
+   "want": {
+    "entry_high": "423.52",
+    "entry_low": "407.62",
+    "near_resistance": null,
+    "risk": "23.59",
+    "stop": "391.98",
+    "target1": "462.75",
+    "target2": "486.34",
+    "target3": "509.93",
+    "target_sources": [
+     "风险的 2 倍",
+     "风险的 3 倍",
+     "风险的 4 倍"
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "args": {
+    "atr": "9.136088",
+    "close": "358.81",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [
+     {
+      "kind": "gap_top",
+      "price": "347.93"
+     }
+    ],
+    "signal_stop": "338.0912"
+   },
+   "name": "random-3",
+   "want": {
+    "entry_high": "363.38",
+    "entry_low": "354.24",
+    "near_resistance": null,
+    "risk": "20.72",
+    "stop": "338.09",
+    "target1": "400.25",
+    "target2": "420.97",
+    "target3": "441.69",
+    "target_sources": [
+     "风险的 2 倍",
+     "风险的 3 倍",
+     "风险的 4 倍"
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "args": {
+    "atr": "2.163025",
+    "close": "175.553633",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [
+     {
+      "kind": "ma20",
+      "price": "160.13"
+     },
+     {
+      "kind": "ma20",
+      "price": "158.46"
+     },
+     {
+      "kind": "ma200",
+      "price": "180.671459"
+     },
+     {
+      "kind": "ma200",
+      "price": "178.9274"
+     },
+     {
+      "kind": "swing_high",
+      "price": "184.34"
+     },
+     {
+      "kind": "ma20",
+      "price": "159.281784"
+     }
+    ],
+    "signal_stop": "147.0307"
+   },
+   "name": "random-4",
+   "want": {
+    "entry_high": "176.64",
+    "entry_low": "174.47",
+    "near_resistance": "178.93",
+    "risk": "28.52",
+    "stop": "147.03",
+    "target1": "232.59",
+    "target2": "261.11",
+    "target3": "289.63",
+    "target_sources": [
+     "风险的 2 倍",
+     "风险的 3 倍",
+     "风险的 4 倍"
+    ],
+    "warnings": [
+     "stop_far"
+    ]
+   }
+  },
+  {
+   "args": {
+    "atr": "11.117107",
+    "close": "165.397414",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [
+     {
+      "kind": "gap_top",
+      "price": "157.2611"
+     },
+     {
+      "kind": "ma20",
+      "price": "187.25"
+     },
+     {
+      "kind": "ma200",
+      "price": "158.5358"
+     }
+    ],
+    "signal_stop": "137.8142"
+   },
+   "name": "random-5",
+   "want": {
+    "entry_high": "170.96",
+    "entry_low": "159.84",
+    "near_resistance": "187.25",
+    "risk": "27.59",
+    "stop": "137.81",
+    "target1": "220.58",
+    "target2": "248.17",
+    "target3": "275.76",
+    "target_sources": [
+     "风险的 2 倍",
+     "风险的 3 倍",
+     "风险的 4 倍"
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "args": {
+    "atr": "23.559116",
+    "close": "595.399029",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [
+     {
+      "kind": "gap_top",
+      "price": "660.07"
+     },
+     {
+      "kind": "gap_top",
+      "price": "568.023934"
+     },
+     {
+      "kind": "swing_high",
+      "price": "535.87"
+     },
+     {
+      "kind": "ma200",
+      "price": "613.7147"
+     },
+     {
+      "kind": "gap_top",
+      "price": "541.3571"
+     },
+     {
+      "kind": "ma20",
+      "price": "666.90"
+     }
+    ],
+    "signal_stop": "544.4274"
+   },
+   "name": "random-6",
+   "want": {
+    "entry_high": "607.18",
+    "entry_low": "583.62",
+    "near_resistance": "613.71",
+    "risk": "50.97",
+    "stop": "544.43",
+    "target1": "660.07",
+    "target2": "697.34",
+    "target3": "748.31",
+    "target_sources": [
+     "缺口上沿",
+     "风险的 2 倍",
+     "风险的 3 倍"
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "args": {
+    "atr": "52.161035",
+    "close": "724.30",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [
+     {
+      "kind": "swing_high",
+      "price": "769.4095"
+     }
+    ],
+    "signal_stop": "596.0167"
+   },
+   "name": "random-7",
+   "want": {
+    "entry_high": "750.38",
+    "entry_low": "698.22",
+    "near_resistance": "769.41",
+    "risk": "128.28",
+    "stop": "596.02",
+    "target1": "980.86",
+    "target2": "1109.14",
+    "target3": "1237.42",
+    "target_sources": [
+     "风险的 2 倍",
+     "风险的 3 倍",
+     "风险的 4 倍"
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "args": {
+    "atr": "7.569519",
+    "close": "116.623774",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [
+     {
+      "kind": "gap_top",
+      "price": "138.47"
+     },
+     {
+      "kind": "ma200",
+      "price": "106.9630"
+     },
+     {
+      "kind": "gap_top",
+      "price": "149.9932"
+     },
+     {
+      "kind": "gap_top",
+      "price": "110.2505"
+     }
+    ],
+    "signal_stop": "100.9551"
+   },
+   "name": "random-8",
+   "want": {
+    "entry_high": "120.41",
+    "entry_low": "112.84",
+    "near_resistance": null,
+    "risk": "15.66",
+    "stop": "100.96",
+    "target1": "138.47",
+    "target2": "149.99",
+    "target3": "163.60",
+    "target_sources": [
+     "缺口上沿",
+     "缺口上沿",
+     "风险的 3 倍"
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "args": {
+    "atr": "10.077444",
+    "close": "425.71",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [],
+    "signal_stop": "343.9720"
+   },
+   "name": "random-9",
+   "want": {
+    "entry_high": "430.75",
+    "entry_low": "420.67",
+    "near_resistance": null,
+    "risk": "81.74",
+    "stop": "343.97",
+    "target1": "589.19",
+    "target2": "670.93",
+    "target3": "752.67",
+    "target_sources": [
+     "风险的 2 倍",
+     "风险的 3 倍",
+     "风险的 4 倍"
+    ],
+    "warnings": [
+     "stop_far"
+    ]
+   }
+  },
+  {
+   "args": {
+    "atr": "6.294550",
+    "close": "770.556381",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [
+     {
+      "kind": "gap_top",
+      "price": "878.3190"
+     },
+     {
+      "kind": "ma20",
+      "price": "916.185322"
+     }
+    ],
+    "signal_stop": "638.1902"
+   },
+   "name": "random-10",
+   "want": {
+    "entry_high": "773.70",
+    "entry_low": "767.41",
+    "near_resistance": "878.32",
+    "risk": "132.37",
+    "stop": "638.19",
+    "target1": "916.19",
+    "target2": "1035.30",
+    "target3": "1167.67",
+    "target_sources": [
+     "20 日线",
+     "风险的 2 倍",
+     "风险的 3 倍"
+    ],
+    "warnings": [
+     "stop_far"
+    ]
+   }
+  },
+  {
+   "args": {
+    "atr": "22.493756",
+    "close": "659.821339",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [
+     {
+      "kind": "swing_high",
+      "price": "722.3418"
+     },
+     {
+      "kind": "ma200",
+      "price": "645.62"
+     },
+     {
+      "kind": "ma20",
+      "price": "654.093986"
+     }
+    ],
+    "signal_stop": "552.5868"
+   },
+   "name": "random-11",
+   "want": {
+    "entry_high": "671.07",
+    "entry_low": "648.57",
+    "near_resistance": "722.34",
+    "risk": "107.23",
+    "stop": "552.59",
+    "target1": "874.28",
+    "target2": "981.51",
+    "target3": "1088.74",
+    "target_sources": [
+     "风险的 2 倍",
+     "风险的 3 倍",
+     "风险的 4 倍"
+    ],
+    "warnings": [
+     "stop_far"
+    ]
+   }
+  },
+  {
+   "args": {
+    "atr": "0.113408",
+    "close": "223.35",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [
+     {
+      "kind": "ma200",
+      "price": "280.5258"
+     },
+     {
+      "kind": "ma200",
+      "price": "241.672959"
+     },
+     {
+      "kind": "ma200",
+      "price": "234.933341"
+     }
+    ],
+    "signal_stop": "201.5740"
+   },
+   "name": "random-12",
+   "want": {
+    "entry_high": "223.41",
+    "entry_low": "223.29",
+    "near_resistance": "234.93",
+    "risk": "21.78",
+    "stop": "201.57",
+    "target1": "280.53",
+    "target2": "288.69",
+    "target3": "310.47",
+    "target_sources": [
+     "ma200",
+     "风险的 3 倍",
+     "风险的 4 倍"
+    ],
+    "warnings": [
+     "stop_far"
+    ]
+   }
+  },
+  {
+   "args": {
+    "atr": "48.597847",
+    "close": "621.64",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [
+     {
+      "kind": "ma20",
+      "price": "700.35"
+     }
+    ],
+    "signal_stop": "518.0320"
+   },
+   "name": "random-13",
+   "want": {
+    "entry_high": "645.94",
+    "entry_low": "597.34",
+    "near_resistance": "700.35",
+    "risk": "103.61",
+    "stop": "518.03",
+    "target1": "828.86",
+    "target2": "932.47",
+    "target3": "1036.08",
+    "target_sources": [
+     "风险的 2 倍",
+     "风险的 3 倍",
+     "风险的 4 倍"
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "args": {
+    "atr": "7.406219",
+    "close": "147.14",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [
+     {
+      "kind": "gap_top",
+      "price": "191.17"
+     },
+     {
+      "kind": "ma20",
+      "price": "187.2609"
+     },
+     {
+      "kind": "ma200",
+      "price": "167.21"
+     },
+     {
+      "kind": "gap_top",
+      "price": "147.77"
+     }
+    ],
+    "signal_stop": "122.7821"
+   },
+   "name": "random-14",
+   "want": {
+    "entry_high": "150.84",
+    "entry_low": "143.44",
+    "near_resistance": "147.77",
+    "risk": "24.36",
+    "stop": "122.78",
+    "target1": "187.26",
+    "target2": "191.17",
+    "target3": "195.86",
+    "target_sources": [
+     "20 日线",
+     "缺口上沿",
+     "风险的 2 倍"
+    ],
+    "warnings": [
+     "stop_far"
+    ]
+   }
+  },
+  {
+   "args": {
+    "atr": "1.453105",
+    "close": "248.400269",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [
+     {
+      "kind": "swing_high",
+      "price": "285.60"
+     }
+    ],
+    "signal_stop": "203.7314"
+   },
+   "name": "random-15",
+   "want": {
+    "entry_high": "249.13",
+    "entry_low": "247.67",
+    "near_resistance": "285.60",
+    "risk": "44.67",
+    "stop": "203.73",
+    "target1": "337.74",
+    "target2": "382.41",
+    "target3": "427.08",
+    "target_sources": [
+     "风险的 2 倍",
+     "风险的 3 倍",
+     "风险的 4 倍"
+    ],
+    "warnings": [
+     "stop_far"
+    ]
+   }
+  },
+  {
+   "args": {
+    "atr": "22.246433",
+    "close": "372.516025",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [
+     {
+      "kind": "gap_top",
+      "price": "338.872060"
+     },
+     {
+      "kind": "ma20",
+      "price": "475.610723"
+     },
+     {
+      "kind": "ma20",
+      "price": "432.57"
+     },
+     {
+      "kind": "ma200",
+      "price": "469.20"
+     },
+     {
+      "kind": "ma20",
+      "price": "348.2982"
+     },
+     {
+      "kind": "gap_top",
+      "price": "392.7227"
+     }
+    ],
+    "signal_stop": "366.5192"
+   },
+   "name": "random-16",
+   "want": {
+    "entry_high": "383.64",
+    "entry_low": "361.39",
+    "near_resistance": "392.72",
+    "risk": "22.25",
+    "stop": "350.27",
+    "target1": "432.57",
+    "target2": "469.20",
+    "target3": "483.77",
+    "target_sources": [
+     "20 日线",
+     "ma200",
+     "风险的 5 倍"
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "args": {
+    "atr": "7.008960",
+    "close": "572.89",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [],
+    "signal_stop": "527.8581"
+   },
+   "name": "random-17",
+   "want": {
+    "entry_high": "576.39",
+    "entry_low": "569.39",
+    "near_resistance": null,
+    "risk": "45.03",
+    "stop": "527.86",
+    "target1": "662.95",
+    "target2": "707.98",
+    "target3": "753.01",
+    "target_sources": [
+     "风险的 2 倍",
+     "风险的 3 倍",
+     "风险的 4 倍"
+    ],
+    "warnings": [
+     "stop_far"
+    ]
+   }
+  },
+  {
+   "args": {
+    "atr": "0.712305",
+    "close": "197.17",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [
+     {
+      "kind": "gap_top",
+      "price": "180.861442"
+     },
+     {
+      "kind": "swing_high",
+      "price": "253.490611"
+     },
+     {
+      "kind": "ma200",
+      "price": "179.026721"
+     }
+    ],
+    "signal_stop": "174.1394"
+   },
+   "name": "random-18",
+   "want": {
+    "entry_high": "197.53",
+    "entry_low": "196.81",
+    "near_resistance": null,
+    "risk": "23.03",
+    "stop": "174.14",
+    "target1": "253.49",
+    "target2": "266.26",
+    "target3": "289.29",
+    "target_sources": [
+     "波段高点",
+     "风险的 3 倍",
+     "风险的 4 倍"
+    ],
+    "warnings": [
+     "stop_far"
+    ]
+   }
+  },
+  {
+   "args": {
+    "atr": "0.989508",
+    "close": "115.69",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [
+     {
+      "kind": "ma200",
+      "price": "113.761422"
+     }
+    ],
+    "signal_stop": "109.8129"
+   },
+   "name": "random-19",
+   "want": {
+    "entry_high": "116.18",
+    "entry_low": "115.20",
+    "near_resistance": null,
+    "risk": "5.88",
+    "stop": "109.81",
+    "target1": "127.45",
+    "target2": "133.33",
+    "target3": "139.21",
+    "target_sources": [
+     "风险的 2 倍",
+     "风险的 3 倍",
+     "风险的 4 倍"
+    ],
+    "warnings": [
+     "stop_far"
+    ]
+   }
+  },
+  {
+   "args": {
+    "atr": "13.386741",
+    "close": "416.090028",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [
+     {
+      "kind": "ma20",
+      "price": "498.61"
+     },
+     {
+      "kind": "ma20",
+      "price": "385.1282"
+     },
+     {
+      "kind": "gap_top",
+      "price": "404.752413"
+     }
+    ],
+    "signal_stop": "396.1357"
+   },
+   "name": "random-20",
+   "want": {
+    "entry_high": "422.78",
+    "entry_low": "409.40",
+    "near_resistance": null,
+    "risk": "19.95",
+    "stop": "396.14",
+    "target1": "498.61",
+    "target2": "515.84",
+    "target3": "535.79",
+    "target_sources": [
+     "20 日线",
+     "风险的 5 倍",
+     "风险的 6 倍"
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "args": {
+    "atr": "38.539713",
+    "close": "489.641724",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [
+     {
+      "kind": "ma20",
+      "price": "544.688979"
+     },
+     {
+      "kind": "ma200",
+      "price": "602.622592"
+     },
+     {
+      "kind": "swing_high",
+      "price": "543.218452"
+     },
+     {
+      "kind": "ma20",
+      "price": "495.1016"
+     },
+     {
+      "kind": "gap_top",
+      "price": "455.888537"
+     }
+    ],
+    "signal_stop": "391.8860"
+   },
+   "name": "random-21",
+   "want": {
+    "entry_high": "508.91",
+    "entry_low": "470.37",
+    "near_resistance": "495.10",
+    "risk": "97.75",
+    "stop": "391.89",
+    "target1": "602.62",
+    "target2": "685.14",
+    "target3": "782.89",
+    "target_sources": [
+     "ma200",
+     "风险的 2 倍",
+     "风险的 3 倍"
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "args": {
+    "atr": "42.348524",
+    "close": "794.119664",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [
+     {
+      "kind": "gap_top",
+      "price": "929.526380"
+     },
+     {
+      "kind": "ma20",
+      "price": "894.13"
+     },
+     {
+      "kind": "swing_high",
+      "price": "962.43"
+     },
+     {
+      "kind": "swing_high",
+      "price": "1004.72"
+     },
+     {
+      "kind": "gap_top",
+      "price": "762.5632"
+     },
+     {
+      "kind": "ma200",
+      "price": "897.069193"
+     }
+    ],
+    "signal_stop": "719.5666"
+   },
+   "name": "random-22",
+   "want": {
+    "entry_high": "815.29",
+    "entry_low": "772.95",
+    "near_resistance": null,
+    "risk": "74.55",
+    "stop": "719.57",
+    "target1": "894.13",
+    "target2": "929.53",
+    "target3": "962.43",
+    "target_sources": [
+     "20 日线",
+     "缺口上沿",
+     "波段高点"
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "args": {
+    "atr": "0.730644",
+    "close": "9.230081",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [
+     {
+      "kind": "ma20",
+      "price": "9.534748"
+     },
+     {
+      "kind": "swing_high",
+      "price": "11.4142"
+     },
+     {
+      "kind": "ma200",
+      "price": "11.689037"
+     },
+     {
+      "kind": "swing_high",
+      "price": "10.3139"
+     }
+    ],
+    "signal_stop": "9.0411"
+   },
+   "name": "random-23",
+   "want": {
+    "entry_high": "9.60",
+    "entry_low": "8.86",
+    "near_resistance": "9.53",
+    "risk": "0.74",
+    "stop": "8.49",
+    "target1": "10.31",
+    "target2": "11.41",
+    "target3": "12.19",
+    "target_sources": [
+     "波段高点",
+     "波段高点",
+     "风险的 4 倍"
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "args": {
+    "atr": "3.975621",
+    "close": "623.03",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [],
+    "signal_stop": "570.9167"
+   },
+   "name": "random-24",
+   "want": {
+    "entry_high": "625.02",
+    "entry_low": "621.04",
+    "near_resistance": null,
+    "risk": "52.11",
+    "stop": "570.92",
+    "target1": "727.25",
+    "target2": "779.36",
+    "target3": "831.47",
+    "target_sources": [
+     "风险的 2 倍",
+     "风险的 3 倍",
+     "风险的 4 倍"
+    ],
+    "warnings": [
+     "stop_far"
+    ]
+   }
+  },
+  {
+   "args": {
+    "atr": "26.760637",
+    "close": "343.349606",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [
+     {
+      "kind": "gap_top",
+      "price": "417.53"
+     }
+    ],
+    "signal_stop": "305.3583"
+   },
+   "name": "random-25",
+   "want": {
+    "entry_high": "356.73",
+    "entry_low": "329.97",
+    "near_resistance": null,
+    "risk": "37.99",
+    "stop": "305.36",
+    "target1": "417.53",
+    "target2": "457.32",
+    "target3": "495.31",
+    "target_sources": [
+     "缺口上沿",
+     "风险的 3 倍",
+     "风险的 4 倍"
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "args": {
+    "atr": "34.045946",
+    "close": "651.25",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [
+     {
+      "kind": "ma20",
+      "price": "654.2106"
+     },
+     {
+      "kind": "swing_high",
+      "price": "800.900205"
+     },
+     {
+      "kind": "ma200",
+      "price": "761.29"
+     },
+     {
+      "kind": "swing_high",
+      "price": "611.93"
+     },
+     {
+      "kind": "swing_high",
+      "price": "833.63"
+     }
+    ],
+    "signal_stop": "543.0290"
+   },
+   "name": "random-26",
+   "want": {
+    "entry_high": "668.27",
+    "entry_low": "634.23",
+    "near_resistance": "654.21",
+    "risk": "108.22",
+    "stop": "543.03",
+    "target1": "761.29",
+    "target2": "800.90",
+    "target3": "833.63",
+    "target_sources": [
+     "ma200",
+     "波段高点",
+     "波段高点"
+    ],
+    "warnings": [
+     "stop_far"
+    ]
+   }
+  },
+  {
+   "args": {
+    "atr": "48.423036",
+    "close": "636.74",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [],
+    "signal_stop": "534.1422"
+   },
+   "name": "random-27",
+   "want": {
+    "entry_high": "660.95",
+    "entry_low": "612.53",
+    "near_resistance": null,
+    "risk": "102.60",
+    "stop": "534.14",
+    "target1": "841.94",
+    "target2": "944.54",
+    "target3": "1047.14",
+    "target_sources": [
+     "风险的 2 倍",
+     "风险的 3 倍",
+     "风险的 4 倍"
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "args": {
+    "atr": "31.335860",
+    "close": "515.22",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [
+     {
+      "kind": "gap_top",
+      "price": "624.5579"
+     },
+     {
+      "kind": "swing_high",
+      "price": "567.104623"
+     },
+     {
+      "kind": "ma20",
+      "price": "609.5741"
+     },
+     {
+      "kind": "swing_high",
+      "price": "590.9240"
+     },
+     {
+      "kind": "ma20",
+      "price": "642.6000"
+     }
+    ],
+    "signal_stop": "422.7302"
+   },
+   "name": "random-28",
+   "want": {
+    "entry_high": "530.89",
+    "entry_low": "499.55",
+    "near_resistance": "567.10",
+    "risk": "92.49",
+    "stop": "422.73",
+    "target1": "609.57",
+    "target2": "642.60",
+    "target3": "700.20",
+    "target_sources": [
+     "20 日线",
+     "20 日线",
+     "风险的 2 倍"
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "args": {
+    "atr": "15.019536",
+    "close": "242.175160",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [
+     {
+      "kind": "ma20",
+      "price": "301.09"
+     },
+     {
+      "kind": "swing_high",
+      "price": "312.33"
+     },
+     {
+      "kind": "ma20",
+      "price": "281.2874"
+     },
+     {
+      "kind": "ma200",
+      "price": "259.23"
+     },
+     {
+      "kind": "ma200",
+      "price": "303.67"
+     }
+    ],
+    "signal_stop": "231.4329"
+   },
+   "name": "random-29",
+   "want": {
+    "entry_high": "249.68",
+    "entry_low": "234.67",
+    "near_resistance": null,
+    "risk": "15.02",
+    "stop": "227.16",
+    "target1": "259.23",
+    "target2": "281.29",
+    "target3": "301.09",
+    "target_sources": [
+     "ma200",
+     "20 日线",
+     "20 日线"
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "args": {
+    "atr": "3.052072",
+    "close": "519.09",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [
+     {
+      "kind": "ma200",
+      "price": "648.844340"
+     },
+     {
+      "kind": "ma200",
+      "price": "559.645993"
+     },
+     {
+      "kind": "swing_high",
+      "price": "531.206970"
+     },
+     {
+      "kind": "ma20",
+      "price": "605.447619"
+     },
+     {
+      "kind": "ma200",
+      "price": "666.89"
+     }
+    ],
+    "signal_stop": "456.9869"
+   },
+   "name": "random-30",
+   "want": {
+    "entry_high": "520.62",
+    "entry_low": "517.56",
+    "near_resistance": "531.21",
+    "risk": "62.10",
+    "stop": "456.99",
+    "target1": "605.45",
+    "target2": "648.84",
+    "target3": "666.89",
+    "target_sources": [
+     "20 日线",
+     "ma200",
+     "ma200"
+    ],
+    "warnings": [
+     "stop_far"
+    ]
+   }
+  },
+  {
+   "args": {
+    "atr": "0.185576",
+    "close": "260.74",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [
+     {
+      "kind": "ma20",
+      "price": "264.03"
+     },
+     {
+      "kind": "ma200",
+      "price": "281.916884"
+     }
+    ],
+    "signal_stop": "217.4121"
+   },
+   "name": "random-31",
+   "want": {
+    "entry_high": "260.83",
+    "entry_low": "260.65",
+    "near_resistance": "264.03",
+    "risk": "43.33",
+    "stop": "217.41",
+    "target1": "347.40",
+    "target2": "390.73",
+    "target3": "434.06",
+    "target_sources": [
+     "风险的 2 倍",
+     "风险的 3 倍",
+     "风险的 4 倍"
+    ],
+    "warnings": [
+     "stop_far"
+    ]
+   }
+  },
+  {
+   "args": {
+    "atr": "12.719644",
+    "close": "179.745879",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [
+     {
+      "kind": "ma200",
+      "price": "165.219051"
+     },
+     {
+      "kind": "ma200",
+      "price": "199.90"
+     },
+     {
+      "kind": "ma20",
+      "price": "199.769053"
+     },
+     {
+      "kind": "gap_top",
+      "price": "224.62"
+     },
+     {
+      "kind": "swing_high",
+      "price": "164.0662"
+     }
+    ],
+    "signal_stop": "144.1878"
+   },
+   "name": "random-32",
+   "want": {
+    "entry_high": "186.11",
+    "entry_low": "173.39",
+    "near_resistance": "199.77",
+    "risk": "35.56",
+    "stop": "144.19",
+    "target1": "224.62",
+    "target2": "250.87",
+    "target3": "286.43",
+    "target_sources": [
+     "缺口上沿",
+     "风险的 2 倍",
+     "风险的 3 倍"
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "args": {
+    "atr": "19.687497",
+    "close": "284.93",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [],
+    "signal_stop": "256.8046"
+   },
+   "name": "random-33",
+   "want": {
+    "entry_high": "294.77",
+    "entry_low": "275.09",
+    "near_resistance": null,
+    "risk": "28.13",
+    "stop": "256.80",
+    "target1": "341.19",
+    "target2": "369.32",
+    "target3": "397.45",
+    "target_sources": [
+     "风险的 2 倍",
+     "风险的 3 倍",
+     "风险的 4 倍"
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "args": {
+    "atr": "26.517030",
+    "close": "787.585218",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [
+     {
+      "kind": "ma20",
+      "price": "930.00"
+     },
+     {
+      "kind": "ma200",
+      "price": "818.2686"
+     },
+     {
+      "kind": "swing_high",
+      "price": "741.678021"
+     },
+     {
+      "kind": "swing_high",
+      "price": "783.7911"
+     },
+     {
+      "kind": "ma20",
+      "price": "845.2944"
+     },
+     {
+      "kind": "swing_high",
+      "price": "781.7518"
+     }
+    ],
+    "signal_stop": "751.6224"
+   },
+   "name": "random-34",
+   "want": {
+    "entry_high": "800.84",
+    "entry_low": "774.33",
+    "near_resistance": "818.27",
+    "risk": "35.97",
+    "stop": "751.62",
+    "target1": "845.29",
+    "target2": "930.00",
+    "target3": "967.44",
+    "target_sources": [
+     "20 日线",
+     "20 日线",
+     "风险的 5 倍"
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "args": {
+    "atr": "3.717509",
+    "close": "73.566195",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [
+     {
+      "kind": "swing_high",
+      "price": "68.91"
+     }
+    ],
+    "signal_stop": "71.0611"
+   },
+   "name": "random-35",
+   "want": {
+    "entry_high": "75.42",
+    "entry_low": "71.71",
+    "near_resistance": null,
+    "risk": "3.72",
+    "stop": "69.85",
+    "target1": "81.01",
+    "target2": "84.73",
+    "target3": "88.45",
+    "target_sources": [
+     "风险的 2 倍",
+     "风险的 3 倍",
+     "风险的 4 倍"
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "args": {
+    "atr": "46.527768",
+    "close": "690.95",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [
+     {
+      "kind": "gap_top",
+      "price": "784.3729"
+     },
+     {
+      "kind": "swing_high",
+      "price": "884.494926"
+     },
+     {
+      "kind": "ma20",
+      "price": "815.3319"
+     },
+     {
+      "kind": "ma20",
+      "price": "768.2464"
+     },
+     {
+      "kind": "ma200",
+      "price": "676.6909"
+     },
+     {
+      "kind": "ma200",
+      "price": "628.1122"
+     }
+    ],
+    "signal_stop": "660.7939"
+   },
+   "name": "random-36",
+   "want": {
+    "entry_high": "714.21",
+    "entry_low": "667.69",
+    "near_resistance": null,
+    "risk": "46.52",
+    "stop": "644.43",
+    "target1": "768.25",
+    "target2": "815.33",
+    "target3": "884.49",
+    "target_sources": [
+     "20 日线",
+     "20 日线",
+     "波段高点"
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "args": {
+    "atr": "11.400018",
+    "close": "388.047445",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [
+     {
+      "kind": "ma200",
+      "price": "469.7351"
+     },
+     {
+      "kind": "swing_high",
+      "price": "360.1470"
+     },
+     {
+      "kind": "ma200",
+      "price": "483.734409"
+     },
+     {
+      "kind": "gap_top",
+      "price": "486.88"
+     },
+     {
+      "kind": "swing_high",
+      "price": "465.63"
+     },
+     {
+      "kind": "swing_high",
+      "price": "479.67"
+     }
+    ],
+    "signal_stop": "375.7675"
+   },
+   "name": "random-37",
+   "want": {
+    "entry_high": "393.75",
+    "entry_low": "382.35",
+    "near_resistance": null,
+    "risk": "12.28",
+    "stop": "375.77",
+    "target1": "465.63",
+    "target2": "479.67",
+    "target3": "486.88",
+    "target_sources": [
+     "波段高点",
+     "波段高点",
+     "缺口上沿"
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "args": {
+    "atr": "3.643153",
+    "close": "100.71",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [
+     {
+      "kind": "swing_high",
+      "price": "101.512427"
+     }
+    ],
+    "signal_stop": "95.1172"
+   },
+   "name": "random-38",
+   "want": {
+    "entry_high": "102.53",
+    "entry_low": "98.89",
+    "near_resistance": "101.51",
+    "risk": "5.59",
+    "stop": "95.12",
+    "target1": "111.89",
+    "target2": "117.48",
+    "target3": "123.07",
+    "target_sources": [
+     "风险的 2 倍",
+     "风险的 3 倍",
+     "风险的 4 倍"
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "args": {
+    "atr": "2.631998",
+    "close": "154.729111",
+    "level_text": {
+     "gap_top": "缺口上沿",
+     "ma20": "20 日线",
+     "swing_high": "波段高点"
+    },
+    "levels": [
+     {
+      "kind": "gap_top",
+      "price": "161.488548"
+     },
+     {
+      "kind": "swing_high",
+      "price": "147.709778"
+     },
+     {
+      "kind": "ma200",
+      "price": "183.21"
+     },
+     {
+      "kind": "ma20",
+      "price": "163.939809"
+     }
+    ],
+    "signal_stop": "132.3604"
+   },
+   "name": "random-39",
+   "want": {
+    "entry_high": "156.05",
+    "entry_low": "153.41",
+    "near_resistance": "161.49",
+    "risk": "22.37",
+    "stop": "132.36",
+    "target1": "183.21",
+    "target2": "199.47",
+    "target3": "221.84",
+    "target_sources": [
+     "ma200",
+     "风险的 2 倍",
+     "风险的 3 倍"
+    ],
+    "warnings": [
+     "stop_far"
+    ]
+   }
+  }
+ ],
+ "function": "signal_levels"
+}

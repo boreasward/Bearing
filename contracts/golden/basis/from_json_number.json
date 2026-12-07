@@ -1,0 +1,124 @@
+{
+ "cases": [
+  {
+   "args": {
+    "literal": "0"
+   },
+   "name": "n-0",
+   "want": "0"
+  },
+  {
+   "args": {
+    "literal": "100"
+   },
+   "name": "n-1",
+   "want": "100"
+  },
+  {
+   "args": {
+    "literal": "-5"
+   },
+   "name": "n-2",
+   "want": "-5"
+  },
+  {
+   "args": {
+    "literal": "100.5"
+   },
+   "name": "n-3",
+   "want": "100.5"
+  },
+  {
+   "args": {
+    "literal": "5.0"
+   },
+   "name": "n-4",
+   "want": "5.0"
+  },
+  {
+   "args": {
+    "literal": "1e2"
+   },
+   "name": "n-5",
+   "want": "100.0"
+  },
+  {
+   "args": {
+    "literal": "1E-7"
+   },
+   "name": "n-6",
+   "want": "1E-7"
+  },
+  {
+   "args": {
+    "literal": "0.1"
+   },
+   "name": "n-7",
+   "want": "0.1"
+  },
+  {
+   "args": {
+    "literal": "0.0001"
+   },
+   "name": "n-8",
+   "want": "0.0001"
+  },
+  {
+   "args": {
+    "literal": "0.00001"
+   },
+   "name": "n-9",
+   "want": "0.00001"
+  },
+  {
+   "args": {
+    "literal": "123456789012345678.9"
+   },
+   "name": "n-10",
+   "want": "1.2345678901234568E+17"
+  },
+  {
+   "args": {
+    "literal": "1e16"
+   },
+   "name": "n-11",
+   "want": "1E+16"
+  },
+  {
+   "args": {
+    "literal": "1e15"
+   },
+   "name": "n-12",
+   "want": "1000000000000000.0"
+  },
+  {
+   "args": {
+    "literal": "12345678901234567890"
+   },
+   "name": "n-13",
+   "want": "12345678901234567890"
+  },
+  {
+   "args": {
+    "literal": "2.675"
+   },
+   "name": "n-14",
+   "want": "2.675"
+  },
+  {
+   "args": {
+    "literal": "-3.14e-3"
+   },
+   "name": "n-15",
+   "want": "-0.00314"
+  },
+  {
+   "args": {
+    "literal": "100.50"
+   },
+   "name": "n-16",
+   "want": "100.5"
+  }
+ ],
+ "function": "from_json_number"
+}

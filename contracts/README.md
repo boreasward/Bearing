@@ -108,6 +108,21 @@ HERMES_DASHBOARD_PORT=8797 INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://test@1
 
 脚本只接受本机 55433 端口上还没有任何表的库，跑 `migrations/*.sql` 后灌入与快照相同的种子。
 
+## 金样：`golden/<模块>/<函数>.json`
+
+Python 纯函数的输入与输出，Go 的 `internal/domain/<模块>` 逐条比对。
+
+```bash
+python -m scripts.contracts.export_golden        # 不连库、不联网
+python -m pytest -q scripts/contracts/test_export_golden.py   # 提交的文件与 Python 现在的结果一致
+```
+
+- 文件格式 `{"function": …, "cases": [{"name", "args", "want"}]}`；Python 抛 `ValueError` / `ArithmeticError` 的用例没有 `want`，改为 `error`（异常文本）。
+- Decimal 写成 `str(Decimal)`（尾零与科学计数法原样），日期与时刻用 `isoformat()`；Go 侧按字符串逐字相等，数字按数值相等。
+- `export_golden.py` 只做分发；用例写在各组自己的 `golden_*.py` 里（执行侧：`golden_execution.py`，固定种子生成的用例加手写边界）。
+- 改了 Python 的这些函数就重跑导出，再让 Go 跟上。
+- 不比对负零：`0 × 负数` 在 Python 是 `-0.0`，Go 的 decimal 没有负零；业务运算里不出现（金额取分得到的 `-0.00` 保留）。
+
 ## 工具定义：`mcp/tool_defs.json`
 
 `investment_assistant.toolsurface.dispatch.tool_defs` 的两组结果：`brief`（21 个）与 `chat`（32 个），顺序一致，每项 `{"name", "description", "input_schema"}`。不需要数据库和网络。

@@ -1,0 +1,731 @@
+{
+ "cases": [
+  {
+   "args": {
+    "day": "2026-11-02",
+    "float_bars": [
+     {
+      "adj_close": 127.722706,
+      "close": 127.782706,
+      "high": 128.042706,
+      "low": 127.262706,
+      "open": 127.672706,
+      "price_date": "2026-11-02",
+      "split_factor": 1.0,
+      "volume": 703241
+     },
+     {
+      "adj_close": 14.875334,
+      "close": 14.935334,
+      "high": 15.195334,
+      "low": 14.415334,
+      "open": 14.825334,
+      "price_date": "2026-11-03",
+      "split_factor": 1.0,
+      "volume": 4970444
+     },
+     {
+      "adj_close": 323.969029,
+      "close": 324.029029,
+      "high": 324.289029,
+      "low": 323.509029,
+      "open": 323.919029,
+      "price_date": "2026-11-04",
+      "split_factor": 1.0,
+      "volume": 1237926
+     },
+     {
+      "adj_close": 127.722706,
+      "close": 127.782706,
+      "high": 128.042706,
+      "low": 127.262706,
+      "open": 127.672706,
+      "price_date": "2026-11-05",
+      "split_factor": 1.0,
+      "volume": 5
+     }
+    ],
+    "splits": []
+   },
+   "name": "none-float",
+   "want": [
+    {
+     "adj_close": 127.722706,
+     "close": 127.782706,
+     "high": 128.042706,
+     "low": 127.262706,
+     "open": 127.672706,
+     "price_date": "2026-11-02",
+     "split_factor": 1.0,
+     "volume": 703241
+    },
+    {
+     "adj_close": 14.875334,
+     "close": 14.935334,
+     "high": 15.195334,
+     "low": 14.415334,
+     "open": 14.825334,
+     "price_date": "2026-11-03",
+     "split_factor": 1.0,
+     "volume": 4970444
+    },
+    {
+     "adj_close": 323.969029,
+     "close": 324.029029,
+     "high": 324.289029,
+     "low": 323.509029,
+     "open": 323.919029,
+     "price_date": "2026-11-04",
+     "split_factor": 1.0,
+     "volume": 1237926
+    },
+    {
+     "adj_close": 127.722706,
+     "close": 127.782706,
+     "high": 128.042706,
+     "low": 127.262706,
+     "open": 127.672706,
+     "price_date": "2026-11-05",
+     "split_factor": 1.0,
+     "volume": 5
+    }
+   ]
+  },
+  {
+   "args": {
+    "day": "2026-11-02",
+    "decimal_bars": [
+     {
+      "close": "54.000000",
+      "high": "54.500000",
+      "low": "52.5",
+      "open": "54",
+      "price_date": "2026-11-02",
+      "volume": 100
+     },
+     {
+      "close": "0.000003",
+      "high": null,
+      "low": null,
+      "open": null,
+      "price_date": "2026-11-03",
+      "volume": null
+     }
+    ],
+    "splits": []
+   },
+   "name": "none-decimal",
+   "want": [
+    {
+     "close": "54.000000",
+     "high": "54.500000",
+     "low": "52.5",
+     "open": "54",
+     "price_date": "2026-11-02",
+     "volume": 100
+    },
+    {
+     "close": "0.000003",
+     "high": null,
+     "low": null,
+     "open": null,
+     "price_date": "2026-11-03",
+     "volume": null
+    }
+   ]
+  },
+  {
+   "args": {
+    "day": "2026-11-02",
+    "float_bars": [
+     {
+      "adj_close": 217.180199,
+      "close": 217.240199,
+      "high": 217.500199,
+      "low": 216.720199,
+      "open": 217.130199,
+      "price_date": "2026-11-02",
+      "split_factor": 1.0,
+      "volume": 1901071
+     },
+     {
+      "adj_close": 9.550244,
+      "close": 9.610244,
+      "high": 9.870244,
+      "low": 9.090244,
+      "open": 9.500244,
+      "price_date": "2026-11-03",
+      "split_factor": 1.0,
+      "volume": 1678253
+     },
+     {
+      "adj_close": 164.941068,
+      "close": 165.001068,
+      "high": 165.261068,
+      "low": 164.481068,
+      "open": 164.891068,
+      "price_date": "2026-11-04",
+      "split_factor": 1.0,
+      "volume": 1058271
+     },
+     {
+      "adj_close": 217.180199,
+      "close": 217.240199,
+      "high": 217.500199,
+      "low": 216.720199,
+      "open": 217.130199,
+      "price_date": "2026-11-05",
+      "split_factor": 1.0,
+      "volume": 5
+     }
+    ],
+    "splits": [
+     {
+      "day": "2026-11-03",
+      "factor": "2"
+     }
+    ]
+   },
+   "name": "forward-float",
+   "want": [
+    {
+     "adj_close": 434.360398,
+     "close": 434.480398,
+     "high": 435.000398,
+     "low": 433.440398,
+     "open": 434.260398,
+     "price_date": "2026-11-02",
+     "split_factor": 1.0,
+     "volume": 950536
+    },
+    {
+     "adj_close": 19.100488,
+     "close": 19.220488,
+     "high": 19.740488,
+     "low": 18.180488,
+     "open": 19.000488,
+     "price_date": "2026-11-03",
+     "split_factor": 1.0,
+     "volume": 839126
+    },
+    {
+     "adj_close": 329.882136,
+     "close": 330.002136,
+     "high": 330.522136,
+     "low": 328.962136,
+     "open": 329.782136,
+     "price_date": "2026-11-04",
+     "split_factor": 1.0,
+     "volume": 529136
+    },
+    {
+     "adj_close": 434.360398,
+     "close": 434.480398,
+     "high": 435.000398,
+     "low": 433.440398,
+     "open": 434.260398,
+     "price_date": "2026-11-05",
+     "split_factor": 1.0,
+     "volume": 2
+    }
+   ]
+  },
+  {
+   "args": {
+    "day": "2026-11-02",
+    "decimal_bars": [
+     {
+      "close": "54.000000",
+      "high": "54.500000",
+      "low": "52.5",
+      "open": "54",
+      "price_date": "2026-11-02",
+      "volume": 100
+     },
+     {
+      "close": "0.000003",
+      "high": null,
+      "low": null,
+      "open": null,
+      "price_date": "2026-11-03",
+      "volume": null
+     }
+    ],
+    "splits": [
+     {
+      "day": "2026-11-03",
+      "factor": "2"
+     }
+    ]
+   },
+   "name": "forward-decimal",
+   "want": [
+    {
+     "close": "108.000000",
+     "high": "109.000000",
+     "low": "105.0",
+     "open": "108",
+     "price_date": "2026-11-02",
+     "volume": 50
+    },
+    {
+     "close": "0.000006",
+     "high": null,
+     "low": null,
+     "open": null,
+     "price_date": "2026-11-03",
+     "volume": null
+    }
+   ]
+  },
+  {
+   "args": {
+    "day": "2026-11-02",
+    "float_bars": [
+     {
+      "adj_close": 88.091536,
+      "close": 88.151536,
+      "high": 88.411536,
+      "low": 87.631536,
+      "open": 88.041536,
+      "price_date": "2026-11-02",
+      "split_factor": 1.0,
+      "volume": 2000992
+     },
+     {
+      "adj_close": 153.997754,
+      "close": 154.057754,
+      "high": 154.317754,
+      "low": 153.537754,
+      "open": 153.947754,
+      "price_date": "2026-11-03",
+      "split_factor": 1.0,
+      "volume": 4983507
+     },
+     {
+      "adj_close": 258.571285,
+      "close": 258.631285,
+      "high": 258.891285,
+      "low": 258.111285,
+      "open": 258.521285,
+      "price_date": "2026-11-04",
+      "split_factor": 1.0,
+      "volume": 3983494
+     },
+     {
+      "adj_close": 88.091536,
+      "close": 88.151536,
+      "high": 88.411536,
+      "low": 87.631536,
+      "open": 88.041536,
+      "price_date": "2026-11-05",
+      "split_factor": 1.0,
+      "volume": 5
+     }
+    ],
+    "splits": [
+     {
+      "day": "2026-11-03",
+      "factor": "2.000000"
+     },
+     {
+      "day": "2026-11-05",
+      "factor": "3.000000"
+     }
+    ]
+   },
+   "name": "two-float",
+   "want": [
+    {
+     "adj_close": 528.549216,
+     "close": 528.909216,
+     "high": 530.469216,
+     "low": 525.789216,
+     "open": 528.249216,
+     "price_date": "2026-11-02",
+     "split_factor": 1.0,
+     "volume": 333499
+    },
+    {
+     "adj_close": 923.986524,
+     "close": 924.346524,
+     "high": 925.906524,
+     "low": 921.226524,
+     "open": 923.686524,
+     "price_date": "2026-11-03",
+     "split_factor": 1.0,
+     "volume": 830584
+    },
+    {
+     "adj_close": 1551.42771,
+     "close": 1551.78771,
+     "high": 1553.34771,
+     "low": 1548.66771,
+     "open": 1551.12771,
+     "price_date": "2026-11-04",
+     "split_factor": 1.0,
+     "volume": 663916
+    },
+    {
+     "adj_close": 528.549216,
+     "close": 528.909216,
+     "high": 530.469216,
+     "low": 525.789216,
+     "open": 528.249216,
+     "price_date": "2026-11-05",
+     "split_factor": 1.0,
+     "volume": 1
+    }
+   ]
+  },
+  {
+   "args": {
+    "day": "2026-11-02",
+    "decimal_bars": [
+     {
+      "close": "54.000000",
+      "high": "54.500000",
+      "low": "52.5",
+      "open": "54",
+      "price_date": "2026-11-02",
+      "volume": 100
+     },
+     {
+      "close": "0.000003",
+      "high": null,
+      "low": null,
+      "open": null,
+      "price_date": "2026-11-03",
+      "volume": null
+     }
+    ],
+    "splits": [
+     {
+      "day": "2026-11-03",
+      "factor": "2.000000"
+     },
+     {
+      "day": "2026-11-05",
+      "factor": "3.000000"
+     }
+    ]
+   },
+   "name": "two-decimal",
+   "want": [
+    {
+     "close": "324.000000000000000000",
+     "high": "327.000000000000000000",
+     "low": "315.0000000000000",
+     "open": "324.000000000000",
+     "price_date": "2026-11-02",
+     "volume": 17
+    },
+    {
+     "close": "0.000018000000000000",
+     "high": null,
+     "low": null,
+     "open": null,
+     "price_date": "2026-11-03",
+     "volume": null
+    }
+   ]
+  },
+  {
+   "args": {
+    "day": "2026-11-02",
+    "float_bars": [
+     {
+      "adj_close": 261.041555,
+      "close": 261.101555,
+      "high": 261.361555,
+      "low": 260.581555,
+      "open": 260.991555,
+      "price_date": "2026-11-02",
+      "split_factor": 1.0,
+      "volume": 4089859
+     },
+     {
+      "adj_close": 109.916039,
+      "close": 109.976039,
+      "high": 110.236039,
+      "low": 109.456039,
+      "open": 109.866039,
+      "price_date": "2026-11-03",
+      "split_factor": 1.0,
+      "volume": 1071839
+     },
+     {
+      "adj_close": 394.772284,
+      "close": 394.832284,
+      "high": 395.092284,
+      "low": 394.312284,
+      "open": 394.722284,
+      "price_date": "2026-11-04",
+      "split_factor": 1.0,
+      "volume": 2344825
+     },
+     {
+      "adj_close": 261.041555,
+      "close": 261.101555,
+      "high": 261.361555,
+      "low": 260.581555,
+      "open": 260.991555,
+      "price_date": "2026-11-05",
+      "split_factor": 1.0,
+      "volume": 5
+     }
+    ],
+    "splits": [
+     {
+      "day": "2026-11-03",
+      "factor": "0.100000"
+     }
+    ]
+   },
+   "name": "reverse-float",
+   "want": [
+    {
+     "adj_close": 26.104156,
+     "close": 26.110156,
+     "high": 26.136156,
+     "low": 26.058155,
+     "open": 26.099156,
+     "price_date": "2026-11-02",
+     "split_factor": 1.0,
+     "volume": 40898590
+    },
+    {
+     "adj_close": 10.991604,
+     "close": 10.997604,
+     "high": 11.023604,
+     "low": 10.945604,
+     "open": 10.986604,
+     "price_date": "2026-11-03",
+     "split_factor": 1.0,
+     "volume": 10718390
+    },
+    {
+     "adj_close": 39.477228,
+     "close": 39.483228,
+     "high": 39.509228,
+     "low": 39.431228,
+     "open": 39.472228,
+     "price_date": "2026-11-04",
+     "split_factor": 1.0,
+     "volume": 23448250
+    },
+    {
+     "adj_close": 26.104156,
+     "close": 26.110156,
+     "high": 26.136156,
+     "low": 26.058155,
+     "open": 26.099156,
+     "price_date": "2026-11-05",
+     "split_factor": 1.0,
+     "volume": 50
+    }
+   ]
+  },
+  {
+   "args": {
+    "day": "2026-11-02",
+    "decimal_bars": [
+     {
+      "close": "54.000000",
+      "high": "54.500000",
+      "low": "52.5",
+      "open": "54",
+      "price_date": "2026-11-02",
+      "volume": 100
+     },
+     {
+      "close": "0.000003",
+      "high": null,
+      "low": null,
+      "open": null,
+      "price_date": "2026-11-03",
+      "volume": null
+     }
+    ],
+    "splits": [
+     {
+      "day": "2026-11-03",
+      "factor": "0.100000"
+     }
+    ]
+   },
+   "name": "reverse-decimal",
+   "want": [
+    {
+     "close": "5.400000000000",
+     "high": "5.450000000000",
+     "low": "5.2500000",
+     "open": "5.400000",
+     "price_date": "2026-11-02",
+     "volume": 1000
+    },
+    {
+     "close": "3.00000E-7",
+     "high": null,
+     "low": null,
+     "open": null,
+     "price_date": "2026-11-03",
+     "volume": null
+    }
+   ]
+  },
+  {
+   "args": {
+    "day": "2026-11-02",
+    "float_bars": [
+     {
+      "adj_close": 250.660762,
+      "close": 250.720762,
+      "high": 250.980762,
+      "low": 250.200762,
+      "open": 250.610762,
+      "price_date": "2026-11-02",
+      "split_factor": 1.0,
+      "volume": 2111895
+     },
+     {
+      "adj_close": 263.521619,
+      "close": 263.581619,
+      "high": 263.841619,
+      "low": 263.061619,
+      "open": 263.471619,
+      "price_date": "2026-11-03",
+      "split_factor": 1.0,
+      "volume": 789620
+     },
+     {
+      "adj_close": 372.669117,
+      "close": 372.729117,
+      "high": 372.989117,
+      "low": 372.209117,
+      "open": 372.619117,
+      "price_date": "2026-11-04",
+      "split_factor": 1.0,
+      "volume": 902652
+     },
+     {
+      "adj_close": 250.660762,
+      "close": 250.720762,
+      "high": 250.980762,
+      "low": 250.200762,
+      "open": 250.610762,
+      "price_date": "2026-11-05",
+      "split_factor": 1.0,
+      "volume": 5
+     }
+    ],
+    "splits": [
+     {
+      "day": "2026-11-04",
+      "factor": "0.333333"
+     },
+     {
+      "day": "2026-11-03",
+      "factor": "1.500000"
+     }
+    ]
+   },
+   "name": "thirds-float",
+   "want": [
+    {
+     "adj_close": 125.330256,
+     "close": 125.360256,
+     "high": 125.490256,
+     "low": 125.100256,
+     "open": 125.305256,
+     "price_date": "2026-11-02",
+     "split_factor": 1.0,
+     "volume": 4223794
+    },
+    {
+     "adj_close": 131.760678,
+     "close": 131.790678,
+     "high": 131.920678,
+     "low": 131.530678,
+     "open": 131.735678,
+     "price_date": "2026-11-03",
+     "split_factor": 1.0,
+     "volume": 1579242
+    },
+    {
+     "adj_close": 186.334372,
+     "close": 186.364372,
+     "high": 186.494372,
+     "low": 186.104372,
+     "open": 186.309372,
+     "price_date": "2026-11-04",
+     "split_factor": 1.0,
+     "volume": 1805306
+    },
+    {
+     "adj_close": 125.330256,
+     "close": 125.360256,
+     "high": 125.490256,
+     "low": 125.100256,
+     "open": 125.305256,
+     "price_date": "2026-11-05",
+     "split_factor": 1.0,
+     "volume": 10
+    }
+   ]
+  },
+  {
+   "args": {
+    "day": "2026-11-02",
+    "decimal_bars": [
+     {
+      "close": "54.000000",
+      "high": "54.500000",
+      "low": "52.5",
+      "open": "54",
+      "price_date": "2026-11-02",
+      "volume": 100
+     },
+     {
+      "close": "0.000003",
+      "high": null,
+      "low": null,
+      "open": null,
+      "price_date": "2026-11-03",
+      "volume": null
+     }
+    ],
+    "splits": [
+     {
+      "day": "2026-11-04",
+      "factor": "0.333333"
+     },
+     {
+      "day": "2026-11-03",
+      "factor": "1.500000"
+     }
+    ]
+   },
+   "name": "thirds-decimal",
+   "want": [
+    {
+     "close": "26.999973000000000000",
+     "high": "27.249972750000000000",
+     "low": "26.2499737500000",
+     "open": "26.999973000000",
+     "price_date": "2026-11-02",
+     "volume": 200
+    },
+    {
+     "close": "0.000001499998500000",
+     "high": null,
+     "low": null,
+     "open": null,
+     "price_date": "2026-11-03",
+     "volume": null
+    }
+   ]
+  }
+ ],
+ "function": "bars_as_of"
+}

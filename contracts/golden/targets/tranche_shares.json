@@ -1,0 +1,82 @@
+{
+ "cases": [
+  {
+   "args": {
+    "quantity": -1
+   },
+   "name": "q--1",
+   "want": 0
+  },
+  {
+   "args": {
+    "quantity": 0
+   },
+   "name": "q-0",
+   "want": 0
+  },
+  {
+   "args": {
+    "quantity": 1
+   },
+   "name": "q-1",
+   "want": 0
+  },
+  {
+   "args": {
+    "quantity": 2
+   },
+   "name": "q-2",
+   "want": 1
+  },
+  {
+   "args": {
+    "quantity": 3
+   },
+   "name": "q-3",
+   "want": 1
+  },
+  {
+   "args": {
+    "quantity": 4
+   },
+   "name": "q-4",
+   "want": 1
+  },
+  {
+   "args": {
+    "quantity": 5
+   },
+   "name": "q-5",
+   "want": 1
+  },
+  {
+   "args": {
+    "quantity": 9
+   },
+   "name": "q-9",
+   "want": 3
+  },
+  {
+   "args": {
+    "quantity": 10
+   },
+   "name": "q-10",
+   "want": 3
+  },
+  {
+   "args": {
+    "quantity": 100
+   },
+   "name": "q-100",
+   "want": 33
+  },
+  {
+   "args": {
+    "quantity": 101
+   },
+   "name": "q-101",
+   "want": 33
+  }
+ ],
+ "function": "tranche_shares"
+}

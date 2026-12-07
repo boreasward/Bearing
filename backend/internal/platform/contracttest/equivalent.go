@@ -63,7 +63,14 @@ func decode(data []byte) (any, error) {
 // strings, booleans and null must be identical; numbers are equal when their values are (1.50 and 1.5 are);
 // arrays must have the same length and order. A string where the snapshot has a number (or the reverse) is a
 // difference.
-func Equivalent(want, got []byte) error {
+func Equivalent(want, got []byte) error { return diff(want, got, Normalize) }
+
+// Exact is Equivalent without the blanking of timestamps and UUIDs: golden files are compared with it.
+func Exact(want, got []byte) error {
+	return diff(want, got, func(value any, _ string) any { return value })
+}
+
+func diff(want, got []byte, normalize func(any, string) any) error {
 	w, err := decode(want)
 	if err != nil {
 		return fmt.Errorf("snapshot body: %w", err)
@@ -73,7 +80,7 @@ func Equivalent(want, got []byte) error {
 		return fmt.Errorf("response body: %w (%q)", err, truncate(string(got)))
 	}
 	var diffs []string
-	compare(Normalize(w, ""), Normalize(g, ""), "$", &diffs)
+	compare(normalize(w, ""), normalize(g, ""), "$", &diffs)
 	if len(diffs) == 0 {
 		return nil
 	}

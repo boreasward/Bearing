@@ -55,3 +55,52 @@ func readGolden(t testing.TB, dir string) []GoldenCase {
 	}
 	return cases
 }
+
+// Case is one entry of a golden file of the shape {"function": …, "cases": […]}: the arguments, and either what the
+// Python function returned or the message it raised.
+type Case struct {
+	Name  string          `json:"name"`
+	Args  json.RawMessage `json:"args"`
+	Want  json.RawMessage `json:"want"`
+	Error *string         `json:"error"`
+}
+
+// Cases reads contracts/golden/<module>/<function>.json. A missing file or a file without cases fails the test.
+func Cases(t testing.TB, module, function string) []Case {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(Root(t), "contracts", "golden", module, function+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file struct {
+		Function string `json:"function"`
+		Cases    []Case `json:"cases"`
+	}
+	if err := json.Unmarshal(data, &file); err != nil || file.Function != function || len(file.Cases) == 0 {
+		t.Fatalf("golden %s/%s: no cases (%v)", module, function, err)
+	}
+	return file.Cases
+}
+
+// Decode reads the arguments of the case into v.
+func (c Case) Decode(t testing.TB, v any) {
+	t.Helper()
+	GoldenCase{Name: c.Name, Raw: c.Args}.Decode(t, v)
+}
+
+// Check compares got (marshalled to JSON) with what Python returned: the same keys, identical strings (so Decimal texts
+// and datetimes are compared character by character) and equal numbers.
+func (c Case) Check(t testing.TB, got any) {
+	t.Helper()
+	if c.Error != nil {
+		t.Errorf("%s: Python raised %q, Go returned a result", c.Name, *c.Error)
+		return
+	}
+	data, err := json.Marshal(got)
+	if err != nil {
+		t.Fatalf("%s: %v", c.Name, err)
+	}
+	if err := Exact(c.Want, data); err != nil {
+		t.Errorf("%s:\n%v", c.Name, err)
+	}
+}
