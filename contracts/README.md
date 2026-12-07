@@ -88,6 +88,7 @@ Python 迁移执行器在空 schema 里跑完 `migrations/*.sql` 后的目录快
 
 - 每行一条显式列名的 `INSERT`，表按外键顺序、行按主键顺序，每个值都是 PostgreSQL 自己输出的文本加列类型的转换（`NUMERIC(18,6)` 的尾零、JSONB 的写法原样保留），末尾对每个自增列 `setval`。脚本里没有 schema 名，用 `search_path` 选 schema。
 - 库时钟产生的时间戳（`DEFAULT clock_timestamp()`，每次导出都不同）：凡晚于种子时刻的 `timestamptz`，按先后顺序依次改写成种子时刻加 1 秒、2 秒……相同的值仍相同、仍晚于所有页面读取的截止时点，所以两次导出逐字相同。
+- 灌种子之前，导出脚本把种子库里的 `DEFAULT clock_timestamp()` 换成 `statement_timestamp()`：同一行的 `created_at`、`updated_at` 各取一次墙钟时偶尔差 1 微秒，会让上面的编号整体错位。
 - **导出时自检**：在另一个临时 schema 里跑全部迁移再执行刚生成的脚本，对它重新取一遍全部快照；与现场灌种子取得的快照有任何差异就以非 0 退出，一个文件都不写。
 
 ### 空库快照：`http/empty/`

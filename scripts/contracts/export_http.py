@@ -27,6 +27,7 @@ from typing import Any
 from unittest.mock import patch
 
 import psycopg
+from psycopg import sql
 from fastapi.testclient import TestClient
 
 from investment_assistant.api import auth
@@ -313,6 +314,25 @@ def migrate_everything(conn: psycopg.Connection) -> None:
     apply_pending_migrations(conn, common.ROOT / "migrations")
 
 
+def steady_clock(conn: psycopg.Connection) -> None:
+    """Turn every ``DEFAULT clock_timestamp()`` of the current schema into ``statement_timestamp()``.
+
+    Two such columns of one INSERT (``created_at``, ``updated_at``) read the same microsecond only most of the time, and
+    ``seed_sql`` numbers the distinct values, so ``seed.sql`` differed from one export to the next."""
+    columns = conn.execute(
+        "SELECT c.relname, a.attname FROM pg_attrdef d JOIN pg_class c ON c.oid = d.adrelid"
+        " JOIN pg_attribute a ON a.attrelid = d.adrelid AND a.attnum = d.adnum"
+        " WHERE c.relnamespace = current_schema()::regnamespace"
+        " AND pg_get_expr(d.adbin, d.adrelid) = 'clock_timestamp()'"
+    ).fetchall()
+    for table, column in columns:
+        conn.execute(
+            sql.SQL("ALTER TABLE {} ALTER COLUMN {} SET DEFAULT statement_timestamp()").format(
+                sql.Identifier(table), sql.Identifier(column)
+            )
+        )
+
+
 def build(url: str) -> tuple[dict[str, dict], dict[str, dict], str]:
     """(snapshots, empty-database snapshots, seed.sql). The snapshots are taken twice, over the database the seed
     functions fill and over one rebuilt from the generated seed.sql on top of every migration; they must be equal."""
@@ -325,6 +345,7 @@ def build(url: str) -> tuple[dict[str, dict], dict[str, dict], str]:
         for name in ("014_us_research.sql", *from_tests("conftest").WORKBENCH_MIGRATIONS):
             conn.execute((common.ROOT / "migrations" / name).read_bytes())
             conn.execute("INSERT INTO schema_migrations (filename) VALUES (%s)", (name,))
+        steady_clock(conn)
         conn.commit()
         ids = seed(conn)
         requests = targets(ids)

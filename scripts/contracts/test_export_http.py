@@ -208,3 +208,40 @@ def test_seed_disposable_fills_an_empty_database_once(empty_database):
 def test_seed_disposable_refuses_other_servers():
     with pytest.raises(SystemExit, match="55433"):
         seed_disposable.main(["--database-url", "postgresql://test@127.0.0.1:5432/workbench_proxy"])
+
+
+def test_the_steady_clock_gives_one_statement_one_time(db_url):  # noqa: F811
+    with common.temp_schema(db_url) as (conn, _):
+        conn.execute(
+            "CREATE TABLE stamped (n INT, created_at TIMESTAMPTZ DEFAULT clock_timestamp(),"
+            " updated_at TIMESTAMPTZ DEFAULT clock_timestamp())"
+        )
+        export_http.steady_clock(conn)
+        conn.execute("INSERT INTO stamped (n) SELECT generate_series(1, 5000)")
+        conn.execute("INSERT INTO stamped (n) VALUES (0)")
+        times, unequal = conn.execute(
+            "SELECT count(DISTINCT created_at), count(*) FILTER (WHERE created_at <> updated_at)"
+            " FROM stamped WHERE n > 0"
+        ).fetchone()
+        assert (times, unequal) == (1, 0)
+        assert conn.execute("SELECT count(DISTINCT created_at) FROM stamped").fetchone()[0] == 2  # statements differ
+
+
+def test_the_seed_is_taken_from_a_schema_without_the_wall_clock(db_url, monkeypatch, tmp_path):  # noqa: F811
+    """seed_sql numbers the distinct clock values: two clock_timestamp() columns of one row must not decide how many."""
+    left = []
+    dump = export_http.seed_sql.dump
+
+    def counting(conn, moment):
+        left.append(
+            conn.execute(
+                "SELECT count(*) FROM pg_attrdef d JOIN pg_class c ON c.oid = d.adrelid"
+                " WHERE c.relnamespace = current_schema()::regnamespace"
+                " AND pg_get_expr(d.adbin, d.adrelid) = 'clock_timestamp()'"
+            ).fetchone()[0]
+        )
+        return dump(conn, moment)
+
+    monkeypatch.setattr(export_http.seed_sql, "dump", counting)
+    export_http.main(["--output", str(tmp_path / "http")])
+    assert left == [0]
