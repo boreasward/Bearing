@@ -17,7 +17,7 @@ import (
 func fetchSECFilings(ds Datasources) func(context.Context, Request) (Output, error) {
 	return func(ctx context.Context, r Request) (Output, error) {
 		var trace sec.Trace
-		filings, err := ds.SEC.Discover(ctx, &trace, r.Target, r.Start.Format(time.DateOnly), r.End.Format(time.DateOnly))
+		filings, err := ds.SEC.Discover(ctx, &trace, r.Target, r.Start.Format(time.DateOnly), r.End.Format(time.DateOnly), false)
 		return secOutcome(&trace, filings, err)
 	}
 }

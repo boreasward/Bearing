@@ -1,0 +1,24 @@
+{
+ "case": "sec_text.index_without_table",
+ "input": {
+  "calls": 1,
+  "files": {},
+  "indexed": {},
+  "monitor": null,
+  "now": "2026-11-20T23:30:00+00:00",
+  "prior": {},
+  "responses": {
+   "https://data.sec.gov/submissions/CIK0000002000.json": {
+    "body": "{\"filings\": {\"files\": [], \"recent\": {\"form\": [\"8-K\"], \"filingDate\": [\"2026-11-19\"], \"accessionNumber\": [\"0000002000-26-000001\"], \"primaryDocument\": [\"release.htm\"], \"acceptanceDateTime\": [\"2026-11-19T21:05:09.000Z\"], \"items\": [\"2.02,9.01\"]}}}",
+    "status": 200
+   },
+   "https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/0000002000-26-000001-index.html": {"body": "<html>no</html>", "status": 200},
+   "https://www.sec.gov/files/company_tickers.json": {"body": "{\"0\": {\"cik_str\": 2000, \"ticker\": \"SNDK\", \"title\": \"Sandisk\"}, \"1\": {\"cik_str\": 3000, \"ticker\": \"TSLA\", \"title\": \"Tesla\"}}", "status": 200}
+  },
+  "session": "2026-11-20",
+  "ticker": "SNDK",
+  "user_agent": true
+ },
+ "output": {"budget": null, "calls": [{"attempts": 3, "error": "SEC 8-K 文件索引缺少 Document Format Files 表格", "kind": "parse", "requested": 3, "status": null, "target": null}], "saved": []},
+ "source": "investment_assistant.data.adapters.sec_text"
+}

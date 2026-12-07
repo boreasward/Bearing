@@ -1,0 +1,35 @@
+{
+ "case": "analysis.self_closing_tag",
+ "input": {
+  "attachments": [],
+  "form": "10-K",
+  "path": "/filings/main.htm",
+  "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><html><head><title>t</title><style>p{}</style></head><body><!-- SEC comment -->\n    <ix:nonNumeric name=\"dei:DocumentPeriodEndDate\">December 31, 2025</ix:nonNumeric>\n    <xbrli:unit id=\"usd\"><xbrli:measure>iso4217:USD</xbrli:measure></xbrli:unit>\n    <xbrli:unit id=\"eps\"><xbrli:divide><xbrli:unitNumerator><xbrli:measure>iso4217:USD</xbrli:measure></xbrli:unitNumerator><xbrli:unitDenominator><xbrli:measure>xbrli:shares</xbrli:measure></xbrli:unitDenominator></xbrli:divide></xbrli:unit>\n    <xbrli:context id=\"current\"><xbrli:entity></xbrli:entity><xbrli:period><xbrli:startDate>2025-01-01</xbrli:startDate><xbrli:endDate>2025-12-31</xbrli:endDate></xbrli:period></xbrli:context><ix:nonFraction name=\"us-gaap:GrossProfit\" contextRef=\"current\" unitRef=\"usd\" xsi:nil=\"true\"/><ix:nonFraction name=\"us-gaap:Revenues\" contextRef=\"current\" unitRef=\"usd\" scale=\"6\" id=\"fact\" >5</ix:nonFraction></body></html>",
+  "url": "https://www.sec.gov/Archives/main.htm"
+ },
+ "output": {
+  "coverage": "partial",
+  "developments": [],
+  "facts": {
+   "revenue": {
+    "basis": "GAAP",
+    "concept": "us-gaap:Revenues",
+    "context": "current",
+    "display": "5.00 百万美元",
+    "method": "disclosed",
+    "period": "2025-01-01 至 2025-12-31",
+    "scale": "6",
+    "sources": [{"locator": "fact", "path": "/filings/main.htm", "quote": "5", "sha256": "6085e208c7bdc186492d82f81763a5f533888ecdd04e8e933863bf6c24fd9dd6", "url": "https://www.sec.gov/Archives/main.htm"}],
+    "unit": "USD",
+    "value": "5000000"
+   }
+  },
+  "guidance": [],
+  "kind": "financial_results",
+  "risks": [],
+  "sources": [{"path": "/filings/main.htm", "sha256": "6085e208c7bdc186492d82f81763a5f533888ecdd04e8e933863bf6c24fd9dd6", "url": "https://www.sec.gov/Archives/main.htm"}],
+  "version": 1,
+  "warnings": []
+ },
+ "source": "investment_assistant.data.sec.extraction.analyze_filing"
+}

@@ -55,11 +55,14 @@ type Assistant struct {
 	Workbench Workbench
 	V3        V3
 	Backtest  Backtest
+	// FilingsDir is filings.output_dir, where owned originals live; SECMonitorStateDir is sec_monitor.state_dir.
+	FilingsDir, SECMonitorStateDir string
 }
 
 func defaultAssistant() Assistant {
 	return Assistant{
-		Workbench: Workbench{RiskPct: 0.01, SingleCap: 0.25, TotalCap: 0.8},
+		Workbench:  Workbench{RiskPct: 0.01, SingleCap: 0.25, TotalCap: 0.8},
+		FilingsDir: "/srv/investment-assistant/filings",
 		V3: V3{
 			CollectWorkers: 6, SecWorkers: 3, MinGroup: 3, ValidSessions: 5, BriefBudgetMinutes: 20,
 			ChatTurnSeconds: 300, RetroMinSample: 10, DailyWeekdays: []int{2, 3, 4, 5, 6}, DailyHour: 11,
@@ -158,7 +161,7 @@ func LoadAssistant(path string) (Assistant, error) {
 	if err := decoder.Decode(&file); err != nil {
 		return out, fmt.Errorf("%s: %w", path, err)
 	}
-	for _, apply := range []func(map[string]any, *Assistant) error{applyWorkbench, applyV3, applyBacktest} {
+	for _, apply := range []func(map[string]any, *Assistant) error{applyWorkbench, applyV3, applyBacktest, applyDirectories} {
 		if err := apply(file, &out); err != nil {
 			return out, err
 		}
@@ -406,6 +409,24 @@ func applyBacktest(file map[string]any, a *Assistant) error {
 		return errors.New("backtest.slippage must be in [0, 0.01]")
 	case !(c.MaxFetchFailure > 0 && c.MaxFetchFailure <= 0.5):
 		return errors.New("backtest.max_fetch_failure must be in (0, 0.5]")
+	}
+	return nil
+}
+
+func applyDirectories(file map[string]any, a *Assistant) error {
+	for _, entry := range []struct {
+		section, key string
+		into         *string
+	}{{"filings", "output_dir", &a.FilingsDir}, {"sec_monitor", "state_dir", &a.SECMonitorStateDir}} {
+		values, ok := file[entry.section].(map[string]any)
+		if !ok {
+			continue
+		}
+		s := &section{name: entry.section, values: values}
+		s.text(entry.key, entry.into)
+		if s.err != nil {
+			return s.err
+		}
 	}
 	return nil
 }

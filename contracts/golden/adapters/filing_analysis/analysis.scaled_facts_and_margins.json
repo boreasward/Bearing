@@ -1,0 +1,97 @@
+{
+ "case": "analysis.scaled_facts_and_margins",
+ "input": {
+  "attachments": [],
+  "form": "10-K",
+  "path": "/filings/main.htm",
+  "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><html><head><title>t</title><style>p{}</style></head><body><!-- SEC comment -->\n    <ix:nonNumeric name=\"dei:DocumentPeriodEndDate\">December 31, 2025</ix:nonNumeric>\n    <xbrli:unit id=\"usd\"><xbrli:measure>iso4217:USD</xbrli:measure></xbrli:unit>\n    <xbrli:unit id=\"eps\"><xbrli:divide><xbrli:unitNumerator><xbrli:measure>iso4217:USD</xbrli:measure></xbrli:unitNumerator><xbrli:unitDenominator><xbrli:measure>xbrli:shares</xbrli:measure></xbrli:unitDenominator></xbrli:divide></xbrli:unit>\n    <xbrli:context id=\"current\"><xbrli:entity></xbrli:entity><xbrli:period><xbrli:startDate>2025-01-01</xbrli:startDate><xbrli:endDate>2025-12-31</xbrli:endDate></xbrli:period></xbrli:context><ix:nonFraction name=\"us-gaap:Revenues\" contextRef=\"current\" unitRef=\"usd\" scale=\"6\" id=\"revenue\" >1,200</ix:nonFraction><ix:nonFraction name=\"us-gaap:GrossProfit\" contextRef=\"current\" unitRef=\"usd\" scale=\"6\" id=\"fact\" >480</ix:nonFraction><ix:nonFraction name=\"us-gaap:OperatingIncomeLoss\" contextRef=\"current\" unitRef=\"usd\" scale=\"6\" sign=\"-\">60</ix:nonFraction><ix:nonFraction name=\"us-gaap:EarningsPerShareDiluted\" contextRef=\"current\" unitRef=\"eps\" scale=\"0\" id=\"fact\" >2.15</ix:nonFraction></body></html>",
+  "url": "https://www.sec.gov/Archives/main.htm"
+ },
+ "output": {
+  "coverage": "financial_metrics_extracted",
+  "developments": [],
+  "facts": {
+   "eps_diluted": {
+    "basis": "GAAP",
+    "concept": "us-gaap:EarningsPerShareDiluted",
+    "context": "current",
+    "display": "2.15 美元/股",
+    "method": "disclosed",
+    "period": "2025-01-01 至 2025-12-31",
+    "scale": "0",
+    "sources": [{"locator": "fact", "path": "/filings/main.htm", "quote": "2.15", "sha256": "de5f9f78a6dab567f0d1c8af880e9d2c1e0e8051f3bbf23321538f1d053bbfc3", "url": "https://www.sec.gov/Archives/main.htm"}],
+    "unit": "USD/shares",
+    "value": "2.15"
+   },
+   "gross_margin": {
+    "basis": "GAAP",
+    "display": "40.00%",
+    "formula": "毛利 480.00 百万美元 ÷ 营收 1,200.00 百万美元 × 100",
+    "method": "calculated",
+    "period": "2025-01-01 至 2025-12-31",
+    "sources": [
+     {"locator": "fact", "path": "/filings/main.htm", "quote": "480", "sha256": "de5f9f78a6dab567f0d1c8af880e9d2c1e0e8051f3bbf23321538f1d053bbfc3", "url": "https://www.sec.gov/Archives/main.htm"},
+     {"locator": "revenue", "path": "/filings/main.htm", "quote": "1,200", "sha256": "de5f9f78a6dab567f0d1c8af880e9d2c1e0e8051f3bbf23321538f1d053bbfc3", "url": "https://www.sec.gov/Archives/main.htm"}
+    ],
+    "unit": "%",
+    "value": "40.0"
+   },
+   "gross_profit": {
+    "basis": "GAAP",
+    "concept": "us-gaap:GrossProfit",
+    "context": "current",
+    "display": "480.00 百万美元",
+    "method": "disclosed",
+    "period": "2025-01-01 至 2025-12-31",
+    "scale": "6",
+    "sources": [{"locator": "fact", "path": "/filings/main.htm", "quote": "480", "sha256": "de5f9f78a6dab567f0d1c8af880e9d2c1e0e8051f3bbf23321538f1d053bbfc3", "url": "https://www.sec.gov/Archives/main.htm"}],
+    "unit": "USD",
+    "value": "480000000"
+   },
+   "operating_income": {
+    "basis": "GAAP",
+    "concept": "us-gaap:OperatingIncomeLoss",
+    "context": "current",
+    "display": "-60.00 百万美元",
+    "method": "disclosed",
+    "period": "2025-01-01 至 2025-12-31",
+    "scale": "6",
+    "sources": [{"locator": "/html/body/ix:nonfraction[3]", "path": "/filings/main.htm", "quote": "60", "sha256": "de5f9f78a6dab567f0d1c8af880e9d2c1e0e8051f3bbf23321538f1d053bbfc3", "url": "https://www.sec.gov/Archives/main.htm"}],
+    "unit": "USD",
+    "value": "-60000000"
+   },
+   "operating_margin": {
+    "basis": "GAAP",
+    "display": "-5.00%",
+    "formula": "营业利润 -60.00 百万美元 ÷ 营收 1,200.00 百万美元 × 100",
+    "method": "calculated",
+    "period": "2025-01-01 至 2025-12-31",
+    "sources": [
+     {"locator": "/html/body/ix:nonfraction[3]", "path": "/filings/main.htm", "quote": "60", "sha256": "de5f9f78a6dab567f0d1c8af880e9d2c1e0e8051f3bbf23321538f1d053bbfc3", "url": "https://www.sec.gov/Archives/main.htm"},
+     {"locator": "revenue", "path": "/filings/main.htm", "quote": "1,200", "sha256": "de5f9f78a6dab567f0d1c8af880e9d2c1e0e8051f3bbf23321538f1d053bbfc3", "url": "https://www.sec.gov/Archives/main.htm"}
+    ],
+    "unit": "%",
+    "value": "-5.00"
+   },
+   "revenue": {
+    "basis": "GAAP",
+    "concept": "us-gaap:Revenues",
+    "context": "current",
+    "display": "1,200.00 百万美元",
+    "method": "disclosed",
+    "period": "2025-01-01 至 2025-12-31",
+    "scale": "6",
+    "sources": [{"locator": "revenue", "path": "/filings/main.htm", "quote": "1,200", "sha256": "de5f9f78a6dab567f0d1c8af880e9d2c1e0e8051f3bbf23321538f1d053bbfc3", "url": "https://www.sec.gov/Archives/main.htm"}],
+    "unit": "USD",
+    "value": "1200000000"
+   }
+  },
+  "guidance": [],
+  "kind": "financial_results",
+  "risks": [],
+  "sources": [{"path": "/filings/main.htm", "sha256": "de5f9f78a6dab567f0d1c8af880e9d2c1e0e8051f3bbf23321538f1d053bbfc3", "url": "https://www.sec.gov/Archives/main.htm"}],
+  "version": 1,
+  "warnings": []
+ },
+ "source": "investment_assistant.data.sec.extraction.analyze_filing"
+}

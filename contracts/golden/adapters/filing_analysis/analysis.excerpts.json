@@ -1,0 +1,91 @@
+{
+ "case": "analysis.excerpts",
+ "input": {
+  "attachments": [{"path": "/filings/ex1.htm", "text": "<div>We anticipate gross margin of 45 percent and revenue growth next year, driven by new SerDes launches.</div>", "url": "https://www.sec.gov/Archives/ex1.htm"}],
+  "form": "8-K",
+  "path": "/filings/main.htm",
+  "text": "<html><body>\n<div><p>Our products are governed by regulations and customer expectations. In 2025 we spent $50 million in capital expenditures.</p>\n<p>We may be unable to obtain future incentives for capital expenditures of $20 million, which may adversely impact profitability.</p>\n<p>We expect revenue of $150 million for the first quarter of 2026, supported by existing orders.</p></div>\n<div style=\"display: none\"><p>The Company expects revenue of $999 million from a hidden paragraph that nobody can see at all.</p></div>\n<div>DRAM demand increased during the period and the company began volume production of new parts.</div>\n<div>HBM shipments ramp as we anticipate higher deliveries in 2027 to several large data center customers.</div>\n<ul><li>The NAND factory launch was announced and production began after the vehicles were delivered.\n<li>Short NAND ramp.</ul>\n<div>Forward-looking statements: actual results could differ materially and adversely from these expectations.</div>\n<div id=\"risk\">A supplier outage could delay shipments and cause a material loss of revenue for the company.</div>\n<p>Competition may intensify and could have a material adverse effect on our operating results.<p>Export rules might\nchange in ways that delay shipments to customers and reduce the revenue we recognize.\n<table><tr><td><table><tr><td>Business outlook</td></tr><tr><td>Revenue</td><td></td><td>$1 billion</td></tr></table></td></tr></table>\n<script>var revenue = \"we expect revenue of $1 billion in this script which is removed\";</script></body></html>",
+  "url": "https://www.sec.gov/Archives/main.htm"
+ },
+ "output": {
+  "coverage": "partial",
+  "developments": [
+   {
+    "locator": "/html/body/div",
+    "path": "/filings/ex1.htm",
+    "quote": "We anticipate gross margin of 45 percent and revenue growth next year, driven by new SerDes launches.",
+    "sha256": "d25b76c9a643fff067d76e269924ec3e303117283a3113bfdc96c70a98b2aae1",
+    "url": "https://www.sec.gov/Archives/ex1.htm"
+   },
+   {
+    "locator": "/html/body/div[4]",
+    "path": "/filings/main.htm",
+    "quote": "HBM shipments ramp as we anticipate higher deliveries in 2027 to several large data center customers.",
+    "sha256": "e18433bc9c649aa0fe832595ff6a1d62dab638c0370814bde1fefac0eab1860a",
+    "url": "https://www.sec.gov/Archives/main.htm"
+   },
+   {
+    "locator": "/html/body/div[3]",
+    "path": "/filings/main.htm",
+    "quote": "DRAM demand increased during the period and the company began volume production of new parts.",
+    "sha256": "e18433bc9c649aa0fe832595ff6a1d62dab638c0370814bde1fefac0eab1860a",
+    "url": "https://www.sec.gov/Archives/main.htm"
+   }
+  ],
+  "facts": {},
+  "guidance": [
+   {
+    "locator": "/html/body/table",
+    "path": "/filings/main.htm",
+    "quote": "Business outlookRevenue$1 billion\nBusiness outlook\nRevenue | $1 billion",
+    "sha256": "e18433bc9c649aa0fe832595ff6a1d62dab638c0370814bde1fefac0eab1860a",
+    "url": "https://www.sec.gov/Archives/main.htm"
+   },
+   {
+    "locator": "/html/body/div[1]/p[3]",
+    "path": "/filings/main.htm",
+    "quote": "We expect revenue of $150 million for the first quarter of 2026, supported by existing orders.",
+    "sha256": "e18433bc9c649aa0fe832595ff6a1d62dab638c0370814bde1fefac0eab1860a",
+    "url": "https://www.sec.gov/Archives/main.htm"
+   },
+   {
+    "locator": "/html/body/div",
+    "path": "/filings/ex1.htm",
+    "quote": "We anticipate gross margin of 45 percent and revenue growth next year, driven by new SerDes launches.",
+    "sha256": "d25b76c9a643fff067d76e269924ec3e303117283a3113bfdc96c70a98b2aae1",
+    "url": "https://www.sec.gov/Archives/ex1.htm"
+   }
+  ],
+  "kind": "business_update",
+  "risks": [
+   {
+    "locator": "/html/body/div[1]/p[2]",
+    "path": "/filings/main.htm",
+    "quote": "We may be unable to obtain future incentives for capital expenditures of $20 million, which may adversely impact profitability.",
+    "sha256": "e18433bc9c649aa0fe832595ff6a1d62dab638c0370814bde1fefac0eab1860a",
+    "url": "https://www.sec.gov/Archives/main.htm"
+   },
+   {
+    "locator": "risk",
+    "path": "/filings/main.htm",
+    "quote": "A supplier outage could delay shipments and cause a material loss of revenue for the company.",
+    "sha256": "e18433bc9c649aa0fe832595ff6a1d62dab638c0370814bde1fefac0eab1860a",
+    "url": "https://www.sec.gov/Archives/main.htm"
+   },
+   {
+    "locator": "/html/body/p[1]",
+    "path": "/filings/main.htm",
+    "quote": "Competition may intensify and could have a material adverse effect on our operating results.",
+    "sha256": "e18433bc9c649aa0fe832595ff6a1d62dab638c0370814bde1fefac0eab1860a",
+    "url": "https://www.sec.gov/Archives/main.htm"
+   }
+  ],
+  "sources": [
+   {"path": "/filings/main.htm", "sha256": "e18433bc9c649aa0fe832595ff6a1d62dab638c0370814bde1fefac0eab1860a", "url": "https://www.sec.gov/Archives/main.htm"},
+   {"path": "/filings/ex1.htm", "sha256": "d25b76c9a643fff067d76e269924ec3e303117283a3113bfdc96c70a98b2aae1", "url": "https://www.sec.gov/Archives/ex1.htm"}
+  ],
+  "version": 1,
+  "warnings": []
+ },
+ "source": "investment_assistant.data.sec.extraction.analyze_filing"
+}

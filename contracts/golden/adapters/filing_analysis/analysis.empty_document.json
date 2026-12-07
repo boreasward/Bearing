@@ -1,0 +1,6 @@
+{
+ "case": "analysis.empty_document",
+ "input": {"attachments": [], "form": "10-Q", "path": "/filings/main.htm", "text": "   \n ", "url": "https://www.sec.gov/Archives/main.htm"},
+ "output": {"error": "申报正文为空，不能生成分析报告: /filings/main.htm"},
+ "source": "investment_assistant.data.sec.extraction.analyze_filing"
+}

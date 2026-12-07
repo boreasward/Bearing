@@ -1,0 +1,22 @@
+{
+ "case": "analysis.nil_and_unknown_transform",
+ "input": {
+  "attachments": [],
+  "form": "10-K",
+  "path": "/filings/main.htm",
+  "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><html><head><title>t</title><style>p{}</style></head><body><!-- SEC comment -->\n    <ix:nonNumeric name=\"dei:DocumentPeriodEndDate\">December 31, 2025</ix:nonNumeric>\n    <xbrli:unit id=\"usd\"><xbrli:measure>iso4217:USD</xbrli:measure></xbrli:unit>\n    <xbrli:unit id=\"eps\"><xbrli:divide><xbrli:unitNumerator><xbrli:measure>iso4217:USD</xbrli:measure></xbrli:unitNumerator><xbrli:unitDenominator><xbrli:measure>xbrli:shares</xbrli:measure></xbrli:unitDenominator></xbrli:divide></xbrli:unit>\n    <xbrli:context id=\"current\"><xbrli:entity></xbrli:entity><xbrli:period><xbrli:startDate>2025-01-01</xbrli:startDate><xbrli:endDate>2025-12-31</xbrli:endDate></xbrli:period></xbrli:context><ix:nonFraction name=\"us-gaap:Revenues\" contextRef=\"current\" unitRef=\"usd\" scale=\"6\" id=\"fact\" xsi:nil=\"true\">900</ix:nonFraction><ix:nonFraction name=\"us-gaap:GrossProfit\" contextRef=\"current\" unitRef=\"usd\" scale=\"6\" id=\"fact\" format=\"ixt:unknown\">900</ix:nonFraction></body></html>",
+  "url": "https://www.sec.gov/Archives/main.htm"
+ },
+ "output": {
+  "coverage": "partial",
+  "developments": [],
+  "facts": {},
+  "guidance": [],
+  "kind": "financial_results",
+  "risks": [],
+  "sources": [{"path": "/filings/main.htm", "sha256": "adcbb11790dd0768ba418be5bb57fc51165b9f6407f471a1a75aaaea2ef9e645", "url": "https://www.sec.gov/Archives/main.htm"}],
+  "version": 1,
+  "warnings": ["未识别 GrossProfit 的数字格式，需人工核验。"]
+ },
+ "source": "investment_assistant.data.sec.extraction.analyze_filing"
+}

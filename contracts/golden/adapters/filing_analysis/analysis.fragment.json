@@ -1,0 +1,30 @@
+{
+ "case": "analysis.fragment",
+ "input": {
+  "attachments": [],
+  "form": "8-K",
+  "path": "/filings/main.htm",
+  "text": "<div>The Company announced a Neutron development update and now expects the inaugural launch to occur in 2027.</div>",
+  "url": "https://www.sec.gov/Archives/main.htm"
+ },
+ "output": {
+  "coverage": "partial",
+  "developments": [
+   {
+    "locator": "/html/body/div",
+    "path": "/filings/main.htm",
+    "quote": "The Company announced a Neutron development update and now expects the inaugural launch to occur in 2027.",
+    "sha256": "903b2d895ec8316a5cfb7eefd6b87114229a3985200e41ff68b2437677b2e828",
+    "url": "https://www.sec.gov/Archives/main.htm"
+   }
+  ],
+  "facts": {},
+  "guidance": [],
+  "kind": "business_update",
+  "risks": [],
+  "sources": [{"path": "/filings/main.htm", "sha256": "903b2d895ec8316a5cfb7eefd6b87114229a3985200e41ff68b2437677b2e828", "url": "https://www.sec.gov/Archives/main.htm"}],
+  "version": 1,
+  "warnings": []
+ },
+ "source": "investment_assistant.data.sec.extraction.analyze_filing"
+}

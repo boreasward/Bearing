@@ -1,0 +1,22 @@
+{
+ "case": "analysis.no_cover_period",
+ "input": {
+  "attachments": [],
+  "form": "10-K",
+  "path": "/filings/main.htm",
+  "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><html><head><title>t</title><style>p{}</style></head><body><!-- SEC comment -->\n    <ix:nonNumeric name=\"dei:DocumentPeriodEndDate\">unrecognized</ix:nonNumeric>\n    <xbrli:unit id=\"usd\"><xbrli:measure>iso4217:USD</xbrli:measure></xbrli:unit>\n    <xbrli:unit id=\"eps\"><xbrli:divide><xbrli:unitNumerator><xbrli:measure>iso4217:USD</xbrli:measure></xbrli:unitNumerator><xbrli:unitDenominator><xbrli:measure>xbrli:shares</xbrli:measure></xbrli:unitDenominator></xbrli:divide></xbrli:unit>\n    <xbrli:context id=\"current\"><xbrli:entity></xbrli:entity><xbrli:period><xbrli:startDate>2025-01-01</xbrli:startDate><xbrli:endDate>2025-12-31</xbrli:endDate></xbrli:period></xbrli:context><ix:nonFraction name=\"us-gaap:Revenues\" contextRef=\"current\" unitRef=\"usd\" scale=\"6\" id=\"fact\" >1200</ix:nonFraction></body></html>",
+  "url": "https://www.sec.gov/Archives/main.htm"
+ },
+ "output": {
+  "coverage": "partial",
+  "developments": [],
+  "facts": {},
+  "guidance": [],
+  "kind": "financial_results",
+  "risks": [],
+  "sources": [{"path": "/filings/main.htm", "sha256": "9c7b4b1aa31276fd60bb2f363da892f41ade2e5620a362c4c521412d1508adf2", "url": "https://www.sec.gov/Archives/main.htm"}],
+  "version": 1,
+  "warnings": ["无法唯一确定财报封面期间，未自动选择历史/当期数字。"]
+ },
+ "source": "investment_assistant.data.sec.extraction.analyze_filing"
+}

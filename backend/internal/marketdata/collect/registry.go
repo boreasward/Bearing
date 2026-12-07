@@ -13,6 +13,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/boreasward/Bearing/backend/internal/marketdata/datasource/fred"
 	"github.com/boreasward/Bearing/backend/internal/marketdata/datasource/sec"
 	"github.com/boreasward/Bearing/backend/internal/platform/httpx"
 )
@@ -91,6 +92,8 @@ type Datasources struct {
 	// SEC is one source per collection run: its ticker directory and its failure are shared by the SEC families.
 	SEC          *sec.Edgar
 	SectorGroups func() (groups, overrides map[string]*string, err error)
+	Texts        TextSettings
+	FRED         *fred.Client
 	Sleep        func(time.Duration) // between the retries a source makes itself
 }
 
@@ -110,12 +113,14 @@ func Registry(ds Datasources) []Adapter {
 		fetched("earnings", "earnings_dates", true, storeEarnings,
 			Source{ID: "yfinance", Policy: httpx.Once(), Fetch: fetchCalendar(ds)},
 			Source{ID: "nasdaq", Policy: httpx.Once(), Fetch: fetchNasdaq(ds)}),
-		fetched("fred", "macro_observations", false, nil),
+		fetched("fred", "macro_observations", false, storeFRED,
+			Source{ID: "fred", Policy: httpx.Once(), Fetch: fetchFRED(ds)}),
 		{ID: "universe", Table: "config/universes/nasdaq100.json", Kind: "manual", Store: storeUniverse,
 			Sources: []Source{{ID: "file", Policy: httpx.Once(), Fetch: fetchUniverse(ds)}}},
 		fetched("fundamentals", "us_research_observations(financials)", true, storeFundamentals,
 			Source{ID: "sec", Policy: httpx.Once(), Fetch: fetchFundamentals(ds)}),
-		fetched("sec_text", "filings + us_research_observations(filings)", true, nil),
+		fetched("sec_text", "filings + us_research_observations(filings)", true, storeSECText,
+			Source{ID: "sec", Policy: httpx.Once(), Fetch: fetchSECText(ds)}),
 		fetched("sector", "sector_classifications", true, storeSector,
 			Source{ID: "sec", Policy: httpx.Once(), Fetch: fetchSector(ds)}),
 	}

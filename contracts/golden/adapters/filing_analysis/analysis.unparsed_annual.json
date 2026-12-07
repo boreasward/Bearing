@@ -1,0 +1,16 @@
+{
+ "case": "analysis.unparsed_annual",
+ "input": {"attachments": [], "form": "10-K", "path": "/filings/main.htm", "text": "<html>Unsupported annual report layout.</html>", "url": "https://www.sec.gov/Archives/main.htm"},
+ "output": {
+  "coverage": "partial",
+  "developments": [],
+  "facts": {},
+  "guidance": [],
+  "kind": "financial_results",
+  "risks": [],
+  "sources": [{"path": "/filings/main.htm", "sha256": "abca7d45e5510b2679f9970e28f750246706c69f7f3ff41184122af4cc378c7f", "url": "https://www.sec.gov/Archives/main.htm"}],
+  "version": 1,
+  "warnings": []
+ },
+ "source": "investment_assistant.data.sec.extraction.analyze_filing"
+}

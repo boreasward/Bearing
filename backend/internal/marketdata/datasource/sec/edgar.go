@@ -50,7 +50,8 @@ type InvalidError struct{ Message string }
 
 func (e *InvalidError) Error() string { return e.Message }
 
-func invalid(format string, args ...any) error {
+// Invalid is an *InvalidError.
+func Invalid(format string, args ...any) error {
 	return &InvalidError{Message: fmt.Sprintf(format, args...)}
 }
 
@@ -75,6 +76,11 @@ type Options struct {
 
 // Edgar is one source: its throttle and ticker directory are shared by everything one collection run asks.
 type Edgar struct {
+	*shared
+	policy httpx.Policy
+}
+
+type shared struct {
 	options Options
 	client  *http.Client
 
@@ -96,8 +102,11 @@ func New(options Options) *Edgar {
 		client.Transport = options.Transport
 	}
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return &Edgar{options: options, client: client}
+	return &Edgar{shared: &shared{options: options, client: client}, policy: httpx.Default()}
 }
+
+// NoRetry is the same source asking only once: a filing text that fails waits for the next session.
+func (e *Edgar) NoRetry() *Edgar { return &Edgar{shared: e.shared, policy: httpx.Once()} }
 
 // targetLabel names a URL's fetch target.
 func targetLabel(address string) string {
@@ -144,11 +153,11 @@ func transportError(err error, address string) error {
 func (e *Edgar) Get(ctx context.Context, trace *Trace, address string) ([]byte, error) {
 	agent := e.options.UserAgent
 	if !strings.Contains(agent, "@") {
-		return nil, invalid("SEC_USER_AGENT 缺失或没有联系邮箱")
+		return nil, Invalid("SEC_USER_AGENT 缺失或没有联系邮箱")
 	}
 	parsed, err := url.Parse(address)
 	if err != nil || parsed.Scheme != "https" || parsed.Host != "www.sec.gov" && parsed.Host != "data.sec.gov" {
-		return nil, invalid("拒绝非 SEC 来源 URL")
+		return nil, Invalid("拒绝非 SEC 来源 URL")
 	}
 	fetched, err := httpx.Fetch(targetLabel(address), func() ([]byte, error) {
 		e.wait() // before every attempt, retries included
@@ -179,7 +188,7 @@ func (e *Edgar) Get(ctx context.Context, trace *Trace, address string) ([]byte, 
 			return nil, fmt.Errorf("SEC 返回空正文: %s", address)
 		}
 		return content, nil
-	}, httpx.Default(), e.options.Sleep)
+	}, e.policy, e.options.Sleep)
 	if err != nil {
 		var failure *httpx.Error
 		if errors.As(err, &failure) {
@@ -254,18 +263,18 @@ func (e *Edgar) JSON(ctx context.Context, trace *Trace, address string) (map[str
 	content, err := e.Get(ctx, trace, address)
 	var refused *InvalidError
 	if errors.As(err, &refused) {
-		return nil, invalid("SEC JSON 无效: %s", address)
+		return nil, Invalid("SEC JSON 无效: %s", address)
 	}
 	if err != nil {
 		return nil, err
 	}
 	value, err := decodeObject(content)
 	if err != nil {
-		return nil, invalid("SEC JSON 无效: %s", address)
+		return nil, Invalid("SEC JSON 无效: %s", address)
 	}
 	object, ok := value.(map[string]any)
 	if !ok {
-		return nil, invalid("SEC JSON 结构无效: %s", address)
+		return nil, Invalid("SEC JSON 结构无效: %s", address)
 	}
 	return object, nil
 }
@@ -298,7 +307,7 @@ func (e *Edgar) companyTickers(ctx context.Context, trace *Trace) (map[string]in
 			ticker, named := fields["ticker"]
 			cik, numbered := integer(fields["cik_str"])
 			if !named || !numbered {
-				err = invalid("SEC company_tickers 结构无效")
+				err = Invalid("SEC company_tickers 结构无效")
 				break
 			}
 			ciks[strings.ToUpper(fmt.Sprint(ticker))] = cik
@@ -366,14 +375,14 @@ func listingRows(value any) ([]map[string]any, error) {
 	for _, key := range required {
 		column, ok := payload[key].([]any)
 		if !ok {
-			return nil, invalid("SEC submissions 缺少必需数组")
+			return nil, Invalid("SEC submissions 缺少必需数组")
 		}
 		columns[key] = column
 	}
 	count := len(columns["form"])
 	for _, key := range required {
 		if len(columns[key]) != count {
-			return nil, invalid("SEC submissions 数组长度不一致")
+			return nil, Invalid("SEC submissions 数组长度不一致")
 		}
 	}
 	for _, key := range []string{"acceptanceDateTime", "items"} {
@@ -391,15 +400,16 @@ func listingRows(value any) ([]map[string]any, error) {
 	return rows, nil
 }
 
-// Discover lists one ticker's filings in [start, end] (ISO dates), oldest first.
-func (e *Edgar) Discover(ctx context.Context, trace *Trace, ticker, start, end string) ([]Filing, error) {
+// Discover lists one ticker's filings in [start, end] (ISO dates), oldest first. TSLA's annual report is left out
+// unless includeAnnual (the filing texts want it).
+func (e *Edgar) Discover(ctx context.Context, trace *Trace, ticker, start, end string, includeAnnual bool) ([]Filing, error) {
 	ciks, err := e.companyTickers(ctx, trace)
 	if err != nil {
 		return nil, err
 	}
 	cik, known := ciks[ticker]
 	if !known {
-		return nil, invalid("SEC 未找到 %s 的 CIK", ticker)
+		return nil, Invalid("SEC 未找到 %s 的 CIK", ticker)
 	}
 	data, err := e.JSON(ctx, trace, fmt.Sprintf("https://data.sec.gov/submissions/CIK%010d.json", cik))
 	if err != nil {
@@ -411,7 +421,7 @@ func (e *Edgar) Discover(ctx context.Context, trace *Trace, ticker, start, end s
 		files, ok = filings["files"].([]any)
 	}
 	if !ok {
-		return nil, invalid("%s submissions 缺少 filings/files", ticker)
+		return nil, Invalid("%s submissions 缺少 filings/files", ticker)
 	}
 	rows, err := listingRows(filings["recent"])
 	if err != nil {
@@ -423,13 +433,13 @@ func (e *Edgar) Discover(ctx context.Context, trace *Trace, ticker, start, end s
 		to, okTo := archive["filingTo"].(string)
 		name, okName := archive["name"].(string)
 		if !okFrom || !okTo || !okName {
-			return nil, invalid("%s 历史 submissions 索引无效", ticker)
+			return nil, Invalid("%s 历史 submissions 索引无效", ticker)
 		}
 		if from > end || to < start {
 			continue
 		}
 		if !archivePattern.MatchString(name) {
-			return nil, invalid("SEC 历史文件名无效")
+			return nil, Invalid("SEC 历史文件名无效")
 		}
 		older, err := e.JSON(ctx, trace, "https://data.sec.gov/submissions/"+name)
 		if err != nil {
@@ -451,15 +461,15 @@ func (e *Edgar) Discover(ctx context.Context, trace *Trace, ticker, start, end s
 			continue
 		}
 		if !ok {
-			return nil, invalid("SEC submissions 的 filingDate 无效")
+			return nil, Invalid("SEC submissions 的 filingDate 无效")
 		}
-		if filed < start || filed > end || ticker == "TSLA" && form == "10-K" || seen[accession] {
+		if filed < start || filed > end || ticker == "TSLA" && form == "10-K" && !includeAnnual || seen[accession] {
 			continue
 		}
 		seen[accession] = true
 		document, _ := row["primaryDocument"].(string)
 		if !accessionPattern.MatchString(accession) || !documentPattern.MatchString(document) {
-			return nil, invalid("SEC accession/主文文件名无效")
+			return nil, Invalid("SEC accession/主文文件名无效")
 		}
 		base := fmt.Sprintf("https://www.sec.gov/Archives/edgar/data/%d/%s/", cik, strings.ReplaceAll(accession, "-", ""))
 		results = append(results, Filing{Ticker: ticker, Form: form, FilingDate: filed, AccessionNumber: accession,

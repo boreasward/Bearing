@@ -132,3 +132,18 @@ func TestCredentialsComeFromTheEnvironmentOnly(t *testing.T) {
 		t.Errorf("%+v %v", got, err)
 	}
 }
+
+func TestFilingDirectories(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	if got, err := LoadAssistant(path); err != nil || got.FilingsDir != "/srv/investment-assistant/filings" ||
+		got.SECMonitorStateDir != "" {
+		t.Errorf("defaults: %q %q %v", got.FilingsDir, got.SECMonitorStateDir, err)
+	}
+	content := `{"filings": {"output_dir": "/data/f"}, "sec_monitor": {"state_dir": "/data/m"}}`
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := LoadAssistant(path); err != nil || got.FilingsDir != "/data/f" || got.SECMonitorStateDir != "/data/m" {
+		t.Errorf("configured: %q %q %v", got.FilingsDir, got.SECMonitorStateDir, err)
+	}
+}

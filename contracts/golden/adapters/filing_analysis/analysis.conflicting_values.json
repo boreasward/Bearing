@@ -1,0 +1,22 @@
+{
+ "case": "analysis.conflicting_values",
+ "input": {
+  "attachments": [],
+  "form": "10-K",
+  "path": "/filings/main.htm",
+  "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><html><head><title>t</title><style>p{}</style></head><body><!-- SEC comment -->\n    <ix:nonNumeric name=\"dei:DocumentPeriodEndDate\">December 31, 2025</ix:nonNumeric>\n    <xbrli:unit id=\"usd\"><xbrli:measure>iso4217:USD</xbrli:measure></xbrli:unit>\n    <xbrli:unit id=\"eps\"><xbrli:divide><xbrli:unitNumerator><xbrli:measure>iso4217:USD</xbrli:measure></xbrli:unitNumerator><xbrli:unitDenominator><xbrli:measure>xbrli:shares</xbrli:measure></xbrli:unitDenominator></xbrli:divide></xbrli:unit>\n    <xbrli:context id=\"current\"><xbrli:entity></xbrli:entity><xbrli:period><xbrli:startDate>2025-01-01</xbrli:startDate><xbrli:endDate>2025-12-31</xbrli:endDate></xbrli:period></xbrli:context><ix:nonFraction name=\"us-gaap:Revenues\" contextRef=\"current\" unitRef=\"usd\" scale=\"6\" id=\"fact\" >1200</ix:nonFraction><ix:nonFraction name=\"us-gaap:Revenues\" contextRef=\"current\" unitRef=\"usd\" scale=\"6\" id=\"fact\" >1300</ix:nonFraction></body></html>",
+  "url": "https://www.sec.gov/Archives/main.htm"
+ },
+ "output": {
+  "coverage": "partial",
+  "developments": [],
+  "facts": {},
+  "guidance": [],
+  "kind": "financial_results",
+  "risks": [],
+  "sources": [{"path": "/filings/main.htm", "sha256": "6b5ac3d6e406ae02f5b5b233a8075fd252e4d2d52de547866fd36dd2a96bfbba", "url": "https://www.sec.gov/Archives/main.htm"}],
+  "version": 1,
+  "warnings": ["营收存在相同期间的冲突值，未自动选取。"]
+ },
+ "source": "investment_assistant.data.sec.extraction.analyze_filing"
+}

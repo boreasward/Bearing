@@ -12,7 +12,7 @@ import json
 import os
 import tempfile
 from contextlib import contextmanager
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
@@ -20,10 +20,14 @@ from typing import Any
 from unittest.mock import patch
 
 import pandas as pd
+import requests
 
 from investment_assistant.data import fetch_policy, repo
+from investment_assistant.data import http as data_http
 from investment_assistant.data.adapter_types import AdapterDeps
-from investment_assistant.data.adapters import bars, earnings, fundamentals, news, sec_listing, sector, universe
+from investment_assistant.data.adapters import (bars, earnings, fred, fundamentals, news, sec_listing, sec_text, sector,
+                                                universe)
+from investment_assistant.data.sec import extraction
 from investment_assistant.data.sources import edgar, nasdaq
 from scripts.contracts import common
 from scripts.contracts.export_golden import dumps, normalize
@@ -482,6 +486,319 @@ def sector_cases() -> list[dict]:
 
 # ------------------------------------------------------------------ universe
 
+# ------------------------------------------------------------------ sec_text
+
+SESSION = '2026-11-20'
+ARCHIVE = 'https://www.sec.gov/Archives/edgar/data/2000/'
+
+
+def _document(number: int, name: str) -> str:
+    return f'{ARCHIVE}000000200026{number:06d}/{name}'
+
+
+def _listing(*filings: dict) -> dict:
+    return _answer({'filings': {'files': [], 'recent': _recent(list(filings))}})
+
+
+def _index_page(*rows: tuple[str, str]) -> str:
+    cells = ''.join(f'<tr><td>{i}</td><td>x</td><td><a href="{href}">{href}</a></td><td>{kind}</td></tr>'
+                    for i, (href, kind) in enumerate(rows, 1))
+    return ('<html><body><table class="tableFile" summary="Document Format Files">'
+            f'<tr><th>Seq</th><th>Description</th><th>Document</th><th>Type</th></tr>{cells}</table></body></html>')
+
+
+def _text_outcome(root: Path, rows) -> list[dict]:
+    short = lambda path: str(Path(path).relative_to(root))  # noqa: E731
+    return [{**{k: row.get(k) for k in ('ticker', 'form', 'filing_date', 'accession_number', 'primary_document',
+                                         'edgar_url', 'accepted_at', 'items')},
+             'path': short(row['path']), 'attachments': [short(p) for p in row['attachments']],
+             'document_urls': {short(p): url for p, url in row['document_urls'].items()},
+             'downloaded': row['downloaded'], 'downloaded_documents': row['downloaded_documents']} for row in rows]
+
+
+def _sec_text_case(name: str, *, responses: dict, ticker: str = 'SNDK', calls: int = 1, user_agent: bool = True,
+                   files: dict | None = None, indexed: dict | None = None, prior: dict | None = None,
+                   monitor: dict | None = None) -> dict:
+    requested: list[str] = []
+
+    class Session:
+        def get(self, url, **kwargs):
+            requested.append(url)
+            found = responses.get(url, {'status': 404, 'body': 'not found'})
+            if found.get('timeout'):
+                raise requests.exceptions.ReadTimeout('read timed out')
+            return SimpleNamespace(status_code=found['status'], content=found['body'].encode(), headers={})
+
+    environment = {'SEC_USER_AGENT': USER_AGENT if user_agent else ''}
+    with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, environment):
+        base = Path(directory).resolve()
+        root, state = base / 'filings', base / 'monitor'
+        root.mkdir()
+        for relative, content in (files or {}).items():
+            (root / relative).parent.mkdir(parents=True, exist_ok=True)
+            (root / relative).write_text(content)
+        if monitor is not None:
+            state.mkdir()
+            records = {key: {'meta': {**meta, 'path': str(root / meta['path']),
+                                      'attachments': [str(root / p) for p in meta['attachments']],
+                                      'document_urls': {str(root / p): u for p, u in meta['document_urls'].items()}}}
+                       for key, meta in monitor.items()}
+            (state / 'state.json').write_text(json.dumps({'version': 1, 'files': records}))
+        known = {accession: str(root / path) for accession, path in (indexed or {}).items()}
+        sources = {accession: [{**item, 'path': str(root / item['path'])} for item in items]
+                   for accession, items in (prior or {}).items()}
+
+        @contextmanager
+        def transaction():
+            yield None
+
+        outcomes = []
+        with patch.object(repo, 'indexed_filing_paths', lambda conn, target: known), \
+                patch.object(repo, 'filing_analysis_sources', lambda conn, target: sources):
+            for _ in range(calls):
+                source = edgar.EdgarSource(base / 'evidence', session=Session(), sleep=lambda s: None)
+                deps = AdapterDeps(transaction=transaction, filing_source=source, sec_text_dir=root,
+                                   sec_monitor_state_dir=state if monitor is not None else None)
+                last = date.fromisoformat(SESSION)
+                before = len(requested)
+                try:
+                    found = sec_text.ADAPTER.sources[0].fetch(ticker, session=last, start=last - timedelta(days=420),
+                                                             end=last, deps=deps, now=NOW)
+                except Exception as exc:  # noqa: BLE001 - the error is the expected answer
+                    outcome = _sec_error(exc)
+                else:
+                    rows, attempts = ((found.value, len(found.attempts)) if isinstance(found, fetch_policy.Fetched)
+                                      else (found, None))
+                    outcome = {'attempts': attempts, 'rows': _text_outcome(root, rows)}
+                outcomes.append({**outcome, 'requested': len(requested) - before})
+        budget = root / '.budgets' / f'{ticker}-{SESSION}.json'
+        saved = sorted(str(p.relative_to(root)) for p in root.rglob('*') if p.is_file() and '.budgets' not in p.parts)
+        given = {'ticker': ticker, 'session': SESSION, 'now': NOW.isoformat(), 'user_agent': user_agent,
+                 'calls': calls, 'responses': responses, 'files': files or {}, 'indexed': indexed or {},
+                 'prior': prior or {}, 'monitor': monitor}
+        return _case('adapters.sec_text', name, given, {
+            'calls': outcomes, 'saved': saved, 'budget': budget.read_text() if budget.exists() else None})
+
+
+def sec_text_cases() -> list[dict]:
+    page = _answer('<html><body>Item 2.02 results</body></html>')
+    release = _filing('8-K', '2026-11-19', 1, '2026-11-19T21:05:09.000Z', '2.02,9.01', document='release.htm')
+    quarter = _filing('10-Q', '2026-11-05', 2, '2026-11-05T21:00:00.000Z')
+    older = _filing('10-Q', '2026-08-06', 3, '2026-08-06T21:00:00.000Z')
+    oldest = _filing('10-Q', '2026-05-07', 4)
+    annual = _filing('10-K', '2026-02-20', 5)
+    old_annual = _filing('10-K', '2025-10-01', 6)
+    other = _filing('8-K', '2026-11-18', 7, '2026-11-18T21:00:00.000Z', '5.02')
+    later = _filing('8-K', '2026-11-20', 8, '2026-11-21T02:00:00.000Z', '2.02')
+    index = _document(1, '0000002000-26-000001-index.html')
+    exhibit = _document(1, 'ex991.htm')
+    base = {TICKERS_URL: DIRECTORY}
+    full = {**base, _submissions(2000): _listing(later, release, other, quarter, older, oldest, annual, old_annual),
+            index: _answer(_index_page(('/ix?doc=/Archives/edgar/data/2000/000000200026000001/release.htm', '8-K'),
+                                       ('/ix?doc=/Archives/edgar/data/2000/000000200026000001/ex991.htm', 'EX-99.1'),
+                                       ('ex991.htm', 'EX-99.1'))),
+            _document(1, 'release.htm'): page, exhibit: _answer('<html><body>exhibit</body></html>'),
+            _document(2, 'doc2.htm'): page}
+    late = {**base, _submissions(2000): _listing(
+                _filing('10-Q', '2026-11-19', 2, '2026-11-19T21:00:00.000Z'),
+                _filing('10-Q', '2026-11-10', 3), _filing('10-K', '2026-11-09', 5),
+                _filing('8-K', '2026-11-01', 1, '2026-11-01T21:00:00.000Z', '2.02', document='release.htm')),
+            _document(2, 'doc2.htm'): page, _document(3, 'doc3.htm'): page, _document(5, 'doc5.htm'): page,
+            index: _answer(_index_page(('ex991.htm', 'EX-99.1'))), _document(1, 'release.htm'): page, exhibit: page}
+    release_only = {**base, _submissions(2000): _listing(release)}
+    tsla = {**base, _submissions(3000): _listing(_filing('10-K', '2026-02-20', 5)),
+            'https://www.sec.gov/Archives/edgar/data/3000/000000200026000005/doc5.htm': page}
+    stored = 'SNDK/8-K/0000002000-26-000001-release.htm'
+    saved_exhibit = 'SNDK/8-K/0000002000-26-000001-ex991.htm'
+    accession = '0000002000-26-000001'
+    return [
+        _sec_text_case('sec_text.selects_downloads_and_reuses', responses=full, calls=2),
+        _sec_text_case('sec_text.eight_k_over_budget', responses=late),
+        _sec_text_case('sec_text.reuses_indexed_and_prior', responses={
+            **release_only, index: _answer(_index_page(('ex991.htm', 'EX-99.1')))},
+            files={stored: 'primary', saved_exhibit: 'exhibit'}, indexed={accession: stored},
+            prior={accession: [{'path': stored, 'url': _document(1, 'release.htm'), 'sha256': 'x'},
+                               {'path': saved_exhibit, 'url': exhibit, 'sha256': 'y'}]}),
+        _sec_text_case('sec_text.monitor_attachments', responses={
+            **release_only, index: _answer(_index_page()), _document(1, 'release.htm'): page,
+            _document(1, 'slides.htm'): page},
+            monitor={f'SNDK:{accession}': {'ticker': 'SNDK', 'accession_number': accession, 'form': '8-K',
+                                           'path': stored,
+                                           'attachments': ['SNDK/8-K/0000002000-26-000001-slides.htm'],
+                                           'document_urls': {'SNDK/8-K/0000002000-26-000001-slides.htm':
+                                                             _document(1, 'slides.htm')}}}),
+        _sec_text_case('sec_text.indexed_path_of_another_company', responses=release_only,
+                       indexed={accession: 'AMD/8-K/0000002000-26-000001-release.htm'}),
+        _sec_text_case('sec_text.exhibit_outside_the_filing', responses={
+            **release_only, index: _answer(_index_page(('/Archives/edgar/data/2000/000000200026000099/x.htm',
+                                                        'EX-99.1')))}),
+        _sec_text_case('sec_text.exhibit_without_link', responses={
+            **release_only, index: _answer('<table summary="Document Format Files"><tr><td>1</td><td></td><td></td>'
+                                           '<td> ex-99.1 </td></tr></table>')}),
+        _sec_text_case('sec_text.index_without_table', responses={**release_only, index: _answer('<html>no</html>')}),
+        _sec_text_case('sec_text.timeout_blocks_the_session', responses={
+            **base, _submissions(2000): _listing(quarter), _document(2, 'doc2.htm'): {'timeout': True}}, calls=2),
+        _sec_text_case('sec_text.document_404', responses={**base, _submissions(2000): _listing(quarter)}, calls=2),
+        _sec_text_case('sec_text.tsla_annual_included', responses=tsla, ticker='TSLA'),
+        _sec_text_case('sec_text.no_user_agent', responses=full, user_agent=False),
+        _sec_text_case('sec_text.invalid_ticker', responses=full, ticker='bad ticker'),
+    ]
+
+
+# ------------------------------------------------------------------ filing analysis (what sec_text stores)
+
+def _context(key, start='2025-01-01', end='2025-12-31', *, dimension=False):
+    segment = ('<xbrli:segment><xbrldi:explicitMember dimension="us-gaap:SegmentsAxis">example:Segment'
+               '</xbrldi:explicitMember></xbrli:segment>') if dimension else ''
+    return (f'<xbrli:context id="{key}"><xbrli:entity>{segment}</xbrli:entity><xbrli:period><xbrli:startDate>{start}'
+            f'</xbrli:startDate><xbrli:endDate>{end}</xbrli:endDate></xbrli:period></xbrli:context>')
+
+
+def _tag(concept, text, *, ctx='current', unit='usd', scale='6', extra='', key='fact'):
+    marker = f' id="{key}"' if key else ''
+    return (f'<ix:nonFraction name="us-gaap:{concept}" contextRef="{ctx}" unitRef="{unit}" scale="{scale}"{marker} '
+            f'{extra}>{text}</ix:nonFraction>')
+
+
+def _inline(facts, *, contexts=None, end='December 31, 2025'):
+    return f'''<?xml version="1.0" encoding="UTF-8"?><html><head><title>t</title><style>p{{}}</style></head><body><!-- SEC comment -->
+    <ix:nonNumeric name="dei:DocumentPeriodEndDate">{end}</ix:nonNumeric>
+    <xbrli:unit id="usd"><xbrli:measure>iso4217:USD</xbrli:measure></xbrli:unit>
+    <xbrli:unit id="eps"><xbrli:divide><xbrli:unitNumerator><xbrli:measure>iso4217:USD</xbrli:measure></xbrli:unitNumerator><xbrli:unitDenominator><xbrli:measure>xbrli:shares</xbrli:measure></xbrli:unitDenominator></xbrli:divide></xbrli:unit>
+    {contexts or _context('current')}{facts}</body></html>'''
+
+
+EARNINGS_RELEASE = '''<html><body><table>
+<tr><td colspan="7">Quarterly Financial Results (in millions, except per share amounts)</td></tr>
+<tr><td rowspan="2">Metric</td><td colspan="3">GAAP(1)</td><td colspan="3">Non-GAAP(2)</td></tr>
+<tr><td>FQ4-25</td><td>FQ3-25</td><td>FQ4-24</td><td>FQ4-25</td><td>FQ3-25</td><td>FQ4-24</td></tr>
+<tr><td>Revenue</td><td>$1,234.5</td><td>$100</td><td>$90</td><td>$120</td><td>$100</td><td>$90</td></tr>
+<tr><td>Gross margin</td><td>(48)</td><td>39</td><td>36</td><td>50</td><td>41</td><td>37</td></tr>
+<tr><td>Percent of revenue</td><td>40.125%</td><td>39%</td><td>40%</td><td>41.7%</td><td>41%</td><td>41.1%</td></tr>
+<tr><td>Operating income</td><td>—</td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td></tr>
+<tr><td>Diluted earnings per share</td><td>2.10</td><td>1.80</td><td>1.50</td><td>2.30</td><td>2.00</td><td>1.60</td></tr></table>
+<table><tr><td>FQ1-26</td><td>GAAP Outlook</td><td>Non-GAAP Outlook</td></tr>
+<tr><td>Revenue</td><td>$130 million</td><td>$130&nbsp;million</td></tr></table></body></html>'''
+
+PROSE = '''<html><body>
+<div><p>Our products are governed by regulations and customer expectations. In 2025 we spent $50 million in capital expenditures.</p>
+<p>We may be unable to obtain future incentives for capital expenditures of $20 million, which may adversely impact profitability.</p>
+<p>We expect revenue of $150 million for the first quarter of 2026, supported by existing orders.</p></div>
+<div style="display: none"><p>The Company expects revenue of $999 million from a hidden paragraph that nobody can see at all.</p></div>
+<div>DRAM demand increased during the period and the company began volume production of new parts.</div>
+<div>HBM shipments ramp as we anticipate higher deliveries in 2027 to several large data center customers.</div>
+<ul><li>The NAND factory launch was announced and production began after the vehicles were delivered.
+<li>Short NAND ramp.</ul>
+<div>Forward-looking statements: actual results could differ materially and adversely from these expectations.</div>
+<div id="risk">A supplier outage could delay shipments and cause a material loss of revenue for the company.</div>
+<p>Competition may intensify and could have a material adverse effect on our operating results.<p>Export rules might
+change in ways that delay shipments to customers and reduce the revenue we recognize.
+<table><tr><td><table><tr><td>Business outlook</td></tr><tr><td>Revenue</td><td></td><td>$1 billion</td></tr></table></td></tr></table>
+<script>var revenue = "we expect revenue of $1 billion in this script which is removed";</script></body></html>'''
+
+
+def _analysis_case(name: str, text: str, *, form: str = '10-K', attachments: list[str] = ()) -> dict:
+    meta = {'form': form, 'path': '/filings/main.htm', 'edgar_url': 'https://www.sec.gov/Archives/main.htm'}
+    extra = [{'path': f'/filings/ex{i}.htm', 'url': f'https://www.sec.gov/Archives/ex{i}.htm', 'text': content}
+             for i, content in enumerate(attachments, 1)]
+    given = {'form': form, 'path': meta['path'], 'url': meta['edgar_url'], 'text': text, 'attachments': extra}
+    try:
+        output: dict = extraction.analyze_filing(meta, text, attachments=extra)
+    except Exception as exc:  # noqa: BLE001 - the error is the expected answer
+        output = {'error': str(exc)}
+    return _case('sec.extraction.analyze_filing', name, given, output)
+
+
+def filing_analysis_cases() -> list[dict]:
+    quarter = (_context('current', '2025-10-01') + _context('ytd') + _context('prior', '2024-10-01', '2024-12-31')
+               + _context('segment', '2025-10-01', dimension=True))
+    return [
+        _analysis_case('analysis.scaled_facts_and_margins', _inline(
+            _tag('Revenues', '1,200', key='revenue') + _tag('GrossProfit', '480')
+            + _tag('OperatingIncomeLoss', '60', extra='sign="-"', key='')
+            + _tag('EarningsPerShareDiluted', '2.15', unit='eps', scale='0'))),
+        _analysis_case('analysis.inexact_margins', _inline(
+            _tag('Revenues', '7') + _tag('GrossProfit', '3') + _tag('OperatingIncomeLoss', '(2)'))),
+        _analysis_case('analysis.quarter_skips_ytd_and_segments', _inline(
+            _tag('Revenues', '250') + _tag('Revenues', '900', ctx='ytd') + _tag('Revenues', '200', ctx='prior')
+            + _tag('Revenues', '77', ctx='segment'), contexts=quarter), form='10-Q'),
+        _analysis_case('analysis.conflicting_values', _inline(_tag('Revenues', '1200') + _tag('Revenues', '1300'))),
+        _analysis_case('analysis.nil_and_unknown_transform', _inline(
+            _tag('Revenues', '900', extra='xsi:nil="true"') + _tag('GrossProfit', '900', extra='format="ixt:unknown"'))),
+        _analysis_case('analysis.comma_transform_and_footnote', _inline(
+            _tag('Revenues', '1.200,5<ix:exclude> (1)</ix:exclude> ', extra='format="ixt:num-comma-decimal"')
+            + _tag('GrossProfit', '12', scale='-3'))),
+        _analysis_case('analysis.self_closing_tag', _inline(
+            '<ix:nonFraction name="us-gaap:GrossProfit" contextRef="current" unitRef="usd" xsi:nil="true"/>'
+            + _tag('Revenues', '5'))),
+        _analysis_case('analysis.no_cover_period', _inline(_tag('Revenues', '1200'), end='unrecognized')),
+        _analysis_case('analysis.earnings_release_table', '<html>Item 2.02</html>', form='8-K',
+                       attachments=[EARNINGS_RELEASE]),
+        _analysis_case('analysis.excerpts', PROSE, form='8-K', attachments=[
+            '<div>We anticipate gross margin of 45 percent and revenue growth next year, driven by new SerDes launches.</div>']),
+        _analysis_case('analysis.unparsed_annual', '<html>Unsupported annual report layout.</html>'),
+        _analysis_case('analysis.fragment', '<div>The Company announced a Neutron development update and now expects '
+                                            'the inaugural launch to occur in 2027.</div>', form='8-K'),
+        _analysis_case('analysis.empty_document', '   \n ', form='10-Q'),
+    ]
+
+
+# ------------------------------------------------------------------ fred
+
+FRED_KEY = 'fixture-key'
+
+
+def _fred_case(name: str, *, answers: list[dict], api_key: bool = True, series: str = 'T10Y2Y') -> dict:
+    requested: list[dict] = []
+
+    class Session:
+        def __init__(self):
+            self.left = list(answers)
+
+        def get(self, url, params=None, headers=None, **kwargs):
+            requested.append({'url': url, 'params': dict(params or {})})
+            found = self.left.pop(0)
+            text = found['body']
+            return SimpleNamespace(status_code=found['status'], text=text, headers={},
+                                   json=lambda: json.loads(text))
+
+    session = Session()
+
+    @contextmanager
+    def policy_session(policy):
+        yield session
+
+    last = date.fromisoformat(SESSION)
+    with patch.object(fetch_policy, 'policy_session', policy_session), patch.object(data_http, 'time', SimpleNamespace(sleep=lambda s: None)), \
+            patch.dict(os.environ, {'FRED_API_KEY': FRED_KEY if api_key else ''}):
+        deps = AdapterDeps(transaction=lambda: None, fred_api_key=FRED_KEY if api_key else None)
+        try:
+            found = fred.ADAPTER.sources[0].fetch(series, session=last, start=last, end=last, deps=deps, now=NOW)
+        except Exception as exc:  # noqa: BLE001 - the error is the expected answer
+            output = _sec_error(exc)
+        else:
+            rows, attempts = ((found.value, len(found.attempts)) if isinstance(found, fetch_policy.Fetched)
+                              else (found, None))
+            output = {'attempts': attempts, 'rows': [{'date': r['obs_date'].isoformat(), 'value': str(r['value'])}
+                                                     for r in rows]}
+    given = {'series': series, 'session': SESSION, 'api_key': api_key, 'answers': answers}
+    return _case('adapters.fred', name, given, {**output, 'requests': requested})
+
+
+def fred_cases() -> list[dict]:
+    body = {'observations': [{'date': '2026-11-19', 'value': '0.52'}, {'date': '2026-11-17', 'value': '-0.1000'},
+                             {'date': '2026-11-18', 'value': '.'}, {'date': '2026-11-16', 'value': 'n/a'},
+                             {'date': '2026-11-13'}]}
+    return [
+        _fred_case('fred.observations', answers=[_answer(body)]),
+        _fred_case('fred.empty', answers=[_answer({'observations': []})]),
+        _fred_case('fred.retries_then_answers', answers=[_answer('busy', 503), _answer(body)]),
+        _fred_case('fred.bad_key_is_redacted', answers=[_answer(f'api_key {FRED_KEY} is not valid', 400)]),
+        _fred_case('fred.no_observations', answers=[_answer({'error': 'x'})]),
+        _fred_case('fred.no_key', answers=[], api_key=False),
+    ]
+
+
 def universe_cases() -> list[dict]:
     tickers = [f'T{n:03d}' for n in range(95)]
     good = {'name': 'nasdaq100', 'as_of': '2026-10-22', 'source': 'wiki', 'note': 'x', 'tickers': tickers}
@@ -510,7 +827,8 @@ def universe_cases() -> list[dict]:
     return out
 
 
-FAMILIES = {'bars': bars_cases, 'news': news_cases, 'earnings': earnings_cases, 'universe': universe_cases,
+FAMILIES = {'sec_text': sec_text_cases, 'filing_analysis': filing_analysis_cases, 'fred': fred_cases,
+            'bars': bars_cases, 'news': news_cases, 'earnings': earnings_cases, 'universe': universe_cases,
             'sec_filings': sec_filings_cases, 'fundamentals': fundamentals_cases, 'sector': sector_cases}
 
 

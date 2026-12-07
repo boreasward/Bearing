@@ -1,0 +1,24 @@
+{
+ "case": "fred.retries_then_answers",
+ "input": {
+  "answers": [
+   {"body": "busy", "status": 503},
+   {
+    "body": "{\"observations\": [{\"date\": \"2026-11-19\", \"value\": \"0.52\"}, {\"date\": \"2026-11-17\", \"value\": \"-0.1000\"}, {\"date\": \"2026-11-18\", \"value\": \".\"}, {\"date\": \"2026-11-16\", \"value\": \"n/a\"}, {\"date\": \"2026-11-13\"}]}",
+    "status": 200
+   }
+  ],
+  "api_key": true,
+  "series": "T10Y2Y",
+  "session": "2026-11-20"
+ },
+ "output": {
+  "attempts": 2,
+  "requests": [
+   {"params": {"api_key": "fixture-key", "file_type": "json", "observation_end": "2026-11-20", "observation_start": "2026-07-23", "series_id": "T10Y2Y"}, "url": "https://api.stlouisfed.org/fred/series/observations"},
+   {"params": {"api_key": "fixture-key", "file_type": "json", "observation_end": "2026-11-20", "observation_start": "2026-07-23", "series_id": "T10Y2Y"}, "url": "https://api.stlouisfed.org/fred/series/observations"}
+  ],
+  "rows": [{"date": "2026-11-17", "value": "-0.1000"}, {"date": "2026-11-19", "value": "0.52"}]
+ },
+ "source": "investment_assistant.data.adapters.fred"
+}

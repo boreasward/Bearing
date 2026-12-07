@@ -1,0 +1,13 @@
+{
+ "case": "fred.no_observations",
+ "input": {"answers": [{"body": "{\"error\": \"x\"}", "status": 200}], "api_key": true, "series": "T10Y2Y", "session": "2026-11-20"},
+ "output": {
+  "attempts": null,
+  "error": "FRED 响应缺少 observations：T10Y2Y",
+  "kind": "other",
+  "requests": [{"params": {"api_key": "fixture-key", "file_type": "json", "observation_end": "2026-11-20", "observation_start": "2026-07-23", "series_id": "T10Y2Y"}, "url": "https://api.stlouisfed.org/fred/series/observations"}],
+  "status": null,
+  "target": null
+ },
+ "source": "investment_assistant.data.adapters.fred"
+}
