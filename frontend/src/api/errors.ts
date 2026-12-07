@@ -27,6 +27,10 @@ const WRITE_CODES: Record<string, string> = {
   unknown_target: '找不到这条记录',
   unknown_ticker: '这只股票不在关注名单，也没有持仓',
   no_run: '还没有运行记录',
+  invalid_ticker: '股票代码不合法，请填美股代码',
+  not_open: '这份计划不在持仓中，请刷新页面后再试',
+  not_pending: '这份计划已经不是待入场状态，请刷新页面后再试',
+  no_bars: '这只股票还没有日线数据',
   upstream_unavailable: '服务暂时不可用，请稍后重试',
 }
 

@@ -339,3 +339,50 @@ describe('plan cards', () => {
     expect(field('股票')).toHaveValue('')
   })
 })
+
+describe('refusals that carry only a code read in Chinese', () => {
+  /** The preview succeeds and the write itself is refused. */
+  const refusedOnWrite = (error: string) => (call: Call) =>
+    confirmed(call) ? { status: 400, body: { error } } : ok({ write: false, preview: '复述' })
+
+  it('shows a bad ticker in the trade form', async () => {
+    mockApi({ 'GET /api/ledger': ledger(), 'POST /api/trades': { status: 400, body: { error: 'invalid_ticker' } } })
+    renderWithClient(<AccountPage />)
+    await openTrade()
+    await fillTrade()
+    await userEvent.click(within(dialog('记成交')).getByRole('button', { name: '提交' }))
+    expect(await within(dialog('记成交')).findByRole('alert')).toHaveTextContent('股票代码不合法，请填美股代码')
+  })
+
+  it.each([
+    ['not_open', '这份计划不在持仓中，请刷新页面后再试'],
+    ['no_bars', '这只股票还没有日线数据'],
+  ])('shows %s in the raise-stop form', async (code, message) => {
+    mockApi({ 'POST /api/plans/2/raise-stop': refusedOnWrite(code) })
+    renderWithClient(<PlansPage id={null} />)
+    await userEvent.click(within(await screen.findByRole('article', { name: /^CCC / })).getByRole('button', { name: '调高止损' }))
+    await userEvent.type(within(dialog('调高止损')).getByLabelText(/^新止损价/), '40.25')
+    await userEvent.click(within(dialog('调高止损')).getByRole('button', { name: '提交' }))
+    await userEvent.click(within(await screen.findByRole('dialog', { name: '确认调高止损' })).getByRole('button', { name: '写入' }))
+    expect(await within(dialog('调高止损')).findByRole('alert')).toHaveTextContent(message)
+  })
+
+  it('says a plan to cancel is no longer pending', async () => {
+    mockApi({ 'POST /api/plans/3/cancel': refusedOnWrite('not_pending') })
+    renderWithClient(<PlansPage id={null} />)
+    await userEvent.click(within(await screen.findByRole('article', { name: /^NVDA / })).getByRole('button', { name: '取消计划' }))
+    await userEvent.click(within(await screen.findByRole('dialog', { name: '取消计划' })).getByRole('button', { name: '取消计划' }))
+    await waitFor(() => expect(failure).toHaveBeenCalledWith('这份计划已经不是待入场状态，请刷新页面后再试'))
+  })
+
+  it('says a stop order was confirmed for a plan that is no longer held', async () => {
+    mockApi({ 'POST /api/plans/1/stop-order': refusedOnWrite('not_open') })
+    renderWithClient(<TodayPage session={null} />)
+    const actions = await screen.findByRole('region', { name: '今日操作' })
+    await waitFor(() => expect(within(actions).getAllByRole('listitem')).toHaveLength(2))
+    const row = within(actions).getAllByRole('listitem').find((li) => li.textContent?.includes('AAA'))!
+    await userEvent.click(within(row).getByRole('button', { name: '确认已挂单' }))
+    await userEvent.click(within(await screen.findByRole('dialog', { name: '确认已挂单' })).getByRole('button', { name: '确认已挂单' }))
+    await waitFor(() => expect(failure).toHaveBeenCalledWith('这份计划不在持仓中，请刷新页面后再试'))
+  })
+})
