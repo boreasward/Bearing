@@ -1,30 +1,23 @@
 // The account: overview, positions and the recent ledger.
 import { useState } from 'react'
 import { useAccount, useLedger } from '@/api/queries'
-import type { AccountData, CashFlowRow, EquityRow, LedgerData } from '@/api/types'
+import type { CashFlowRow, EquityRow, LedgerData } from '@/api/types'
 import { DataTable, type Column } from '@/components/domain/DataTable'
 import { MetricValue } from '@/components/domain/MetricValue'
 import { PageCard } from '@/components/domain/PageCard'
 import { PageHeader } from '@/components/domain/PageHeader'
 import { QueryBlock } from '@/components/domain/QueryBlock'
 import { Button } from '@/components/ui/button'
-import { num, text } from '@/lib/data'
+import { text } from '@/lib/data'
 import { fmtBeijing } from '@/lib/format'
 import { AccountMetrics } from './AccountMetrics'
+import { AccountPositions } from './AccountPositions'
 
-type Position = AccountData['ledger']['positions'][number]
 export type Trade = LedgerData['trades'][number]
 
 const FLOW_KINDS: Record<string, string> = { opening: '期初', deposit: '入金', withdrawal: '出金', adjustment: '调整' }
 const voided = (row: { voided_by: number | null; void_reason: string | null }) =>
   row.voided_by === null ? '有效' : `已作废：${row.void_reason ?? '未记录原因'}`
-
-const POSITION_COLUMNS: Column<Position>[] = [
-  { key: 'ticker', header: '股票' },
-  { key: 'quantity', header: '股数', align: 'num', value: (p) => text(p.quantity) },
-  { key: 'avg_cost', header: '成本', align: 'num', value: (p) => text(p.avg_cost) },
-  { key: 'unrealized_pnl', header: '浮动盈亏', align: 'num', cell: (p) => <MetricValue value={num(p.unrealized_pnl)} currency tone="updown" /> },
-]
 
 const TRADE_COLUMNS: Column<Trade>[] = [
   { key: 'ticker', header: '股票' },
@@ -80,12 +73,7 @@ export function AccountPage() {
       </PageCard>
       <PageCard title="持仓">
         <QueryBlock query={account} emptyMessage="还没有账户记录">
-          {data && (
-            <>
-              <DataTable ariaLabel="持仓" columns={POSITION_COLUMNS} rows={data.ledger.positions} rowKey={(p) => p.ticker} />
-              {data.ledger.positions.length === 0 && <Note>没有持仓记录</Note>}
-            </>
-          )}
+          {data && <AccountPositions data={data} />}
         </QueryBlock>
       </PageCard>
       <PageCard title="成交" tag={`${trades.length} 条`}>

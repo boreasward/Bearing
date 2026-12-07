@@ -1,13 +1,16 @@
-import type { AccountData, Exposure } from '@/api/types'
 import { MetricValue } from '@/components/domain/MetricValue'
-import { num } from '@/lib/data'
+import { num, record, records } from '@/lib/data'
 
-/** The overview figures and the share of equity in open positions. */
-export function AccountMetrics({ data }: { data: AccountData & { exposure?: Exposure } }) {
-  const { ledger, exposure } = data
-  const unrealized = ledger.positions.every((p) => num(p.unrealized_pnl) !== null)
-    ? ledger.positions.reduce((sum, p) => sum + num(p.unrealized_pnl)!, 0)
-    : null
+/** The overview figures and the share of equity in open positions. Chat results may lack any of them. */
+export function AccountMetrics({ data }: { data: unknown }) {
+  const row = record(data)
+  const ledger = record(row.ledger)
+  const exposure = row.exposure !== null && typeof row.exposure === 'object' ? record(row.exposure) : null
+  const positions = records(ledger.positions)
+  const unrealized =
+    ledger.positions !== undefined && positions.every((p) => num(p.unrealized_pnl) !== null)
+      ? positions.reduce((sum, p) => sum + num(p.unrealized_pnl)!, 0)
+      : null
   const pct = exposure ? num(exposure.pct) : null
   const cap = exposure ? num(exposure.cap) : null
   const capText = cap === null ? '' : `${Number((cap * 100).toFixed(1))}%`
@@ -32,7 +35,7 @@ export function AccountMetrics({ data }: { data: AccountData & { exposure?: Expo
         </dd>
         <dt>对账差额</dt>
         <dd>
-          <MetricValue value={num(data.reconciliation?.difference)} currency />
+          <MetricValue value={num(record(row.reconciliation).difference)} currency />
         </dd>
       </dl>
       {exposure && (
@@ -43,11 +46,11 @@ export function AccountMetrics({ data }: { data: AccountData & { exposure?: Expo
             ) : (
               <>
                 仓位占比 <MetricValue value={pct} percent digits={1} />
-                {capText && `（上限 ${capText}）`}，剩余额度 <MetricValue raw={exposure.room} currency />
+                {capText && `（上限 ${capText}）`}，剩余额度 <MetricValue raw={exposure.room == null ? null : String(exposure.room)} currency />
               </>
             )}
           </p>
-          {exposure.incomplete && <p className="text-sm text-warn">有持仓缺日线，占比偏低</p>}
+          {exposure.incomplete === true && <p className="text-sm text-warn">有持仓缺日线，占比偏低</p>}
         </>
       )}
     </>

@@ -86,8 +86,12 @@ export const useChat = (id: string | null) =>
     ['chats', id],
     id === null ? null : `/api/chats/${encodeURIComponent(id)}`,
   )
-export const useChatCall = (id: string, agentSession: string, ref: string) =>
-  useGet<CallData>(['chats', id, 'calls', agentSession, ref], `/api/chats/${encodeURIComponent(id)}/calls?${query({ agent_session: agentSession, ref })}`)
+/** The stored result of one tool call; without an agent session there is nothing to ask for. */
+export const useChatCall = (id: string, agentSession: string | null, ref: string) =>
+  useGet<CallData>(
+    ['chats', id, 'calls', agentSession, ref],
+    agentSession === null ? null : `/api/chats/${encodeURIComponent(id)}/calls?${query({ agent_session: agentSession, ref })}`,
+  )
 
 export const useSettings = () => useGet<Settings>(['settings'], '/api/settings')
 export const useSettingsOptions = () => useGet<SettingsOptions>(['settings', 'options'], '/api/settings/options')

@@ -63,25 +63,17 @@ const WATCH_COLUMNS: Column<WatchRow>[] = [
   },
 ]
 
-type Props = { data: BriefMarket & { watch?: WatchRow[] }; mode: 'brief' | 'full' }
+type Data = BriefMarket & { watch?: WatchRow[] }
 
-export function MarketCard({ data, mode }: Props) {
+/** The figures themselves: `brief` beside a brief, `full` on the market page, `tool` inside a chat result. */
+export function MarketBody({ data, mode }: { data: Data; mode: 'brief' | 'full' | 'tool' }) {
   const brief = mode === 'brief'
   const breadth = data.breadth ?? ({} as Partial<MarketData['breadth']>)
-  const etfs = data.etf_table ?? []
+  const all = data.etf_table ?? []
+  const etfs = mode === 'tool' ? all.slice(0, 6) : all
   const count = (n: number | null | undefined) => n ?? '没算'
   return (
-    <Card role="region" aria-label={brief ? '行情' : '市场温度'}>
-      <CardHeader>
-        <div className="grid gap-0.5">
-          <CardTitle className="flex flex-wrap items-center gap-2">
-            {brief ? '行情' : '市场温度'}
-            {!brief && data.label && <StatusPill domain="regime" value={data.label} />}
-          </CardTitle>
-          {data.calc_version && <CardDescription>口径 {data.calc_version}</CardDescription>}
-        </div>
-      </CardHeader>
-      <CardContent className="grid gap-3">
+    <>
         <p className="text-xs text-muted-foreground">交易日 {data.session ?? '没算'}</p>
         {brief ? (
           <div className="grid grid-cols-2 gap-3 text-sm">
@@ -133,7 +125,7 @@ export function MarketCard({ data, mode }: Props) {
             </div>
             <div>
               领涨
-              <p>{etfs.slice(0, 2).map((row) => row.etf).join('、') || '没算'}</p>
+              <p>{all.slice(0, 2).map((row) => row.etf).join('、') || '没算'}</p>
             </div>
           </div>
         )}
@@ -143,7 +135,7 @@ export function MarketCard({ data, mode }: Props) {
           </div>
           {etfs.length === 0 && <p className="text-sm text-muted-foreground">没有 ETF 数据</p>}
         </Section>
-        {!brief && (
+        {mode === 'full' && (
           <>
             <Section title="宏观" level={4}>
               {Object.entries(data.macro ?? {}).map(([name, series]) => (
@@ -165,6 +157,25 @@ export function MarketCard({ data, mode }: Props) {
             打开完整行情 ›
           </a>
         )}
+    </>
+  )
+}
+
+export function MarketCard({ data, mode }: { data: Data; mode: 'brief' | 'full' }) {
+  const brief = mode === 'brief'
+  return (
+    <Card role="region" aria-label={brief ? '行情' : '市场温度'}>
+      <CardHeader>
+        <div className="grid gap-0.5">
+          <CardTitle className="flex flex-wrap items-center gap-2">
+            {brief ? '行情' : '市场温度'}
+            {!brief && data.label && <StatusPill domain="regime" value={data.label} />}
+          </CardTitle>
+          {data.calc_version && <CardDescription>口径 {data.calc_version}</CardDescription>}
+        </div>
+      </CardHeader>
+      <CardContent className="grid gap-3">
+        <MarketBody data={data} mode={mode} />
       </CardContent>
     </Card>
   )
