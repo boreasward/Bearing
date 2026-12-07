@@ -3,11 +3,9 @@ import { PageCard } from '@/components/domain/PageCard'
 import { StatusPill } from '@/components/domain/StatusPill'
 import { ConfirmStopOrder } from '@/features/writes/PlanActions'
 import { TradeButton } from '@/features/writes/WriteButtons'
-import { sortActions } from '@/lib/action-order'
+import { needsTrade, sortActions } from '@/lib/action-order'
 
 export type Action = TodayData['actions'][number]
-
-const SELL_OR_UNRESOLVED = ['stop_hit_unresolved', 'sell_next_open', 'target_sell']
 
 /** What needs doing, the most urgent first. */
 export function TodayActions({ actions }: { actions: Action[] }) {
@@ -35,7 +33,7 @@ export function TodayActions({ actions }: { actions: Action[] }) {
               {action.reason && <p className="text-xs text-muted-foreground">{action.reason}</p>}
               <div className="flex flex-wrap gap-2">
                 {action.kind === 'stop_order' && action.stop !== null && <ConfirmStopOrder planId={action.plan_id} stop={action.stop} />}
-                {SELL_OR_UNRESOLVED.includes(action.kind) && (
+                {needsTrade(action.kind) && (
                   <TradeButton
                     ticker={action.ticker}
                     planId={action.plan_id}

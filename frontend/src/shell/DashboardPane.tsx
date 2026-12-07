@@ -8,10 +8,8 @@ import { Section } from '@/components/domain/Section'
 import { StatusPill } from '@/components/domain/StatusPill'
 import { ConfirmStopOrder } from '@/features/writes/PlanActions'
 import { TradeButton } from '@/features/writes/WriteButtons'
-import { sortActions } from '@/lib/action-order'
+import { needsTrade, sortActions } from '@/lib/action-order'
 import { num } from '@/lib/data'
-
-const SELL_OR_UNRESOLVED = ['stop_hit_unresolved', 'sell_next_open', 'target_sell']
 
 function Open({ href, label }: { href: string; label: string }) {
   return (
@@ -42,7 +40,7 @@ export function DashboardPane() {
                   <span>{`${action.ticker} · ${action.text}`}</span>
                   <div className="flex flex-wrap gap-1">
                     {action.kind === 'stop_order' && action.stop !== null && <ConfirmStopOrder planId={action.plan_id} stop={action.stop} />}
-                    {SELL_OR_UNRESOLVED.includes(action.kind) && (
+                    {needsTrade(action.kind) && (
                       <TradeButton
                         ticker={action.ticker}
                         planId={action.plan_id}

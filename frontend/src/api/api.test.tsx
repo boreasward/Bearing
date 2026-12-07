@@ -142,6 +142,8 @@ describe('two-step write', () => {
     for (const kind of ['trade', 'void'] as const) expect(roots(kind)).toEqual(expect.arrayContaining(['today', 'plans', 'account', 'ledger']))
     for (const kind of ['cash', 'reconcile'] as const) expect(roots(kind)).toEqual(expect.arrayContaining(['account', 'ledger']))
     expect(roots('planAction')).toEqual(expect.arrayContaining(['plans', 'today']))
+    // the market page and panel list the holdings and pending plans
+    for (const kind of ['trade', 'void', 'planAction'] as const) expect(roots(kind)).toContain('market')
     expect(roots('settings')).toContain('settings')
   })
 })

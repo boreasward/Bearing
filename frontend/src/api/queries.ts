@@ -98,7 +98,7 @@ export const useSettingsOptions = () => useGet<SettingsOptions>(['settings', 'op
 
 export type WriteKind = 'trade' | 'void' | 'cash' | 'reconcile' | 'planAction' | 'settings'
 
-const LEDGER_CHANGED = [['today'], ['plans'], ['account'], ['ledger'], ['retrospect'], ['watchlist']] as const
+const LEDGER_CHANGED = [['today'], ['plans'], ['account'], ['ledger'], ['retrospect'], ['watchlist'], ['market']] as const
 const CASH_CHANGED = [['account'], ['ledger'], ['today'], ['retrospect']] as const
 
 /** What a successful write makes stale. */
@@ -107,7 +107,7 @@ export const INVALIDATES: Record<WriteKind, readonly (readonly string[])[]> = {
   void: LEDGER_CHANGED,
   cash: CASH_CHANGED,
   reconcile: CASH_CHANGED,
-  planAction: [['plans'], ['today'], ['watchlist']],
+  planAction: [['plans'], ['today'], ['watchlist'], ['market']],
   settings: [['settings'], ['chats']],
 }
 

@@ -12,3 +12,6 @@ export const ACTION_ORDER: Record<string, number> = {
 export function sortActions<T extends { kind: string }>(actions: readonly T[]): T[] {
   return [...actions].sort((a, b) => (ACTION_ORDER[a.kind] ?? 9) - (ACTION_ORDER[b.kind] ?? 9))
 }
+
+/** The actions that are settled by recording a trade. */
+export const needsTrade = (kind: string): boolean => ['stop_hit_unresolved', 'sell_next_open', 'target_sell'].includes(kind)
