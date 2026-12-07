@@ -25,8 +25,10 @@ describe('market', () => {
   it('is empty, not broken, before the first run', async () => {
     mockApi({ 'GET /api/market': { status: 404, body: { error: 'no_run' } } })
     renderWithClient(<MarketPage />)
-    await waitFor(() => expect(screen.getAllByText('还没有运行记录').length).toBeGreaterThan(0))
+    // the header already reads 还没有运行记录 while loading, so wait for the block itself to settle
+    await waitFor(() => expect(document.querySelector('[data-slot="data-block"][data-state="empty"]')).toHaveTextContent('还没有运行记录'))
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '重试' })).not.toBeInTheDocument()
   })
 
   it('shows a failure with a retry', async () => {

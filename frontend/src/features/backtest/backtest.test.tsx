@@ -54,6 +54,21 @@ describe('backtest', () => {
     }
   })
 
+  it.each([
+    ['信号类型 × 市场环境', 1],
+    ['信号类型 × 行业', 1],
+    ['按年份', -1],
+  ])('says the sample is too small in the first row of %s', async (name, column) => {
+    const data = fixture<Data>('GET_backtest')
+    data.by_kind_regime[0].stats = null
+    data.by_kind_industry[0].stats = null
+    data.by_year[0].avg_r = null
+    mockApi({ 'GET /api/backtest': { status: 200, body: data } })
+    renderWithClient(<BacktestPage />)
+    const row = within(await screen.findByRole('table', { name })).getAllByRole('row')[1]
+    expect(within(row).getAllByRole('cell').at(column)?.textContent).toBe('样本不足')
+  })
+
   it('says there is no result before the first backtest', async () => {
     mockApi({ 'GET /api/backtest': { status: 200, body: fixture('empty/GET_backtest') } })
     renderWithClient(<BacktestPage />)

@@ -134,6 +134,15 @@ describe('watch', () => {
     expect(await screen.findByRole('region', { name: '背景' })).toHaveTextContent('亏损，无 PE')
   })
 
+  it.each<[string, WatchDetail['checkup']['background']['industry'], string]>([
+    ['has too small a sample', { group: '软件', tier: 'insufficient', rs20: '0.01', rs60: '0.02' }, '软件（样本不足）'],
+    ['has no strength figures', { group: '软件', tier: 'neutral', rs20: null, rs60: null }, '近 20 日 没算，近 60 日 没算'],
+  ])('says the industry of a stock %s', async (_name, industry, message) => {
+    mockApi(stock((detail) => { detail.checkup.background.industry = industry }))
+    renderWithClient(<WatchPage ticker="MSFT" />)
+    expect(await screen.findByRole('region', { name: '背景' })).toHaveTextContent(message)
+  })
+
   it('says there is nothing to score on a day without signals', async () => {
     mockApi(stock((detail) => { detail.stats = [] }))
     renderWithClient(<WatchPage ticker="MSFT" />)

@@ -59,9 +59,30 @@ describe('retrospect', () => {
     }
     for (const text of ['KO', '未买入', '没有止损，无法算 R', '照做', '照做未成交：收盘跌破止损']) expect(rows[2]).toHaveTextContent(text)
     const rules = region('规则检验')
-    for (const text of ['规则未经验证；样本不足的组不给数', '真实成交', '信号类型', '12', '50.0%', '0.25', '3.00', '半导体', '样本不足', '假设结果', '暂无']) {
+    for (const text of ['规则未经验证；样本不足的组不给数', '真实成交', '信号类型', '12', '50.0%', '0.25', '3.00', '假设结果', '暂无']) {
       expect(rules).toHaveTextContent(text)
     }
+    // the fixed note above also says 样本不足, so look at the row of the small group itself
+    const small = within(rules).getByText('半导体').closest('tr')!
+    expect(within(small).getAllByRole('cell').map((cell) => cell.textContent)).toEqual(['半导体', '2', '样本不足', '', ''])
+  })
+
+  it('says the equity at both ends of the week was not computed', async () => {
+    const data = filled()
+    data.weekly = { ...data.weekly, equity_start: null, equity_end: null }
+    mockApi({ 'GET /api/retrospect?limit=20': { status: 200, body: data } })
+    renderWithClient(<RetrospectPage />)
+    const week = await screen.findByRole('region', { name: '周汇总' })
+    expect(week).toHaveTextContent('周初总资产 没算')
+    expect(week).toHaveTextContent('周末总资产 没算')
+  })
+
+  it('says the R of a plan that never bought was not computed', async () => {
+    const unbought: RetroRecord = { ...record, status: 'expired', r_multiple: null, r_text: null, actual: { first_buy: null, last_sell: null, quantity: '0' }, hypothetical: null }
+    mockApi({ 'GET /api/retrospect?limit=20': { status: 200, body: { ...filled(), records: [unbought] } } })
+    renderWithClient(<RetrospectPage />)
+    const row = within(await screen.findByRole('region', { name: '执行复盘' })).getAllByRole('row')[1]
+    expect(within(row).getAllByRole('cell')[4].textContent).toBe('没算')
   })
 
   it('leaves the missing R and end reason of the week blank', async () => {
