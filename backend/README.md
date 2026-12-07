@@ -18,6 +18,12 @@ internal/archtest/            结构规则检查
 internal/platform/config/     读进程环境与仓库根 .env
 internal/platform/db/         gorm 连接、迁移执行器；dbtest/ 是测试用的临时 schema
 internal/platform/httpserver/ 回环地址检查、信号与优雅退出
+cmd/portfolio/ cmd/research/  账户与计划服务、研究读接口服务
+internal/portfolio/           账本、计划、今日、复盘与 7 个写接口（handler / service / repository / model / analysis）
+internal/research/            关注、信号统计、市场、回测与运行记录的读接口（handler / view）
+internal/clients/             服务之间的内部 HTTP 客户端（portfolio、research）
+internal/domain/              纯函数：basis（定点小数与时间）、account、plan、retrospect、targets
+internal/platform/pyapi/      与 Python 一致的错误信封、参数解析与校验报错
 scripts/dev.sh                一次起全部服务
 OWNERSHIP.md                  表归属登记
 ```
@@ -45,6 +51,7 @@ OWNERSHIP.md                  表归属登记
 | `IA_MARKETDATA_ADDR` | `127.0.0.1:8791` | `marketdata` 监听地址，只能是回环地址 |
 | `IA_PORTFOLIO_ADDR` | `127.0.0.1:8793` | `portfolio` 监听地址，只能是回环地址；`gateway` 据此把计划、账户、账本、复盘与写接口转给它 |
 | `IA_RESEARCH_ADDR` | `127.0.0.1:8792` | `research` 监听地址，只能是回环地址；`gateway` 据此把关注、信号统计、市场、回测、运行记录转给它 |
+| `INVESTMENT_ASSISTANT_CONFIG` | `/opt/hermes-investment-assistant/config/investment-assistant.json` | 助手配置文件，与 Python 读同一个；`portfolio`、`research` 每个请求读一次，文件不存在按默认值 |
 
 仓库根目录是从当前工作目录向上第一个同时含 `migrations/` 与 `backend/` 的目录。**只有需要它时才去找**：读默认的 `.env`，或 `IA_MIGRATIONS_DIR`、`IA_STATIC_DIR` 里有哪一个没给而要用默认值。两个目录都显式给出时，可以在仓库之外启动（LaunchAgent、systemd）；此时找不到仓库根就当作没有 `.env`，所有取值只来自进程环境。要用默认值却找不到仓库根才报错。
 
@@ -117,6 +124,30 @@ go run ./cmd/marketdata
 
 第 0 期只有 `GET /internal/healthz` → `{"status":"ok"}`。内部接口不鉴权，所以 `IA_MARKETDATA_ADDR` 只能是回环地址，否则拒绝启动。
 
+## `portfolio`（默认 `127.0.0.1:8793`）与 `research`（默认 `127.0.0.1:8792`）
+
+```bash
+cd backend
+INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://... go run ./cmd/portfolio
+INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://... go run ./cmd/research
+```
+
+页面接口从 Python 移植而来，响应的字段、数值写法与报错和 Python 一致（契约快照与金样见 [contracts](../contracts/README.md)）。两个服务都只能绑回环地址、不鉴权（鉴权在 `gateway`），启动要求数据库地址；`GET /internal/healthz` 供自检。
+
+```mermaid
+flowchart LR
+  G[gateway] -->|"计划 · 账户 · 账本 · 今日 · 复盘 · 写接口"| PF[portfolio]
+  G -->|"关注 · 信号统计 · 市场 · 回测 · 运行记录"| RS[research]
+  PF -->|"/internal/signals/today"| RS
+  RS -->|"/internal/plan-context · /internal/plans/{id}"| PF
+  RS -->|需要现场体检的关注请求| PY[Python]
+  PF --> DB[(PostgreSQL)]
+  RS --> DB
+```
+
+- `portfolio` 是唯一写库的服务，只写 [OWNERSHIP.md](OWNERSHIP.md) 里归它的六张表；每个写请求一个事务，重复的 `request_id` 回放第一次的结果。写接口先收 `confirmed: false` 返回复述，`confirmed: true` 才写。
+- `research` 只读。关注列表与个股页里需要现场计算体检的情形（当天没有存好的体检行）暂时整个转给 Python（`IA_PYTHON_UPSTREAM`），体检函数移植后改为本地计算。
+
 ## Yahoo 取数与 `ia yahoo-compare`
 
 `internal/marketdata/datasource/yahoo` 提供 `DailyBars`、`NextEarnings`、`News`，区间、时区、舍入与过滤规则和 Python 适配器一致；失败可用 `errors.Is` 判为 `ErrEmpty`、`ErrRateLimited`、`ErrNetwork`。第 0 期只有这层封装，还没有任何采集。
@@ -136,7 +167,7 @@ HTTPS_PROXY=http://127.0.0.1:1082 go test -tags live ./internal/marketdata/datas
 backend/scripts/dev.sh
 ```
 
-编译到 `backend/bin/` 后同时起 `gateway` 与 `marketdata`；Ctrl-C 全部停下，任一服务退出时其余一起停。定时任务、系统服务与容器的改动放在第 5 期。
+编译到 `backend/bin/` 后同时起 `gateway`、`marketdata`、`research`、`portfolio`（8790–8793；端口只认进程环境，不读 `.env`）。起完做自检：四个健康检查、经 `gateway` 取两个已移植接口（`/api/account`、`/api/runs`）与一个转给 Python 的接口（`/api/settings`；Python 没在运行时提示并继续）。端口被占用、服务起不来或自检失败时返回非零并停掉已起的服务；Ctrl-C 一起退出。`portfolio` 会写库，注意 `INVESTMENT_ASSISTANT_DATABASE_URL` 指向哪里。定时任务、系统服务与容器的改动放在第 5 期。
 
 ## 服务规则
 

@@ -154,8 +154,18 @@ cd backend && GOTOOLCHAIN=local go build ./... && cd ..
 
 ```bash
 cd backend && go run ./cmd/ia migrate        # 与 python -m investment_assistant.migrate 共用账本
-backend/scripts/dev.sh                       # gateway :8790 与 marketdata :8791；页面接口转给 Python :8787
-cd frontend && npm run dev                   # 可选：Vite 开发服务器
+backend/scripts/dev.sh                       # gateway :8790、marketdata :8791、research :8792、portfolio :8793
+cd frontend && npm run dev                   # 可选：Vite 开发服务器（:5173，/api 代理到 :8790）
+```
+
+打开 `http://127.0.0.1:8790`（构建产物）或 `http://127.0.0.1:5173`（开发服务器）。计划、账户、关注、市场、复盘、回测、任务与 7 个写操作走 Go；简报、对话与设置仍转给 Python（`IA_PYTHON_UPSTREAM`，默认 `:8787`），Python 没在运行时这三类返回 502。
+
+**Go 的写操作直接改 `INVESTMENT_ASSISTANT_DATABASE_URL` 指向的库**，试用时请指向一次性库：
+
+```bash
+createdb -h 127.0.0.1 -p 55433 -U test workbench_dev
+python -m scripts.contracts.seed_disposable --database-url postgresql://test@127.0.0.1:55433/workbench_dev
+INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://test@127.0.0.1:55433/workbench_dev backend/scripts/dev.sh
 ```
 
 测试：
