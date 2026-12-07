@@ -18,6 +18,8 @@ import (
 var served = []*regexp.Regexp{
 	regexp.MustCompile(`^/api/account$`),
 	regexp.MustCompile(`^/api/ledger$`),
+	regexp.MustCompile(`^/api/plans$`),
+	regexp.MustCompile(`^/api/plans/[^/]+$`),
 }
 
 func engine(conn *gorm.DB) http.Handler {

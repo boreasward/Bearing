@@ -100,3 +100,44 @@ func TestAccountReconciliationOutcomesAndMissingClose(t *testing.T) {
 		t.Errorf("exposure = %v", exposure)
 	}
 }
+
+// Card and action branches the seed does not reach.
+func TestCardAndActionsOfATargetSaleWithSignals(t *testing.T) {
+	conn := contracttest.SeededDB(t)
+	exec(t, conn, `UPDATE v3_plans SET signal_kinds = '["pullback_end", "other"]', sizing = '{"short": true, "short_amount": "12.5"}',
+	  warnings = '["stop_far"]', sell_instruction = 'target', sell_quantity = 100, stage = 2, tranche_shares = 100,
+	  confirmed_stop_order = 36, stop_quantity_stale = true WHERE ticker = 'AAA'`)
+	detail, err := service.ReadPlanDetail(conn, env(t), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(detail)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var card map[string]any
+	if err := json.Unmarshal(data, &card); err != nil {
+		t.Fatal(err)
+	}
+	want := `{"kind":"target_sell","reason":"目标位","sell_quantity":"100","stop":null,"text":"下次开盘卖出 100 股（第 2 目标位）"}`
+	if got, _ := json.Marshal(card["next_action"]); string(got) != want {
+		t.Errorf("next_action = %s", got)
+	}
+	for key, want := range map[string]string{
+		"signal_kinds": `["pullback_end","other"]`, "signal_kind_texts": `["回调结束","other"]`, "short": `true`,
+		"short_amount": `"12.5"`, "warnings": `["stop_far"]`, "sell_quantity": `"100"`, "stop_order_status": `"confirmed"`,
+		"stop_quantity_stale": `true`,
+	} {
+		if got, _ := json.Marshal(card[key]); string(got) != want {
+			t.Errorf("%s = %s, want %s", key, got, want)
+		}
+	}
+	actions, err := service.PlanActions(conn, env(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// the target sale sorts before the unconfirmed stop order
+	if len(actions) != 2 || actions[0].Kind != "target_sell" || actions[0].Ticker != "AAA" || actions[1].Kind != "stop_order" {
+		t.Errorf("actions = %+v", actions)
+	}
+}

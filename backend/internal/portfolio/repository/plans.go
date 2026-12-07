@@ -25,3 +25,15 @@ func PlansByStatus(tx *gorm.DB, statuses []string, limit int) ([]model.Plan, err
 	}
 	return all[model.Plan](tx, query, statuses)
 }
+
+// Plan is the plan with the id, or nil.
+func Plan(tx *gorm.DB, id int64) (*model.Plan, error) {
+	return one[model.Plan](tx, "SELECT "+planColumns+" FROM v3_plans WHERE id = ?", id)
+}
+
+// Events lists one plan's change records in session order.
+func Events(tx *gorm.DB, planID int64) ([]model.PlanEvent, error) {
+	return all[model.PlanEvent](tx,
+		"SELECT id, plan_id, session, event, reason, before, after, source, refs, created_at FROM v3_plan_events "+
+			"WHERE plan_id = ? ORDER BY session, id", planID)
+}

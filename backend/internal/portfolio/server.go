@@ -37,6 +37,11 @@ func New(d Deps) *gin.Engine {
 	engine.GET("/internal/healthz", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) })
 	engine.GET("/api/account", h.Account)
 	engine.GET("/api/ledger", h.Ledger)
+	engine.GET("/api/plans", h.Plans)
+	engine.GET("/api/plans/:plan_id", h.Plan)
+	engine.GET("/internal/plan-context", h.PlanContext)
+	engine.GET("/internal/plans/:plan_id", h.PlanRow)
+	engine.GET("/internal/plans/:plan_id/card", h.PlanCard)
 	engine.NoRoute(func(c *gin.Context) { c.JSON(http.StatusNotFound, gin.H{"detail": "Not Found"}) })
 	return engine
 }
