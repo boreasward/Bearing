@@ -112,3 +112,38 @@ HTTPS_PROXY=http://127.0.0.1:1082 .venv/bin/python -m scripts.contracts.export_y
 | `news.json` | `news.fetch_yfinance` + `normalize_yfinance` | `{"exported_at","news_count":20,"items":{代码:[{"title","url","publisher","published_at"}]}}` |
 
 财报日与资讯覆盖 10 只：`AAPL MSFT NVDA AMZN GOOGL META TSLA AVGO KO ARM`。这些数据随时间变化（复权价在分红后整段改写），所以导出后要尽快对照；全部股票取到才写文件，中途失败时旧文件原样保留。yfinance 的缓存写在仓库内被忽略的 `.local/yfinance-cache/`。
+
+## 金样：`golden/`
+
+分析侧纯函数的标准答案：线上 Python 函数在固定输入上的结果。Go 的 `backend/internal/domain/**` 测试读同一份文件。
+
+```bash
+.venv/bin/python -m scripts.contracts.export_golden                 # 全部模块
+.venv/bin/python -m scripts.contracts.export_golden --module rules  # 只导一个
+.venv/bin/python -m pytest -q scripts/contracts/test_export_golden.py  # 仓库里的文件与重新导出的一致
+```
+
+- 不连数据库、不联网；输入取现有测试夹具与 `yahoo/` 的真实日线截取，不含账户数据。
+- 文件是 `golden/<Go 包>/<用例>.json`：`{"source": 导出它的 Python 函数, "case": 用例名, "input": …, "output": …}`。键排序、短对象一行、结尾换行，重复导出没有 diff；删掉或改名的用例不留旧文件。
+- 名字与 `tests/fixtures/numbers_snapshot.json` 的键相同的用例，导出时顺带与旧值比对，不一致的打印出来（不改 snapshot）。
+- `golden/adapters/` 是采集适配器的对照样本，由 `scripts.contracts.export_adapter_cases` 导出。
+
+比较规则（`backend/internal/platform/golden`）：
+
+| JSON 值 | 规则 |
+| --- | --- |
+| 字符串（Decimal 都写成字符串） | 逐字相等（`"1.50"` 与 `"1.5"` 不同） |
+| 数字（Python 里本来是 float 或 int） | 相对误差 1e-9；两个都小于 1e-12 时视为相等 |
+| `null`、布尔、键集合、数组长度与顺序 | 严格相等 |
+
+改动一个金样的值，或改动 Go 实现的舍入方式，对应的 domain 测试就会失败。
+
+### `numbers_snapshot.json` 59 个键的去向
+
+| 去向 | 键 | 数量 |
+| --- | --- | --- |
+| 本期重新导出为金样 | `agent.tools.indicators.{full_300,short_120_nulls}`、`plans.atr14.{constant_tr_2,flat_zero,fourteen_bars_none}`、`rules.precondition.{ok_none,insufficient_history,missing_signal_bar,adjustment_anomaly}`、`rules.evaluate.{abnormal_move,earnings_gap_down,earnings_gap_up,new_filing,plan_stop,plan_target,position_drawdown,trend_break}`、`regime.breadth.{eligibility_by_history,excludes_stale_ticker,new_high_and_low}`、`regime.sector_strength.{mixed,short_history_none,strong,weak}` | 24 |
+| 归第 1+2 期执行侧（`execution/plan_levels.py` → `domain/plan`） | `plans.rule_levels.{half_up_rounding,ref100_atr3}`、`plans.size.{no_equity,risk_bound,single_cap,total_cap_no_room}`、`plans.validity.{regular_week,thanksgiving_week}` | 8 |
+| Python 里已没有对应函数，无法重新导出（v2 代码在提交 `3a8a51e` 删除） | `monthly.month_return.{missing_snapshot,superseded_snapshot,with_flows}`、`monthly.month_return_v2.{ledger_endpoints,snapshot_fallback}`、`monthly.review_flag.{beating_spy_is_ok,loss_and_underperform}`、`monthly.sensitivity.drawdown`、`monthly.tier.boundaries`、`tracks.actual_track_v2.{closed_fill_basis,no_plan,not_executed_after_validity,open_lot,pending_before_valid_until}`、`discipline.evaluate.chase_above_entry_high`、`discipline.evaluate_v2.unplanned_buy`、`paper_fill.settle_day.{breakout_stop,next_open,zone_limit}.{gap_down,gap_up,in_zone}`、`screen.evaluate.{earnings_window,trigger_setup_illiquid_skip}` | 27 |
+
+24 + 8 + 27 = 59。`screen.evaluate.*` 的筛选器与 `paper_fill` 一样已经删除，现存代码只剩几个指标函数（`derivation/indicators/screen_metrics.py`）。
