@@ -3,7 +3,8 @@ import { useToday } from '@/api/queries'
 import { DataBlock } from '@/components/domain/DataBlock'
 import { MetricValue } from '@/components/domain/MetricValue'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
+import { CashFlowButton, ReconcileButton } from '@/features/writes/WriteButtons'
 
 /** Cash, equity and the two profit figures, always as of now. */
 export function AccountStrip({ tag }: { tag?: string }) {
@@ -53,6 +54,10 @@ export function AccountStrip({ tag }: { tag?: string }) {
           )}
         </DataBlock>
       </CardContent>
+      <CardFooter className="flex flex-wrap gap-2">
+        <CashFlowButton />
+        <ReconcileButton />
+      </CardFooter>
     </Card>
   )
 }

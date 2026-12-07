@@ -8,6 +8,8 @@ import { PageCard } from '@/components/domain/PageCard'
 import { PageHeader } from '@/components/domain/PageHeader'
 import { QueryBlock } from '@/components/domain/QueryBlock'
 import { Button } from '@/components/ui/button'
+import { VOID_TEXT, VoidDialog, type VoidTarget } from '@/features/writes/VoidDialog'
+import { CashFlowButton, ReconcileButton, TradeButton } from '@/features/writes/WriteButtons'
 import { text } from '@/lib/data'
 import { fmtBeijing } from '@/lib/format'
 import { AccountMetrics } from './AccountMetrics'
@@ -45,8 +47,28 @@ const EQUITY_COLUMNS: Column<EquityRow>[] = [
 
 const Note = ({ children }: { children: string }) => <p className="text-sm text-muted-foreground">{children}</p>
 
+/** The ledger columns with 作废 on every record that still counts. */
+function voidable<T extends { id: number; voided_by: number | null }>(
+  columns: Column<T>[],
+  kind: VoidTarget['kind'],
+  onVoid: (target: VoidTarget) => void,
+): Column<T>[] {
+  const action: Column<T> = {
+    key: 'void',
+    header: '操作',
+    cell: (row) =>
+      row.voided_by === null && (
+        <Button size="sm" variant="link" aria-label={`作废${VOID_TEXT[kind]} ${row.id}`} onClick={() => onVoid({ kind, id: row.id })}>
+          作废
+        </Button>
+      ),
+  }
+  return [...columns, action]
+}
+
 export function AccountPage() {
   const [limit, setLimit] = useState(20)
+  const [voiding, setVoiding] = useState<VoidTarget | null>(null)
   const account = useAccount()
   const ledger = useLedger(limit)
   const data = account.data
@@ -76,21 +98,21 @@ export function AccountPage() {
           {data && <AccountPositions data={data} />}
         </QueryBlock>
       </PageCard>
-      <PageCard title="成交" tag={`${trades.length} 条`}>
+      <PageCard title="成交" tag={`${trades.length} 条`} actions={<TradeButton />}>
         <QueryBlock query={ledger} emptyMessage="还没有流水记录">
-          <DataTable ariaLabel="成交流水" columns={TRADE_COLUMNS} rows={trades} rowKey={(row) => row.id} muted={(row) => row.voided_by !== null} pageSize={0} />
+          <DataTable ariaLabel="成交流水" columns={voidable(TRADE_COLUMNS, 'trade', setVoiding)} rows={trades} rowKey={(row) => row.id} muted={(row) => row.voided_by !== null} pageSize={0} />
           {trades.length === 0 && <Note>没有成交流水</Note>}
         </QueryBlock>
       </PageCard>
       <div className="@container">
         <div className="grid gap-4 @[720px]:grid-cols-2">
-          <PageCard title="出入金" tag={`${flows.length} 条`}>
+          <PageCard title="出入金" tag={`${flows.length} 条`} actions={<CashFlowButton />}>
             <QueryBlock query={ledger} emptyMessage="还没有流水记录">
-              <DataTable ariaLabel="出入金流水" columns={FLOW_COLUMNS} rows={flows} rowKey={(row) => row.id} muted={(row) => row.voided_by !== null} pageSize={0} />
+              <DataTable ariaLabel="出入金流水" columns={voidable(FLOW_COLUMNS, 'cash_flow', setVoiding)} rows={flows} rowKey={(row) => row.id} muted={(row) => row.voided_by !== null} pageSize={0} />
               {flows.length === 0 && <Note>没有出入金流水</Note>}
             </QueryBlock>
           </PageCard>
-          <PageCard title="对账" tag={`${equity.length} 条`}>
+          <PageCard title="对账" tag={`${equity.length} 条`} actions={<ReconcileButton />}>
             <QueryBlock query={ledger} emptyMessage="还没有流水记录">
               <DataTable ariaLabel="对账流水" columns={EQUITY_COLUMNS} rows={equity} rowKey={(row) => row.id} pageSize={0} />
               {equity.length === 0 && <Note>没有对账流水</Note>}
@@ -98,6 +120,7 @@ export function AccountPage() {
           </PageCard>
         </div>
       </div>
+      {voiding && <VoidDialog target={voiding} onClose={() => setVoiding(null)} />}
       {more && (
         <div>
           <Button size="sm" onClick={() => setLimit(limit + 20)}>

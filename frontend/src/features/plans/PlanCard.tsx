@@ -8,6 +8,8 @@ import { StatusPill } from '@/components/domain/StatusPill'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { CancelPlan, RaiseStop } from '@/features/writes/PlanActions'
+import { TradeButton } from '@/features/writes/WriteButtons'
 import { num } from '@/lib/data'
 import { moneyText } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -145,6 +147,13 @@ export function PlanCard({ card, expanded = false }: { card: PlanCardData; expan
         )}
       </CardContent>
       <CardFooter className="grid gap-2">
+        {(card.status === 'pending' || card.status === 'open') && (
+          <div className="flex flex-wrap gap-2">
+            <TradeButton ticker={card.ticker} planId={card.plan_id} shares={card.shares} />
+            {card.status === 'open' && <RaiseStop planId={card.plan_id} />}
+            {card.status === 'pending' && <CancelPlan planId={card.plan_id} />}
+          </div>
+        )}
         <Collapsible open={timelineOpen} onOpenChange={setTimelineOpen}>
           <CollapsibleTrigger asChild>
             <Button variant="link" size="sm" className="text-xs text-muted-foreground">

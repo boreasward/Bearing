@@ -21,3 +21,19 @@ export function loadErrorText(cause: unknown): string {
   if (cause instanceof TypeError) return '网络连接失败，请稍后重试'
   return '服务暂时不可用，请稍后重试'
 }
+
+const WRITE_CODES: Record<string, string> = {
+  unknown_plan: '找不到这份计划',
+  unknown_target: '找不到这条记录',
+  unknown_ticker: '这只股票不在关注名单，也没有持仓',
+  no_run: '还没有运行记录',
+  upstream_unavailable: '服务暂时不可用，请稍后重试',
+}
+
+/** For a failed write: the reason in Chinese, including when nothing was reached. */
+export function writeErrorText(cause: unknown): string {
+  if (cause instanceof TypeError) return '网络连接失败，请稍后重试'
+  if (cause instanceof SyntaxError) return '服务暂时不可用，请稍后重试' // the answer was not JSON
+  const text = errorText(cause)
+  return WRITE_CODES[text] ?? text
+}

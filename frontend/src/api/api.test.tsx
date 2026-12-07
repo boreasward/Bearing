@@ -124,7 +124,7 @@ describe('two-step write', () => {
     })
     expect(ok).toBe(false)
     expect(result.current.preview).toBeNull()
-    expect(result.current.error).toBe('upstream_unavailable')
+    expect(result.current.error).toBe('服务暂时不可用，请稍后重试')
 
     await act(() => result.current.submit('/api/cash-flows', { amount: 1 }))
     expect(id(2)).toBe(id(0))

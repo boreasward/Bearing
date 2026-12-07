@@ -8,6 +8,7 @@ import { PageHeader } from '@/components/domain/PageHeader'
 import { Section } from '@/components/domain/Section'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { TradeButton } from '@/features/writes/WriteButtons'
 import { cn } from '@/lib/utils'
 import { PlanCard } from './PlanCard'
 
@@ -55,7 +56,10 @@ export function PlansPage({ id }: { id: number | null }) {
             </DataBlock>
           )}
           <section className="grid gap-2" aria-label="持仓">
-            <h3 className="text-base font-medium">持仓</h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-base font-medium">持仓</h3>
+              <TradeButton label="补录持仓" />
+            </div>
             <Group query={queries.holdings} emptyText="暂无持仓" id={id} />
           </section>
           <section className="grid gap-2" aria-label="待入场">

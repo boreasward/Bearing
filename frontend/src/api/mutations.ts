@@ -3,13 +3,14 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { post } from './client'
-import { errorText } from './errors'
+import { writeErrorText } from './errors'
 import { invalidateAfter, type WriteKind } from './queries'
 import type { WritePreview } from './types'
 
 type Pending = { path: string; body: Record<string, unknown>; input: string; requestId: string }
 
-export function useTwoStepWrite(kind: WriteKind) {
+/** `onError` is for the writes that have no form to show the reason in. */
+export function useTwoStepWrite(kind: WriteKind, onError?: (message: string) => void) {
   const client = useQueryClient()
   const [preview, setPreview] = useState<string | null>(null)
   const [error, setError] = useState('')
@@ -29,7 +30,8 @@ export function useTwoStepWrite(kind: WriteKind) {
       return true
     } catch (cause) {
       setPreview(null)
-      setError(errorText(cause))
+      setError(writeErrorText(cause))
+      onError?.(writeErrorText(cause))
       return false
     } finally {
       inFlight.current = false
