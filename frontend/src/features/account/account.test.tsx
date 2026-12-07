@@ -84,6 +84,16 @@ describe('account', () => {
     expect(region(block)).toHaveTextContent('0 条')
   })
 
+  it('says the unrealized P&L of a position without daily bars was not computed', async () => {
+    const account = fixture<AccountData>('GET_account') as AccountData & { ledger: { positions: { unrealized_pnl: string | null }[] } }
+    account.ledger.positions[0].unrealized_pnl = null
+    mockApi({ 'GET /api/account': { status: 200, body: account } })
+    renderWithClient(<AccountPage />)
+    const table = await screen.findByRole('table', { name: '持仓' })
+    const cells = within(within(table).getAllByRole('row')[1]).getAllByRole('cell')
+    expect(cells.at(-1)?.textContent).toBe('没算')
+  })
+
   it('says the room left was not computed', async () => {
     const account = fixture<AccountData>('GET_account') as AccountData & { exposure: Record<string, unknown> }
     mockApi({ 'GET /api/account': { status: 200, body: { ...account, exposure: { ...account.exposure, room: null } } } })
