@@ -128,3 +128,63 @@ func InsertEvent(tx *gorm.DB, e model.PlanEvent) (*model.PlanEvent, error) {
 			"ON CONFLICT (plan_id, session, event) WHERE source = 'host' DO NOTHING RETURNING "+eventColumns,
 		e.PlanID, e.Session, e.Event, e.Reason, string(e.Before), string(e.After), e.Source, string(e.Refs))
 }
+
+// tradeColumns are the table's own columns, as the insert and the replay lookup return them.
+const tradeColumns = "id, request_id, ticker, side, quantity, price, fee, executed_at, plan_id, note, voided_at, created_at"
+
+// TradeByRequest is the trade already recorded under the request id, or nil.
+func TradeByRequest(tx *gorm.DB, requestID string) (*model.Trade, error) {
+	return one[model.Trade](tx, "SELECT "+tradeColumns+" FROM v3_trades WHERE request_id = ?", requestID)
+}
+
+// NewTrade is a trade to record.
+type NewTrade struct {
+	RequestID  string
+	Ticker     string
+	Side       string
+	Quantity   decimal.Decimal
+	Price      decimal.Decimal
+	Fee        decimal.Decimal
+	ExecutedAt time.Time
+	PlanID     *int64
+	Note       string
+}
+
+// InsertTrade records a trade.
+func InsertTrade(tx *gorm.DB, t NewTrade) (model.Trade, error) {
+	return replayable[model.Trade](tx,
+		"INSERT INTO v3_trades (request_id, ticker, side, quantity, price, fee, executed_at, plan_id, note) "+
+			"VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (request_id) DO NOTHING RETURNING "+tradeColumns,
+		[]any{t.RequestID, t.Ticker, t.Side, basis.PyString(t.Quantity), basis.PyString(t.Price), basis.PyString(t.Fee),
+			t.ExecutedAt, t.PlanID, t.Note},
+		"SELECT "+tradeColumns+" FROM v3_trades WHERE request_id = ?", t.RequestID)
+}
+
+// NewPlan is an adopted plan to record: the columns that are not fixed by being adopted. The level fields are nil
+// without bars to take them from; TargetSources is JSON text.
+type NewPlan struct {
+	Session, ValidFrom, ValidUntil                            basis.Date
+	Ticker, Thesis, AgentSession                              string
+	EntryLow, EntryHigh, Stop, Target1, Target2, Target3, Atr *string
+	TargetSources                                             *string
+	MaxHoldSessions                                           int
+}
+
+// InsertAdoptedPlan records an open plan the host made for a buy that had none.
+func InsertAdoptedPlan(tx *gorm.DB, p NewPlan) (model.Plan, error) {
+	row, err := one[model.Plan](tx,
+		"INSERT INTO v3_plans (session, ticker, origin, entry_type, entry_low, entry_high, stop, target1, initial_stop, "+
+			"atr, levels_source, max_hold_sessions, valid_from, valid_until, sizing, warnings, thesis, invalidation, counter, "+
+			`refs, agent_session, status, kind, "trailing", start_session, outcome, target2, target3, target_sources, stage) `+
+			"VALUES (?, ?, 'host', 'next_open', ?, ?, ?, ?, ?, ?, 'host', ?, ?, ?, '{}'::jsonb, '[]'::jsonb, ?, '', '', "+
+			"'[]'::jsonb, ?, 'open', 'adopted', false, ?, '{}'::jsonb, ?, ?, ?::jsonb, 0) RETURNING "+planColumns,
+		p.Session, p.Ticker, p.EntryLow, p.EntryHigh, p.Stop, p.Target1, p.Stop, p.Atr, p.MaxHoldSessions, p.ValidFrom,
+		p.ValidUntil, p.Thesis, p.AgentSession, p.Session, p.Target2, p.Target3, p.TargetSources)
+	if err != nil {
+		return model.Plan{}, err
+	}
+	if row == nil {
+		return model.Plan{}, gorm.ErrRecordNotFound
+	}
+	return *row, nil
+}

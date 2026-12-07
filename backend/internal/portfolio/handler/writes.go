@@ -59,6 +59,13 @@ func (h *Handler) planWrite(fn writeFunc, params ...pyapi.Param) gin.HandlerFunc
 	}
 }
 
+// Trade is POST /api/trades.
+func (h *Handler) Trade() gin.HandlerFunc {
+	return h.ledgerWrite(service.RecordTrade, required("ticker"), required("side"), required("quantity"), required("price"),
+		required("executed_at"), required("request_id"), required("confirmed"), optional("fee"), optional("plan_id"),
+		optional("note"))
+}
+
 // CashFlow is POST /api/cash-flows.
 func (h *Handler) CashFlow() gin.HandlerFunc {
 	return h.ledgerWrite(service.RecordCashFlow, required("kind"), required("amount"), required("request_id"),

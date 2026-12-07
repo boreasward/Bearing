@@ -1,5 +1,5 @@
-// Package analysis is this service's copy of the few readings of the daily bars the retrospect needs: the trend break
-// with its reason, the swing lows and the ATR.
+// Package analysis is this service's copy of the few readings of the daily bars it needs: the trend break with its
+// reason, the swing lows and the ATR for the retrospect, the key levels for an adopted position's targets.
 //
 // 合并时待去重→internal/domain/signals、swings、indicators、checkup
 package analysis
@@ -20,23 +20,38 @@ import (
 
 const maSlow = 50
 
-// Params are the signal parameters the trend break and the swings read.
+// Params are the signal parameters the trend break, the swings and the key levels read.
 type Params struct {
 	SwingK      int
 	NoRepeat    int
 	VolumeRatio decimal.Decimal
+
+	LevelLookback     int
+	LevelMergeATR     decimal.Decimal
+	GapLookback       int
+	BigBarLookback    int
+	BigBarRangeATR    decimal.Decimal
+	BigBarVolumeRatio decimal.Decimal
 }
 
 // ParamsFrom is SignalParams() with the overrides of v3.signals; keys this package does not read are ignored.
 func ParamsFrom(overrides map[string]any) (Params, error) {
-	p := Params{SwingK: 3, NoRepeat: 10, VolumeRatio: basis.MustParse("1.5")}
+	p := Params{
+		SwingK: 3, NoRepeat: 10, VolumeRatio: basis.MustParse("1.5"),
+		LevelLookback: 120, LevelMergeATR: basis.MustParse("0.5"), GapLookback: 120,
+		BigBarLookback: 60, BigBarRangeATR: basis.MustParse("1.5"), BigBarVolumeRatio: basis.FromInt(2),
+	}
 	text := func(value any) string {
 		if number, ok := value.(json.Number); ok {
 			return number.String()
 		}
 		return strings.TrimSpace(fmt.Sprint(value))
 	}
-	for key, into := range map[string]*int{"swing_k": &p.SwingK, "no_repeat_sessions": &p.NoRepeat} {
+	whole := map[string]*int{
+		"swing_k": &p.SwingK, "no_repeat_sessions": &p.NoRepeat, "level_lookback": &p.LevelLookback,
+		"gap_lookback": &p.GapLookback, "big_bar_lookback": &p.BigBarLookback,
+	}
+	for key, into := range whole {
 		value, ok := overrides[key]
 		if !ok {
 			continue
@@ -47,12 +62,20 @@ func ParamsFrom(overrides map[string]any) (Params, error) {
 		}
 		*into = int(number.IntPart())
 	}
-	if value, ok := overrides["trend_break_volume_ratio"]; ok {
+	ratios := map[string]*decimal.Decimal{
+		"trend_break_volume_ratio": &p.VolumeRatio, "level_merge_atr": &p.LevelMergeATR,
+		"big_bar_range_atr": &p.BigBarRangeATR, "big_bar_volume_ratio": &p.BigBarVolumeRatio,
+	}
+	for key, into := range ratios {
+		value, ok := overrides[key]
+		if !ok {
+			continue
+		}
 		number, err := basis.Parse(text(value))
 		if err != nil {
-			return Params{}, fmt.Errorf("v3.signals.trend_break_volume_ratio must be a number")
+			return Params{}, fmt.Errorf("v3.signals.%s must be a number", key)
 		}
-		p.VolumeRatio = number
+		*into = number
 	}
 	return p, nil
 }

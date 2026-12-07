@@ -43,6 +43,7 @@ func New(d Deps) *gin.Engine {
 	engine.GET("/api/plans/:plan_id", h.Plan)
 	engine.GET("/api/retrospect", h.Retrospect)
 	engine.GET("/api/today", h.Today)
+	engine.POST("/api/trades", h.Trade())
 	engine.POST("/api/cash-flows", h.CashFlow())
 	engine.POST("/api/reconcile", h.Reconcile())
 	engine.POST("/api/voids", h.Void())

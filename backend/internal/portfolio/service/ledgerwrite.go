@@ -257,7 +257,7 @@ func voidTrade(tx *gorm.DB, env Env, targetID int64, requestID, reason string) (
 	fields := []repository.Field{{Column: "status", Value: status}, {Column: "ended_session", Value: env.Session}, {Column: "end_reason", Value: "成交作废"}}
 	if hasBuys {
 		status, eventReason = "closed", "成交作废（买入部分作废后持仓为零）"
-		outcome, err := outcomeJSON(*active, built.Closed, DomainTrades(remaining), env)
+		_, outcome, err := closeOutcome(*active, built.Closed, DomainTrades(remaining), env)
 		if err != nil {
 			return nil, err
 		}
@@ -274,8 +274,8 @@ func voidTrade(tx *gorm.DB, env Env, targetID int64, requestID, reason string) (
 	return Voided{Void: void, Plan: planViewOf(&updated)}, nil
 }
 
-// outcomeJSON is close_outcome of a plan that just ended, as it is stored.
-func outcomeJSON(row model.Plan, closed []account.Closed, trades []account.Trade, env Env) (string, error) {
+// closeOutcome is close_outcome of a plan that just ended: as answered and as stored.
+func closeOutcome(row model.Plan, closed []account.Closed, trades []account.Trade, env Env) (plan.Outcome, string, error) {
 	var sinceStop *int // trading days from the day after the stop was hit to the session
 	if row.StopHitSession != nil {
 		days := len(plan.TradingDaysBetween(row.StopHitSession.Time().AddDate(0, 0, 1), env.Session.Time()))
@@ -288,9 +288,10 @@ func outcomeJSON(row model.Plan, closed []account.Closed, trades []account.Trade
 		}
 		return planText(d.Decimal())
 	}
-	return planJSON(object{
+	stored, err := planJSON(object{
 		"realized_pnl": text(&out.RealizedPnl), "realized_pct": text(out.RealizedPct), "r_multiple": text(out.RMultiple),
 		"r_text": out.RText, "exit_reason": out.ExitReason, "stop_delay_sessions": out.StopDelaySessions,
 		"entry_in_zone": out.EntryInZone,
 	})
+	return out, stored, err
 }
