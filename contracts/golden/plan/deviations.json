@@ -6,124 +6,30 @@
      "atr": "3.333333",
      "confirmed_stop_order": "92.000000",
      "entry_high": "104.250000",
-     "entry_low": null,
-     "initial_stop": "95.123456",
-     "kind": "adopted",
-     "sell_instruction": "max_hold",
-     "sell_quantity": null,
-     "shares": 100,
-     "stage": 3,
-     "start_session": "2026-10-05",
-     "stop": "95.123456",
-     "stop_hit_session": null,
-     "stop_quantity_stale": true,
-     "target1": "110.500000",
-     "target2": "112.345678",
-     "target3": "121.000000",
-     "tranche_shares": 1,
-     "valid_from": "2026-10-05",
-     "valid_until": "2026-10-09"
-    },
-    "price": "120.5",
-    "quantity": "50.000000"
-   },
-   "name": "d-0",
-   "want": []
-  },
-  {
-   "args": {
-    "plan": {
-     "atr": "3.333333",
-     "confirmed_stop_order": "92.000000",
-     "entry_high": "104.250000",
      "entry_low": "96.000000",
      "initial_stop": "95.123456",
      "kind": "planned",
      "sell_instruction": null,
      "sell_quantity": "1.000000",
-     "shares": null,
-     "stage": 3,
+     "shares": 2,
+     "stage": 0,
      "start_session": "2026-10-02",
      "stop": "100.000000",
      "stop_hit_session": null,
      "stop_quantity_stale": false,
-     "target1": "108.000000",
-     "target2": "115.000000",
-     "target3": "121.000000",
-     "tranche_shares": null,
-     "valid_from": "2026-10-05",
-     "valid_until": "2026-10-09"
-    },
-    "price": "120.5",
-    "quantity": "50.000000"
-   },
-   "name": "d-1",
-   "want": [
-    "成交价 120.5 不在入场区间 96.000000–104.250000"
-   ]
-  },
-  {
-   "args": {
-    "plan": {
-     "atr": "2.000000",
-     "confirmed_stop_order": "130.000000",
-     "entry_high": "104.250000",
-     "entry_low": null,
-     "initial_stop": "92.000000",
-     "kind": "adopted",
-     "sell_instruction": "trend_broken",
-     "sell_quantity": "3.000000",
-     "shares": 100,
-     "stage": 1,
-     "start_session": "2026-10-05",
-     "stop": "100.000000",
-     "stop_hit_session": null,
-     "stop_quantity_stale": true,
-     "target1": "108.000000",
-     "target2": "112.345678",
-     "target3": "121.000000",
-     "tranche_shares": null,
-     "valid_from": "2026-10-05",
-     "valid_until": "2026-10-09"
-    },
-    "price": "97",
-    "quantity": "500.000000"
-   },
-   "name": "d-2",
-   "want": [
-    "买入 500.000000 股，多于计划的 100 股"
-   ]
-  },
-  {
-   "args": {
-    "plan": {
-     "atr": "3.333333",
-     "confirmed_stop_order": "92.000000",
-     "entry_high": "104.250000",
-     "entry_low": null,
-     "initial_stop": "92.000000",
-     "kind": "planned",
-     "sell_instruction": null,
-     "sell_quantity": "3.000000",
-     "shares": 1,
-     "stage": 3,
-     "start_session": "2026-10-01",
-     "stop": "100.000000",
-     "stop_hit_session": null,
-     "stop_quantity_stale": false,
-     "target1": "108.000000",
-     "target2": "112.345678",
+     "target1": "110.500000",
+     "target2": null,
      "target3": "121.000000",
      "tranche_shares": 3,
      "valid_from": "2026-10-05",
      "valid_until": "2026-10-09"
     },
-    "price": "97",
+    "price": "96.000000",
     "quantity": "500.000000"
    },
-   "name": "d-3",
+   "name": "d-0",
    "want": [
-    "买入 500.000000 股，多于计划的 1 股"
+    "买入 500.000000 股，多于计划的 2 股"
    ]
   },
   {
@@ -133,6 +39,70 @@
      "confirmed_stop_order": "130.000000",
      "entry_high": "102.000000",
      "entry_low": null,
+     "initial_stop": "95.123456",
+     "kind": "planned",
+     "sell_instruction": "max_hold",
+     "sell_quantity": "3.000000",
+     "shares": 3,
+     "stage": 0,
+     "start_session": "2026-10-02",
+     "stop": "100.000000",
+     "stop_hit_session": "2026-10-09",
+     "stop_quantity_stale": true,
+     "target1": "110.500000",
+     "target2": "112.345678",
+     "target3": null,
+     "tranche_shares": 33,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "price": "96.000000",
+    "quantity": "500.000000"
+   },
+   "name": "d-1",
+   "want": [
+    "买入 500.000000 股，多于计划的 3 股"
+   ]
+  },
+  {
+   "args": {
+    "plan": {
+     "atr": "2.000000",
+     "confirmed_stop_order": null,
+     "entry_high": "104.250000",
+     "entry_low": "96.000000",
+     "initial_stop": "92.000000",
+     "kind": "adopted",
+     "sell_instruction": "trend_broken",
+     "sell_quantity": "1.000000",
+     "shares": 10,
+     "stage": 1,
+     "start_session": "2026-10-01",
+     "stop": "92.000000",
+     "stop_hit_session": null,
+     "stop_quantity_stale": false,
+     "target1": "108.000000",
+     "target2": "115.000000",
+     "target3": "121.000000",
+     "tranche_shares": 0,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "price": "97",
+    "quantity": "500.000000"
+   },
+   "name": "d-2",
+   "want": [
+    "买入 500.000000 股，多于计划的 10 股"
+   ]
+  },
+  {
+   "args": {
+    "plan": {
+     "atr": "3.333333",
+     "confirmed_stop_order": null,
+     "entry_high": "102.000000",
+     "entry_low": null,
      "initial_stop": "92.000000",
      "kind": "planned",
      "sell_instruction": "thesis_broken",
@@ -140,12 +110,12 @@
      "shares": 100,
      "stage": 1,
      "start_session": "2026-10-05",
-     "stop": "100.000000",
+     "stop": "92.000000",
      "stop_hit_session": null,
      "stop_quantity_stale": false,
      "target1": "108.000000",
      "target2": "112.345678",
-     "target3": "121.000000",
+     "target3": null,
      "tranche_shares": null,
      "valid_from": "2026-10-05",
      "valid_until": "2026-10-09"
@@ -153,7 +123,7 @@
     "price": "97",
     "quantity": "1"
    },
-   "name": "d-4",
+   "name": "d-3",
    "want": []
   },
   {
@@ -183,7 +153,7 @@
     "price": "96.000000",
     "quantity": "500.000000"
    },
-   "name": "d-5",
+   "name": "d-4",
    "want": [
     "买入 500.000000 股，多于计划的 10 股"
    ]
@@ -215,7 +185,7 @@
     "price": "97",
     "quantity": "500.000000"
    },
-   "name": "d-6",
+   "name": "d-5",
    "want": []
   },
   {
@@ -245,7 +215,7 @@
     "price": "97",
     "quantity": "500.000000"
    },
-   "name": "d-7",
+   "name": "d-6",
    "want": [
     "买入 500.000000 股，多于计划的 3 股"
    ]
@@ -277,7 +247,7 @@
     "price": "96.000000",
     "quantity": "50.000000"
    },
-   "name": "d-8",
+   "name": "d-7",
    "want": [
     "买入 50.000000 股，多于计划的 1 股"
    ]
@@ -309,7 +279,7 @@
     "price": "120.5",
     "quantity": "50.000000"
    },
-   "name": "d-9",
+   "name": "d-8",
    "want": []
   },
   {
@@ -339,7 +309,7 @@
     "price": "97",
     "quantity": "500.000000"
    },
-   "name": "d-10",
+   "name": "d-9",
    "want": [
     "买入 500.000000 股，多于计划的 3 股"
    ]
@@ -371,7 +341,7 @@
     "price": "120.5",
     "quantity": "500.000000"
    },
-   "name": "d-11",
+   "name": "d-10",
    "want": [
     "买入 500.000000 股，多于计划的 100 股"
    ]
@@ -403,7 +373,7 @@
     "price": "120.5",
     "quantity": "500.000000"
    },
-   "name": "d-12",
+   "name": "d-11",
    "want": []
   },
   {
@@ -433,7 +403,7 @@
     "price": "120.5",
     "quantity": "500.000000"
    },
-   "name": "d-13",
+   "name": "d-12",
    "want": [
     "成交价 120.5 不在入场区间 96.000000–104.250000",
     "买入 500.000000 股，多于计划的 10 股"
@@ -466,7 +436,7 @@
     "price": "97",
     "quantity": "1"
    },
-   "name": "d-14",
+   "name": "d-13",
    "want": []
   },
   {
@@ -496,7 +466,7 @@
     "price": "97",
     "quantity": "50.000000"
    },
-   "name": "d-15",
+   "name": "d-14",
    "want": [
     "买入 50.000000 股，多于计划的 10 股"
    ]
@@ -528,7 +498,7 @@
     "price": "97",
     "quantity": "500.000000"
    },
-   "name": "d-16",
+   "name": "d-15",
    "want": [
     "买入 500.000000 股，多于计划的 100 股"
    ]
@@ -560,7 +530,7 @@
     "price": "97",
     "quantity": "500.000000"
    },
-   "name": "d-17",
+   "name": "d-16",
    "want": [
     "买入 500.000000 股，多于计划的 2 股"
    ]
@@ -592,7 +562,7 @@
     "price": "96.000000",
     "quantity": "50.000000"
    },
-   "name": "d-18",
+   "name": "d-17",
    "want": [
     "买入 50.000000 股，多于计划的 3 股"
    ]
@@ -624,7 +594,7 @@
     "price": "97",
     "quantity": "500.000000"
    },
-   "name": "d-19",
+   "name": "d-18",
    "want": [
     "买入 500.000000 股，多于计划的 1 股"
    ]
@@ -656,7 +626,7 @@
     "price": "96.000000",
     "quantity": "500.000000"
    },
-   "name": "d-20",
+   "name": "d-19",
    "want": [
     "买入 500.000000 股，多于计划的 100 股"
    ]
@@ -688,7 +658,7 @@
     "price": "97",
     "quantity": "1"
    },
-   "name": "d-21",
+   "name": "d-20",
    "want": []
   },
   {
@@ -718,7 +688,7 @@
     "price": "120.5",
     "quantity": "1"
    },
-   "name": "d-22",
+   "name": "d-21",
    "want": []
   },
   {
@@ -748,7 +718,7 @@
     "price": "97",
     "quantity": "1"
    },
-   "name": "d-23",
+   "name": "d-22",
    "want": []
   },
   {
@@ -778,7 +748,7 @@
     "price": "97",
     "quantity": "500.000000"
    },
-   "name": "d-24",
+   "name": "d-23",
    "want": [
     "买入 500.000000 股，多于计划的 10 股"
    ]
@@ -810,7 +780,7 @@
     "price": "120.5",
     "quantity": "1"
    },
-   "name": "d-25",
+   "name": "d-24",
    "want": []
   },
   {
@@ -840,7 +810,7 @@
     "price": "120.5",
     "quantity": "50.000000"
    },
-   "name": "d-26",
+   "name": "d-25",
    "want": [
     "成交价 120.5 不在入场区间 96.000000–102.000000",
     "买入 50.000000 股，多于计划的 2 股"
@@ -873,7 +843,7 @@
     "price": "120.5",
     "quantity": "500.000000"
    },
-   "name": "d-27",
+   "name": "d-26",
    "want": []
   },
   {
@@ -903,7 +873,7 @@
     "price": "97",
     "quantity": "50.000000"
    },
-   "name": "d-28",
+   "name": "d-27",
    "want": []
   },
   {
@@ -933,8 +903,41 @@
     "price": "120.5",
     "quantity": "1"
    },
-   "name": "d-29",
+   "name": "d-28",
    "want": []
+  },
+  {
+   "args": {
+    "plan": {
+     "atr": "2.000000",
+     "confirmed_stop_order": null,
+     "entry_high": "104.250000",
+     "entry_low": "96.000000",
+     "initial_stop": "95.123456",
+     "kind": "adopted",
+     "sell_instruction": "max_hold",
+     "sell_quantity": "3.000000",
+     "shares": 3,
+     "stage": 1,
+     "start_session": "2026-10-02",
+     "stop": "100.000000",
+     "stop_hit_session": null,
+     "stop_quantity_stale": false,
+     "target1": "108.000000",
+     "target2": null,
+     "target3": null,
+     "tranche_shares": 33,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "price": "120.5",
+    "quantity": "500.000000"
+   },
+   "name": "d-29",
+   "want": [
+    "成交价 120.5 不在入场区间 96.000000–104.250000",
+    "买入 500.000000 股，多于计划的 3 股"
+   ]
   }
  ],
  "function": "deviations"

@@ -12,6 +12,7 @@
 package basis
 
 import (
+	"encoding/json"
 	"errors"
 	"math"
 	"math/big"
@@ -208,6 +209,20 @@ func (d Dec) String() string {
 	return text
 }
 
+// UnmarshalJSON reads the Python text back (a "-0.00" keeps its sign).
+func (d *Dec) UnmarshalJSON(data []byte) error {
+	var text string
+	if err := json.Unmarshal(data, &text); err != nil {
+		return err
+	}
+	value, err := Parse(text)
+	if err != nil {
+		return err
+	}
+	*d = Dec{v: value, negZero: value.IsZero() && strings.HasPrefix(text, "-")}
+	return nil
+}
+
 // MarshalJSON writes the Python text as a JSON string.
 func (d Dec) MarshalJSON() ([]byte, error) { return []byte(strconv.Quote(d.String())), nil }
 
@@ -258,6 +273,20 @@ func Quantize(d decimal.Decimal, exp int32, mode Rounding) Dec {
 		out = roundDrop(c, int(exp-e), mode)
 	}
 	return Dec{v: join(out, neg, exp), negZero: neg && out.Sign() == 0}
+}
+
+// QuoQuantize is (a / b).quantize(Decimal(10) ** exp, rounding): the sign of a zero result follows the signs of the
+// operands, as in Python (0 / -2 → "-0.00").
+func QuoQuantize(a, b decimal.Decimal, exp int32, mode Rounding) (Dec, error) {
+	q, err := Quo(a, b)
+	if err != nil {
+		return Dec{}, err
+	}
+	out := Quantize(q, exp, mode)
+	if out.v.IsZero() && (a.Sign() < 0) != (b.Sign() < 0) {
+		out.negZero = true
+	}
+	return out, nil
 }
 
 // Cent is plan_levels._cent: rounded to the cent, half up. (A negative number that rounds to zero is not tracked as

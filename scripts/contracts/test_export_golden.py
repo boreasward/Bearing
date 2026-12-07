@@ -20,6 +20,10 @@ EXECUTION = {
         "last_completed_trading_day", "next_action", "nyse_holidays", "pending_check", "rule_levels", "size",
         "split_adjust", "validity",
     },
+    "retrospect": {
+        "deviation_tags", "hypothetical", "is_week_end", "plan_record", "rule_stats", "validity_window", "week_bounds",
+        "weekly_summary",
+    },
 }
 
 

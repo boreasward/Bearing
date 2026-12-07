@@ -2,26 +2,26 @@
  "cases": [
   {
    "args": {
-    "factor": "3.000000",
+    "factor": "1.500000",
     "plan": {
-     "atr": "2.000000",
+     "atr": "3.333333",
      "confirmed_stop_order": "92.000000",
      "entry_high": "102.000000",
-     "entry_low": "96.000000",
-     "initial_stop": "95.123456",
-     "kind": "adopted",
+     "entry_low": "98.500000",
+     "initial_stop": "92.000000",
+     "kind": "planned",
      "sell_instruction": "thesis_broken",
-     "sell_quantity": "3.000000",
+     "sell_quantity": "1.000000",
      "shares": 100,
      "stage": 0,
-     "start_session": "2026-10-06",
-     "stop": "92.000000",
+     "start_session": "2026-10-02",
+     "stop": "95.123456",
      "stop_hit_session": "2026-10-09",
      "stop_quantity_stale": true,
      "target1": "110.500000",
      "target2": "112.345678",
-     "target3": null,
-     "tranche_shares": 1,
+     "target3": "121.000000",
+     "tranche_shares": 0,
      "valid_from": "2026-10-05",
      "valid_until": "2026-10-09"
     }
@@ -29,86 +29,32 @@
    "name": "x-0",
    "want": {
     "after": {
-     "atr": "0.6666666666666666666666666667",
-     "confirmed_stop_order": "30.67",
-     "entry_high": "34.00",
-     "entry_low": "32.00",
-     "initial_stop": "31.71",
-     "sell_quantity": "9.000000000000",
-     "shares": "300.000000",
-     "stop": "30.67",
-     "target1": "36.83",
-     "target2": "37.45",
-     "tranche_shares": "3.000000"
-    },
-    "before": {
-     "atr": "2.000000",
-     "confirmed_stop_order": "92.000000",
-     "entry_high": "102.000000",
-     "entry_low": "96.000000",
-     "initial_stop": "95.123456",
-     "sell_quantity": "3.000000",
-     "shares": 100,
-     "stop": "92.000000",
-     "target1": "110.500000",
-     "target2": "112.345678",
-     "tranche_shares": 1
-    }
-   }
-  },
-  {
-   "args": {
-    "factor": "1.500000",
-    "plan": {
-     "atr": "3.333333",
-     "confirmed_stop_order": "130.000000",
-     "entry_high": "104.250000",
-     "entry_low": "96.000000",
-     "initial_stop": "95.123456",
-     "kind": "planned",
-     "sell_instruction": "max_hold",
-     "sell_quantity": "1.000000",
-     "shares": null,
-     "stage": 1,
-     "start_session": "2026-10-02",
-     "stop": "92.000000",
-     "stop_hit_session": "2026-10-09",
-     "stop_quantity_stale": true,
-     "target1": "110.500000",
-     "target2": "112.345678",
-     "target3": "121.000000",
-     "tranche_shares": 3,
-     "valid_from": "2026-10-05",
-     "valid_until": "2026-10-09"
-    }
-   },
-   "name": "x-1",
-   "want": {
-    "after": {
      "atr": "2.222222",
-     "confirmed_stop_order": "86.67",
-     "entry_high": "69.50",
-     "entry_low": "64.00",
-     "initial_stop": "63.42",
+     "confirmed_stop_order": "61.33",
+     "entry_high": "68.00",
+     "entry_low": "65.67",
+     "initial_stop": "61.33",
      "sell_quantity": "1.500000000000",
-     "stop": "61.33",
+     "shares": "150.000000",
+     "stop": "63.42",
      "target1": "73.67",
      "target2": "74.90",
      "target3": "80.67",
-     "tranche_shares": "4.500000"
+     "tranche_shares": "0.000000"
     },
     "before": {
      "atr": "3.333333",
-     "confirmed_stop_order": "130.000000",
-     "entry_high": "104.250000",
-     "entry_low": "96.000000",
-     "initial_stop": "95.123456",
+     "confirmed_stop_order": "92.000000",
+     "entry_high": "102.000000",
+     "entry_low": "98.500000",
+     "initial_stop": "92.000000",
      "sell_quantity": "1.000000",
-     "stop": "92.000000",
+     "shares": 100,
+     "stop": "95.123456",
      "target1": "110.500000",
      "target2": "112.345678",
      "target3": "121.000000",
-     "tranche_shares": 3
+     "tranche_shares": 0
     }
    }
   },
@@ -138,7 +84,7 @@
      "valid_until": "2026-10-09"
     }
    },
-   "name": "x-2",
+   "name": "x-1",
    "want": {
     "after": {
      "atr": "33.33333",
@@ -194,7 +140,7 @@
      "valid_until": "2026-10-09"
     }
    },
-   "name": "x-3",
+   "name": "x-2",
    "want": {
     "after": {
      "atr": "1.6666665",
@@ -250,7 +196,7 @@
      "valid_until": "2026-10-09"
     }
    },
-   "name": "x-4",
+   "name": "x-3",
    "want": {
     "after": {
      "atr": "1.111111",
@@ -304,7 +250,7 @@
      "valid_until": "2026-10-09"
     }
    },
-   "name": "x-5",
+   "name": "x-4",
    "want": {
     "after": {
      "atr": "1",
@@ -358,7 +304,7 @@
      "valid_until": "2026-10-09"
     }
    },
-   "name": "x-6",
+   "name": "x-5",
    "want": {
     "after": {
      "atr": "0.6666666666666666666666666667",
@@ -412,7 +358,7 @@
      "valid_until": "2026-10-09"
     }
    },
-   "name": "x-7",
+   "name": "x-6",
    "want": {
     "after": {
      "atr": "1",
@@ -470,7 +416,7 @@
      "valid_until": "2026-10-09"
     }
    },
-   "name": "x-8",
+   "name": "x-7",
    "want": {
     "after": {
      "atr": "1",
@@ -520,7 +466,7 @@
      "valid_until": "2026-10-09"
     }
    },
-   "name": "x-9",
+   "name": "x-8",
    "want": {
     "after": {
      "atr": "1.333333333333333333333333333",
@@ -574,7 +520,7 @@
      "valid_until": "2026-10-09"
     }
    },
-   "name": "x-10",
+   "name": "x-9",
    "want": {
     "after": {
      "atr": "1.111111",
@@ -626,7 +572,7 @@
      "valid_until": "2026-10-09"
     }
    },
-   "name": "x-11",
+   "name": "x-10",
    "want": {
     "after": {
      "atr": "20",
@@ -680,7 +626,7 @@
      "valid_until": "2026-10-09"
     }
    },
-   "name": "x-12",
+   "name": "x-11",
    "want": {
     "after": {
      "atr": "1.6666665",
@@ -732,7 +678,7 @@
      "valid_until": "2026-10-09"
     }
    },
-   "name": "x-13",
+   "name": "x-12",
    "want": {
     "after": {
      "atr": "1.111111",
@@ -784,7 +730,7 @@
      "valid_until": "2026-10-09"
     }
    },
-   "name": "x-14",
+   "name": "x-13",
    "want": {
     "after": {
      "atr": "0.6666666666666666666666666667",
@@ -840,7 +786,7 @@
      "valid_until": "2026-10-09"
     }
    },
-   "name": "x-15",
+   "name": "x-14",
    "want": {
     "after": {
      "atr": "1.333333333333333333333333333",
@@ -894,7 +840,7 @@
      "valid_until": "2026-10-09"
     }
    },
-   "name": "x-16",
+   "name": "x-15",
    "want": {
     "after": {
      "atr": "1.6666665",
@@ -950,7 +896,7 @@
      "valid_until": "2026-10-09"
     }
    },
-   "name": "x-17",
+   "name": "x-16",
    "want": {
     "after": {
      "atr": "1.6666665",
@@ -1002,7 +948,7 @@
      "valid_until": "2026-10-09"
     }
    },
-   "name": "x-18",
+   "name": "x-17",
    "want": {
     "after": {
      "atr": "1.111111",
@@ -1056,7 +1002,7 @@
      "valid_until": "2026-10-09"
     }
    },
-   "name": "x-19",
+   "name": "x-18",
    "want": {
     "after": {
      "atr": "33.33333",
@@ -1083,6 +1029,62 @@
      "target1": "110.500000",
      "target2": "112.345678",
      "tranche_shares": 3
+    }
+   }
+  },
+  {
+   "args": {
+    "factor": "0.100000",
+    "plan": {
+     "atr": "3.333333",
+     "confirmed_stop_order": "92.000000",
+     "entry_high": "104.250000",
+     "entry_low": "98.500000",
+     "initial_stop": "95.123456",
+     "kind": "planned",
+     "sell_instruction": "max_hold",
+     "sell_quantity": null,
+     "shares": 100,
+     "stage": 3,
+     "start_session": "2026-10-05",
+     "stop": "95.123456",
+     "stop_hit_session": null,
+     "stop_quantity_stale": true,
+     "target1": "110.500000",
+     "target2": "112.345678",
+     "target3": "121.000000",
+     "tranche_shares": 1,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    }
+   },
+   "name": "x-19",
+   "want": {
+    "after": {
+     "atr": "33.33333",
+     "confirmed_stop_order": "920.00",
+     "entry_high": "1042.50",
+     "entry_low": "985.00",
+     "initial_stop": "951.23",
+     "shares": "10.000000",
+     "stop": "951.23",
+     "target1": "1105.00",
+     "target2": "1123.46",
+     "target3": "1210.00",
+     "tranche_shares": "0.100000"
+    },
+    "before": {
+     "atr": "3.333333",
+     "confirmed_stop_order": "92.000000",
+     "entry_high": "104.250000",
+     "entry_low": "98.500000",
+     "initial_stop": "95.123456",
+     "shares": 100,
+     "stop": "95.123456",
+     "target1": "110.500000",
+     "target2": "112.345678",
+     "target3": "121.000000",
+     "tranche_shares": 1
     }
    }
   }

@@ -378,7 +378,7 @@ func CloseOutcome(p Plan, closed []account.Closed, trades []account.Trade, sessi
 	} else if !quantity.IsZero() && p.InitialStop != nil {
 		riskPerShare := basis.Sub(basis.MustQuo(cost, quantity), *p.InitialStop)
 		if !riskPerShare.IsZero() {
-			r := basis.Quantize(basis.MustQuo(basis.MustQuo(realized, quantity), riskPerShare), -2, basis.HalfUp)
+			r, _ := basis.QuoQuantize(basis.MustQuo(realized, quantity), riskPerShare, -2, basis.HalfUp) // the divisor is not zero
 			out.RMultiple = &r
 		}
 	}

@@ -6675,6 +6675,51 @@
     "realized_pnl": "-0.400000",
     "stop_delay_sessions": null
    }
+  },
+  {
+   "args": {
+    "closed_lots": [
+     {
+      "entry_cost_per_share": "90",
+      "quantity": "100",
+      "realized_pnl": "0.000000"
+     }
+    ],
+    "plan": {
+     "atr": "2.000000",
+     "confirmed_stop_order": "92.000000",
+     "entry_high": "102.000000",
+     "entry_low": "96.000000",
+     "initial_stop": "95.000000",
+     "kind": "planned",
+     "sell_instruction": null,
+     "sell_quantity": "3.000000",
+     "shares": 100,
+     "stage": 0,
+     "start_session": "2026-10-06",
+     "stop": "92.000000",
+     "stop_hit_session": null,
+     "stop_quantity_stale": true,
+     "target1": "110.500000",
+     "target2": "112.345678",
+     "target3": null,
+     "tranche_shares": 1,
+     "valid_from": "2026-10-05",
+     "valid_until": "2026-10-09"
+    },
+    "sessions_since_stop_hit": null,
+    "trades": []
+   },
+   "name": "zero-over-negative-risk",
+   "want": {
+    "entry_in_zone": null,
+    "exit_reason": "manual",
+    "r_multiple": "-0.00",
+    "r_text": null,
+    "realized_pct": "0.000000",
+    "realized_pnl": "0.000000",
+    "stop_delay_sessions": null
+   }
   }
  ],
  "function": "close_outcome"
