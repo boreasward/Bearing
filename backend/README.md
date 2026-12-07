@@ -10,7 +10,7 @@ v4 迁移的 Go 后端：gin + gorm，单仓单 module，**按领域拆成多个
 
 ```text
 cmd/gateway/                  对外唯一入口
-cmd/marketdata/               外部数据采集服务（第 0 期只有健康检查）
+cmd/marketdata/               外部数据采集服务（第 3 期起可采集写库）
 cmd/ia/                       运维命令（不常驻）：migrate、yahoo-compare
 internal/gateway/             鉴权、路由表、反向代理、静态文件
 internal/marketdata/          marketdata 服务；datasource/yahoo/ 是 go-yfinance 的唯一入口，yahooparity/ 是它的对照
@@ -94,11 +94,22 @@ cd backend
 go run ./cmd/marketdata
 ```
 
-第 0 期只有 `GET /internal/healthz` → `{"status":"ok"}`。内部接口不鉴权，所以 `IA_MARKETDATA_ADDR` 只能是回环地址，否则拒绝启动。
+内部接口不鉴权，所以 `IA_MARKETDATA_ADDR` 只能是回环地址，否则拒绝启动。调用方用 `internal/clients/marketdata`，不直接导入 `internal/marketdata`。
+
+| 接口 | 作用 |
+| --- | --- |
+| `GET /internal/healthz` | `{"status":"ok"}` |
+| `POST /internal/collect` | 按给定顺序跑若干数据族并写库，每族一条 `data_fetch_runs`；`scope` 是 `daily`（带 `facts`）或 `screen_new_members`（带 `explicit`） |
+| `POST /internal/backtest/bars` | 取一只股票一整段日线，只返回、不写库 |
+| `POST /internal/backtest/sectors` | 给还没有行业分类的股票向 SEC 取一次并写 `sector_classifications` |
+
+失败时返回 `{"error": 种类, "message": 说明}`：`400 invalid_request`、`502 fetch_failed`、`500 internal`，数据库没配置或连不上是 `503 database_unavailable`（此时服务照常启动、健康检查照常）。
+
+采集用到的配置：`INVESTMENT_ASSISTANT_DATABASE_URL`、`INVESTMENT_ASSISTANT_CONFIG`（`v3.collect_workers`、`v3.sec_workers`、`filings.output_dir`、`sec_monitor.state_dir`）、`SEC_USER_AGENT`、`FRED_API_KEY`、`HTTPS_PROXY`。缺 `SEC_USER_AGENT` 时 SEC 数据族记失败，缺 `FRED_API_KEY` 时 FRED 记跳过，都不发请求、不写数据。
 
 ## Yahoo 取数与 `ia yahoo-compare`
 
-`internal/marketdata/datasource/yahoo` 提供 `DailyBars`、`NextEarnings`、`News`，区间、时区、舍入与过滤规则和 Python 适配器一致；失败可用 `errors.Is` 判为 `ErrEmpty`、`ErrRateLimited`、`ErrNetwork`。第 0 期只有这层封装，还没有任何采集。
+`internal/marketdata/datasource/yahoo` 提供 `DailyBars`、`NextEarnings`、`News`，区间、时区、舍入与过滤规则和 Python 适配器一致；失败可用 `errors.Is` 判为 `ErrEmpty`、`ErrRateLimited`、`ErrNetwork`（超时另是 `ErrTimeout`）。采集经 `internal/marketdata/collect` 调用它。
 
 ```bash
 cd backend

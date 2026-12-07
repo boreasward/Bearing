@@ -125,15 +125,21 @@ func (c Collector) write(ctx context.Context, tallies []*Tally, run Run, scope s
 // CollectDaily runs every daily family once, one data_fetch_runs row each. The universe family runs first and its
 // members become the wide families' targets; when it could not be had the range file itself is the fallback.
 func (c Collector) CollectDaily(ctx context.Context, run Run, facts TargetFacts) ([]model.FetchRun, WriteStatus, error) {
+	return c.CollectFamilies(ctx, run, DailyFamilies, facts)
+}
+
+// CollectFamilies is a daily-scope pass over the named families in the given order.
+func (c Collector) CollectFamilies(ctx context.Context, run Run, families []string, facts TargetFacts) (
+	[]model.FetchRun, WriteStatus, error) {
 	if err := c.Deps.Ready(ctx); err != nil {
 		return nil, WriteStatus{}, err
 	}
 	started := c.Deps.Clock()
-	release, err := c.lock(ctx, DailyFamilies)
+	release, err := c.lock(ctx, families)
 	if err != nil {
 		return nil, WriteStatus{}, err
 	}
-	tallies, err := c.daily(ctx, run, facts)
+	tallies, err := c.daily(ctx, run, families, facts)
 	release()
 	if err != nil {
 		return nil, WriteStatus{}, err
@@ -142,7 +148,7 @@ func (c Collector) CollectDaily(ctx context.Context, run Run, facts TargetFacts)
 	return rows, status, nil
 }
 
-func (c Collector) daily(ctx context.Context, run Run, facts TargetFacts) ([]*Tally, error) {
+func (c Collector) daily(ctx context.Context, run Run, families []string, facts TargetFacts) ([]*Tally, error) {
 	var tallies []*Tally
 	var members []string
 	observe := func(_, _ string, rows any, _ Receipt) {
@@ -150,7 +156,17 @@ func (c Collector) daily(ctx context.Context, run Run, facts TargetFacts) ([]*Ta
 			members = slices.Clone(u.Tickers)
 		}
 	}
-	for _, family := range DailyFamilies {
+	fallback := func() {
+		if len(members) == 0 && c.Deps.LoadUniverse != nil {
+			if u, err := c.Deps.LoadUniverse(); err == nil {
+				members = u.Tickers
+			}
+		}
+	}
+	if !slices.Contains(families, "universe") {
+		fallback()
+	}
+	for _, family := range families {
 		tally := NewTally(family, "v3")
 		tallies = append(tallies, tally)
 		targets, err := Targets(family, "daily", nil, &facts, members)
@@ -166,10 +182,8 @@ func (c Collector) daily(ctx context.Context, run Run, facts TargetFacts) ([]*Ta
 		if err := c.runFamily(ctx, family, targets, run, "daily", tally, seen); err != nil {
 			return nil, err
 		}
-		if family == "universe" && len(members) == 0 && c.Deps.LoadUniverse != nil {
-			if u, err := c.Deps.LoadUniverse(); err == nil {
-				members = u.Tickers
-			}
+		if family == "universe" {
+			fallback()
 		}
 	}
 	return tallies, nil

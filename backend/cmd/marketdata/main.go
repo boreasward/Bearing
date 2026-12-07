@@ -35,7 +35,20 @@ func run(ctx context.Context, cfg config.Config) error {
 	if err := httpserver.RequireLoopback(cfg.MarketdataAddr); err != nil {
 		return fmt.Errorf("IA_MARKETDATA_ADDR: %w", err)
 	}
-	srv := &http.Server{Addr: cfg.MarketdataAddr, Handler: marketdata.New(cfg), ReadHeaderTimeout: 10 * time.Second}
+	assistant, err := config.LoadAssistant("")
+	if err != nil {
+		return err
+	}
+	credentials, err := config.LoadCredentials("")
+	if err != nil {
+		return err
+	}
+	service, closeSources, err := marketdata.NewService(cfg, assistant, credentials)
+	if err != nil {
+		return err
+	}
+	defer closeSources()
+	srv := &http.Server{Addr: cfg.MarketdataAddr, Handler: marketdata.New(cfg, service), ReadHeaderTimeout: 10 * time.Second}
 	fmt.Fprintf(os.Stderr, "marketdata listening on http://%s\n", cfg.MarketdataAddr)
 	return httpserver.Run(ctx, srv, httpserver.Grace)
 }
