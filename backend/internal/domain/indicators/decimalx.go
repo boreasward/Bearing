@@ -217,3 +217,14 @@ func DecPtr(d *decimal.Decimal) *Dec {
 	out := Dec(*d)
 	return &out
 }
+
+// PriceValue is core.texts.price_value: a price as the user sees it, to the cent, half up.
+func PriceValue(d decimal.Decimal) decimal.Decimal { return HalfUp(d, 2) }
+
+// PriceText is core.texts.price_text; nil (None) is "—".
+func PriceText(d *decimal.Decimal) string {
+	if d == nil {
+		return "—"
+	}
+	return QuantizedText(*d, 2, HalfUp)
+}

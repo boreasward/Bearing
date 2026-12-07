@@ -1,0 +1,6 @@
+{
+ "case": "checkup.run.empty",
+ "input": {"bars": []},
+ "output": {"atr": null, "close": null, "levels": [], "prev_trend": "insufficient", "reasons": ["数据不足：日线 0 根，已确认的波段高点 0 个、波段低点 0 个"], "session": null, "signals": [], "status": "insufficient", "trend": "insufficient"},
+ "source": "investment_assistant.analysis.checkup.checkup"
+}
