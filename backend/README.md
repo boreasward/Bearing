@@ -43,6 +43,8 @@ OWNERSHIP.md                  表归属登记
 | `HERMES_DASHBOARD_ALLOW_PUBLIC` | 空 | `1` / `true` / `yes` 时允许绑定非回环地址（仍要求有密码） |
 | `IA_PYTHON_UPSTREAM` | `http://127.0.0.1:8787` | 尚未迁移的接口转给它 |
 | `IA_MARKETDATA_ADDR` | `127.0.0.1:8791` | `marketdata` 监听地址，只能是回环地址 |
+| `IA_PORTFOLIO_ADDR` | `127.0.0.1:8793` | `portfolio` 监听地址，只能是回环地址；`gateway` 据此把计划、账户、账本、复盘与写接口转给它 |
+| `IA_RESEARCH_ADDR` | `127.0.0.1:8792` | `research` 监听地址，只能是回环地址；`gateway` 据此把关注、信号统计、市场、回测、运行记录转给它 |
 
 仓库根目录是从当前工作目录向上第一个同时含 `migrations/` 与 `backend/` 的目录。**只有需要它时才去找**：读默认的 `.env`，或 `IA_MIGRATIONS_DIR`、`IA_STATIC_DIR` 里有哪一个没给而要用默认值。两个目录都显式给出时，可以在仓库之外启动（LaunchAgent、systemd）；此时找不到仓库根就当作没有 `.env`，所有取值只来自进程环境。要用默认值却找不到仓库根才报错。
 
@@ -54,7 +56,7 @@ OWNERSHIP.md                  表归属登记
 - 未加引号的值里，只有「空白 + `#`」才开始注释；引号内的 `#` 与空白原样保留；支持 `export ` 前缀、单引号字面量、双引号内的转义与跨行的引号值。
 - `${VAR}`、`${VAR:-默认}` 会展开，先看进程环境，再看文件里更早的行。
 
-**鉴权变量的取值来源与 Python 不同。** Python 的 `api/auth.py` 在导入时就从进程环境读 `HERMES_DASHBOARD_USER`、`SERVER_PWD` / `HERMES_DASHBOARD_PASSWORD`、`HERMES_DASHBOARD_HOST`、`HERMES_DASHBOARD_ALLOW_PUBLIC`，而 `server.py` 的 `load_dotenv()` 在这之后才执行，所以 Python 实际**不从 `.env` 取**这些鉴权变量，只认进程环境。Go 版（`gateway`）两处都读：进程环境优先，其次是 `.env`。因此只在 `.env` 里写了密码时，Python 不鉴权而 Go 鉴权；部署时以进程环境为准，两边就一致。
+**鉴权变量的取值来源与 Python 不同。** Python 的 `api/auth.py` 在导入时就从进程环境读 `HERMES_DASHBOARD_USER`、`SERVER_PWD` / `HERMES_DASHBOARD_PASSWORD`、`HERMES_DASHBOARD_HOST`、`HERMES_DASHBOARD_ALLOW_PUBLIC`，而 `api/server.py` 的 `main()` 里的 `load_dotenv()` 在这之后才执行，所以 Python 实际**不从 `.env` 取**这些鉴权变量，只认进程环境。Go 版（`gateway`）两处都读：进程环境优先，其次是 `.env`。因此只在 `.env` 里写了密码时，Python 不鉴权而 Go 鉴权；部署时以进程环境为准，两边就一致。
 
 ## `ia migrate`
 
@@ -92,7 +94,16 @@ flowchart TD
   S -- 否 --> N["404 {error:not found}"]
 ```
 
-- **路由表**在 `internal/gateway/routes.go` 的 `Routes`，第 0 期只有一条：`/api/` → Python 上游（`IA_PYTHON_UPSTREAM`）。某个接口迁完，就在表里加一条更长的前缀指向对应服务；`gateway` 自己不写业务接口。
+- **路由表**在 `internal/gateway/routes.go` 的 `Routes`，分两类规则：**精确模式**（必须写方法，路径按 `/` 分段逐段相等，`{}` 匹配任意一个非空段）与**前缀**（兜底 `/api/` → Python 上游 `IA_PYTHON_UPSTREAM`）。精确模式优先，所以尾斜杠、`HEAD`、没登记的方法、多出的路径段都照旧进 Python，Python 的边角行为不变。`gateway` 自己不写业务接口。启动时校验每个去向都有代理，缺了启动失败并写明去向名。Go 服务不可达时由它自己的代理答 `502 {error:upstream_unavailable}`，不会回落 Python。
+
+  | 方法 | 路径 | 去向 |
+  | --- | --- | --- |
+  | GET | `/api/today`、`/api/plans`、`/api/plans/{}`、`/api/account`、`/api/ledger`、`/api/retrospect` | portfolio（`IA_PORTFOLIO_ADDR`） |
+  | POST | `/api/trades`、`/api/cash-flows`、`/api/reconcile`、`/api/voids`、`/api/plans/{}/stop-order`、`/api/plans/{}/raise-stop`、`/api/plans/{}/cancel` | portfolio |
+  | GET | `/api/watchlist`、`/api/watchlist/{}`、`/api/signals/stats`、`/api/market`、`/api/backtest`、`/api/backtest/reference`、`/api/backtest/history`、`/api/runs` | research（`IA_RESEARCH_ADDR`） |
+  | 其余 | `/api/briefs*`、`/api/chats*`、`/api/settings*`（含 `PUT /api/settings`）与任何未登记路径 | Python |
+
+  `/api/plans/abc` 这类非整数段也进 Go，由 Go 复现 Python 的 400。
 - **代理**原样转发方法、路径、查询串、请求头（含 `Authorization`，所以浏览器只认证一次）与请求体，响应逐段刷出（SSE）；上游中途断开时客户端连接也被掐断，不会看起来像正常结束。
 - **鉴权与绑定地址**的规则与 Python 版相同：非回环地址要同时设 `HERMES_DASHBOARD_ALLOW_PUBLIC` 与密码。
 - **静态文件**来自 `IA_STATIC_DIR`（先在 `frontend/` 执行 `npm run build`）；只提供 `/` 与 `/assets/`。

@@ -12,6 +12,7 @@ var keys = []string{
 	"INVESTMENT_ASSISTANT_ALLOW_DROP_V2_TABLES", "HERMES_DASHBOARD_HOST", "HERMES_DASHBOARD_PORT",
 	"HERMES_DASHBOARD_USER", "SERVER_PWD", "HERMES_DASHBOARD_PASSWORD", "HERMES_DASHBOARD_ALLOW_PUBLIC",
 	"IA_SERVER_PORT", "IA_PYTHON_UPSTREAM", "IA_STATIC_DIR", "IA_MIGRATIONS_DIR", "IA_MARKETDATA_ADDR",
+	"IA_PORTFOLIO_ADDR", "IA_RESEARCH_ADDR",
 }
 
 // clearEnv removes every variable Load reads, restoring them when the test ends.
@@ -52,6 +53,8 @@ func TestLoadDefaults(t *testing.T) {
 		StaticDir:      filepath.Join(root, "frontend", "dist"),
 		PythonUpstream: "http://127.0.0.1:8787",
 		MarketdataAddr: "127.0.0.1:8791",
+		PortfolioAddr:  "127.0.0.1:8793",
+		ResearchAddr:   "127.0.0.1:8792",
 		Server:         ServerConfig{Host: "127.0.0.1", Port: 8790, User: "jianjustin"},
 	}
 	if cfg != want {
@@ -120,11 +123,14 @@ func TestOverrides(t *testing.T) {
 	t.Setenv("IA_STATIC_DIR", "/tmp/static")
 	t.Setenv("IA_MIGRATIONS_DIR", "/tmp/migrations")
 	t.Setenv("IA_MARKETDATA_ADDR", "127.0.0.1:9001")
+	t.Setenv("IA_PORTFOLIO_ADDR", "127.0.0.1:9003")
+	t.Setenv("IA_RESEARCH_ADDR", "127.0.0.1:9002")
 	t.Setenv("HERMES_DASHBOARD_HOST", "0.0.0.0")
 	t.Setenv("INVESTMENT_ASSISTANT_TEST_DATABASE_URL", "test-url")
 	cfg := load(t, "")
 	if cfg.PythonUpstream != "http://127.0.0.1:9999" || cfg.StaticDir != "/tmp/static" ||
 		cfg.MigrationsDir != "/tmp/migrations" || cfg.MarketdataAddr != "127.0.0.1:9001" ||
+		cfg.PortfolioAddr != "127.0.0.1:9003" || cfg.ResearchAddr != "127.0.0.1:9002" ||
 		cfg.Server.Host != "0.0.0.0" || cfg.TestDatabaseURL != "test-url" {
 		t.Fatalf("got %+v", cfg)
 	}

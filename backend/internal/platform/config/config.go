@@ -20,6 +20,8 @@ type Config struct {
 	StaticDir       string // IA_STATIC_DIR, default <repo>/frontend/dist
 	PythonUpstream  string // IA_PYTHON_UPSTREAM
 	MarketdataAddr  string // IA_MARKETDATA_ADDR
+	PortfolioAddr   string // IA_PORTFOLIO_ADDR
+	ResearchAddr    string // IA_RESEARCH_ADDR
 	AllowDropV2     bool   // INVESTMENT_ASSISTANT_ALLOW_DROP_V2_TABLES == "1"
 	Server          ServerConfig
 }
@@ -39,6 +41,8 @@ const (
 	defaultUser           = "jianjustin"
 	defaultPythonUpstream = "http://127.0.0.1:8787"
 	defaultMarketdataAddr = "127.0.0.1:8791"
+	defaultPortfolioAddr  = "127.0.0.1:8793"
+	defaultResearchAddr   = "127.0.0.1:8792"
 )
 
 // Load reads envFile (the repository's .env when empty; a missing file is not an error). A variable set in the
@@ -123,6 +127,8 @@ func Load(envFile string) (Config, error) {
 		StaticDir:       staticDir,
 		PythonUpstream:  or(get("IA_PYTHON_UPSTREAM"), defaultPythonUpstream),
 		MarketdataAddr:  or(get("IA_MARKETDATA_ADDR"), defaultMarketdataAddr),
+		PortfolioAddr:   or(get("IA_PORTFOLIO_ADDR"), defaultPortfolioAddr),
+		ResearchAddr:    or(get("IA_RESEARCH_ADDR"), defaultResearchAddr),
 		AllowDropV2:     get("INVESTMENT_ASSISTANT_ALLOW_DROP_V2_TABLES") == "1",
 		Server: ServerConfig{
 			Host:        or(get("HERMES_DASHBOARD_HOST"), defaultHost),

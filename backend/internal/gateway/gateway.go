@@ -21,9 +21,20 @@ func New(cfg config.Config) (*gin.Engine, error) {
 		return nil, fmt.Errorf("IA_PYTHON_UPSTREAM: %w", err)
 	}
 	proxies := map[Target]http.Handler{TargetPython: newProxy(python)}
+	for target, addr := range map[Target]struct{ name, value string }{
+		TargetPortfolio: {"IA_PORTFOLIO_ADDR", cfg.PortfolioAddr},
+		TargetResearch:  {"IA_RESEARCH_ADDR", cfg.ResearchAddr},
+	} {
+		upstream, err := parseUpstream("http://" + addr.value)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", addr.name, err)
+		}
+		proxies[target] = newProxy(upstream)
+	}
 	for _, route := range Routes {
 		if proxies[route.Target] == nil {
-			return nil, fmt.Errorf("route table sends %q to destination %q, which has no proxy", route.Prefix, route.Target)
+			return nil, fmt.Errorf("route %s %s names destination %q, which has no proxy",
+				route.Method, route.Prefix+route.Pattern, route.Target)
 		}
 	}
 
