@@ -325,3 +325,24 @@ func TestVoidingABuyThatLeavesAClosedPosition(t *testing.T) {
 		t.Errorf("reason = %q", reason)
 	}
 }
+
+// A form or a no-cors fetch on another page can only send these types; none of them may write.
+func TestWritesRefuseBodiesThatAreNotDeclaredJSON(t *testing.T) {
+	a := newApp(t, contracttest.SeededDB(t))
+	before := a.dump()
+	body := `{"kind":"deposit","amount":1000,"request_id":"csrf","confirmed":true,"effective_at":"2026-11-04T15:00:00+00:00"}`
+	for _, contentType := range []string{"", "text/plain;charset=UTF-8", "application/x-www-form-urlencoded"} {
+		for _, path := range []string{"/api/cash-flows", "/api/plans/1/cancel"} {
+			recorder := httptest.NewRecorder()
+			request := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+			if contentType != "" {
+				request.Header.Set("Content-Type", contentType)
+			}
+			a.http.ServeHTTP(recorder, request)
+			if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "dict_type") {
+				t.Errorf("%s %q: %d %s", path, contentType, recorder.Code, recorder.Body.String())
+			}
+		}
+	}
+	a.unchanged(before)
+}

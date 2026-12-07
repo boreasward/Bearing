@@ -289,3 +289,35 @@ func TestTogetherListsEveryFailedPartOfARequest(t *testing.T) {
 		t.Errorf("Together of nothing = %v", got)
 	}
 }
+
+// FastAPI reads a body as JSON only under a JSON media type; anything else is the raw bytes, which are not a dictionary.
+// A page on another origin can send only such types without a preflight, so this is also what keeps it from writing.
+func TestDecodeObjectBodyNeedsAJSONContentType(t *testing.T) {
+	decode := func(contentType, body string) (Object, *Error) {
+		request := httptest.NewRequest(http.MethodPost, "/api/trades", strings.NewReader(body))
+		if contentType != "" {
+			request.Header.Set("Content-Type", contentType)
+		}
+		return DecodeObjectBody(request)
+	}
+	for _, accepted := range []string{"application/json", "APPLICATION/JSON", "application/json; charset=utf-8", "application/vnd.x+json"} {
+		if object, refused := decode(accepted, `{"a": 1}`); refused != nil || len(object.Keys) != 1 {
+			t.Errorf("%q: %v %v", accepted, object.Keys, refused)
+		}
+	}
+	want := "invalid request: 1 validation error:\n  {'type': 'dict_type', 'loc': ('body',), 'msg': 'Input should be a valid dictionary', 'input': b'{\"a\": 1}'}"
+	for _, rejected := range []string{"", "text/plain", "text/plain;charset=UTF-8", "application/x-www-form-urlencoded",
+		"multipart/form-data; boundary=x", "text/json", "garbage"} {
+		if _, refused := decode(rejected, `{"a": 1}`); refused == nil || refused.Status != 400 || refused.Code != want {
+			t.Errorf("%q: %v", rejected, refused)
+		}
+	}
+	// repr(bytes) escapes everything outside printable ASCII
+	_, refused := decode("text/plain", "é\n'")
+	if refused == nil || !strings.HasSuffix(refused.Code, `'input': b"\xc3\xa9\n'"}`) {
+		t.Errorf("bytes repr: %v", refused)
+	}
+	if _, refused := decode("text/plain", ""); refused == nil || !strings.Contains(refused.Code, "'type': 'missing'") {
+		t.Errorf("empty body: %v", refused)
+	}
+}

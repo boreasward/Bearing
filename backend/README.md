@@ -145,7 +145,7 @@ flowchart LR
   RS --> DB
 ```
 
-- `portfolio` 是唯一写库的服务，只写 [OWNERSHIP.md](OWNERSHIP.md) 里归它的六张表；每个写请求一个事务，重复的 `request_id` 回放第一次的结果。写接口先收 `confirmed: false` 返回复述，`confirmed: true` 才写。
+- `portfolio` 是唯一写库的服务，只写 [OWNERSHIP.md](OWNERSHIP.md) 里归它的六张表；每个写请求一个事务，重复的 `request_id` 回放第一次的结果。写接口先收 `confirmed: false` 返回复述，`confirmed: true` 才写。请求体必须声明为 JSON（`Content-Type: application/json`），否则 400，与 Python 相同；浏览器免预检的跨站请求因此写不进来。
 - `research` 只读。关注列表与个股页里需要现场计算体检的情形（当天没有存好的体检行）暂时整个转给 Python（`IA_PYTHON_UPSTREAM`），体检函数移植后改为本地计算。
 
 ## Yahoo 取数与 `ia yahoo-compare`

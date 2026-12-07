@@ -204,7 +204,7 @@ func pyRepr(value any) string {
 	case string:
 		return pyStringRepr(v)
 	case []byte:
-		return "b" + pyStringRepr(string(v))
+		return pyBytesRepr(v)
 	case int:
 		return strconv.Itoa(v)
 	case int64:
@@ -287,6 +287,32 @@ func pyStringRepr(s string) string {
 	}
 	out.WriteByte(quote)
 	return out.String()
+}
+
+// pyBytesRepr is repr(bytes): quoted like a str, but every byte outside printable ASCII is escaped.
+func pyBytesRepr(b []byte) string {
+	quote := byte('\'')
+	if bytes.IndexByte(b, '\'') >= 0 && bytes.IndexByte(b, '"') < 0 {
+		quote = '"'
+	}
+	out := []byte{'b', quote}
+	for _, c := range b {
+		switch {
+		case c == quote || c == '\\':
+			out = append(out, '\\', c)
+		case c == '\n':
+			out = append(out, `\n`...)
+		case c == '\r':
+			out = append(out, `\r`...)
+		case c == '\t':
+			out = append(out, `\t`...)
+		case c < 0x20 || c >= 0x7f:
+			out = fmt.Appendf(out, `\x%02x`, c)
+		default:
+			out = append(out, c)
+		}
+	}
+	return string(append(out, quote))
 }
 
 // pyFloatRepr is repr(float): the shortest digits that round-trip, in positional form when the decimal point lies

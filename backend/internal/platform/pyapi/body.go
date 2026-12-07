@@ -108,14 +108,26 @@ func Int(raw json.RawMessage) (*big.Int, bool) {
 
 // DecodeObjectBody reads the request body as FastAPI does for `body: dict = Body(...)`: an empty body or JSON null is a
 // missing body, JSON that is not an object is rejected with dict_type, bad JSON with json_invalid (the offset and the
-// parser's wording are approximations of Python's).
+// parser's wording are approximations of Python's). A body that is not declared as JSON is not read as JSON at all: it
+// is bytes, hence not a dictionary. That is also what stops a page on another origin from writing, because the content
+// types a browser sends without a preflight are all refused here.
 func DecodeObjectBody(r *http.Request) (Object, *Error) {
 	data, err := io.ReadAll(r.Body)
 	if err != nil {
 		return Object{}, Invalid(FieldError{Type: "json_invalid", Loc: []any{"body", 0}, Msg: "JSON decode error",
 			Input: Object{}, Ctx: map[string]string{"error": err.Error()}})
 	}
+	if len(data) > 0 && !isJSONContentType(r.Header.Get("Content-Type")) {
+		return Object{}, Invalid(FieldError{Type: "dict_type", Loc: []any{"body"}, Msg: "Input should be a valid dictionary", Input: data})
+	}
 	return ParseObject(data)
+}
+
+// isJSONContentType is FastAPI's test: application/json or application/<something>+json, parameters aside.
+func isJSONContentType(value string) bool {
+	media, _, _ := strings.Cut(value, ";")
+	main, sub, _ := strings.Cut(strings.ToLower(strings.TrimSpace(media)), "/")
+	return main == "application" && (sub == "json" || strings.HasSuffix(sub, "+json")) && !strings.Contains(sub, "/")
 }
 
 // ParseObject is DecodeObjectBody over bytes.
