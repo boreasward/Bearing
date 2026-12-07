@@ -31,6 +31,8 @@ type Error struct {
 	Code      string
 	Detail    any
 	HasDetail bool
+
+	fields []FieldError // the failed parameters of a validation error
 }
 
 func (e *Error) Error() string {
@@ -138,7 +140,24 @@ func Invalid(errs ...FieldError) *Error {
 	for _, fe := range errs {
 		text.WriteString("\n  " + fe.repr())
 	}
-	return Sentence(text.String())
+	refused := Sentence(text.String())
+	refused.fields = errs
+	return refused
+}
+
+// Together is the one answer for the validation errors of several parts of a request, in their order; nil when none of
+// them failed.
+func Together(parts ...*Error) *Error {
+	var fields []FieldError
+	for _, part := range parts {
+		if part != nil {
+			fields = append(fields, part.fields...)
+		}
+	}
+	if len(fields) == 0 {
+		return nil
+	}
+	return Invalid(fields...)
 }
 
 func (fe FieldError) repr() string {

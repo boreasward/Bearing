@@ -276,3 +276,16 @@ func TestIsoformat(t *testing.T) {
 		}
 	}
 }
+
+// FastAPI reports a bad path parameter and a bad body in one answer.
+func TestTogetherListsEveryFailedPartOfARequest(t *testing.T) {
+	path := Invalid(MissingField("path", "id"))
+	body := Invalid(MissingField("body", "x"))
+	want := Invalid(MissingField("path", "id"), MissingField("body", "x")).Code
+	if got := Together(path, nil, body); got == nil || got.Code != want || got.Status != 400 {
+		t.Errorf("Together = %v, want %s", got, want)
+	}
+	if got := Together(nil, nil); got != nil {
+		t.Errorf("Together of nothing = %v", got)
+	}
+}

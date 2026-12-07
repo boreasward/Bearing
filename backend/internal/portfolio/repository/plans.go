@@ -34,6 +34,6 @@ func Plan(tx *gorm.DB, id int64) (*model.Plan, error) {
 // Events lists one plan's change records in session order.
 func Events(tx *gorm.DB, planID int64) ([]model.PlanEvent, error) {
 	return all[model.PlanEvent](tx,
-		"SELECT id, plan_id, session, event, reason, before, after, source, refs, created_at FROM v3_plan_events "+
+		"SELECT "+eventColumns+" FROM v3_plan_events "+
 			"WHERE plan_id = ? ORDER BY session, id", planID)
 }

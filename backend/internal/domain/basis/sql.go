@@ -88,5 +88,9 @@ func Isoformat(t time.Time) string {
 	if offset < 0 {
 		sign, offset = '-', -offset
 	}
-	return out + fmt.Sprintf("%c%02d:%02d", sign, offset/3600, offset%3600/60)
+	out += fmt.Sprintf("%c%02d:%02d", sign, offset/3600, offset%3600/60)
+	if seconds := offset % 60; seconds != 0 {
+		out += fmt.Sprintf(":%02d", seconds)
+	}
+	return out
 }

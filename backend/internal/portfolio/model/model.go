@@ -99,6 +99,17 @@ type RecentTrade struct {
 	VoidReason *string
 }
 
+// CashFlowRow is a cash flow as its insert returns it: without the void.
+type CashFlowRow struct {
+	ID          int64         `json:"id"`
+	RequestID   string        `json:"request_id"`
+	Kind        string        `json:"kind"`
+	Amount      basis.Dec     `json:"amount"`
+	EffectiveAt basis.Instant `json:"effective_at"`
+	Note        string        `json:"note"`
+	CreatedAt   basis.Instant `json:"created_at"`
+}
+
 // CashFlow is a row of v3_cash_flows with the time of its void, if any.
 type CashFlow struct {
 	ID          int64          `json:"id"`
