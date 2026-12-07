@@ -181,7 +181,7 @@ func PlanCard(tx *gorm.DB, env Env, row model.Plan) (Card, error) {
 	}
 	var lastClose *decimal.Decimal
 	if len(bars) > 0 {
-		value, err := CloseValue(bars[len(bars)-1].Close)
+		value, err := basis.CloseValue(bars[len(bars)-1].Close)
 		if err != nil {
 			return Card{}, err
 		}

@@ -26,3 +26,5 @@
 | --- | --- | --- | --- |
 | `price_bars` | portfolio | marketdata | 日线收盘与拆股事件；marketdata 还没有读接口 |
 | `v3_runs` | portfolio | research | 定页面的交易日（最新一次成功运行），只取 `session` |
+| `price_bars` | research | marketdata | 市场页观察行的最近两根收盘；marketdata 还没有读接口 |
+| `v3_briefs` | research | 简报任务（仍在 Python） | 任务记录页按交易日连简报结果，只读 |

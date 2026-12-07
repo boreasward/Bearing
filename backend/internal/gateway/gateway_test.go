@@ -19,6 +19,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
+	"github.com/boreasward/Bearing/backend/internal/platform/httpserver"
 )
 
 func init() { gin.SetMode(gin.TestMode) }
@@ -471,7 +472,7 @@ func TestProxyClientCanceledIsSilent(t *testing.T) {
 		}
 	})
 	parsed, _ := url.Parse(target)
-	proxy := newProxy(parsed)
+	proxy := httpserver.NewProxy(parsed)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	request := httptest.NewRequest("GET", "/api/briefs", nil).WithContext(ctx)
@@ -491,7 +492,7 @@ func TestProxyClientCanceledIsSilent(t *testing.T) {
 	// Any other failure still answers 502 with the usual body.
 	down, _ := url.Parse(closedUpstream(t))
 	recorder = httptest.NewRecorder()
-	newProxy(down).ServeHTTP(recorder, httptest.NewRequest("GET", "/api/briefs", nil))
+	httpserver.NewProxy(down).ServeHTTP(recorder, httptest.NewRequest("GET", "/api/briefs", nil))
 	if recorder.Code != 502 || recorder.Body.String() != `{"error":"upstream_unavailable"}` {
 		t.Fatalf("unreachable upstream: %d %q", recorder.Code, recorder.Body.String())
 	}

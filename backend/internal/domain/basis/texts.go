@@ -21,3 +21,10 @@ func QuantityValue(d decimal.Decimal) Dec {
 	}
 	return Dec{v: number}
 }
+
+// CloseValue is Decimal(str(float(close))): the readers of the daily bars take closes as floats, so a stored
+// 40.000000 becomes 40.0.
+func CloseValue(stored decimal.Decimal) (decimal.Decimal, error) {
+	f, _ := stored.Float64()
+	return Parse(PyFloatRepr(f))
+}

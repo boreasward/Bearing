@@ -1,0 +1,316 @@
+{
+ "inputs": [
+  {
+   "body": {
+    "ticker": "FAR",
+    "role": "watch",
+    "status": "ok",
+    "trend": "up",
+    "trend_text": "上升",
+    "close": "100.00",
+    "levels": {
+     "above": [
+      {
+       "price": "120.00",
+       "text": "上"
+      }
+     ],
+     "below": []
+    },
+    "signals": []
+   },
+   "watch": {
+    "thesis": "",
+    "industry": "软件",
+    "chain_note": null
+   },
+   "plan": null,
+   "action": null
+  },
+  {
+   "body": {
+    "ticker": "NEAR",
+    "role": "watch",
+    "status": "ok",
+    "trend": "up",
+    "trend_text": "上升",
+    "close": "100.00",
+    "levels": {
+     "above": [],
+     "below": [
+      {
+       "price": "99.999999",
+       "text": "下"
+      }
+     ]
+    },
+    "signals": []
+   },
+   "watch": {
+    "thesis": "w",
+    "industry": null,
+    "chain_note": "c"
+   },
+   "plan": {
+    "id": 7,
+    "thesis": "p"
+   },
+   "action": null
+  },
+  {
+   "body": {
+    "ticker": "WEAK",
+    "role": "watch",
+    "status": "ok",
+    "trend": "up",
+    "trend_text": "上升",
+    "close": "100.00",
+    "levels": {
+     "above": [],
+     "below": []
+    },
+    "signals": [
+     {
+      "kind": "weakening",
+      "text": "形态走弱"
+     }
+    ]
+   },
+   "watch": null,
+   "plan": null,
+   "action": {
+    "kind": "hold",
+    "text": "继续持有",
+    "reason": null
+   }
+  },
+  {
+   "body": {
+    "ticker": "SELL",
+    "role": "holding",
+    "status": "ok",
+    "trend": "up",
+    "trend_text": "上升",
+    "close": null,
+    "levels": {
+     "above": [],
+     "below": []
+    },
+    "signals": []
+   },
+   "watch": null,
+   "plan": {
+    "id": 8,
+    "thesis": "p"
+   },
+   "action": {
+    "kind": "sell_next_open",
+    "text": "下次开盘卖出",
+    "reason": "趋势破坏"
+   }
+  },
+  {
+   "body": {
+    "ticker": "BUY",
+    "role": "watch",
+    "status": "ok",
+    "trend": "up",
+    "trend_text": "上升",
+    "close": "100.00",
+    "levels": {
+     "above": [
+      {
+       "price": "101.00",
+       "text": "上"
+      }
+     ],
+     "below": [
+      {
+       "price": "90",
+       "text": "下"
+      }
+     ]
+    },
+    "signals": [
+     {
+      "kind": "pullback_end",
+      "text": "回调结束"
+     },
+     {
+      "kind": "range_breakout",
+      "text": "整理突破"
+     }
+    ]
+   },
+   "watch": null,
+   "plan": null,
+   "action": {
+    "kind": "target_sell",
+    "text": "x",
+    "reason": "r"
+   }
+  },
+  {
+   "body": {
+    "ticker": "ZERO",
+    "role": "watch",
+    "status": "ok",
+    "trend": "up",
+    "trend_text": "上升",
+    "close": "0",
+    "levels": {
+     "above": [
+      {
+       "price": "1.00",
+       "text": "上"
+      }
+     ],
+     "below": []
+    },
+    "signals": []
+   },
+   "watch": {
+    "thesis": null,
+    "industry": null,
+    "chain_note": null
+   },
+   "plan": {
+    "id": 9,
+    "thesis": ""
+   },
+   "action": null
+  }
+ ],
+ "want": [
+  {
+   "ticker": "SELL",
+   "industry": null,
+   "chain_note": null,
+   "thesis": "p",
+   "role": "holding",
+   "status": "ok",
+   "trend": "up",
+   "trend_text": "上升",
+   "today": {
+    "kind": "instruction",
+    "text": "下次开盘卖出：趋势破坏"
+   },
+   "nearest": {
+    "above": null,
+    "below": null
+   },
+   "plan_id": 8
+  },
+  {
+   "ticker": "BUY",
+   "industry": null,
+   "chain_note": null,
+   "thesis": null,
+   "role": "watch",
+   "status": "ok",
+   "trend": "up",
+   "trend_text": "上升",
+   "today": {
+    "kind": "signal",
+    "text": "回调结束、整理突破"
+   },
+   "nearest": {
+    "above": {
+     "price": "101.00",
+     "text": "上",
+     "pct": "0.0100"
+    },
+    "below": {
+     "price": "90",
+     "text": "下",
+     "pct": "-0.1000"
+    }
+   },
+   "plan_id": null
+  },
+  {
+   "ticker": "NEAR",
+   "industry": null,
+   "chain_note": "c",
+   "thesis": "w",
+   "role": "watch",
+   "status": "ok",
+   "trend": "up",
+   "trend_text": "上升",
+   "today": {
+    "kind": "none",
+    "text": null
+   },
+   "nearest": {
+    "above": null,
+    "below": {
+     "price": "99.999999",
+     "text": "下",
+     "pct": "-0.0000"
+    }
+   },
+   "plan_id": 7
+  },
+  {
+   "ticker": "FAR",
+   "industry": "软件",
+   "chain_note": null,
+   "thesis": null,
+   "role": "watch",
+   "status": "ok",
+   "trend": "up",
+   "trend_text": "上升",
+   "today": {
+    "kind": "none",
+    "text": null
+   },
+   "nearest": {
+    "above": {
+     "price": "120.00",
+     "text": "上",
+     "pct": "0.2000"
+    },
+    "below": null
+   },
+   "plan_id": null
+  },
+  {
+   "ticker": "WEAK",
+   "industry": null,
+   "chain_note": null,
+   "thesis": null,
+   "role": "watch",
+   "status": "ok",
+   "trend": "up",
+   "trend_text": "上升",
+   "today": {
+    "kind": "warning",
+    "text": "形态走弱"
+   },
+   "nearest": {
+    "above": null,
+    "below": null
+   },
+   "plan_id": null
+  },
+  {
+   "ticker": "ZERO",
+   "industry": null,
+   "chain_note": null,
+   "thesis": "",
+   "role": "watch",
+   "status": "ok",
+   "trend": "up",
+   "trend_text": "上升",
+   "today": {
+    "kind": "none",
+    "text": null
+   },
+   "nearest": {
+    "above": null,
+    "below": null
+   },
+   "plan_id": 9
+  }
+ ]
+}

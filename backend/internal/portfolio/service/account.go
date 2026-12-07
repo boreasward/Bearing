@@ -104,13 +104,6 @@ func DomainCashFlows(rows []model.CashFlow) []account.CashFlow {
 	return out
 }
 
-// CloseValue is Decimal(str(float(close))): the readers of the daily bars take closes as floats, so a stored
-// 40.000000 becomes 40.0.
-func CloseValue(stored decimal.Decimal) (decimal.Decimal, error) {
-	f, _ := stored.Float64()
-	return basis.Parse(basis.PyFloatRepr(f))
-}
-
 func tickers(trades []model.Trade) []string {
 	seen := map[string]bool{}
 	var out []string
@@ -153,7 +146,7 @@ func ReadBook(tx *gorm.DB, env Env) (Book, error) {
 			return Book{}, err
 		}
 		if len(bars) > 0 {
-			if book.Closes[ticker], err = CloseValue(bars[len(bars)-1].Close); err != nil {
+			if book.Closes[ticker], err = basis.CloseValue(bars[len(bars)-1].Close); err != nil {
 				return Book{}, err
 			}
 		}

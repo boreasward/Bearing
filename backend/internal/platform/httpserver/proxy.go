@@ -1,4 +1,4 @@
-package gateway
+package httpserver
 
 import (
 	"context"
@@ -10,9 +10,10 @@ import (
 	"net/url"
 )
 
-// newProxy forwards a request unchanged (method, path, query, headers including Authorization, body) and streams the
-// response back as it arrives.
-func newProxy(target *url.URL) *httputil.ReverseProxy {
+// NewProxy forwards a request unchanged (method, path, query, headers including Authorization, body) to an upstream on
+// this machine and streams the response back as it arrives. An upstream that cannot be reached is a 502
+// {"error":"upstream_unavailable"}.
+func NewProxy(target *url.URL) *httputil.ReverseProxy {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.Proxy = nil // upstreams are on this machine; HTTP_PROXY is for outbound data sources
 	transport.DisableCompression = true

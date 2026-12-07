@@ -11,6 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
+	"github.com/boreasward/Bearing/backend/internal/platform/httpserver"
 )
 
 // New builds the gateway. GET /healthz needs no authentication; everything else goes, in order, through Basic Auth,
@@ -20,7 +21,7 @@ func New(cfg config.Config) (*gin.Engine, error) {
 	if err != nil {
 		return nil, fmt.Errorf("IA_PYTHON_UPSTREAM: %w", err)
 	}
-	proxies := map[Target]http.Handler{TargetPython: newProxy(python)}
+	proxies := map[Target]http.Handler{TargetPython: httpserver.NewProxy(python)}
 	for target, addr := range map[Target]struct{ name, value string }{
 		TargetPortfolio: {"IA_PORTFOLIO_ADDR", cfg.PortfolioAddr},
 		TargetResearch:  {"IA_RESEARCH_ADDR", cfg.ResearchAddr},
@@ -29,7 +30,7 @@ func New(cfg config.Config) (*gin.Engine, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", addr.name, err)
 		}
-		proxies[target] = newProxy(upstream)
+		proxies[target] = httpserver.NewProxy(upstream)
 	}
 	for _, route := range Routes {
 		if proxies[route.Target] == nil {
