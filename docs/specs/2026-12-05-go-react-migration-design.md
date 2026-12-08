@@ -450,3 +450,44 @@ flowchart LR
 - 第 1 期"与线上 Svelte 页面逐页核对"：线上 8787 当时没在运行，与第 0 期一样改为对照一个临时 Python 页面服务（灌种子数据的一次性库，非 8787 端口），记录里写明。
 - 第 2 期"用户在 8790 上做一次真实操作"：留给用户在合并后做；运行内只在一次性库上两边各做一遍写操作并比对写后的表。
 - 第 3 期影子运行：运行内交付影子运行工具，并在种子数据 + 真实 Yahoo 取数上跑通一个交易日；连续 5 个交易日的影子运行需要真实库的 dump，合并后经用户同意再做。
+
+## 13. 修订（2026-12-08）：第 4 期的范围、切换与验收
+
+第 1+2 期与第 3 期已合并进 `go-react-migration`（`2694984`）。合并时只解决了冲突，两期各自写的重复纯函数（`backend/OWNERSHIP.md` 的「临时副本」）还没换成归属包。第 4 期只有一个 herdr-team 运行，不再并行切分。本节补充 §7 第 4 期与 §11 没定的细节。
+
+### 13.1 范围
+
+1. **先去重，再加新东西**：第 4 期的第一批任务把「临时副本」全部换成归属包（执行侧 → `domain/{account,plan,basis,targets,retrospect}`，分析侧 → `domain/{calendar,signals,checkup,swings,indicators,backtest}`），删掉副本，金样与接口快照照常通过；统一两期金样的文件格式（执行侧一函数一文件、分析侧一用例一文件，合成一种，读取方都走 `internal/platform/golden` 或 `contracttest` 之一）。第 1–3 期全量审查的遗留问题同批修掉。
+2. **`agent` 服务**（`cmd/agent`，`127.0.0.1:8794`）：
+   - 接口：`/api/briefs`、`/api/briefs/latest`、`/api/briefs/{session}`、`/api/chats`（GET、POST）、`/api/chats/{id}`、`/api/chats/{id}/calls`、`/api/chats/{id}/messages`（SSE）、`/api/chats/{id}/cancel`、`/api/settings`（GET、PUT）、`/api/settings/options`。网关路由表把它们从 Python 改指 `agent`。
+   - 运行时：Pi 子进程（`runtime/pi.py`：可执行文件与专用目录的环境变量、环境变量白名单、`--no-session` 与固定会话、事件解析、超时与取消、以事件流而不是退出码判成败）、`fake` 运行时（测试用，与 Python 一样可在设置里选）、运行时设置（`runtime/settings.py`：选项从 Pi 专用目录读，保存前校验）。
+   - **运行时锁与 Python 共用**：`pi.lock` 用同一个路径（`runtime_base/pi.lock`，`runtime_base` 的解析与 `runtime/lock.py` 一致）、同一种非阻塞 `flock`。切换前 Python 的简报会话与页面对话还在跑，两边靠这把锁互斥；409 的错误码按持有者区分，与 Python 相同。
+   - 简报会话（`daily/session.py`：按待办逐项完成、总预算、指数退避、失败不覆盖已存结论）移植进 `agent`，以内部接口（供第 5 期 `scheduler` 调）和一个手动子命令暴露；第 4 期不接定时任务，Python 的每日任务照旧跑 Python 的会话。
+3. **MCP 工具面**：`agent mcp` 子命令走 stdio（JSON-RPC，`toolsurface/jsonrpc.py`），参数与 Python 的 `python -m investment_assistant.toolsurface` 相同（`--session`、`--mode`、`--agent-session`、`--env-file`）。两种模式：简报 21 个工具、对话 32 个工具。工具定义与 `contracts/mcp/tool_defs.json` 逐字相等，工具结果与 `tests/fixtures/tool_results/` 等价，`call:N` 引用、截断与 `v3_tool_calls` 的写法与 Python 相同。
+   - 工具里的**读**：优先经 `internal/clients/{portfolio,research,marketdata}`；确需直读的登记在 `OWNERSHIP.md`。
+   - 工具里的**写**：归别的服务的表，经归属服务的内部接口写（成交、出入金、对账、作废、计划相关 → `portfolio`；关注名单、信号的 `outcome` → `research`）。缺的内部接口由本期在归属服务里补上，一个接口一个事务，事务边界与 Python 的工具函数一致。`OWNERSHIP.md` 里「`v3_signals` 的 `outcome` 由 Python 对话与简报流程改」这条临时例外，Go 这一侧随之改成调 `research`。
+   - `agent` 写自己的表：`v3_chats`、`v3_chat_messages`、`v3_tool_calls`、`v3_briefs`、`v3_settings`。
+4. **React**：对话面板（新建对话、流式文字、工具调用卡与展开、取消、只读的旧对话、忙时的 409 提示），交互与 `web/` 一致；设置面板改为经网关写到 `agent`。
+
+### 13.2 切换挪到第 5 期
+
+§7 第 4 期原定"Pi 的 MCP 配置改指 `ia mcp`，线上的简报会话与对话都走 Go 工具面"。这一步改到第 5 期，与 `scheduler` 接管每日任务、`gateway` 接管 8787 一起做：
+
+- Pi 的 MCP 配置是每次运行时由发起方写的（`runtime/mcpconfig.py`）。线上的简报会话由 Python 的每日任务发起、页面对话由 Python 的 8787 发起，要让它们改用 Go 工具面，只能改 Python 代码；而 Go 工具面的写入要经 `portfolio`、`research` 的内部接口，线上还没有常驻的 Go 服务（部署改动排在第 5 期）。
+- 所以第 4 期不改 Python，Go 工具面只由 Go 的 `agent`（页面对话与手动触发的简报会话）使用，在一次性库上验证。
+
+### 13.3 验收调整
+
+- 工具定义逐字相等、工具结果快照通过、Pi 事件夹具（`tests/fixtures/pi_events/`）解析结果相同。
+- 对话与简报的端到端：在一次性库上用 `fake` 运行时跑通"经 8790 新建对话 → 发消息 → 流式返回 → 工具调用落库 → 取消"和"手动触发一次简报会话"，与 Python（同一份种子数据、同样的 `fake` 脚本，临时页面服务用非 8787 端口）比对落库的行与 SSE 事件序列。
+- 对话面板与 `web/` 逐页对照（同样用 `fake` 运行时）。
+- **真实 Pi 冒烟**（简报模式与对话模式各一轮）会用到用户的 Pi 专用目录与模型额度：运行内只交付冒烟脚本与说明，合并后经用户同意再跑，连的仍是一次性库。
+- 网关：上面列出的接口经 8790 访问时到达 `agent`，不再到 Python。
+
+### 13.4 替用户做的决定（补充）
+
+15. 第 4 期先把第 1–3 期的临时副本换成归属包、统一金样格式，再做 `agent`。
+16. `agent` 与 Python 共用 `pi.lock`（同路径、同 `flock`），切换前两边互斥。
+17. Pi 的 MCP 配置改指 Go 工具面挪到第 5 期，第 4 期不改 Python 代码。
+18. 工具面写别的服务的表一律经归属服务的内部接口，不加新的直写例外。
+19. 真实 Pi 冒烟在合并后经用户同意再跑。
