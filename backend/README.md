@@ -11,7 +11,7 @@ v4 迁移的 Go 后端：gin + gorm，单仓单 module，**按领域拆成多个
 ```text
 cmd/gateway/                  对外唯一入口
 cmd/marketdata/               外部数据采集服务（第 3 期起可采集写库）
-cmd/ia/                       运维命令（不常驻）：migrate、facts、yahoo-compare
+cmd/ia/                       运维命令（不常驻）：migrate、facts、daily、shadow-run、yahoo-compare 等
 internal/gateway/             鉴权、路由表、反向代理、静态文件
 internal/marketdata/          marketdata 服务；datasource/yahoo/ 是 go-yfinance 的唯一入口，yahooparity/ 是它的对照
 internal/archtest/            结构规则检查
@@ -21,11 +21,15 @@ internal/platform/db/         gorm 连接、迁移执行器；dbtest/ 是测试�
 internal/platform/httpserver/ 回环地址检查、信号与优雅退出
 cmd/portfolio/ cmd/research/  账户与计划服务、研究读接口服务
 cmd/agent/                    对话服务；子命令 mcp（工具面）与 brief run（简报会话）
+cmd/scheduler/                每日任务的内部触发接口
+internal/scheduler/           每日任务流程（service.RunDaily，`ia daily run` 与触发接口共用）
 internal/agent/               简报、对话与设置（handler / service / repository / model / runtime / mcp）
 internal/portfolio/           账本、计划、今日、复盘与 7 个写接口（handler / service / repository / model / analysis）
 internal/research/            读接口与工具（handler / view / tools）、事实任务（facts/）、回测（backtest/）、
                               影子运行比对（shadow/）与研究侧的表（model、repository）
 internal/clients/             服务之间的内部 HTTP 客户端（portfolio、research、marketdata、agent）
+internal/platform/runlock/    pi.lock 与调用方持锁凭据（agent、scheduler 共用）
+internal/platform/notify/     Discord 推送
 internal/domain/              纯函数：basis（定点小数与时间）、account、plan、retrospect、targets
 internal/platform/pyapi/      与 Python 一致的错误信封、参数解析与校验报错
 internal/platform/toolapi/    工具内部接口的协议（agent → portfolio / research）
@@ -58,6 +62,9 @@ OWNERSHIP.md                  表归属登记
 | `IA_PORTFOLIO_ADDR` | `127.0.0.1:8793` | `portfolio` 监听地址，只能是回环地址；`gateway` 据此把计划、账户、账本、复盘与写接口转给它 |
 | `IA_RESEARCH_ADDR` | `127.0.0.1:8792` | `research` 监听地址，只能是回环地址；`gateway` 据此把关注、信号统计、市场、回测、运行记录转给它 |
 | `IA_AGENT_ADDR` | `127.0.0.1:8794` | `agent` 监听地址，只能是回环地址；`gateway` 据此把简报、对话、设置转给它 |
+| `IA_SCHEDULER_ADDR` | `127.0.0.1:8795` | `scheduler` 监听地址，只能是回环地址；`gateway` 不转发给它 |
+| `DISCORD_WEBHOOK_SIGNALS`、`DISCORD_WEBHOOK_EARNINGS` | 无 | 每日任务的推送地址；配置文件 `notify.webhooks` 优先，见 [go-daily](../docs/operations/go-daily.md#推送) |
+| `INVESTMENT_ASSISTANT_RUNTIME_BASE` | `.local/v3` | 运行时目录（`pi.lock`、简报与对话工作目录），见 [go-agent](../docs/operations/go-agent.md) |
 | `INVESTMENT_ASSISTANT_PI_DIR` | `~/.pi-ia` | Pi 专用配置目录；`agent` 从它的 `models.json`、`auth.json` 列提供方与模型 |
 | `INVESTMENT_ASSISTANT_CONFIG` | `/opt/hermes-investment-assistant/config/investment-assistant.json` | 助手配置文件，与 Python 读同一个；`portfolio`、`research` 每个请求读一次，文件不存在按默认值；JSON 语法错返回 400（`error` / `detail` 与 Python 相同），无权限或是目录返回 500 |
 
@@ -237,6 +244,12 @@ go run ./cmd/ia shadow-run --dump <pg_dump -Fc 文件> --session <交易日> --p
 
 同一份 dump 还原到两个一次性库，Python 与 Go 各跑一次事实任务（可加回测）再比对。构造输入、读报告、抹平规则，以及合并后用真实库 dump 的做法见 [`docs/operations/go-shadow-run.md`](../docs/operations/go-shadow-run.md)。
 
+整个每日任务的对照（`--daily`，含离线种子 `--seed`）见 [`docs/operations/go-daily.md`](../docs/operations/go-daily.md#影子运行)。
+
+## 每日任务：`scheduler`（默认 `127.0.0.1:8795`）与 `ia daily`
+
+同一个流程两个入口：定时器跑 `ia daily run`（参数、stdout 与退出码同 `python -m investment_assistant.daily`），手工触发用 `scheduler` 的 `POST /internal/daily/run`。步骤、锁、开跑前检查、推送与影子运行见 [go-daily](../docs/operations/go-daily.md)；部署模板见 [deploy](../deploy/README.md)，从 Python 版切换见 [go-cutover](../docs/operations/go-cutover.md)。
+
 ## `portfolio`（默认 `127.0.0.1:8793`）与 `research`（默认 `127.0.0.1:8792`）
 
 ```bash
@@ -271,7 +284,7 @@ cd backend
 INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://... go run ./cmd/agent
 ```
 
-对话页、简报页与设置页的后端，外加模型用的工具面，移植自 `api/routes/{briefs,chats,settings}.py`。运行、锁与运行时目录、Pi 目录、冒烟脚本和第 5 期切换要改的地方见 [go-agent](../docs/operations/go-agent.md)。与其他服务一样只能绑回环地址、不鉴权、启动要求数据库地址，`GET /internal/healthz` 供自检。
+对话页、简报页与设置页的后端，外加模型用的工具面，移植自 `api/routes/{briefs,chats,settings}.py`。运行、锁与运行时目录、Pi 目录、冒烟脚本和切换时要改的地方见 [go-agent](../docs/operations/go-agent.md)。与其他服务一样只能绑回环地址、不鉴权、启动要求数据库地址，`GET /internal/healthz` 供自检。
 
 | 接口 | 说明 |
 | --- | --- |
@@ -357,7 +370,7 @@ INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://test@127.0.0.1:55433/<一次性�
 
 这些服务会写库，所以脚本只认**进程环境里显式给出**的本机 55433 一次性库地址（仓库根 `.env` 里的不算；端口 5432 或别的主机一律拒绝），在编译和启动任何服务之前非零退出。
 
-编译到 `backend/bin/` 后同时起 `gateway`、`marketdata`、`research`、`portfolio`、`agent`（8790–8794；端口只认进程环境，不读 `.env`）。起完做自检：五个健康检查、经 `gateway` 各取 portfolio、research、agent 的一个接口（`/api/account`、`/api/runs`、`/api/settings`）。不需要 Python 在运行。端口被占用、服务起不来或自检失败时返回非零并停掉已起的服务；Ctrl-C 一起退出。定时任务、系统服务与容器的改动放在第 5 期。
+编译到 `backend/bin/` 后同时起 `gateway`、`marketdata`、`research`、`portfolio`、`agent`、`scheduler`（8790–8795；端口只认进程环境，不读 `.env`）。只起服务，不跑每日任务、不推送。起完做自检：六个健康检查、经 `gateway` 各取 portfolio、research、agent 的一个接口（`/api/account`、`/api/runs`、`/api/settings`）。不需要 Python 在运行。端口被占用、服务起不来或自检失败时返回非零并停掉已起的服务；Ctrl-C 一起退出。定时任务、系统服务与容器的模板见 [deploy](../deploy/README.md)。
 
 ## 服务规则
 
@@ -372,7 +385,7 @@ flowchart LR
 `internal/archtest` 随 `go test ./...` 检查：
 
 - `internal/` 下只能是服务目录（gateway、marketdata、research、portfolio、agent、scheduler）与 platform、domain、clients、archtest。
-- **服务之间不互相导入**，只能经 `internal/clients/<对方>`（第 0 期还没有服务间调用，该目录尚未建立）；clients、platform、domain 不导入任何服务。`cmd/` 是装配处，不受此限。
+- **服务之间不互相导入**，只能经 `internal/clients/<对方>`；clients、platform、domain 不导入任何服务。`cmd/` 是装配处，不受此限。
 - 服务内部分层（spec §4.1）：`domain` 只依赖标准库、`shopspring/decimal` 与 `domain`；`datasource` 不碰库；`repository` 的内部导入只有本服务 `model`、`domain`、`platform/db`；`handler`、`router`、`mcp` 只被本服务装配包与 `cmd/<服务>` 导入。
 - 只有 `internal/marketdata/datasource/yahoo` 能导入 go-yfinance（测试文件与 `cmd/` 也不行）。
 - `datasource` 与 `domain` 另按**传递依赖**（`go list -json` 的 `Deps`）检查：经任何中间包到达 `database/sql`、pgx、gorm 都算违规；`datasource` 在模块内只能到达 `platform` 下不碰库的包（不含 `platform/db`）和本服务的 `datasource`。

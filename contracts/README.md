@@ -256,6 +256,14 @@ flowchart LR
 - 报错、预览和重放的步骤必须不改任何表，导出时与 Go 测试里都断言。
 - `compare` 只接受本机 55433 的一次性库地址（取 `INVESTMENT_ASSISTANT_TEST_DATABASE_URL`），需要 `go` 在 PATH 里且 8793 端口空闲；两个对照库结束时删除，同名库已存在时直接拒绝。任何差异以非 0 退出。
 
+## 每日任务命令行：`cli/daily/`
+
+`python -m investment_assistant.daily` 的参数错误与帮助输出（`*.txt`），Go 的 `ia daily` 对照它们（只比 `error:` 之后的句子，用法行里的程序名两边不同）。导出：
+
+```bash
+.venv/bin/python -m scripts.contracts.export_cli_daily
+```
+
 ## 金样：`golden/`
 
 线上 Python 纯函数在固定输入上的结果，Go 的测试逐条比对。分析侧与执行侧同一种格式、同一个导出入口、同一种读取方式。
@@ -277,6 +285,8 @@ flowchart LR
 - Python 抛 `ValueError` / `ArithmeticError` 的用例没有 `output`，改为 `"error": "异常文本"`。
 - Decimal 写成 `str(Decimal)`（尾零与科学计数法原样），日期与时刻用 `isoformat()`。
 - 不比对负零：`0 × 负数` 在 Python 是 `-0.0`，Go 的 decimal 没有负零；业务运算里不出现（金额取分得到的 `-0.00` 保留）。
+
+每日任务用到的几组：`golden/notify/`（Discord 分段、重试与失败行为）、`golden/brief_discord/`（推送消息的拼装）、`golden/weekly/`（周报渲染）。它们同样由 `export_golden` 导出。
 
 **账户数据**：金样不放任何真实账户数据。执行侧五个目录（`account`、`basis`、`plan`、`retrospect`、`targets`）的输入是代码里写死或固定种子生成的虚构账户，每个文件声明 `"fictional_account": true`；其他目录不声明。没有声明却出现账户字段（`cash_flow*`、`equity`、`positions`、`executed_at`、`realized_pnl`、`account`）的文件、以及在别的目录里声明虚构账户，都会让 `test_export_golden.py` 失败。
 

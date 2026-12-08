@@ -2,11 +2,15 @@
 package scripts_test
 
 import (
+	"bufio"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
 
 const realLooking = "postgresql://investment:secret@127.0.0.1:5432/investment_assistant"
@@ -170,5 +174,115 @@ func TestPiSmokeGuards(t *testing.T) {
 	}
 	if content, err := os.ReadFile(used); err == nil {
 		t.Errorf("the guards and the dry run used %q", content)
+	}
+}
+
+// dev.sh starts every service, the scheduler among them, checks them, and runs no daily job: stand-ins for go and curl
+// record what was asked of them.
+func TestDevScriptStartsEveryService(t *testing.T) {
+	script, err := os.ReadFile("dev.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	for _, dir := range []string{"backend/scripts", "tools"} {
+		if err := os.MkdirAll(filepath.Join(root, dir), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	record := filepath.Join(root, "record")
+	for name, content := range map[string]string{
+		"backend/scripts/dev.sh": string(script),
+		// `go build -o bin/ ./cmd/x …` leaves a binary per command that records itself and waits
+		"tools/go": `#!/bin/sh
+echo "go $*" >>'` + record + `'
+mkdir -p bin
+for arg in "$@"; do
+  case "$arg" in
+    ./cmd/*) printf '#!/bin/sh\necho "start %s $*" >>"` + record + `"\nexec sleep 30\n' "${arg#./cmd/}" >"bin/${arg#./cmd/}"; chmod +x "bin/${arg#./cmd/}" ;;
+  esac
+done
+`,
+		"tools/curl": `#!/bin/sh
+echo "curl $*" >>'` + record + `'
+case "$*" in *-w*) printf '{}\n200' ;; esac
+`,
+	} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	environment := []string{"PATH=" + filepath.Join(root, "tools") + ":/usr/bin:/bin", "HOME=" + root,
+		"INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://test@127.0.0.1:55433/p5_dev"}
+	addresses := map[string]string{}
+	for _, name := range []string{"IA_SERVER_PORT", "IA_MARKETDATA_ADDR", "IA_RESEARCH_ADDR", "IA_PORTFOLIO_ADDR",
+		"IA_AGENT_ADDR", "IA_SCHEDULER_ADDR"} {
+		listener, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		address := listener.Addr().String()
+		if err := listener.Close(); err != nil {
+			t.Fatal(err)
+		}
+		addresses[name] = address
+		if name == "IA_SERVER_PORT" {
+			address = address[strings.LastIndex(address, ":")+1:]
+		}
+		environment = append(environment, name+"="+address)
+	}
+
+	command := exec.Command("bash", filepath.Join(root, "backend/scripts/dev.sh"))
+	command.Env = environment
+	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	stdout, err := command.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := command.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = syscall.Kill(-command.Process.Pid, syscall.SIGKILL) })
+	ready := make(chan bool, 1)
+	go func() {
+		lines := bufio.NewScanner(stdout)
+		for lines.Scan() {
+			if strings.Contains(lines.Text(), "全部服务已就绪") {
+				ready <- true
+				return
+			}
+		}
+		ready <- false
+	}()
+	select {
+	case ok := <-ready:
+		if !ok {
+			t.Fatal("dev.sh ended before it was ready")
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("dev.sh was not ready in time")
+	}
+	if err := command.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	if err := command.Wait(); err != nil {
+		t.Errorf("stopping: %v", err)
+	}
+
+	content, err := os.ReadFile(record)
+	if err != nil {
+		t.Fatal(err)
+	}
+	said := string(content)
+	for _, service := range []string{"gateway", "marketdata", "research", "portfolio", "agent", "scheduler"} {
+		if !strings.Contains(said, "start "+service+" \n") {
+			t.Errorf("%s was not started:\n%s", service, said)
+		}
+	}
+	if !strings.Contains(said, "http://"+addresses["IA_SCHEDULER_ADDR"]+"/internal/healthz") {
+		t.Errorf("the scheduler was not checked:\n%s", said)
+	}
+	if strings.Contains(said, "daily") || strings.Contains(said, "start ia") {
+		t.Errorf("starting the services ran or triggered the daily job:\n%s", said)
 	}
 }

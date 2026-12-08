@@ -253,6 +253,10 @@ func TestTemplatesContent(t *testing.T) {
 		if !slices.Equal(agent.ProgramArguments, []string{"/srv/ia/backend/bin/" + name}) || !agent.RunAtLoad || !agent.KeepAlive {
 			t.Errorf("%s: %+v", name, agent)
 		}
+		// start.command, which this replaces, forces the loopback address whatever .env says
+		if name == "gateway" && environment["HERMES_DASHBOARD_HOST"] != "127.0.0.1" {
+			t.Errorf("gateway: the bind address is left to .env: %v", environment)
+		}
 		if name == "gateway" && (environment["IA_SERVER_PORT"] != "8787" || environment["IA_STATIC_DIR"] != "/srv/ia/frontend/dist") {
 			t.Errorf("gateway: %v", environment)
 		}

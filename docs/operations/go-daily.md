@@ -74,7 +74,7 @@ sequenceDiagram
 
 库指纹由库名、库 oid、服务器端口与启动时间算出，不含主机名与凭据。
 
-服务都由 launchd / systemd 保活（`KeepAlive` / `Restart=always`）：开机或崩溃后几秒内会回来。定时任务撞上某个服务不在时按上表退出非零，处理办法是看该服务的日志、确认健康后手工再跑一次 `ia daily run`。
+服务都由 launchd / systemd 保活（`KeepAlive` / `Restart=always`）：开机或崩溃后几秒内会回来。定时任务撞上某个服务不在时按上表退出非零，处理办法是看该服务的日志、确认健康后手工再跑一次 `ia daily run`（带上与定时任务相同的 `INVESTMENT_ASSISTANT_RUNTIME_BASE`，命令见 [go-cutover](go-cutover.md#整体回滚)与它的「观察期」）。
 
 手工检查：
 

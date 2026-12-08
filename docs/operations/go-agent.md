@@ -1,4 +1,4 @@
-# Go `agent`：运行、锁、Pi 与第 5 期切换
+# Go `agent`：运行、锁、Pi 与切换
 
 v4 第 4 期的 `agent` 服务：对话、简报与设置页的接口，模型用的工具面（`agent mcp`），Pi 运行时和简报会话。接口与内部结构见 [backend/README](../../backend/README.md#agent默认-1270018794)。**线上仍是 Python 版**：这一版只在一次性库上跑过 `fake` 运行时，还没有用真实 Pi 跑过。
 

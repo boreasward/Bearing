@@ -154,11 +154,11 @@ cd backend && GOTOOLCHAIN=local go build ./... && cd ..
 
 ```bash
 cd backend && go run ./cmd/ia migrate        # 与 python -m investment_assistant.migrate 共用账本
-backend/scripts/dev.sh                       # gateway :8790、marketdata :8791、research :8792、portfolio :8793、agent :8794
+backend/scripts/dev.sh                       # gateway :8790、marketdata :8791、research :8792、portfolio :8793、agent :8794、scheduler :8795
 cd frontend && npm run dev                   # 可选：Vite 开发服务器（:5173，/api 代理到 :8790）
 ```
 
-打开 `http://127.0.0.1:8790`（构建产物）或 `http://127.0.0.1:5173`（开发服务器）。页面的接口全部走 Go（简报、对话与设置在 `agent`），不需要 Python 在运行。`dev.sh` 要求进程环境里显式给出本机 55433 的一次性库地址（见下）。对话的运行、锁、Pi 目录与真实 Pi 冒烟见 [go-agent](operations/go-agent.md)；**用 `agent` 发对话会启动真实 Pi**。
+打开 `http://127.0.0.1:8790`（构建产物）或 `http://127.0.0.1:5173`（开发服务器）。页面的接口全部走 Go（简报、对话与设置在 `agent`），不需要 Python 在运行。`dev.sh` 要求进程环境里显式给出本机 55433 的一次性库地址（见下）。对话的运行、锁、Pi 目录与真实 Pi 冒烟见 [go-agent](operations/go-agent.md)；**用 `agent` 发对话会启动真实 Pi**。每日任务的 Go 版（`ia daily run`、`scheduler`）见 [go-daily](operations/go-daily.md)，**`dev.sh` 只起服务，不会跑它**；部署模板见 [deploy](../deploy/README.md)，从 Python 版切换的步骤见 [go-cutover](operations/go-cutover.md)。
 
 **Go 的写操作直接改 `INVESTMENT_ASSISTANT_DATABASE_URL` 指向的库**，试用时请指向一次性库：
 
