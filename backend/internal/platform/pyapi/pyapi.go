@@ -173,11 +173,15 @@ func Invalid(errs ...FieldError) *Error {
 }
 
 // Together is the one answer for the validation errors of several parts of a request, in their order; nil when none of
-// them failed.
+// them failed. A failure that is not a validation error (a body that cannot be parsed at all) is the answer by itself,
+// as FastAPI raises it before validating anything.
 func Together(parts ...*Error) *Error {
 	var fields []FieldError
 	for _, part := range parts {
 		if part != nil {
+			if len(part.fields) == 0 {
+				return part
+			}
 			fields = append(fields, part.fields...)
 		}
 	}

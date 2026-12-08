@@ -417,3 +417,15 @@ func TestPageWritesRefuseLoneSurrogates(t *testing.T) {
 		t.Error("rows were written")
 	}
 }
+
+// FastAPI fails on a body it cannot parse before it validates anything, the path included.
+func TestPlanWritesWithAnUnparsableBody(t *testing.T) {
+	a := newApp(t, contracttest.MCPSeededDB(t))
+	before := a.dump()
+	for _, path := range []string{"/api/plans/1/stop-order", "/api/plans/1/raise-stop", "/api/plans/2/cancel", "/api/plans/x/cancel"} {
+		a.refused(path, "{\"request_id\":\"\xff\"}", http.StatusBadRequest, "There was an error parsing the body", "")
+	}
+	if a.dump() != before {
+		t.Error("rows were written")
+	}
+}
