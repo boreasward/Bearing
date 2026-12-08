@@ -3,18 +3,27 @@
 //   node scripts/page-parity.mjs --old http://127.0.0.1:8798 --new http://127.0.0.1:8790 \
 //     --plan 1 --chat <chat id> --out ../.local/parity
 //
+// 对话面板：`chat` 是给定的对话（只读对话用它对照）；`chat-new` 点「新开对话」后的空对话；给了 --send 时另有 `chat-send`：
+// 在可写的对话里发这句话，取流式结束后的正文与工具卡。两边对话 id 不同时用 --old-chat / --new-chat（--old-live /
+// --new-live 是可写的那个）。--only chat 只比对话面板。只有 --send 会写库，只对一次性库用（scripts/contracts/agent_parity.py
+// 的 pages 子命令会起好两套服务再调本脚本）。
+//
 // 用系统 Chrome 的无头模式（DevTools 协议，不装依赖）逐页取中栏与顶栏的可见文本，另取右侧四个面板与设置面板
-// （左栏不比），按页比较数字、中文片段与代码的多重集合。两边只读：脚本不提交任何表单。差异非零时退出码 1。
+// （左栏不比），按页比较数字、中文片段与代码的多重集合。除 --send 外两边只读：脚本不提交任何表单。差异非零时退出码 1。
 import { spawn } from 'node:child_process'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 const args = Object.fromEntries(process.argv.slice(2).reduce((out, word, i, all) => (word.startsWith('--') ? [...out, [word.slice(2), all[i + 1]]] : out), []))
-const { old: oldBase, new: newBase, plan, chat } = args
+const { old: oldBase, new: newBase, plan, chat, send: message, only } = args
 const out = resolve(args.out ?? '../.local/parity')
 const chrome = args.chrome ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
-if (!oldBase || !newBase || !plan || !chat) {
-  console.error('需要 --old、--new、--plan、--chat')
+const chats = {
+  old: { chat: args['old-chat'] ?? chat, live: args['old-live'] },
+  new: { chat: args['new-chat'] ?? chat, live: args['new-live'] },
+}
+if (!oldBase || !newBase || !plan || !chats.old.chat || !chats.new.chat) {
+  console.error('需要 --old、--new、--plan、--chat（或 --old-chat 与 --new-chat）')
   process.exit(2)
 }
 
@@ -29,13 +38,15 @@ const PAGES = [
   ['retrospect', '#retrospect'],
   ['backtest', '#backtest'],
   ['jobs', '#jobs'],
-  ['chat', `#chat/${chat}`],
+  ['chat', (side) => `#chat/${chats[side].chat}`],
+  ['chat-new', (side) => `#chat/${chats[side].chat}`],
+  ...(message ? [['chat-send', (side) => `#chat/${chats[side].live}`]] : []),
   ['settings', '#today'],
   ['pane-dash', '#today', 'dash'],
   ['pane-market', '#today', 'market'],
   ['pane-jobs', '#today', 'jobs'],
   ['pane-tools', '#today', 'tools'],
-]
+].filter(([name]) => !only || name === only || name.startsWith(`${only}-`))
 
 // 两套页面的中栏用同一组类名
 const CENTER = '.min-w-0.flex-1.overflow-y-auto.bg-card'
@@ -59,7 +70,7 @@ async function startChrome() {
   throw new Error('Chrome 没有起来')
 }
 
-async function openPage(port, url, pane) {
+async function openPage(port, url, pane, segment) {
   const target = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT' })).json()
   const socket = new WebSocket(target.webSocketDebuggerUrl)
   await new Promise((ok, fail) => {
@@ -83,10 +94,11 @@ async function openPage(port, url, pane) {
   await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 2400, deviceScaleFactor: 1, mobile: false })
   // 两套页面用同一个键记住打开的是哪个右侧面板
   await send('Page.enable')
-  await send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('ws.drawer', ${JSON.stringify(pane)})` })
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('ws.drawer', ${JSON.stringify(pane)}); localStorage.setItem('ws.nav.segment', ${JSON.stringify(segment)})` })
   await send('Page.navigate', { url })
   return {
     evaluate,
+    type: (text) => send('Input.insertText', { text }),
     close: async () => {
       socket.close()
       await fetch(`http://127.0.0.1:${port}/json/close/${target.id}`)
@@ -110,9 +122,26 @@ async function settledText(page, selector) {
   return last
 }
 
+const clickButton = (page, match) =>
+  page.evaluate(`(() => { const b = [...document.querySelectorAll('button')].find(n => !n.disabled && (${match})); b?.click(); return Boolean(b) })()`)
+
 async function textOf(port, base, name, hash, pane) {
-  const page = await openPage(port, `${base}/${hash}`, pane ?? 'dash')
+  // 左栏的「新开对话」在对话分段里
+  const page = await openPage(port, `${base}/${hash}`, pane ?? 'dash', name === 'chat-new' ? 'chats' : 'quick')
   try {
+    if (name === 'chat-new') {
+      await settledText(page, CENTER)
+      if (!(await clickButton(page, `n.getAttribute('aria-label') === '新开对话'`))) return '（找不到新开对话按钮）'
+      await sleep(1000)
+    }
+    if (name === 'chat-send') {
+      await settledText(page, CENTER)
+      await page.evaluate(`document.querySelector('textarea')?.focus()`)
+      await page.type(message)
+      await sleep(200)
+      if (!(await clickButton(page, `n.textContent.trim() === '发送'`))) return '（找不到可用的发送按钮）'
+      await sleep(3000)
+    }
     if (pane) return await settledText(page, 'aside[aria-label="侧览"]')
     const center = await settledText(page, CENTER)
     if (name !== 'settings') {
@@ -153,8 +182,9 @@ let differing = 0
 const report = []
 try {
   for (const [name, hash, pane] of PAGES) {
-    const before = await textOf(port, oldBase, name, hash, pane)
-    const after = await textOf(port, newBase, name, hash, pane)
+    const at = (side) => (typeof hash === 'function' ? hash(side) : hash)
+    const before = await textOf(port, oldBase, name, at('old'), pane)
+    const after = await textOf(port, newBase, name, at('new'), pane)
     writeFileSync(join(out, `${name}.old.txt`), before)
     writeFileSync(join(out, `${name}.new.txt`), after)
     const lines = []

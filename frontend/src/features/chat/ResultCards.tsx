@@ -1,4 +1,4 @@
-// One card per kind of tool result, as web/'s view registry has them. History is read-only: no write buttons.
+// One card per kind of tool result, as web/'s view registry has them, with the same actions on them.
 import { useState } from 'react'
 import type { BriefMarket } from '@/api/types'
 import { DataBlock } from '@/components/domain/DataBlock'
@@ -12,13 +12,16 @@ import { Button } from '@/components/ui/button'
 import { AccountMetrics } from '@/features/account/AccountMetrics'
 import { AccountPositions } from '@/features/account/AccountPositions'
 import { MarketBody } from '@/features/market/MarketCard'
+import { CashFlowButton, ReconcileButton, TradeButton } from '@/features/writes/WriteButtons'
 import { num, record, records, text, type Row } from '@/lib/data'
 import { CallFrame, type CallMeta } from './CallFrame'
 import { FIELD_LABELS, TOOL_LABELS } from './labels'
+import { useBring } from './useChatTurn'
 
 type Props = { data: unknown; meta: CallMeta }
 
 function AccountResult({ data, meta }: Props) {
+  const bring = useBring()
   const row = record(data)
   const ledger = record(row.ledger)
   const snapshot = record(row.sizing_snapshot)
@@ -46,8 +49,12 @@ function AccountResult({ data, meta }: Props) {
             {text(note)}
           </p>
         ))}
-      <AccountPositions data={data} />
+      <AccountPositions data={data} onBring={(ticker) => bring({ ticker, id: null })} />
       <p className="text-xs text-muted-foreground">{`仓位快照来源：${text(snapshot.source)} · ${text(snapshot.as_of)}`}</p>
+      <div className="flex flex-wrap gap-2">
+        <CashFlowButton />
+        <ReconcileButton />
+      </div>
     </CallFrame>
   )
 }
@@ -148,11 +155,19 @@ function LevelsResult({ data, meta }: Props) {
   )
 }
 
+/** The plan a row is, if it names both its ticker and its number. */
+function planSubject(row: Row) {
+  const id = num(row.id ?? row.plan_id)
+  return typeof row.ticker === 'string' && id !== null ? { ticker: row.ticker, id } : null
+}
+
 function PlansResult({ data, meta }: Props) {
+  const bring = useBring()
   const outer = record(data)
   const rows = Array.isArray(data) ? records(data) : Array.isArray(outer.plans) ? records(outer.plans) : [record(outer.plan ?? data)]
+  const only = rows.length === 1 ? rows[0] : null
   return (
-    <CallFrame title="计划快照" data={data} meta={meta}>
+    <CallFrame title="计划快照" data={data} meta={meta} subject={only && planSubject(only)}>
       <DataBlock state={rows.length ? 'ready' : 'empty'} message="没有符合条件的计划">
         {rows.map((row, i) => {
           const id = num(row.id ?? row.plan_id)
@@ -184,10 +199,16 @@ function PlansResult({ data, meta }: Props) {
               <p className="text-xs text-muted-foreground">{`有效期 ${text(row.valid_from)} 至 ${text(row.valid_until)}`}</p>
               <p className="text-sm">{text(row.thesis)}</p>
               {id !== null && (
-                <div>
+                <div className="flex flex-wrap items-center gap-2">
                   <a className="text-sm underline" href={`#plans/${id}`}>
                     打开计划
                   </a>
+                  <TradeButton ticker={String(row.ticker ?? '')} planId={id} shares={num(row.shares ?? row.quantity)} />
+                  {rows.length > 1 && (
+                    <Button size="sm" variant="ghost" onClick={() => bring({ ticker: String(row.ticker), id })}>
+                      就这个继续问
+                    </Button>
+                  )}
                 </div>
               )}
             </section>
@@ -205,7 +226,12 @@ function TradeResult({ data, meta }: Props) {
   const stop = record(row.stop_order)
   const side = trade.side === 'buy' ? '买入' : trade.side === 'sell' ? '卖出' : '没算'
   return (
-    <CallFrame title="成交记录" data={data} meta={meta}>
+    <CallFrame
+      title="成交记录"
+      data={data}
+      meta={meta}
+      subject={typeof trade.ticker === 'string' ? { ticker: trade.ticker, id: num(trade.plan_id) } : null}
+    >
       <p className="text-sm">
         {`${text(trade.ticker)} · ${side} ${text(trade.quantity)} 股 @ `}
         <MetricValue value={num(trade.price)} currency />
@@ -232,8 +258,14 @@ function TradeResult({ data, meta }: Props) {
 
 function NoteResult({ data, meta }: Props) {
   const row = record(data)
+  const plan = record(row.plan)
   return (
-    <CallFrame title="记录" data={data} meta={{ ...meta, write: meta.write ?? 'written' }}>
+    <CallFrame
+      title="记录"
+      data={data}
+      meta={{ ...meta, write: meta.write ?? 'written' }}
+      subject={typeof plan.ticker === 'string' ? { ticker: plan.ticker, id: num(plan.id) } : null}
+    >
       <p className="text-sm whitespace-pre-wrap">{text(row.summary ?? row.reasons ?? record(row.review).reasons)}</p>
     </CallFrame>
   )
