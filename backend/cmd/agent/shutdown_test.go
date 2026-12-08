@@ -53,7 +53,8 @@ func TestShutdownKillsRunningPi(t *testing.T) {
 		t.Fatalf("%v: %s", err, out)
 	}
 	record := filepath.Join(scratch, "record.json")
-	fake, err := json.Marshal(map[string]any{"record": record, "hang": true, "fork": true})
+	marker := filepath.Join(scratch, "drained")
+	fake, err := json.Marshal(map[string]any{"record": record, "hang": true, "drain": marker})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,8 +103,7 @@ func TestShutdownKillsRunningPi(t *testing.T) {
 	}
 	defer response.Body.Close()
 	var seen struct {
-		Pid        int `json:"pid"`
-		Grandchild int `json:"grandchild"`
+		Pid int `json:"pid"`
 	}
 	waitFor("pi", func() bool {
 		data, err := os.ReadFile(record)
@@ -127,9 +127,9 @@ func TestShutdownKillsRunningPi(t *testing.T) {
 	if !strings.Contains(string(body), "event: cancelled") {
 		t.Errorf("stream %s", body)
 	}
-	for _, pid := range []int{seen.Pid, seen.Grandchild} {
-		waitFor("the process to exit", func() bool { return syscall.Kill(pid, 0) == syscall.ESRCH })
-	}
+	waitFor("Pi to exit", func() bool { return syscall.Kill(seen.Pid, 0) == syscall.ESRCH })
+	// what Pi started is not killed with it: it saw its input end and finished
+	waitFor("the tool process to finish", func() bool { _, err := os.Stat(marker); return err == nil })
 	var status string
 	if err := conn.Raw("SELECT status FROM v3_chat_messages ORDER BY id DESC LIMIT 1").Scan(&status).Error; err != nil {
 		t.Fatal(err)

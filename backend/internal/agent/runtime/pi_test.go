@@ -106,7 +106,7 @@ func TestPiArgvAndEnv(t *testing.T) {
 		"--no-prompt-templates", "--no-themes", "--no-context-files", "--tools", "mcp__ia__*", "--provider", "prov",
 		"--model", "mod"}
 	brief := readRecord(t, log)
-	if want := append(slices.Clone(common), "--no-session", "做今天的简报"); !slices.Equal(brief.Argv, want) {
+	if want := append(slices.Clone(common), "--no-session", "--", "做今天的简报"); !slices.Equal(brief.Argv, want) {
 		t.Errorf("brief argv %q", brief.Argv)
 	}
 	if want, _ := filepath.EvalSymlinks(in.Workdir); brief.Cwd != want && brief.Cwd != in.Workdir {
@@ -139,7 +139,7 @@ func TestPiArgvAndEnv(t *testing.T) {
 	}
 	chat := readRecord(t, log)
 	wantArgv := append(slices.Clone(common), "--session-dir", filepath.Join(in.Workdir, "sessions"), "--session-id",
-		"chat-abc", "做今天的简报")
+		"chat-abc", "--", "做今天的简报")
 	if !slices.Equal(chat.Argv, wantArgv) {
 		t.Errorf("chat argv %q", chat.Argv)
 	}
@@ -164,14 +164,32 @@ func gone(t *testing.T, pid int) {
 	t.Errorf("process %d is still alive", pid)
 }
 
+// helper waits until the stand-in's drain helper has seen its stdin end and finished: it was not killed with Pi.
+func helper(t *testing.T, marker string) {
+	t.Helper()
+	for range 200 {
+		if _, err := os.Stat(marker); err == nil {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Error("the tool process did not finish what it was doing: it was killed with Pi, or never saw its stdin end")
+}
+
+// R4-A1: a cancel or a timeout kills Pi alone, as proc.kill() does in Python; what Pi started finds its pipe closed
+// and finishes.
 func TestPiTimeoutAndCancel(t *testing.T) {
 	root := repoRoot(t)
 	binary := fakePi(t)
 	stream := filepath.Join(root, "tests", "fixtures", "pi_events", "partial.jsonl")
+	files := func(t *testing.T) (string, string) {
+		dir := t.TempDir()
+		return filepath.Join(dir, "record.json"), filepath.Join(dir, "drained")
+	}
 
 	t.Run("timeout", func(t *testing.T) {
-		log := filepath.Join(t.TempDir(), "record.json")
-		piHome(t, map[string]any{"record": log, "replay": stream, "hang": true, "fork": true})
+		log, marker := files(t)
+		piHome(t, map[string]any{"record": log, "replay": stream, "hang": true, "drain": marker})
 		in := input(t)
 		in.Timeout = time.Second
 		events, err := collect(t, context.Background(), NewPi(binary), in, nil)
@@ -181,14 +199,13 @@ func TestPiTimeoutAndCancel(t *testing.T) {
 		if !slices.Equal(kinds(events), []string{"text", "error"}) || events[1].Text != "timeout" {
 			t.Fatalf("%+v", events)
 		}
-		seen := readRecord(t, log)
-		gone(t, seen.Pid)
-		gone(t, seen.Grandchild)
+		gone(t, readRecord(t, log).Pid)
+		helper(t, marker)
 	})
 
 	t.Run("cancel", func(t *testing.T) {
-		log := filepath.Join(t.TempDir(), "record.json")
-		piHome(t, map[string]any{"record": log, "replay": stream, "hang": true, "fork": true})
+		log, marker := files(t)
+		piHome(t, map[string]any{"record": log, "replay": stream, "hang": true, "drain": marker})
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 		started := time.Now()
@@ -203,13 +220,12 @@ func TestPiTimeoutAndCancel(t *testing.T) {
 		if !slices.Equal(kinds(events), []string{"text", "cancelled"}) || time.Since(started) > 10*time.Second {
 			t.Fatalf("%+v after %s", events, time.Since(started))
 		}
-		seen := readRecord(t, log)
-		gone(t, seen.Pid)
-		gone(t, seen.Grandchild)
+		gone(t, readRecord(t, log).Pid)
+		helper(t, marker)
 	})
 
-	t.Run("a grandchild left behind by a normal exit is killed", func(t *testing.T) {
-		log := filepath.Join(t.TempDir(), "record.json")
+	t.Run("a grandchild holding stdout ends the turn as a timeout and is left alone", func(t *testing.T) {
+		log, _ := files(t)
 		piHome(t, map[string]any{"record": log, "fork": true})
 		in := input(t)
 		in.Timeout = time.Second
@@ -221,12 +237,16 @@ func TestPiTimeoutAndCancel(t *testing.T) {
 		if !slices.Equal(kinds(events), []string{"error"}) {
 			t.Fatalf("%+v", events)
 		}
-		gone(t, readRecord(t, log).Grandchild)
+		grandchild := readRecord(t, log).Grandchild
+		if err := syscall.Kill(grandchild, 0); err != nil {
+			t.Errorf("the grandchild was killed: %v", err)
+		}
+		_ = syscall.Kill(grandchild, syscall.SIGKILL)
 	})
 
 	t.Run("kill all", func(t *testing.T) {
-		log := filepath.Join(t.TempDir(), "record.json")
-		piHome(t, map[string]any{"record": log, "hang": true, "fork": true})
+		log, marker := files(t)
+		piHome(t, map[string]any{"record": log, "hang": true, "drain": marker})
 		go func() {
 			for range 500 {
 				if _, err := os.Stat(log); err == nil {
@@ -243,10 +263,27 @@ func TestPiTimeoutAndCancel(t *testing.T) {
 		if time.Since(started) > 10*time.Second {
 			t.Error("KillAll did not end the turn")
 		}
-		seen := readRecord(t, log)
-		gone(t, seen.Pid)
-		gone(t, seen.Grandchild)
+		gone(t, readRecord(t, log).Pid)
+		helper(t, marker)
 	})
+}
+
+// R4-A7: whatever the question starts with, Pi reads it as the message, not as an option.
+func TestPiPromptStartingWithDash(t *testing.T) {
+	binary := fakePi(t)
+	for _, prompt := range []string{"-3% 止损合理吗？", "--help", "--"} {
+		log := filepath.Join(t.TempDir(), "record.json")
+		piHome(t, map[string]any{"record": log})
+		in := input(t)
+		in.Prompt = prompt
+		if _, err := collect(t, context.Background(), NewPi(binary), in, nil); err != nil {
+			t.Fatal(err)
+		}
+		argv := readRecord(t, log).Argv
+		if len(argv) < 2 || argv[len(argv)-1] != prompt || argv[len(argv)-2] != "--" {
+			t.Errorf("%q arrived as %v", prompt, argv)
+		}
+	}
 }
 
 func TestPiThatCannotStart(t *testing.T) {

@@ -24,7 +24,25 @@ INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://test@127.0.0.1:55433/<一次性�
 
 单独起 `agent`：`cd backend && go run ./cmd/agent`。它要求数据库地址，只能绑回环地址（`IA_AGENT_ADDR`，默认 `127.0.0.1:8794`），启动时要能找到仓库里的 `agent/playbook.md` 与 `docs/knowledge/`。工具调用要求 `portfolio`、`research`（`ensure_data` 还要 `marketdata`）在运行。
 
-收到 SIGINT / SIGTERM 时，正在跑的对话按取消处理（回答照样入库），Pi 进程组整组杀掉。
+收到 SIGINT / SIGTERM / SIGHUP 时，正在跑的对话与简报按取消处理（回答照样入库），Pi 被杀掉。
+
+## 进程与生命周期
+
+```mermaid
+flowchart TB
+  A["agent（或 agent brief run）"] -->|"fd 3 生命线（只有 agent 持写端）"| G[agent pi-guard]
+  G -->|起子进程| PI[Pi]
+  PI -->|"stdio（JSON-RPC）"| M[agent mcp]
+  M --> DB[(PostgreSQL)]
+```
+
+- 取消、轮次超时：`agent` 关掉生命线，`pi-guard` 只杀 Pi（与 Python 的 `proc.kill()` 相同），不杀进程组。
+- `agent` 以任何方式死掉（含 `SIGKILL`、崩溃）：内核关闭生命线写端，`pi-guard` 立即杀 Pi。
+- `agent mcp` 发现 stdin 结束，或收到 SIGINT / SIGTERM / SIGHUP：不再接新请求，让在途的那次调用做完、写 `v3_tool_calls`（`call:N`）后退出，最长等 2 分钟。所以不会出现「业务写入了、审计行没有」。
+- Pi 与 `agent` 同一进程组（同 Python）。
+- macOS 与 Linux 用同一套做法：macOS 没有 `Pdeathsig`，管道写端随进程消失是两边都有的行为。
+- 进程管理器按组清理时要给工具进程留时间：`agent` 的 LaunchAgent 设 `AbandonProcessGroup`，systemd 单元设 `KillMode=mixed` 与足够长的 `TimeoutStopSec`。
+- Pi 的提问以 `--` 之后的参数传入，`-3% …`、`--help` 这样的开头按正文处理（`@` 开头仍被 Pi 当作文件引用，Python 版同样）。
 
 ## 变量
 

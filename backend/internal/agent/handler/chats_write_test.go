@@ -457,8 +457,7 @@ func TestCancelEndpoints(t *testing.T) {
 }
 
 type piRecord struct {
-	Pid        int `json:"pid"`
-	Grandchild int `json:"grandchild"`
+	Pid int `json:"pid"`
 }
 
 func gone(t *testing.T, pid int) {
@@ -470,7 +469,7 @@ func gone(t *testing.T, pid int) {
 }
 
 // Review focus 1.
-func TestTurnClientDisconnectKillsProcessGroup(t *testing.T) {
+func TestTurnClientDisconnectKillsPi(t *testing.T) {
 	binary := fakePi(t)
 	h := newHarness(t, using(runtime.NewPi(binary)))
 	record := filepath.Join(t.TempDir(), "record.json")
@@ -478,7 +477,8 @@ func TestTurnClientDisconnectKillsProcessGroup(t *testing.T) {
 	if err := os.WriteFile(delta, []byte(`{"type":"message_update","assistantMessageEvent":{"type":"text_delta","delta":"想"}}`+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	config, err := json.Marshal(map[string]any{"record": record, "replay": delta, "hang": true, "fork": true})
+	marker := filepath.Join(t.TempDir(), "drained")
+	config, err := json.Marshal(map[string]any{"record": record, "replay": delta, "hang": true, "drain": marker})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -509,7 +509,8 @@ func TestTurnClientDisconnectKillsProcessGroup(t *testing.T) {
 		t.Fatal(err)
 	}
 	gone(t, seen.Pid)
-	gone(t, seen.Grandchild)
+	// R4-A1: what Pi started is left to finish rather than killed with it
+	waitFor(t, "the tool process to finish", func() bool { _, err := os.Stat(marker); return err == nil })
 	waitFor(t, "the lock", h.lockFree)
 }
 

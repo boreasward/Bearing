@@ -6,10 +6,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/boreasward/Bearing/backend/internal/domain/pyjson"
 	"github.com/boreasward/Bearing/backend/internal/platform/pyapi"
@@ -22,24 +24,75 @@ var protocolVersions = []string{"2024-11-05", "2025-03-26", "2025-06-18"}
 
 const defaultProtocolVersion = "2025-06-18"
 
-// Serve answers the requests on in until it ends.
+// drainGrace is how long a server that has been told to stop, or whose input has ended, waits for the call in flight.
+var drainGrace = 2 * time.Minute
+
+// Serve answers the requests on in until it ends or ctx does. A call that has started is never abandoned: it runs
+// without ctx's cancellation, writes its row of v3_tool_calls and only then does Serve return (R4-A1). Once ctx ends
+// no further request is taken; requests that arrived before the input ended are all answered, as Python does. Either
+// way the wait is at most drainGrace.
 func Serve(ctx context.Context, d *Dispatcher, env ToolEnv, in io.Reader, out io.Writer) error {
-	reader := bufio.NewReader(in)
-	for {
-		line, err := reader.ReadString('\n')
-		if text := strings.TrimSpace(line); text != "" {
-			if reply := d.handle(ctx, env, []byte(text)); reply != "" {
-				if _, err := io.WriteString(out, reply+"\n"); err != nil {
-					return err
+	requests := make(chan string, 64)
+	ended := make(chan struct{})
+	var readErr error // read after requests is closed
+	go func() {
+		defer close(requests)
+		defer close(ended)
+		reader := bufio.NewReader(in)
+		for {
+			line, err := reader.ReadString('\n')
+			if text := strings.TrimSpace(line); text != "" {
+				select {
+				case requests <- text:
+				case <-ctx.Done():
+					return
 				}
 			}
+			if err != nil {
+				if !errors.Is(err, io.EOF) {
+					readErr = err
+				}
+				return
+			}
 		}
-		if errors.Is(err, io.EOF) {
+	}()
+
+	work := context.WithoutCancel(ctx)
+	done := make(chan error, 1)
+	go func() {
+		done <- func() error {
+			for ctx.Err() == nil {
+				select {
+				case <-ctx.Done():
+				case text, more := <-requests:
+					if !more {
+						return readErr
+					}
+					if ctx.Err() != nil {
+						return nil
+					}
+					if reply := d.handle(work, env, []byte(text)); reply != "" {
+						if _, err := io.WriteString(out, reply+"\n"); err != nil {
+							return err
+						}
+					}
+				}
+			}
 			return nil
-		}
-		if err != nil {
-			return err
-		}
+		}()
+	}()
+
+	select {
+	case err := <-done:
+		return err
+	case <-ended:
+	case <-ctx.Done():
+	}
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(drainGrace):
+		return fmt.Errorf("the call in flight did not end within %s", drainGrace)
 	}
 }
 
