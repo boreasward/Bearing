@@ -10,12 +10,14 @@ v4 迁移的 Go 后端：gin + gorm，单仓单 module，**按领域拆成多个
 
 ```text
 cmd/gateway/                  对外唯一入口
-cmd/marketdata/               外部数据采集服务（第 0 期只有健康检查）
-cmd/ia/                       运维命令（不常驻）：migrate、yahoo-compare
+cmd/marketdata/               外部数据采集服务（第 3 期起可采集写库）
+cmd/ia/                       运维命令（不常驻）：migrate、facts、yahoo-compare
 internal/gateway/             鉴权、路由表、反向代理、静态文件
 internal/marketdata/          marketdata 服务；datasource/yahoo/ 是 go-yfinance 的唯一入口，yahooparity/ 是它的对照
 internal/archtest/            结构规则检查
 internal/platform/config/     读进程环境与仓库根 .env
+internal/platform/universe/   读股票范围文件 config/universes/
+internal/research/            事实任务（facts/）、回测（backtest/）、影子运行比对（shadow/）与研究侧的表（model、repository）
 internal/platform/db/         gorm 连接、迁移执行器；dbtest/ 是测试用的临时 schema
 internal/platform/httpserver/ 回环地址检查、信号与优雅退出
 cmd/portfolio/ cmd/research/  账户与计划服务、研究读接口服务
@@ -122,7 +124,91 @@ cd backend
 go run ./cmd/marketdata
 ```
 
-第 0 期只有 `GET /internal/healthz` → `{"status":"ok"}`。内部接口不鉴权，所以 `IA_MARKETDATA_ADDR` 只能是回环地址，否则拒绝启动。
+内部接口不鉴权，所以 `IA_MARKETDATA_ADDR` 只能是回环地址，否则拒绝启动。调用方用 `internal/clients/marketdata`，不直接导入 `internal/marketdata`。
+
+| 接口 | 作用 |
+| --- | --- |
+| `GET /internal/healthz` | `{"status":"ok"}` |
+| `POST /internal/collect` | 按给定顺序跑若干数据族并写库，每族一条 `data_fetch_runs`；`scope` 是 `daily`（带 `facts`）或 `screen_new_members`（带 `explicit`） |
+| `POST /internal/backtest/bars` | 取一只股票一整段日线，只返回、不写库 |
+| `POST /internal/backtest/sectors` | 给还没有行业分类的股票向 SEC 取一次并写 `sector_classifications` |
+
+失败时返回 `{"error": 种类, "message": 说明}`：`400 invalid_request`、`502 fetch_failed`、`500 internal`，数据库没配置或连不上是 `503 database_unavailable`（此时服务照常启动、健康检查照常）。
+
+采集用到的配置：`INVESTMENT_ASSISTANT_DATABASE_URL`、`INVESTMENT_ASSISTANT_CONFIG`（`v3.collect_workers`、`v3.sec_workers`、`filings.output_dir`、`sec_monitor.state_dir`）、`SEC_USER_AGENT`、`FRED_API_KEY`、`HTTPS_PROXY`。缺 `SEC_USER_AGENT` 时 SEC 数据族记失败，缺 `FRED_API_KEY` 时 FRED 记跳过，都不发请求、不写数据。
+
+## 事实任务（`ia facts run / show`）
+
+```bash
+cd backend
+go run ./cmd/marketdata &                       # 带采集时需要它在跑
+go run ./cmd/ia facts run                       # 采集 → 市场与行业 → 复查与体检 → 草稿
+go run ./cmd/ia facts run --no-collect          # 只用库里已有的数据
+go run ./cmd/ia facts show --session 2026-12-04 # 打印那天最新一条运行的草稿
+```
+
+输出、提示文案和退出码与 `python -m investment_assistant.facts` 相同：`run` 向标准输出打印一行 JSON，结果 `ok` 退出 0、否则 1；`show` 没有运行记录时打印「还没有运行记录。」退出 1；数据库不可用时两者都向标准错误写「数据库不可用：…」退出 2。Go 版不推送 Discord、不启动 Pi。
+
+```mermaid
+flowchart TD
+  M{迁移 040 已执行?} -- 否 --> E[错误运行 + 错误简报]
+  M -- 是 --> C["经 marketdata 采集（--no-collect 跳过）"]
+  C --> B{SPY 与 QQQ 当天日线可用?}
+  B -- 否 --> E
+  B -- 是 --> T["一个事务：计划复查 → 体检 → 信号 → 后续涨跌"]
+  T --> X["给有买入信号的股票补采资讯、公告、基本面"]
+  X --> W["草稿 → v3_runs、v3_checkups、briefs_dir/{session}.draft.md"]
+```
+
+- research 不直接取数，只经 `internal/clients/marketdata` 请 `marketdata` 采集（`IA_MARKETDATA_ADDR`）。
+- **`marketdata` 连不上时**：这次要采的每一族记一条合成的失败记录（原因「marketdata 不可达」），只进覆盖率与草稿、不写 `data_fetch_runs`（那是 `marketdata` 的表）；运行继续用库里已有的数据，退出码仍按结果走。Python 版没有这种情形。
+- `marketdata` 回答说它的数据库没就绪时，按「数据库不可用」处理（退出 2）。
+- 简报目录：`v3.briefs_dir`，否则 `$INVESTMENT_ASSISTANT_RUNTIME_BASE/briefs`，否则 `.local/v3/briefs`；相对路径按仓库根算。
+
+带采集的联网测试需要一个迁移好的一次性库和一个指向它的 `marketdata`（示例用 8891，避开默认端口）：
+
+```bash
+createdb -h 127.0.0.1 -p 55433 -U test p3_live
+export DB=postgresql://test@127.0.0.1:55433/p3_live
+INVESTMENT_ASSISTANT_DATABASE_URL=$DB go run ./cmd/ia migrate
+INVESTMENT_ASSISTANT_DATABASE_URL=$DB IA_MARKETDATA_ADDR=127.0.0.1:8891 HTTPS_PROXY=http://127.0.0.1:1082 go run ./cmd/marketdata &
+IA_LIVE_MARKETDATA_URL=http://127.0.0.1:8891 IA_LIVE_DATABASE_URL=$DB go test -tags live -run Live -v ./internal/research/facts/
+```
+
+跑完停掉 `marketdata` 并 `dropdb -h 127.0.0.1 -p 55433 -U test p3_live`。
+
+## 回测（`ia facts backtest-fetch / backtest-run`）
+
+```bash
+cd backend
+go run ./cmd/marketdata &                             # 补数据时需要它在跑
+go run ./cmd/ia facts backtest-fetch                  # 补日线与行业分类（联网、耗时长）
+go run ./cmd/ia facts backtest-fetch --only-missing   # 中断后接着跑
+go run ./cmd/ia facts backtest-run                    # 用已补的日线重放，不联网
+```
+
+- 输出与 `python -m investment_assistant.facts` 相同：股票池一行、逐只进度、最后一行 JSON；跑不出结果时向标准错误写「回测失败：…」退出 1，数据库不可用退出 2。
+- 日线经 `marketdata` 取回后由 research 写 `v3_backtest_bars`（按股票整段替换）；行业分类由 `marketdata` 写。
+- 与 Python 版的差别：行业分类一次请求发给 `marketdata`（SEC 代码表只读一次），所以这部分的进度行在它答复后一起打印；`marketdata` 连不上时整条命令以「回测失败：marketdata 不可达」结束，不逐只记失败。
+- 小样本联网测试同样需要一次性库与指向它的 `marketdata`：`go test -tags live -run Live -v ./internal/research/backtest/`。
+
+## 采集对照（`ia collect-parity`）
+
+```bash
+cd backend
+go run ./cmd/ia collect-parity --python <装好依赖的 python> --out ../.local/parity
+```
+
+同一组股票用 Python 与 Go 各采集到一个一次性库再逐表比对；规则、退出码与最近一次结果见 [`docs/operations/go-yfinance-parity.md`](../docs/operations/go-yfinance-parity.md) 的「第 3 期采集对照」。
+
+## 影子运行（`ia shadow-run`）
+
+```bash
+cd backend
+go run ./cmd/ia shadow-run --dump <pg_dump -Fc 文件> --session <交易日> --python <装好依赖的 python>
+```
+
+同一份 dump 还原到两个一次性库，Python 与 Go 各跑一次事实任务（可加回测）再比对。构造输入、读报告、抹平规则，以及合并后用真实库 dump 的做法见 [`docs/operations/go-shadow-run.md`](../docs/operations/go-shadow-run.md)。
 
 ## `portfolio`（默认 `127.0.0.1:8793`）与 `research`（默认 `127.0.0.1:8792`）
 
@@ -150,7 +236,7 @@ flowchart LR
 
 ## Yahoo 取数与 `ia yahoo-compare`
 
-`internal/marketdata/datasource/yahoo` 提供 `DailyBars`、`NextEarnings`、`News`，区间、时区、舍入与过滤规则和 Python 适配器一致；失败可用 `errors.Is` 判为 `ErrEmpty`、`ErrRateLimited`、`ErrNetwork`。第 0 期只有这层封装，还没有任何采集。
+`internal/marketdata/datasource/yahoo` 提供 `DailyBars`、`NextEarnings`、`News`，区间、时区、舍入与过滤规则和 Python 适配器一致；失败可用 `errors.Is` 判为 `ErrEmpty`、`ErrRateLimited`、`ErrNetwork`（超时另是 `ErrTimeout`）。采集经 `internal/marketdata/collect` 调用它。
 
 ```bash
 cd backend
@@ -185,6 +271,7 @@ flowchart LR
 - **服务之间不互相导入**，只能经 `internal/clients/<对方>`（第 0 期还没有服务间调用，该目录尚未建立）；clients、platform、domain 不导入任何服务。`cmd/` 是装配处，不受此限。
 - 服务内部分层（spec §4.1）：`domain` 只依赖标准库、`shopspring/decimal` 与 `domain`；`datasource` 不碰库；`repository` 的内部导入只有本服务 `model`、`domain`、`platform/db`；`handler`、`router`、`mcp` 只被本服务装配包与 `cmd/<服务>` 导入。
 - 只有 `internal/marketdata/datasource/yahoo` 能导入 go-yfinance（测试文件与 `cmd/` 也不行）。
+- `datasource` 与 `domain` 另按**传递依赖**（`go list -json` 的 `Deps`）检查：经任何中间包到达 `database/sql`、pgx、gorm 都算违规；`datasource` 在模块内只能到达 `platform` 下不碰库的包（不含 `platform/db`）和本服务的 `datasource`。
 
 表归属见 [OWNERSHIP.md](OWNERSHIP.md)：一张表只归一个服务写，跨领域直读须登记。
 

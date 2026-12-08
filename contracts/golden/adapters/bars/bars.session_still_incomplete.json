@@ -1,0 +1,29 @@
+{
+ "case": "bars.session_still_incomplete",
+ "input": {
+  "answers": [
+   {
+    "bars": [
+     {"adj_close": "200.000000", "close": "200.000000", "date": "2026-11-18", "high": "201.000000", "low": "199.000000", "open": "200.000000", "split_factor": "1.000000", "volume": 1000},
+     {"adj_close": "202.000000", "close": "202.000000", "date": "2026-11-19", "high": "203.000000", "low": "201.000000", "open": "202.000000", "split_factor": "1.000000", "volume": 1000}
+    ],
+    "end": "2026-11-20",
+    "skipped": ["2026-11-20"],
+    "start": "2026-11-18"
+   },
+   {"end": "2026-11-20", "skipped": ["2026-11-20"], "start": "2026-11-20"}
+  ],
+  "session": "2026-11-20",
+  "start": "2026-11-18",
+  "stored": [],
+  "target": "SNDK"
+ },
+ "output": {
+  "bars": [
+   {"adj_close": "200.000000", "close": "200.000000", "date": "2026-11-18", "high": "201.000000", "low": "199.000000", "open": "200.000000", "split_factor": "1.000000", "volume": 1000},
+   {"adj_close": "202.000000", "close": "202.000000", "date": "2026-11-19", "high": "203.000000", "low": "201.000000", "open": "202.000000", "split_factor": "1.000000", "volume": 1000}
+  ],
+  "skipped": ["2026-11-20"]
+ },
+ "source": "investment_assistant.data.adapters.bars._fetch"
+}

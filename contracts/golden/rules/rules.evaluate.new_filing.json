@@ -1,0 +1,35 @@
+{
+ "case": "rules.evaluate.new_filing",
+ "input": {
+  "bars": [
+   {"adj_close": 100.0, "close": 100.0, "high": 100.0, "id": 1, "low": 100.0, "open": 100.0, "price_date": "2026-10-09", "split_factor": 1.0, "volume": 1000},
+   {"adj_close": 100.0, "close": 100.0, "high": 100.0, "id": 2, "low": 100.0, "open": 100.0, "price_date": "2026-10-12", "split_factor": 1.0, "volume": 1000},
+   {"adj_close": 100.0, "close": 100.0, "high": 100.0, "id": 3, "low": 100.0, "open": 100.0, "price_date": "2026-10-13", "split_factor": 1.0, "volume": 1000},
+   {"adj_close": 100.0, "close": 100.0, "high": 100.0, "id": 4, "low": 100.0, "open": 100.0, "price_date": "2026-10-14", "split_factor": 1.0, "volume": 1000},
+   {"adj_close": 100.0, "close": 100.0, "high": 100.0, "id": 5, "low": 100.0, "open": 100.0, "price_date": "2026-10-15", "split_factor": 1.0, "volume": 1000},
+   {"adj_close": 100.0, "close": 100.0, "high": 100.0, "id": 6, "low": 100.0, "open": 100.0, "price_date": "2026-10-16", "split_factor": 1.0, "volume": 1000},
+   {"adj_close": 100.0, "close": 100.0, "high": 100.0, "id": 7, "low": 100.0, "open": 100.0, "price_date": "2026-10-19", "split_factor": 1.0, "volume": 1000},
+   {"adj_close": 100.0, "close": 100.0, "high": 100.0, "id": 8, "low": 100.0, "open": 100.0, "price_date": "2026-10-20", "split_factor": 1.0, "volume": 1000},
+   {"adj_close": 100.0, "close": 100.0, "high": 100.0, "id": 9, "low": 100.0, "open": 100.0, "price_date": "2026-10-21", "split_factor": 1.0, "volume": 1000},
+   {"adj_close": 100.0, "close": 100.0, "high": 100.0, "id": 10, "low": 100.0, "open": 100.0, "price_date": "2026-10-22", "split_factor": 1.0, "volume": 1000}
+  ],
+  "filings": [{"accepted_at": "2026-10-22T08:00:00-04:00", "filing_date": "2026-10-22", "form": "8-K", "id": 7, "items": ["2.02"]}],
+  "plan_state": null,
+  "position": null,
+  "signal_date": "2026-10-22",
+  "ticker": "NVDA"
+ },
+ "output": {
+  "candidates": [{"action": "watch", "inputs": {"filing_ids": [7], "signal_date": "2026-10-22", "values": {"forms": ["8-K"]}}, "rule_id": "new_filing", "rule_version": "1"}],
+  "skips": [
+   {"detail": {}, "reason": "insufficient_history", "rule_id": "earnings_gap_up"},
+   {"detail": {}, "reason": "insufficient_history", "rule_id": "trend_break"},
+   {"detail": {}, "reason": "insufficient_history", "rule_id": "earnings_gap_down"},
+   {"detail": {}, "reason": "insufficient_history", "rule_id": "position_drawdown"},
+   {"detail": {}, "reason": "insufficient_history", "rule_id": "abnormal_move"},
+   {"detail": {}, "reason": "insufficient_history", "rule_id": "plan_stop"},
+   {"detail": {}, "reason": "insufficient_history", "rule_id": "plan_target"}
+  ]
+ },
+ "source": "investment_assistant.analysis.rules.evaluate"
+}

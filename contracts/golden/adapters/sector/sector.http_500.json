@@ -1,0 +1,13 @@
+{
+ "case": "sector.http_500",
+ "input": {
+  "responses": {
+   "https://data.sec.gov/submissions/CIK0000002000.json": {"body": "x", "status": 500},
+   "https://www.sec.gov/files/company_tickers.json": {"body": "{\"0\": {\"cik_str\": 2000, \"ticker\": \"SNDK\", \"title\": \"Sandisk\"}, \"1\": {\"cik_str\": 3000, \"ticker\": \"TSLA\", \"title\": \"Tesla\"}}", "status": 200}
+  },
+  "ticker": "SNDK",
+  "user_agent": true
+ },
+ "output": {"attempts": 4, "error": "SEC HTTP 500; Retry-After=无: https://data.sec.gov/submissions/CIK0000002000.json (3 attempts)", "kind": "http_5xx", "status": 500, "target": "sec:submissions:0000002000"},
+ "source": "investment_assistant.data.adapters.sector"
+}

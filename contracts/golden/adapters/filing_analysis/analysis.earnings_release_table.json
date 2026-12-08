@@ -1,0 +1,142 @@
+{
+ "case": "analysis.earnings_release_table",
+ "input": {
+  "attachments": [
+   {
+    "path": "/filings/ex1.htm",
+    "text": "<html><body><table>\n<tr><td colspan=\"7\">Quarterly Financial Results (in millions, except per share amounts)</td></tr>\n<tr><td rowspan=\"2\">Metric</td><td colspan=\"3\">GAAP(1)</td><td colspan=\"3\">Non-GAAP(2)</td></tr>\n<tr><td>FQ4-25</td><td>FQ3-25</td><td>FQ4-24</td><td>FQ4-25</td><td>FQ3-25</td><td>FQ4-24</td></tr>\n<tr><td>Revenue</td><td>$1,234.5</td><td>$100</td><td>$90</td><td>$120</td><td>$100</td><td>$90</td></tr>\n<tr><td>Gross margin</td><td>(48)</td><td>39</td><td>36</td><td>50</td><td>41</td><td>37</td></tr>\n<tr><td>Percent of revenue</td><td>40.125%</td><td>39%</td><td>40%</td><td>41.7%</td><td>41%</td><td>41.1%</td></tr>\n<tr><td>Operating income</td><td>—</td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td></tr>\n<tr><td>Diluted earnings per share</td><td>2.10</td><td>1.80</td><td>1.50</td><td>2.30</td><td>2.00</td><td>1.60</td></tr></table>\n<table><tr><td>FQ1-26</td><td>GAAP Outlook</td><td>Non-GAAP Outlook</td></tr>\n<tr><td>Revenue</td><td>$130 million</td><td>$130&nbsp;million</td></tr></table></body></html>",
+    "url": "https://www.sec.gov/Archives/ex1.htm"
+   }
+  ],
+  "form": "8-K",
+  "path": "/filings/main.htm",
+  "text": "<html>Item 2.02</html>",
+  "url": "https://www.sec.gov/Archives/main.htm"
+ },
+ "output": {
+  "coverage": "financial_metrics_extracted",
+  "developments": [],
+  "facts": {
+   "eps_diluted": {
+    "basis": "GAAP",
+    "display": "2.10 美元/股",
+    "method": "disclosed",
+    "period": "FQ4-25",
+    "sources": [
+     {
+      "locator": "/html/body/table[1]",
+      "path": "/filings/ex1.htm",
+      "quote": "FQ4-25 | GAAP | Diluted earnings per share | 2.10 (in millions, except per share amounts)",
+      "sha256": "4ddc06112da224b7fe1c0baeba03b28c50805055575e58d16c14d28bbddfdbe5",
+      "url": "https://www.sec.gov/Archives/ex1.htm"
+     }
+    ],
+    "unit": "USD/shares",
+    "value": "2.10"
+   },
+   "eps_non_gaap": {
+    "basis": "non-GAAP",
+    "display": "2.30 美元/股",
+    "method": "disclosed",
+    "period": "FQ4-25",
+    "sources": [
+     {
+      "locator": "/html/body/table[1]",
+      "path": "/filings/ex1.htm",
+      "quote": "FQ4-25 | non-GAAP | Diluted earnings per share | 2.30 (in millions, except per share amounts)",
+      "sha256": "4ddc06112da224b7fe1c0baeba03b28c50805055575e58d16c14d28bbddfdbe5",
+      "url": "https://www.sec.gov/Archives/ex1.htm"
+     }
+    ],
+    "unit": "USD/shares",
+    "value": "2.30"
+   },
+   "gross_margin": {
+    "basis": "GAAP",
+    "display": "40.12%",
+    "method": "disclosed",
+    "period": "FQ4-25",
+    "sources": [
+     {
+      "locator": "/html/body/table[1]",
+      "path": "/filings/ex1.htm",
+      "quote": "FQ4-25 | GAAP | Percent of revenue | 40.125% (in millions, except per share amounts)",
+      "sha256": "4ddc06112da224b7fe1c0baeba03b28c50805055575e58d16c14d28bbddfdbe5",
+      "url": "https://www.sec.gov/Archives/ex1.htm"
+     }
+    ],
+    "unit": "%",
+    "value": "40.125"
+   },
+   "gross_profit": {
+    "basis": "GAAP",
+    "display": "-48.00 百万美元",
+    "method": "disclosed",
+    "period": "FQ4-25",
+    "sources": [
+     {
+      "locator": "/html/body/table[1]",
+      "path": "/filings/ex1.htm",
+      "quote": "FQ4-25 | GAAP | Gross margin | (48) (in millions, except per share amounts)",
+      "sha256": "4ddc06112da224b7fe1c0baeba03b28c50805055575e58d16c14d28bbddfdbe5",
+      "url": "https://www.sec.gov/Archives/ex1.htm"
+     }
+    ],
+    "unit": "USD",
+    "value": "-48000000"
+   },
+   "operating_income": {
+    "basis": "GAAP",
+    "display": "0.00 百万美元",
+    "method": "disclosed",
+    "period": "FQ4-25",
+    "sources": [
+     {
+      "locator": "/html/body/table[1]",
+      "path": "/filings/ex1.htm",
+      "quote": "FQ4-25 | GAAP | Operating income | — (in millions, except per share amounts)",
+      "sha256": "4ddc06112da224b7fe1c0baeba03b28c50805055575e58d16c14d28bbddfdbe5",
+      "url": "https://www.sec.gov/Archives/ex1.htm"
+     }
+    ],
+    "unit": "USD",
+    "value": "0"
+   },
+   "revenue": {
+    "basis": "GAAP",
+    "display": "1,234.50 百万美元",
+    "method": "disclosed",
+    "period": "FQ4-25",
+    "sources": [
+     {
+      "locator": "/html/body/table[1]",
+      "path": "/filings/ex1.htm",
+      "quote": "FQ4-25 | GAAP | Revenue | $1,234.5 (in millions, except per share amounts)",
+      "sha256": "4ddc06112da224b7fe1c0baeba03b28c50805055575e58d16c14d28bbddfdbe5",
+      "url": "https://www.sec.gov/Archives/ex1.htm"
+     }
+    ],
+    "unit": "USD",
+    "value": "1234500000.0"
+   }
+  },
+  "guidance": [
+   {
+    "locator": "/html/body/table[2]",
+    "path": "/filings/ex1.htm",
+    "quote": "FQ1-26 | GAAP Outlook | Non-GAAP Outlook\nRevenue | $130 million | $130 million",
+    "sha256": "4ddc06112da224b7fe1c0baeba03b28c50805055575e58d16c14d28bbddfdbe5",
+    "url": "https://www.sec.gov/Archives/ex1.htm"
+   }
+  ],
+  "kind": "financial_results",
+  "risks": [],
+  "sources": [
+   {"path": "/filings/main.htm", "sha256": "5472df63ff9d95197483b4c28d7437d11457496b687a06995e027163b8e75c64", "url": "https://www.sec.gov/Archives/main.htm"},
+   {"path": "/filings/ex1.htm", "sha256": "4ddc06112da224b7fe1c0baeba03b28c50805055575e58d16c14d28bbddfdbe5", "url": "https://www.sec.gov/Archives/ex1.htm"}
+  ],
+  "version": 1,
+  "warnings": []
+ },
+ "source": "investment_assistant.data.sec.extraction.analyze_filing"
+}

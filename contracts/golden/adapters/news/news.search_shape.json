@@ -1,0 +1,29 @@
+{
+ "case": "news.search_shape",
+ "input": {
+  "now": "2026-11-20T23:30:00+00:00",
+  "raw": [
+   {"link": "https://example.com/a", "providerPublishTime": 1795176000, "publisher": "Wire", "relatedTickers": ["SNDK"], "title": "Headline"},
+   {"link": "http://example.com/b", "providerPublishTime": 1795176000, "publisher": "Wire", "relatedTickers": ["SNDK"], "title": "  Padded  "},
+   {"link": "https://example.com/c", "providerPublishTime": 1795176000, "publisher": "Wire", "relatedTickers": ["MU"], "title": "Other company"},
+   {"link": "https://example.com/d", "providerPublishTime": 1795176000, "publisher": "Wire", "relatedTickers": null, "title": "No related list"},
+   {"link": "https://example.com/e", "providerPublishTime": 1795176000, "publisher": "Wire", "relatedTickers": ["SNDK"], "title": "   "},
+   {"link": "ftp://example.com/f", "providerPublishTime": 1795176000, "publisher": "Wire", "relatedTickers": ["SNDK"], "title": "Bad link"},
+   {"link": "https://example.com/g", "providerPublishTime": 0, "publisher": "Wire", "relatedTickers": ["SNDK"], "title": "No time"},
+   {"link": "https://example.com/h", "providerPublishTime": 1795219200, "publisher": "Wire", "relatedTickers": ["SNDK"], "title": "Later than the cutoff"}
+  ],
+  "ticker": "SNDK"
+ },
+ "output": {
+  "latest": "2026-11-20T12:00:00+00:00",
+  "rows": [
+   {"published_at": "2026-11-20T12:00:00+00:00", "publisher": "Wire", "source": "yfinance", "title": "Headline", "url": "https://example.com/a"},
+   {"published_at": "2026-11-20T12:00:00+00:00", "publisher": "Wire", "source": "yfinance", "title": "Padded", "url": "http://example.com/b"},
+   {"published_at": "2026-11-20T12:00:00+00:00", "publisher": "Wire", "source": "yfinance", "title": "No related list", "url": "https://example.com/d"},
+   {"published_at": null, "publisher": "Wire", "source": "yfinance", "title": "No time", "url": "https://example.com/g"},
+   {"published_at": "2026-11-21T00:00:00+00:00", "publisher": "Wire", "source": "yfinance", "title": "Later than the cutoff", "url": "https://example.com/h"}
+  ],
+  "stored": ["https://example.com/a", "http://example.com/b", "https://example.com/d", "https://example.com/g"]
+ },
+ "source": "investment_assistant.data.adapters.news.normalize_yfinance"
+}

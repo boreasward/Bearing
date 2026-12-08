@@ -1,0 +1,13 @@
+{
+ "case": "facts.pool.tiers",
+ "input": [
+  {"status": "active", "tags": ["Core", " sector:smh "], "ticker": "nvda"},
+  {"status": "active", "tags": [], "ticker": "KO"},
+  {"status": "paused", "tags": [], "ticker": "AMD"},
+  {"status": "active", "tags": [], "ticker": "600000.SH"},
+  {"status": "active", "tags": [], "ticker": "NVDA"},
+  {"status": "active", "tags": ["", "sector:XLK"], "ticker": "MSFT"}
+ ],
+ "output": {"core": ["NVDA"], "sectors": {"MSFT": "XLK", "NVDA": "SMH"}, "tickers": ["NVDA", "KO", "MSFT"]},
+ "source": "investment_assistant.analysis.pool.from_watchlist"
+}

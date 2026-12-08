@@ -1,0 +1,13 @@
+{
+ "case": "fundamentals.not_json",
+ "input": {
+  "responses": {
+   "https://data.sec.gov/api/xbrl/companyfacts/CIK0000002000.json": {"body": "<html>", "status": 200},
+   "https://www.sec.gov/files/company_tickers.json": {"body": "{\"0\": {\"cik_str\": 2000, \"ticker\": \"SNDK\", \"title\": \"Sandisk\"}, \"1\": {\"cik_str\": 3000, \"ticker\": \"TSLA\", \"title\": \"Tesla\"}}", "status": 200}
+  },
+  "ticker": "SNDK",
+  "user_agent": true
+ },
+ "output": {"attempts": 2, "error": "Public source returned invalid JSON", "kind": "other", "status": null, "target": null},
+ "source": "investment_assistant.data.adapters.fundamentals"
+}

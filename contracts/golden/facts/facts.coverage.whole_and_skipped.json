@@ -1,0 +1,75 @@
+{
+ "case": "facts.coverage.whole_and_skipped",
+ "input": {
+  "rows": [
+   {"detail": {"reason": null}, "failures": [{"reason": "登录过期", "target": "*"}], "family": "sec_filings", "ok_count": 0, "status": "failed", "target_count": 0},
+   {"detail": {"reason": "FRED 未配置"}, "failures": [], "family": "fred", "ok_count": 0, "status": "skipped", "target_count": 0},
+   {"detail": {"reason": null}, "failures": [], "family": "universe", "ok_count": 0, "status": "skipped", "target_count": 0},
+   {"detail": {"reason": ""}, "failures": [], "family": "zzz", "ok_count": 0, "status": "skipped", "target_count": 0},
+   {"detail": {"reason": null}, "failures": [], "family": "aaa", "ok_count": 2, "status": "success", "target_count": 2},
+   {
+    "detail": {"reason": null},
+    "failures": [
+     {"reason": "x", "target": "T00"},
+     {"reason": "x", "target": "T01"},
+     {"reason": "x", "target": "T02"},
+     {"reason": "x", "target": "T03"},
+     {"reason": "x", "target": "T04"},
+     {"reason": "x", "target": "T05"},
+     {"reason": "x", "target": "T06"},
+     {"reason": "x", "target": "T07"},
+     {"reason": "x", "target": "T08"},
+     {"reason": "x", "target": "T09"},
+     {"reason": "x", "target": "T10"},
+     {"reason": "x", "target": "T11"},
+     {"reason": "x", "target": "T12"},
+     {"reason": "x", "target": "T13"},
+     {"reason": "x", "target": "T14"}
+    ],
+    "family": "fundamentals",
+    "ok_count": 0,
+    "status": "success",
+    "target_count": 15
+   },
+   {"detail": {"reason": null}, "failures": [{"reason": "down", "target": "*"}], "family": "bars", "ok_count": 0, "status": "failed", "target_count": 0}
+  ],
+  "session": null
+ },
+ "output": {
+  "coverage": {
+   "families": {
+    "aaa": {"missing": [], "ok": 2, "skipped": null, "total": 2},
+    "bars": {"missing": [{"reason": "down", "target": "*"}], "ok": 0, "skipped": null, "total": 0},
+    "fred": {"missing": [], "ok": 0, "skipped": "FRED 未配置", "total": 0},
+    "fundamentals": {
+     "missing": [
+      {"reason": "x", "target": "T00"},
+      {"reason": "x", "target": "T01"},
+      {"reason": "x", "target": "T02"},
+      {"reason": "x", "target": "T03"},
+      {"reason": "x", "target": "T04"},
+      {"reason": "x", "target": "T05"},
+      {"reason": "x", "target": "T06"},
+      {"reason": "x", "target": "T07"},
+      {"reason": "x", "target": "T08"},
+      {"reason": "x", "target": "T09"},
+      {"reason": "x", "target": "T10"},
+      {"reason": "x", "target": "T11"},
+      {"reason": "x", "target": "T12"},
+      {"reason": "x", "target": "T13"},
+      {"reason": "x", "target": "T14"}
+     ],
+     "ok": 0,
+     "skipped": null,
+     "total": 15
+    },
+    "sec_filings": {"missing": [{"reason": "登录过期", "target": "*"}], "ok": 0, "skipped": null, "total": 0},
+    "universe": {"missing": [], "ok": 0, "skipped": null, "total": 0},
+    "zzz": {"missing": [], "ok": 0, "skipped": "", "total": 0}
+   },
+   "missing_bars": []
+  },
+  "lines": ["日线：整族未取到：down", "SEC 申报：整族未取到：登录过期", "宏观：未拉取：FRED 未配置", "筛选范围：0/0", "基本面：0/15，缺 T00、T01、T02、T03、T04、T05、T06、T07、T08、T09、T10、T11 等 3 个", "aaa：2/2", "zzz：未拉取"]
+ },
+ "source": "investment_assistant.facts.coverage.coverage"
+}

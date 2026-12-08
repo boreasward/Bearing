@@ -1,0 +1,6 @@
+{
+ "case": "checkup.background.no_rows",
+ "input": {"bars": [], "close": "50", "rows": []},
+ "output": {"growth": [], "pe": {"pe": null, "status": "no_data"}, "range": null},
+ "source": "investment_assistant.analysis.background"
+}

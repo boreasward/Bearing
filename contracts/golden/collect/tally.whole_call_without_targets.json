@@ -1,0 +1,21 @@
+{
+ "case": "tally.whole_call_without_targets",
+ "input": {"detail": {}, "family": "sector", "run_id": "v3-20261205010000-0000abcd", "scope": "daily", "steps": [{"message": "目标解析失败", "op": "exception", "target": "*"}], "targets": []},
+ "output": {
+  "detail": {"failed_targets": [], "source_counts": {}, "source_counts_complete": true},
+  "failures": [{"reason": "目标解析失败", "target": "*"}],
+  "family": "sector",
+  "finished_at": "2026-12-05T01:02:03.450000+00:00",
+  "job": "v3",
+  "ok_count": 0,
+  "run_id": "v3-20261205010000-0000abcd",
+  "scope": "daily",
+  "session": "2026-12-04",
+  "started_at": "2026-12-05T01:00:00+00:00",
+  "status": "failed",
+  "target_count": 0,
+  "ticker": null,
+  "trigger": "scheduled"
+ },
+ "source": "investment_assistant.data.tally.Tally.row"
+}

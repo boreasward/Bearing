@@ -1,0 +1,23 @@
+{
+ "case": "plans.atr14.fourteen_bars_none",
+ "input": {
+  "bars": [
+   {"adj_close": 100, "close": 100, "high": 102, "id": 1, "low": 100, "open": 100, "price_date": "2026-10-01", "split_factor": 1.0, "volume": 1000},
+   {"adj_close": 100, "close": 100, "high": 102, "id": 2, "low": 100, "open": 100, "price_date": "2026-10-02", "split_factor": 1.0, "volume": 1000},
+   {"adj_close": 100, "close": 100, "high": 102, "id": 3, "low": 100, "open": 100, "price_date": "2026-10-05", "split_factor": 1.0, "volume": 1000},
+   {"adj_close": 100, "close": 100, "high": 102, "id": 4, "low": 100, "open": 100, "price_date": "2026-10-06", "split_factor": 1.0, "volume": 1000},
+   {"adj_close": 100, "close": 100, "high": 102, "id": 5, "low": 100, "open": 100, "price_date": "2026-10-07", "split_factor": 1.0, "volume": 1000},
+   {"adj_close": 100, "close": 100, "high": 102, "id": 6, "low": 100, "open": 100, "price_date": "2026-10-08", "split_factor": 1.0, "volume": 1000},
+   {"adj_close": 100, "close": 100, "high": 102, "id": 7, "low": 100, "open": 100, "price_date": "2026-10-09", "split_factor": 1.0, "volume": 1000},
+   {"adj_close": 100, "close": 100, "high": 102, "id": 8, "low": 100, "open": 100, "price_date": "2026-10-12", "split_factor": 1.0, "volume": 1000},
+   {"adj_close": 100, "close": 100, "high": 102, "id": 9, "low": 100, "open": 100, "price_date": "2026-10-13", "split_factor": 1.0, "volume": 1000},
+   {"adj_close": 100, "close": 100, "high": 102, "id": 10, "low": 100, "open": 100, "price_date": "2026-10-14", "split_factor": 1.0, "volume": 1000},
+   {"adj_close": 100, "close": 100, "high": 102, "id": 11, "low": 100, "open": 100, "price_date": "2026-10-15", "split_factor": 1.0, "volume": 1000},
+   {"adj_close": 100, "close": 100, "high": 102, "id": 12, "low": 100, "open": 100, "price_date": "2026-10-16", "split_factor": 1.0, "volume": 1000},
+   {"adj_close": 100, "close": 100, "high": 102, "id": 13, "low": 100, "open": 100, "price_date": "2026-10-19", "split_factor": 1.0, "volume": 1000},
+   {"adj_close": 100, "close": 100, "high": 102, "id": 14, "low": 100, "open": 100, "price_date": "2026-10-20", "split_factor": 1.0, "volume": 1000}
+  ]
+ },
+ "output": null,
+ "source": "investment_assistant.derivation.indicators.price.atr14"
+}

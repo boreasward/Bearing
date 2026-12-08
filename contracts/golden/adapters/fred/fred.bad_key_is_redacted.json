@@ -1,0 +1,13 @@
+{
+ "case": "fred.bad_key_is_redacted",
+ "input": {"answers": [{"body": "api_key fixture-key is not valid", "status": 400}], "api_key": true, "series": "T10Y2Y", "session": "2026-11-20"},
+ "output": {
+  "attempts": 1,
+  "error": "FRED 请求失败：HTTP 400 http 400: api_key *** is not valid",
+  "kind": "http_4xx",
+  "requests": [{"params": {"api_key": "fixture-key", "file_type": "json", "observation_end": "2026-11-20", "observation_start": "2026-07-23", "series_id": "T10Y2Y"}, "url": "https://api.stlouisfed.org/fred/series/observations"}],
+  "status": 400,
+  "target": "T10Y2Y"
+ },
+ "source": "investment_assistant.data.adapters.fred"
+}

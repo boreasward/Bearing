@@ -1,0 +1,23 @@
+{
+ "case": "swings.points.k2",
+ "input": {
+  "bars": [
+   {"close": "9.5", "high": "10", "low": "9.0", "open": "9.5", "price_date": "2026-01-05", "volume": 1000},
+   {"close": "10.5", "high": "11", "low": "10.0", "open": "10.5", "price_date": "2026-01-06", "volume": 1000},
+   {"close": "11.5", "high": "12", "low": "11.0", "open": "11.5", "price_date": "2026-01-07", "volume": 1000},
+   {"close": "14.5", "high": "15", "low": "14.0", "open": "14.5", "price_date": "2026-01-08", "volume": 1000},
+   {"close": "11.5", "high": "12", "low": "11.0", "open": "11.5", "price_date": "2026-01-09", "volume": 1000},
+   {"close": "10.5", "high": "11", "low": "10.0", "open": "10.5", "price_date": "2026-01-12", "volume": 1000},
+   {"close": "9.5", "high": "10", "low": "9.0", "open": "9.5", "price_date": "2026-01-13", "volume": 1000},
+   {"close": "10.5", "high": "11", "low": "10.0", "open": "10.5", "price_date": "2026-01-14", "volume": 1000},
+   {"close": "11.5", "high": "12", "low": "11.0", "open": "11.5", "price_date": "2026-01-15", "volume": 1000},
+   {"close": "13.5", "high": "14", "low": "13.0", "open": "13.5", "price_date": "2026-01-16", "volume": 1000},
+   {"close": "11.5", "high": "12", "low": "11.0", "open": "11.5", "price_date": "2026-01-19", "volume": 1000},
+   {"close": "10.5", "high": "11", "low": "10.0", "open": "10.5", "price_date": "2026-01-20", "volume": 1000},
+   {"close": "9.5", "high": "10", "low": "9.0", "open": "9.5", "price_date": "2026-01-21", "volume": 1000}
+  ],
+  "k": 2
+ },
+ "output": {"highs": [{"date": "2026-01-08", "index": 3, "price": "15"}, {"date": "2026-01-16", "index": 9, "price": "14"}], "lows": [{"date": "2026-01-13", "index": 6, "price": "9.0"}]},
+ "source": "investment_assistant.analysis.swings.swing_points"
+}

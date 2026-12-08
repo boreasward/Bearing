@@ -1,0 +1,83 @@
+{
+ "case": "tally.success",
+ "input": {
+  "detail": {"scope": "daily", "trigger": "scheduled"},
+  "family": "bars",
+  "run_id": "v3-20261205010000-0000abcd",
+  "scope": "daily",
+  "steps": [
+   {
+    "attempts": [{"elapsed_ms": 5, "kind": null, "n": 1, "status": 200}],
+    "elapsed_ms": 12,
+    "fallback": {"reason": null, "tried": false},
+    "latest": "2026-12-04",
+    "op": "ok",
+    "rows": 3,
+    "source_used": "yfinance",
+    "target": "SPY"
+   },
+   {
+    "attempts": [{"elapsed_ms": 5, "kind": null, "n": 1, "status": 200}],
+    "elapsed_ms": 12,
+    "fallback": {"reason": null, "tried": false},
+    "latest": "2026-12-04",
+    "op": "ok",
+    "rows": 3,
+    "source_used": "yfinance",
+    "target": "AAPL"
+   }
+  ],
+  "targets": ["SPY", "AAPL"]
+ },
+ "output": {
+  "detail": {
+   "policy": "fetch-1",
+   "scope": "daily",
+   "source_counts": {"yfinance": 2},
+   "source_counts_complete": true,
+   "targets": [
+    {
+     "attempts": 1,
+     "elapsed_ms": 12,
+     "error_kind": null,
+     "fallback": {"reason": null, "tried": false},
+     "http_status": 200,
+     "latest": "2026-12-04",
+     "ok": true,
+     "reason": null,
+     "rows": 3,
+     "source_used": "yfinance",
+     "target": "AAPL"
+    },
+    {
+     "attempts": 1,
+     "elapsed_ms": 12,
+     "error_kind": null,
+     "fallback": {"reason": null, "tried": false},
+     "http_status": 200,
+     "latest": "2026-12-04",
+     "ok": true,
+     "reason": null,
+     "rows": 3,
+     "source_used": "yfinance",
+     "target": "SPY"
+    }
+   ],
+   "trigger": "scheduled"
+  },
+  "failures": [],
+  "family": "bars",
+  "finished_at": "2026-12-05T01:02:03.450000+00:00",
+  "job": "v3",
+  "ok_count": 2,
+  "run_id": "v3-20261205010000-0000abcd",
+  "scope": "daily",
+  "session": "2026-12-04",
+  "started_at": "2026-12-05T01:00:00+00:00",
+  "status": "success",
+  "target_count": 2,
+  "ticker": null,
+  "trigger": "scheduled"
+ },
+ "source": "investment_assistant.data.tally.Tally.row"
+}

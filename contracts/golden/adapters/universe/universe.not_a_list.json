@@ -1,0 +1,6 @@
+{
+ "case": "universe.not_a_list",
+ "input": {"file": {"as_of": "2026-10-22", "name": "nasdaq100", "note": "x", "source": "wiki", "tickers": "AAPL"}},
+ "output": {"error": "universe file <path>: tickers must be a non-empty list"},
+ "source": "investment_assistant.data.adapters.universe.load"
+}

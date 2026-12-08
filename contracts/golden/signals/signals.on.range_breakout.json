@@ -1,0 +1,38 @@
+{
+ "case": "signals.on.range_breakout",
+ "input": {
+  "bars": [
+   {"close": "100.0000", "high": "100.5000", "low": "99.5000", "open": "100.0000", "price_date": "2026-01-05", "volume": 1000},
+   {"close": "100.0000", "high": "100.5000", "low": "99.5000", "open": "100.0000", "price_date": "2026-01-06", "volume": 1000},
+   {"close": "100.0000", "high": "100.5000", "low": "99.5000", "open": "100.0000", "price_date": "2026-01-07", "volume": 1000},
+   {"close": "100.0000", "high": "100.5000", "low": "99.5000", "open": "100.0000", "price_date": "2026-01-08", "volume": 1000},
+   {"close": "100.0000", "high": "100.5000", "low": "99.5000", "open": "100.0000", "price_date": "2026-01-09", "volume": 1000},
+   {"close": "100.0000", "high": "100.5000", "low": "99.5000", "open": "100.0000", "price_date": "2026-01-12", "volume": 1000},
+   {"close": "100.1786", "high": "100.6786", "low": "99.6786", "open": "100.1786", "price_date": "2026-01-13", "volume": 1000},
+   {"close": "100.3571", "high": "100.8571", "low": "99.8571", "open": "100.3571", "price_date": "2026-01-14", "volume": 1000},
+   {"close": "100.5357", "high": "101.0357", "low": "100.0357", "open": "100.5357", "price_date": "2026-01-15", "volume": 1000},
+   {"close": "100.7143", "high": "101.2143", "low": "100.2143", "open": "100.7143", "price_date": "2026-01-16", "volume": 1000},
+   {"close": "100.8929", "high": "101.3929", "low": "100.3929", "open": "100.8929", "price_date": "2026-01-19", "volume": 1000},
+   {"close": "101.0714", "high": "101.5714", "low": "100.5714", "open": "101.0714", "price_date": "2026-01-20", "volume": 1000},
+   {"close": "101.2500", "high": "101.7500", "low": "100.7500", "open": "101.2500", "price_date": "2026-01-21", "volume": 1000},
+   {"close": "101.4286", "high": "101.9286", "low": "100.9286", "open": "101.4286", "price_date": "2026-01-22", "volume": 1000},
+   {"close": "101.6071", "high": "102.1071", "low": "101.1071", "open": "101.6071", "price_date": "2026-01-23", "volume": 1000},
+   {"close": "101.7857", "high": "102.2857", "low": "101.2857", "open": "101.7857", "price_date": "2026-01-26", "volume": 1000},
+   {"close": "101.9643", "high": "102.4643", "low": "101.4643", "open": "101.9643", "price_date": "2026-01-27", "volume": 1000},
+   {"close": "102.1429", "high": "102.6429", "low": "101.6429", "open": "102.1429", "price_date": "2026-01-28", "volume": 1000},
+   {"close": "102.3214", "high": "102.8214", "low": "101.8214", "open": "102.3214", "price_date": "2026-01-29", "volume": 1000},
+   {"close": "102.5", "high": "103.0", "low": "102.0", "open": "102.5", "price_date": "2026-01-30", "volume": 1000},
+   {"close": "106", "high": "106.5", "low": "105.5", "open": "106", "price_date": "2026-02-02", "volume": 2000}
+  ],
+  "overrides": {},
+  "repeat_since": null
+ },
+ "output": [
+  {
+   "facts": {"atr": "1.0000", "close": "106", "range_atr": "3.5", "range_high": "103.0", "range_low": "99.5000", "range_middle": "101.2500", "stop_basis": "middle", "volume_ratio": "1.904761904761904761904761905"},
+   "kind": "range_breakout",
+   "stop": "101.00"
+  }
+ ],
+ "source": "investment_assistant.analysis.signals.signals_on"
+}

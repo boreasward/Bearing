@@ -1,0 +1,19 @@
+{
+ "case": "sec_filings.bad_accession",
+ "input": {
+  "end": "2026-11-20",
+  "now": "2026-11-20T23:30:00+00:00",
+  "responses": {
+   "https://data.sec.gov/submissions/CIK0000002000.json": {
+    "body": "{\"filings\": {\"files\": [], \"recent\": {\"form\": [\"10-Q\"], \"filingDate\": [\"2026-11-05\"], \"accessionNumber\": [\"x\"], \"primaryDocument\": [\"doc3.htm\"], \"acceptanceDateTime\": [\"\"], \"items\": [\"\"]}}}",
+    "status": 200
+   },
+   "https://www.sec.gov/files/company_tickers.json": {"body": "{\"0\": {\"cik_str\": 2000, \"ticker\": \"SNDK\", \"title\": \"Sandisk\"}, \"1\": {\"cik_str\": 3000, \"ticker\": \"TSLA\", \"title\": \"Tesla\"}}", "status": 200}
+  },
+  "start": "2025-09-27",
+  "ticker": "SNDK",
+  "user_agent": true
+ },
+ "output": {"attempts": 2, "error": "SEC accession/主文文件名无效", "kind": "parse", "status": null, "target": null},
+ "source": "investment_assistant.data.adapters.sec_listing"
+}

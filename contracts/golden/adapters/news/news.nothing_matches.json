@@ -1,0 +1,6 @@
+{
+ "case": "news.nothing_matches",
+ "input": {"now": "2026-11-20T23:30:00+00:00", "raw": [{"link": "https://example.com/a", "providerPublishTime": 1795176000, "publisher": "Wire", "relatedTickers": ["MU"], "title": "Headline"}], "ticker": "SNDK"},
+ "output": {"latest": null, "rows": [], "stored": []},
+ "source": "investment_assistant.data.adapters.news.normalize_yfinance"
+}

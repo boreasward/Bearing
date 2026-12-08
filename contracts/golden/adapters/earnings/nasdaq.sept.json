@@ -1,0 +1,6 @@
+{
+ "case": "nasdaq.sept",
+ "input": {"body": "{\"data\": {\"announcement\": \"expected Sep 3, 2027\"}, \"message\": null, \"status\": {\"rCode\": 200}}", "status": 200, "today": "2026-11-01"},
+ "output": {"earnings_date": "2027-09-03", "status": "known"},
+ "source": "investment_assistant.data.sources.nasdaq.fetch_earnings_date"
+}

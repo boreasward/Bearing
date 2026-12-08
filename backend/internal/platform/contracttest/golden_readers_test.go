@@ -13,6 +13,10 @@ import (
 	"testing"
 )
 
+// executionModules are the golden directories written one file per function (scripts/contracts/export_golden_execution.py)
+// and read with Cases. The analysis directories are one file per case and are read through internal/platform/golden.
+var executionModules = []string{"account", "basis", "plan", "retrospect", "targets"}
+
 // unreadGolden lists, sorted, the files under <root>/contracts/golden that no test reads. Every package is tested in its
 // own process, so what was read cannot be collected while running: the Go sources are searched instead for
 // contracttest.Cases(t, "<module>", "<function>") with literal names inside a Test function.
@@ -44,7 +48,11 @@ func unreadGolden(t testing.TB, root string) []string {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if name = filepath.ToSlash(name); !read[name] {
+		name = filepath.ToSlash(name)
+		if module, _, _ := strings.Cut(name, "/"); !slices.Contains(executionModules, module) {
+			return // read through platform/golden in its own layout (phase 3); see scripts/contracts/export_golden.py
+		}
+		if !read[name] {
 			unread = append(unread, name)
 		}
 	})

@@ -1,0 +1,23 @@
+{
+ "case": "sec_filings.no_user_agent",
+ "input": {
+  "end": "2026-11-20",
+  "now": "2026-11-20T23:30:00+00:00",
+  "responses": {
+   "https://data.sec.gov/submissions/CIK0000002000-submissions-001.json": {
+    "body": "{\"form\": [\"10-Q\"], \"filingDate\": [\"2025-11-06\"], \"accessionNumber\": [\"0000002000-26-000007\"], \"primaryDocument\": [\"doc7.htm\"], \"acceptanceDateTime\": [\"2025-11-06T21:00:00.000Z\"], \"items\": [\"\"]}",
+    "status": 200
+   },
+   "https://data.sec.gov/submissions/CIK0000002000.json": {
+    "body": "{\"filings\": {\"recent\": {\"form\": [\"8-K\", \"4\", \"10-Q\", \"10-K\", \"8-K\", \"8-K\", \"10-Q\"], \"filingDate\": [\"2026-11-19\", \"2026-11-18\", \"2026-11-05\", \"2026-09-01\", \"2026-11-20\", \"2025-01-01\", \"2026-11-05\"], \"accessionNumber\": [\"0000002000-26-000001\", \"0000002000-26-000002\", \"0000002000-26-000003\", \"0000002000-26-000004\", \"0000002000-26-000005\", \"0000002000-26-000006\", \"0000002000-26-000003\"], \"primaryDocument\": [\"doc1.htm\", \"doc2.htm\", \"doc3.htm\", \"doc4.htm\", \"doc5.htm\", \"doc6.htm\", \"doc3.htm\"], \"acceptanceDateTime\": [\"2026-11-19T21:05:09.000Z\", \"2026-11-18T20:00:00.000Z\", \"2026-11-05T21:00:00Z\", \"not a time\", \"2026-11-21T00:30:00.000Z\", \"\", \"2026-11-05T21:00:00Z\"], \"items\": [\"2.02,9.01\", \"\", \"\", null, \" 5.02 , \", \"\", \"\"]}, \"files\": [{\"name\": \"CIK0000002000-submissions-001.json\", \"filingFrom\": \"2024-01-01\", \"filingTo\": \"2025-12-31\"}, {\"name\": \"CIK0000002000-submissions-002.json\", \"filingFrom\": \"2010-01-01\", \"filingTo\": \"2023-12-31\"}]}}",
+    "status": 200
+   },
+   "https://www.sec.gov/files/company_tickers.json": {"body": "{\"0\": {\"cik_str\": 2000, \"ticker\": \"SNDK\", \"title\": \"Sandisk\"}, \"1\": {\"cik_str\": 3000, \"ticker\": \"TSLA\", \"title\": \"Tesla\"}}", "status": 200}
+  },
+  "start": "2025-09-27",
+  "ticker": "SNDK",
+  "user_agent": false
+ },
+ "output": {"attempts": 1, "error": "SEC JSON 无效: https://www.sec.gov/files/company_tickers.json", "kind": "parse", "status": null, "target": "sec:company_tickers"},
+ "source": "investment_assistant.data.adapters.sec_listing"
+}

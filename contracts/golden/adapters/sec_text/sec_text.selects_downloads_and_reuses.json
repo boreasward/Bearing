@@ -1,0 +1,113 @@
+{
+ "case": "sec_text.selects_downloads_and_reuses",
+ "input": {
+  "calls": 2,
+  "files": {},
+  "indexed": {},
+  "monitor": null,
+  "now": "2026-11-20T23:30:00+00:00",
+  "prior": {},
+  "responses": {
+   "https://data.sec.gov/submissions/CIK0000002000.json": {
+    "body": "{\"filings\": {\"files\": [], \"recent\": {\"form\": [\"8-K\", \"8-K\", \"8-K\", \"10-Q\", \"10-Q\", \"10-Q\", \"10-K\", \"10-K\"], \"filingDate\": [\"2026-11-20\", \"2026-11-19\", \"2026-11-18\", \"2026-11-05\", \"2026-08-06\", \"2026-05-07\", \"2026-02-20\", \"2025-10-01\"], \"accessionNumber\": [\"0000002000-26-000008\", \"0000002000-26-000001\", \"0000002000-26-000007\", \"0000002000-26-000002\", \"0000002000-26-000003\", \"0000002000-26-000004\", \"0000002000-26-000005\", \"0000002000-26-000006\"], \"primaryDocument\": [\"doc8.htm\", \"release.htm\", \"doc7.htm\", \"doc2.htm\", \"doc3.htm\", \"doc4.htm\", \"doc5.htm\", \"doc6.htm\"], \"acceptanceDateTime\": [\"2026-11-21T02:00:00.000Z\", \"2026-11-19T21:05:09.000Z\", \"2026-11-18T21:00:00.000Z\", \"2026-11-05T21:00:00.000Z\", \"2026-08-06T21:00:00.000Z\", \"\", \"\", \"\"], \"items\": [\"2.02\", \"2.02,9.01\", \"5.02\", \"\", \"\", \"\", \"\", \"\"]}}}",
+    "status": 200
+   },
+   "https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/0000002000-26-000001-index.html": {
+    "body": "<html><body><table class=\"tableFile\" summary=\"Document Format Files\"><tr><th>Seq</th><th>Description</th><th>Document</th><th>Type</th></tr><tr><td>1</td><td>x</td><td><a href=\"/ix?doc=/Archives/edgar/data/2000/000000200026000001/release.htm\">/ix?doc=/Archives/edgar/data/2000/000000200026000001/release.htm</a></td><td>8-K</td></tr><tr><td>2</td><td>x</td><td><a href=\"/ix?doc=/Archives/edgar/data/2000/000000200026000001/ex991.htm\">/ix?doc=/Archives/edgar/data/2000/000000200026000001/ex991.htm</a></td><td>EX-99.1</td></tr><tr><td>3</td><td>x</td><td><a href=\"ex991.htm\">ex991.htm</a></td><td>EX-99.1</td></tr></table></body></html>",
+    "status": 200
+   },
+   "https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/ex991.htm": {"body": "<html><body>exhibit</body></html>", "status": 200},
+   "https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/release.htm": {"body": "<html><body>Item 2.02 results</body></html>", "status": 200},
+   "https://www.sec.gov/Archives/edgar/data/2000/000000200026000002/doc2.htm": {"body": "<html><body>Item 2.02 results</body></html>", "status": 200},
+   "https://www.sec.gov/files/company_tickers.json": {"body": "{\"0\": {\"cik_str\": 2000, \"ticker\": \"SNDK\", \"title\": \"Sandisk\"}, \"1\": {\"cik_str\": 3000, \"ticker\": \"TSLA\", \"title\": \"Tesla\"}}", "status": 200}
+  },
+  "session": "2026-11-20",
+  "ticker": "SNDK",
+  "user_agent": true
+ },
+ "output": {
+  "budget": "{\"attempted\": [\"0000002000-26-000001:release.htm\", \"0000002000-26-000001:ex991.htm\", \"0000002000-26-000002:doc2.htm\"], \"timeout\": false}",
+  "calls": [
+   {
+    "attempts": 6,
+    "requested": 6,
+    "rows": [
+     {
+      "accepted_at": "2026-11-19T21:05:09+00:00",
+      "accession_number": "0000002000-26-000001",
+      "attachments": ["SNDK/8-K/0000002000-26-000001-ex991.htm"],
+      "document_urls": {
+       "SNDK/8-K/0000002000-26-000001-ex991.htm": "https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/ex991.htm",
+       "SNDK/8-K/0000002000-26-000001-release.htm": "https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/release.htm"
+      },
+      "downloaded": true,
+      "downloaded_documents": 2,
+      "edgar_url": "https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/release.htm",
+      "filing_date": "2026-11-19",
+      "form": "8-K",
+      "items": ["2.02", "9.01"],
+      "path": "SNDK/8-K/0000002000-26-000001-release.htm",
+      "primary_document": "release.htm",
+      "ticker": "SNDK"
+     },
+     {
+      "accepted_at": "2026-11-05T21:00:00+00:00",
+      "accession_number": "0000002000-26-000002",
+      "attachments": [],
+      "document_urls": {"SNDK/10-Q/0000002000-26-000002-doc2.htm": "https://www.sec.gov/Archives/edgar/data/2000/000000200026000002/doc2.htm"},
+      "downloaded": true,
+      "downloaded_documents": 1,
+      "edgar_url": "https://www.sec.gov/Archives/edgar/data/2000/000000200026000002/doc2.htm",
+      "filing_date": "2026-11-05",
+      "form": "10-Q",
+      "items": [],
+      "path": "SNDK/10-Q/0000002000-26-000002-doc2.htm",
+      "primary_document": "doc2.htm",
+      "ticker": "SNDK"
+     }
+    ]
+   },
+   {
+    "attempts": 3,
+    "requested": 3,
+    "rows": [
+     {
+      "accepted_at": "2026-11-19T21:05:09+00:00",
+      "accession_number": "0000002000-26-000001",
+      "attachments": ["SNDK/8-K/0000002000-26-000001-ex991.htm"],
+      "document_urls": {
+       "SNDK/8-K/0000002000-26-000001-ex991.htm": "https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/ex991.htm",
+       "SNDK/8-K/0000002000-26-000001-release.htm": "https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/release.htm"
+      },
+      "downloaded": false,
+      "downloaded_documents": 0,
+      "edgar_url": "https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/release.htm",
+      "filing_date": "2026-11-19",
+      "form": "8-K",
+      "items": ["2.02", "9.01"],
+      "path": "SNDK/8-K/0000002000-26-000001-release.htm",
+      "primary_document": "release.htm",
+      "ticker": "SNDK"
+     },
+     {
+      "accepted_at": "2026-11-05T21:00:00+00:00",
+      "accession_number": "0000002000-26-000002",
+      "attachments": [],
+      "document_urls": {"SNDK/10-Q/0000002000-26-000002-doc2.htm": "https://www.sec.gov/Archives/edgar/data/2000/000000200026000002/doc2.htm"},
+      "downloaded": false,
+      "downloaded_documents": 0,
+      "edgar_url": "https://www.sec.gov/Archives/edgar/data/2000/000000200026000002/doc2.htm",
+      "filing_date": "2026-11-05",
+      "form": "10-Q",
+      "items": [],
+      "path": "SNDK/10-Q/0000002000-26-000002-doc2.htm",
+      "primary_document": "doc2.htm",
+      "ticker": "SNDK"
+     }
+    ]
+   }
+  ],
+  "saved": ["SNDK/10-Q/0000002000-26-000002-doc2.htm", "SNDK/8-K/0000002000-26-000001-ex991.htm", "SNDK/8-K/0000002000-26-000001-release.htm"]
+ },
+ "source": "investment_assistant.data.adapters.sec_text"
+}

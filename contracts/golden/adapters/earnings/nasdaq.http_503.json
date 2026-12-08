@@ -1,0 +1,6 @@
+{
+ "case": "nasdaq.http_503",
+ "input": {"body": "down", "status": 503, "today": "2026-11-01"},
+ "output": {"error": "Nasdaq HTTP 503", "kind": "http_5xx", "status": 503},
+ "source": "investment_assistant.data.sources.nasdaq.fetch_earnings_date"
+}

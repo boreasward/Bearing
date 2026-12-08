@@ -1,0 +1,70 @@
+{
+ "case": "tally.last_record_wins",
+ "input": {
+  "detail": {},
+  "family": "news",
+  "run_id": "v3-20261205010000-0000abcd",
+  "scope": "daily",
+  "steps": [
+   {
+    "attempts": [{"elapsed_ms": 5, "kind": "http_5xx", "n": 1, "status": 503}, {"elapsed_ms": 5, "kind": "http_5xx", "n": 2, "status": 503}, {"elapsed_ms": 5, "kind": "http_5xx", "n": 3, "status": 503}],
+    "elapsed_ms": 10050,
+    "fallback": {"reason": null, "tried": false},
+    "kind": "http_5xx",
+    "message": "HTTP 503 (3 attempts)",
+    "op": "error",
+    "rows": 0,
+    "source_used": null,
+    "status": 503,
+    "target": "AAPL"
+   },
+   {
+    "attempts": [{"elapsed_ms": 5, "kind": null, "n": 1, "status": 200}],
+    "elapsed_ms": 12,
+    "fallback": {"reason": null, "tried": false},
+    "latest": "2026-12-04T21:00:00+00:00",
+    "op": "ok",
+    "rows": 3,
+    "source_used": "yfinance",
+    "target": "AAPL"
+   }
+  ],
+  "targets": ["AAPL"]
+ },
+ "output": {
+  "detail": {
+   "policy": "fetch-1",
+   "source_counts": {"yfinance": 1},
+   "source_counts_complete": true,
+   "targets": [
+    {
+     "attempts": 1,
+     "elapsed_ms": 12,
+     "error_kind": null,
+     "fallback": {"reason": null, "tried": false},
+     "http_status": 200,
+     "latest": "2026-12-04T21:00:00+00:00",
+     "ok": true,
+     "reason": null,
+     "rows": 3,
+     "source_used": "yfinance",
+     "target": "AAPL"
+    }
+   ]
+  },
+  "failures": [],
+  "family": "news",
+  "finished_at": "2026-12-05T01:02:03.450000+00:00",
+  "job": "v3",
+  "ok_count": 1,
+  "run_id": "v3-20261205010000-0000abcd",
+  "scope": "daily",
+  "session": "2026-12-04",
+  "started_at": "2026-12-05T01:00:00+00:00",
+  "status": "success",
+  "target_count": 1,
+  "ticker": null,
+  "trigger": "scheduled"
+ },
+ "source": "investment_assistant.data.tally.Tally.row"
+}

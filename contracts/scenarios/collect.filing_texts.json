@@ -1,0 +1,216 @@
+{
+ "case": "collect.filing_texts",
+ "input": {
+  "dumps": {
+   "filings": "SELECT (to_jsonb(t) - '{id,created_at}'::text[])::text FROM filings t ORDER BY accession_number, primary_document",
+   "us_research_observations": "SELECT (to_jsonb(t) - 'id')::text FROM us_research_observations t ORDER BY t.security_id, t.dataset, t.natural_key, t.id"
+  },
+  "ticker": "SNDK",
+  "writes": [
+   {
+    "now": "2026-11-20T23:30:00+00:00",
+    "rows": [
+     {
+      "accepted_at": "2026-11-19T21:05:09+00:00",
+      "accession_number": "0000002000-26-000001",
+      "analysis": {
+       "facts": [],
+       "form": "8-K",
+       "note": "first",
+       "sources": [
+        {
+         "path": "/fixture/filings/SNDK/0000002000-26-000001-doc.htm",
+         "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         "url": "https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/doc.htm"
+        }
+       ]
+      },
+      "downloaded": true,
+      "edgar_url": "https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/doc.htm",
+      "filing_date": "2026-11-19",
+      "form": "8-K",
+      "items": ["2.02"],
+      "path": "/fixture/filings/SNDK/0000002000-26-000001-doc.htm",
+      "primary_document": "doc.htm"
+     },
+     {
+      "accepted_at": null,
+      "accession_number": "0000002000-26-000002",
+      "analysis": {
+       "facts": [],
+       "form": "8-K",
+       "note": "first",
+       "sources": [
+        {
+         "path": "/fixture/filings/SNDK/0000002000-26-000002-doc.htm",
+         "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         "url": "https://www.sec.gov/Archives/edgar/data/2000/000000200026000002/doc.htm"
+        }
+       ]
+      },
+      "downloaded": true,
+      "edgar_url": "https://www.sec.gov/Archives/edgar/data/2000/000000200026000002/doc.htm",
+      "filing_date": "2026-11-19",
+      "form": "8-K",
+      "items": null,
+      "path": "/fixture/filings/SNDK/0000002000-26-000002-doc.htm",
+      "primary_document": "doc.htm"
+     }
+    ]
+   },
+   {
+    "now": "2026-11-21T23:30:00+00:00",
+    "rows": [
+     {
+      "accepted_at": "2026-11-19T21:05:09+00:00",
+      "accession_number": "0000002000-26-000001",
+      "analysis": {
+       "facts": [],
+       "form": "8-K",
+       "note": "first",
+       "sources": [
+        {
+         "path": "/fixture/filings/SNDK/0000002000-26-000001-doc.htm",
+         "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         "url": "https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/doc.htm"
+        }
+       ]
+      },
+      "downloaded": true,
+      "edgar_url": "https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/doc.htm",
+      "filing_date": "2026-11-19",
+      "form": "8-K",
+      "items": ["2.02"],
+      "path": "/fixture/filings/SNDK/0000002000-26-000001-doc.htm",
+      "primary_document": "doc.htm"
+     },
+     {
+      "accepted_at": null,
+      "accession_number": "0000002000-26-000002",
+      "analysis": {
+       "facts": [],
+       "form": "8-K",
+       "note": "first",
+       "sources": [
+        {
+         "path": "/fixture/filings/SNDK/0000002000-26-000002-doc.htm",
+         "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         "url": "https://www.sec.gov/Archives/edgar/data/2000/000000200026000002/doc.htm"
+        }
+       ]
+      },
+      "downloaded": true,
+      "edgar_url": "https://www.sec.gov/Archives/edgar/data/2000/000000200026000002/doc.htm",
+      "filing_date": "2026-11-19",
+      "form": "8-K",
+      "items": null,
+      "path": "/fixture/filings/SNDK/0000002000-26-000002-doc.htm",
+      "primary_document": "doc.htm"
+     }
+    ]
+   },
+   {
+    "now": "2026-11-22T23:30:00+00:00",
+    "rows": [
+     {
+      "accepted_at": "2026-11-19T21:05:09+00:00",
+      "accession_number": "0000002000-26-000001",
+      "analysis": {
+       "facts": [],
+       "form": "8-K",
+       "note": "revised",
+       "sources": [
+        {
+         "path": "/fixture/filings/SNDK/0000002000-26-000001-doc.htm",
+         "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         "url": "https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/doc.htm"
+        }
+       ]
+      },
+      "downloaded": false,
+      "edgar_url": "https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/doc.htm",
+      "filing_date": "2026-11-19",
+      "form": "8-K",
+      "items": ["2.02"],
+      "path": "/fixture/filings/SNDK/0000002000-26-000001-doc.htm",
+      "primary_document": "doc.htm"
+     },
+     {
+      "accepted_at": null,
+      "accession_number": "0000002000-26-000002",
+      "analysis": {
+       "facts": [],
+       "form": "8-K",
+       "note": "first",
+       "sources": [
+        {
+         "path": "/fixture/filings/SNDK/0000002000-26-000002-doc.htm",
+         "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+         "url": "https://www.sec.gov/Archives/edgar/data/2000/000000200026000002/doc.htm"
+        }
+       ]
+      },
+      "downloaded": false,
+      "edgar_url": "https://www.sec.gov/Archives/edgar/data/2000/000000200026000002/doc.htm",
+      "filing_date": "2026-11-19",
+      "form": "8-K",
+      "items": null,
+      "path": "/fixture/filings/SNDK/0000002000-26-000002-doc.htm",
+      "primary_document": "doc.htm"
+     }
+    ]
+   }
+  ]
+ },
+ "output": {
+  "writes": [
+   {
+    "downloaded_documents": 2,
+    "existing": 0,
+    "inserted": 2,
+    "tables": {
+     "filings": [
+      "{\"form\": \"8-K\", \"items\": [\"2.02\"], \"run_id\": null, \"ticker\": \"SNDK\", \"file_path\": \"/fixture/filings/SNDK/0000002000-26-000001-doc.htm\", \"accepted_at\": \"2026-11-19T21:05:09+00:00\", \"filing_date\": \"2026-11-19\", \"downloaded_at\": \"2026-11-20T23:30:00+00:00\", \"accession_number\": \"0000002000-26-000001\", \"primary_document\": \"doc.htm\"}",
+      "{\"form\": \"8-K\", \"items\": null, \"run_id\": null, \"ticker\": \"SNDK\", \"file_path\": \"/fixture/filings/SNDK/0000002000-26-000002-doc.htm\", \"accepted_at\": null, \"filing_date\": \"2026-11-19\", \"downloaded_at\": \"2026-11-20T23:30:00+00:00\", \"accession_number\": \"0000002000-26-000002\", \"primary_document\": \"doc.htm\"}"
+     ],
+     "us_research_observations": [
+      "{\"dataset\": \"filings\", \"payload\": {\"form\": \"8-K\", \"path\": \"/fixture/filings/SNDK/0000002000-26-000001-doc.htm\", \"ticker\": \"SNDK\", \"analysis\": {\"form\": \"8-K\", \"note\": \"first\", \"facts\": [], \"sources\": [{\"url\": \"https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/doc.htm\", \"path\": \"/fixture/filings/SNDK/0000002000-26-000001-doc.htm\", \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}]}, \"filing_id\": 1, \"snapshots\": [{\"source_url\": \"https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/doc.htm\", \"source_hash\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"snapshot_path\": \"/fixture/filings/SNDK/0000002000-26-000001-doc.htm\"}], \"source_url\": \"https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/doc.htm\", \"filing_date\": \"2026-11-19\", \"limitations\": [], \"accession_number\": \"0000002000-26-000001\"}, \"revision\": \"31fb325af96277510811c22d1bb6788f10005f0e0b8dcab64cf3d6d290cb6c7f\", \"source_url\": \"https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/doc.htm\", \"natural_key\": \"0000002000-26-000001\", \"security_id\": \"US:stock:SNDK\", \"source_hash\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"content_hash\": \"7fef8e19f0333f7c8e153c9930977924e03b5659967453faa01909ec828fbec5\", \"disclosed_at\": \"2026-11-19T21:05:09+00:00\", \"last_seen_at\": \"2026-11-20T23:30:00+00:00\", \"first_seen_at\": \"2026-11-20T23:30:00+00:00\"}",
+      "{\"dataset\": \"filings\", \"payload\": {\"form\": \"8-K\", \"path\": \"/fixture/filings/SNDK/0000002000-26-000002-doc.htm\", \"ticker\": \"SNDK\", \"analysis\": {\"form\": \"8-K\", \"note\": \"first\", \"facts\": [], \"sources\": [{\"url\": \"https://www.sec.gov/Archives/edgar/data/2000/000000200026000002/doc.htm\", \"path\": \"/fixture/filings/SNDK/0000002000-26-000002-doc.htm\", \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}]}, \"filing_id\": 2, \"snapshots\": [{\"source_url\": \"https://www.sec.gov/Archives/edgar/data/2000/000000200026000002/doc.htm\", \"source_hash\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"snapshot_path\": \"/fixture/filings/SNDK/0000002000-26-000002-doc.htm\"}], \"source_url\": \"https://www.sec.gov/Archives/edgar/data/2000/000000200026000002/doc.htm\", \"filing_date\": \"2026-11-19\", \"limitations\": [\"SEC接受时间未知；不以申报日推定披露时刻\"], \"accession_number\": \"0000002000-26-000002\"}, \"revision\": \"518123657e12eeb54f4ff53ce0b6b1c1d31a1b6f9fc575c4631114b6188546f4\", \"source_url\": \"https://www.sec.gov/Archives/edgar/data/2000/000000200026000002/doc.htm\", \"natural_key\": \"0000002000-26-000002\", \"security_id\": \"US:stock:SNDK\", \"source_hash\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"content_hash\": \"49c73e9ea314ed8e90d23e22fa9c720270c6cd531971970ff5c9b6bca9eb1764\", \"disclosed_at\": null, \"last_seen_at\": \"2026-11-20T23:30:00+00:00\", \"first_seen_at\": \"2026-11-20T23:30:00+00:00\"}"
+     ]
+    }
+   },
+   {
+    "downloaded_documents": 2,
+    "existing": 2,
+    "inserted": 0,
+    "tables": {
+     "filings": [
+      "{\"form\": \"8-K\", \"items\": [\"2.02\"], \"run_id\": null, \"ticker\": \"SNDK\", \"file_path\": \"/fixture/filings/SNDK/0000002000-26-000001-doc.htm\", \"accepted_at\": \"2026-11-19T21:05:09+00:00\", \"filing_date\": \"2026-11-19\", \"downloaded_at\": \"2026-11-20T23:30:00+00:00\", \"accession_number\": \"0000002000-26-000001\", \"primary_document\": \"doc.htm\"}",
+      "{\"form\": \"8-K\", \"items\": null, \"run_id\": null, \"ticker\": \"SNDK\", \"file_path\": \"/fixture/filings/SNDK/0000002000-26-000002-doc.htm\", \"accepted_at\": null, \"filing_date\": \"2026-11-19\", \"downloaded_at\": \"2026-11-20T23:30:00+00:00\", \"accession_number\": \"0000002000-26-000002\", \"primary_document\": \"doc.htm\"}"
+     ],
+     "us_research_observations": [
+      "{\"dataset\": \"filings\", \"payload\": {\"form\": \"8-K\", \"path\": \"/fixture/filings/SNDK/0000002000-26-000001-doc.htm\", \"ticker\": \"SNDK\", \"analysis\": {\"form\": \"8-K\", \"note\": \"first\", \"facts\": [], \"sources\": [{\"url\": \"https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/doc.htm\", \"path\": \"/fixture/filings/SNDK/0000002000-26-000001-doc.htm\", \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}]}, \"filing_id\": 1, \"snapshots\": [{\"source_url\": \"https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/doc.htm\", \"source_hash\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"snapshot_path\": \"/fixture/filings/SNDK/0000002000-26-000001-doc.htm\"}], \"source_url\": \"https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/doc.htm\", \"filing_date\": \"2026-11-19\", \"limitations\": [], \"accession_number\": \"0000002000-26-000001\"}, \"revision\": \"31fb325af96277510811c22d1bb6788f10005f0e0b8dcab64cf3d6d290cb6c7f\", \"source_url\": \"https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/doc.htm\", \"natural_key\": \"0000002000-26-000001\", \"security_id\": \"US:stock:SNDK\", \"source_hash\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"content_hash\": \"7fef8e19f0333f7c8e153c9930977924e03b5659967453faa01909ec828fbec5\", \"disclosed_at\": \"2026-11-19T21:05:09+00:00\", \"last_seen_at\": \"2026-11-21T23:30:00+00:00\", \"first_seen_at\": \"2026-11-20T23:30:00+00:00\"}",
+      "{\"dataset\": \"filings\", \"payload\": {\"form\": \"8-K\", \"path\": \"/fixture/filings/SNDK/0000002000-26-000002-doc.htm\", \"ticker\": \"SNDK\", \"analysis\": {\"form\": \"8-K\", \"note\": \"first\", \"facts\": [], \"sources\": [{\"url\": \"https://www.sec.gov/Archives/edgar/data/2000/000000200026000002/doc.htm\", \"path\": \"/fixture/filings/SNDK/0000002000-26-000002-doc.htm\", \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}]}, \"filing_id\": 2, \"snapshots\": [{\"source_url\": \"https://www.sec.gov/Archives/edgar/data/2000/000000200026000002/doc.htm\", \"source_hash\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"snapshot_path\": \"/fixture/filings/SNDK/0000002000-26-000002-doc.htm\"}], \"source_url\": \"https://www.sec.gov/Archives/edgar/data/2000/000000200026000002/doc.htm\", \"filing_date\": \"2026-11-19\", \"limitations\": [\"SEC接受时间未知；不以申报日推定披露时刻\"], \"accession_number\": \"0000002000-26-000002\"}, \"revision\": \"518123657e12eeb54f4ff53ce0b6b1c1d31a1b6f9fc575c4631114b6188546f4\", \"source_url\": \"https://www.sec.gov/Archives/edgar/data/2000/000000200026000002/doc.htm\", \"natural_key\": \"0000002000-26-000002\", \"security_id\": \"US:stock:SNDK\", \"source_hash\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"content_hash\": \"49c73e9ea314ed8e90d23e22fa9c720270c6cd531971970ff5c9b6bca9eb1764\", \"disclosed_at\": null, \"last_seen_at\": \"2026-11-21T23:30:00+00:00\", \"first_seen_at\": \"2026-11-20T23:30:00+00:00\"}"
+     ]
+    }
+   },
+   {
+    "downloaded_documents": 0,
+    "existing": 1,
+    "inserted": 1,
+    "tables": {
+     "filings": [
+      "{\"form\": \"8-K\", \"items\": [\"2.02\"], \"run_id\": null, \"ticker\": \"SNDK\", \"file_path\": \"/fixture/filings/SNDK/0000002000-26-000001-doc.htm\", \"accepted_at\": \"2026-11-19T21:05:09+00:00\", \"filing_date\": \"2026-11-19\", \"downloaded_at\": \"2026-11-20T23:30:00+00:00\", \"accession_number\": \"0000002000-26-000001\", \"primary_document\": \"doc.htm\"}",
+      "{\"form\": \"8-K\", \"items\": null, \"run_id\": null, \"ticker\": \"SNDK\", \"file_path\": \"/fixture/filings/SNDK/0000002000-26-000002-doc.htm\", \"accepted_at\": null, \"filing_date\": \"2026-11-19\", \"downloaded_at\": \"2026-11-20T23:30:00+00:00\", \"accession_number\": \"0000002000-26-000002\", \"primary_document\": \"doc.htm\"}"
+     ],
+     "us_research_observations": [
+      "{\"dataset\": \"filings\", \"payload\": {\"form\": \"8-K\", \"path\": \"/fixture/filings/SNDK/0000002000-26-000001-doc.htm\", \"ticker\": \"SNDK\", \"analysis\": {\"form\": \"8-K\", \"note\": \"first\", \"facts\": [], \"sources\": [{\"url\": \"https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/doc.htm\", \"path\": \"/fixture/filings/SNDK/0000002000-26-000001-doc.htm\", \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}]}, \"filing_id\": 1, \"snapshots\": [{\"source_url\": \"https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/doc.htm\", \"source_hash\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"snapshot_path\": \"/fixture/filings/SNDK/0000002000-26-000001-doc.htm\"}], \"source_url\": \"https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/doc.htm\", \"filing_date\": \"2026-11-19\", \"limitations\": [], \"accession_number\": \"0000002000-26-000001\"}, \"revision\": \"31fb325af96277510811c22d1bb6788f10005f0e0b8dcab64cf3d6d290cb6c7f\", \"source_url\": \"https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/doc.htm\", \"natural_key\": \"0000002000-26-000001\", \"security_id\": \"US:stock:SNDK\", \"source_hash\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"content_hash\": \"7fef8e19f0333f7c8e153c9930977924e03b5659967453faa01909ec828fbec5\", \"disclosed_at\": \"2026-11-19T21:05:09+00:00\", \"last_seen_at\": \"2026-11-21T23:30:00+00:00\", \"first_seen_at\": \"2026-11-20T23:30:00+00:00\"}",
+      "{\"dataset\": \"filings\", \"payload\": {\"form\": \"8-K\", \"path\": \"/fixture/filings/SNDK/0000002000-26-000001-doc.htm\", \"ticker\": \"SNDK\", \"analysis\": {\"form\": \"8-K\", \"note\": \"revised\", \"facts\": [], \"sources\": [{\"url\": \"https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/doc.htm\", \"path\": \"/fixture/filings/SNDK/0000002000-26-000001-doc.htm\", \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}]}, \"filing_id\": 1, \"snapshots\": [{\"source_url\": \"https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/doc.htm\", \"source_hash\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"snapshot_path\": \"/fixture/filings/SNDK/0000002000-26-000001-doc.htm\"}], \"source_url\": \"https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/doc.htm\", \"filing_date\": \"2026-11-19\", \"limitations\": [], \"accession_number\": \"0000002000-26-000001\"}, \"revision\": \"36ba976b98f888412ece551a1d21a0fc696e4e4eb7779b3344c697718bba15e9\", \"source_url\": \"https://www.sec.gov/Archives/edgar/data/2000/000000200026000001/doc.htm\", \"natural_key\": \"0000002000-26-000001\", \"security_id\": \"US:stock:SNDK\", \"source_hash\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"content_hash\": \"d4aba583998a983e2bcb143e3a6b367ef032e882f2db1b3e8f126e2ec25d09ec\", \"disclosed_at\": \"2026-11-19T21:05:09+00:00\", \"last_seen_at\": \"2026-11-22T23:30:00+00:00\", \"first_seen_at\": \"2026-11-22T23:30:00+00:00\"}",
+      "{\"dataset\": \"filings\", \"payload\": {\"form\": \"8-K\", \"path\": \"/fixture/filings/SNDK/0000002000-26-000002-doc.htm\", \"ticker\": \"SNDK\", \"analysis\": {\"form\": \"8-K\", \"note\": \"first\", \"facts\": [], \"sources\": [{\"url\": \"https://www.sec.gov/Archives/edgar/data/2000/000000200026000002/doc.htm\", \"path\": \"/fixture/filings/SNDK/0000002000-26-000002-doc.htm\", \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}]}, \"filing_id\": 2, \"snapshots\": [{\"source_url\": \"https://www.sec.gov/Archives/edgar/data/2000/000000200026000002/doc.htm\", \"source_hash\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"snapshot_path\": \"/fixture/filings/SNDK/0000002000-26-000002-doc.htm\"}], \"source_url\": \"https://www.sec.gov/Archives/edgar/data/2000/000000200026000002/doc.htm\", \"filing_date\": \"2026-11-19\", \"limitations\": [\"SEC接受时间未知；不以申报日推定披露时刻\"], \"accession_number\": \"0000002000-26-000002\"}, \"revision\": \"518123657e12eeb54f4ff53ce0b6b1c1d31a1b6f9fc575c4631114b6188546f4\", \"source_url\": \"https://www.sec.gov/Archives/edgar/data/2000/000000200026000002/doc.htm\", \"natural_key\": \"0000002000-26-000002\", \"security_id\": \"US:stock:SNDK\", \"source_hash\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"content_hash\": \"49c73e9ea314ed8e90d23e22fa9c720270c6cd531971970ff5c9b6bca9eb1764\", \"disclosed_at\": null, \"last_seen_at\": \"2026-11-22T23:30:00+00:00\", \"first_seen_at\": \"2026-11-20T23:30:00+00:00\"}"
+     ]
+    }
+   }
+  ]
+ },
+ "source": "scripts/contracts/export_scenario_cases.py"
+}

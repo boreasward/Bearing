@@ -139,3 +139,49 @@ func TestRejectsGoYfinanceOutsideYahoo(t *testing.T) {
 	rejects(t, RuleLibrary, external)
 	allows(t, pkg("internal/marketdata/datasource/yahoo", library, "github.com/wnjoon/go-yfinance/pkg/models"))
 }
+
+// through builds a package whose forbidden dependency arrives through an intermediate package: the direct import is
+// allowed and only the dependency list gives it away.
+func through(path, intermediate string, deps ...string) Package {
+	p := pkg(path, intermediate)
+	p.Deps = pkg(path, append([]string{intermediate}, deps...)...).Imports
+	return p
+}
+
+func TestRejectsTransitiveDatabaseDependency(t *testing.T) {
+	const datasource, domain = "internal/marketdata/datasource/sec", "internal/domain/rules"
+	for _, forbidden := range []string{"gorm.io/gorm", "database/sql", "github.com/jackc/pgx/v5/stdlib"} {
+		rejects(t, RuleDeps, through(datasource, "internal/platform/httpx", forbidden))
+		rejects(t, RuleDeps, through(domain, "internal/domain/calendar", forbidden))
+	}
+	// A platform package that reaches the database, or one that reaches another layer of the service.
+	rejects(t, RuleDeps, through(datasource, "internal/platform/httpx", "internal/platform/db"))
+	rejects(t, RuleDeps, through(datasource, "internal/platform/httpx", "internal/marketdata/model"))
+	// decimal implements sql's value interfaces; the driver package is not a database.
+	allows(t, through(domain, "github.com/shopspring/decimal", "database/sql/driver"))
+	allows(t, through(datasource, "internal/platform/httpx", "net/http", "database/sql/driver"))
+	// Other layers may reach the database.
+	allows(t, through("internal/marketdata/repository", "internal/platform/db", "gorm.io/gorm", "database/sql"))
+}
+
+func TestDatasourceImportsOnlyPlatformFromTheModule(t *testing.T) {
+	const datasource = "internal/marketdata/datasource/sec"
+	rejects(t, RuleLayer, pkg(datasource, "internal/domain/calendar"))
+	rejects(t, RuleLayer, pkg(datasource, "internal/marketdata/model"))
+	rejects(t, RuleLayer, pkg(datasource, "internal/platform/db/dbtest"))
+	allows(t, pkg(datasource, "internal/platform/httpx", "internal/platform/config", "net/http"))
+	allows(t, pkg("internal/marketdata/datasource/yahoo/yahooparity", "internal/marketdata/datasource/yahoo"))
+}
+
+func TestListReportsDependencies(t *testing.T) {
+	for _, p := range list(t) {
+		if p.ImportPath == Module+"/internal/marketdata/datasource/yahoo" {
+			if len(p.Deps) <= len(p.Imports) {
+				t.Fatalf("go list reported %d dependencies for %d imports: the transitive check would be empty",
+					len(p.Deps), len(p.Imports))
+			}
+			return
+		}
+	}
+	t.Fatal("go list did not report the Yahoo wrapper")
+}

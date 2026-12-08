@@ -1,0 +1,25 @@
+{
+ "case": "signals.on.too_short",
+ "input": {
+  "bars": [
+   {"close": "100", "high": "100.5", "low": "99.5", "open": "100", "price_date": "2026-01-05", "volume": 1000},
+   {"close": "101", "high": "101.5", "low": "100.5", "open": "101", "price_date": "2026-01-06", "volume": 1000},
+   {"close": "102", "high": "102.5", "low": "101.5", "open": "102", "price_date": "2026-01-07", "volume": 1000},
+   {"close": "103", "high": "103.5", "low": "102.5", "open": "103", "price_date": "2026-01-08", "volume": 1000},
+   {"close": "104", "high": "104.5", "low": "103.5", "open": "104", "price_date": "2026-01-09", "volume": 1000},
+   {"close": "105", "high": "105.5", "low": "104.5", "open": "105", "price_date": "2026-01-12", "volume": 1000},
+   {"close": "106", "high": "106.5", "low": "105.5", "open": "106", "price_date": "2026-01-13", "volume": 1000},
+   {"close": "107", "high": "107.5", "low": "106.5", "open": "107", "price_date": "2026-01-14", "volume": 1000},
+   {"close": "108", "high": "108.5", "low": "107.5", "open": "108", "price_date": "2026-01-15", "volume": 1000},
+   {"close": "109", "high": "109.5", "low": "108.5", "open": "109", "price_date": "2026-01-16", "volume": 1000},
+   {"close": "110", "high": "110.5", "low": "109.5", "open": "110", "price_date": "2026-01-19", "volume": 1000},
+   {"close": "111", "high": "111.5", "low": "110.5", "open": "111", "price_date": "2026-01-20", "volume": 1000},
+   {"close": "112", "high": "112.5", "low": "111.5", "open": "112", "price_date": "2026-01-21", "volume": 1000},
+   {"close": "113", "high": "113.5", "low": "112.5", "open": "113", "price_date": "2026-01-22", "volume": 1000}
+  ],
+  "overrides": {},
+  "repeat_since": null
+ },
+ "output": [],
+ "source": "investment_assistant.analysis.signals.signals_on"
+}

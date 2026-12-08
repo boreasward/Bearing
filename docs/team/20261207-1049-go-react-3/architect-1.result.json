@@ -1,0 +1,8 @@
+{
+  "status": "done",
+  "summary": "已写出第 3 期架构设计与 30 个任务（覆盖 AC-1 ~ AC-43）：先修第 0 期三处遗留，再按 httpx / 配置 / calendar → 金样与分析侧 domain（执行侧函数在 domain/backtest/execport 写临时副本）→ marketdata 仓储·采集编排·9 个适配器·内部接口 → research 仓储·事实任务·回测 → 采集对照与影子运行收尾分层推进，并标明并行关系。设计里更正了 PRD 的一处金样范围：screen.evaluate 已随 v2 删除，可重新导出的 snapshot 用例是 24 个而不是 26 个，需用户审批时确认。",
+  "outputs": [
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261207-1049-go-react-3/docs/team/20261207-1049-go-react-3/02-architecture.md",
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261207-1049-go-react-3/docs/team/20261207-1049-go-react-3/tasks.json"
+  ]
+}

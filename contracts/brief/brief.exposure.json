@@ -1,0 +1,24 @@
+{
+ "case": "brief.exposure",
+ "input": [
+  {"cap": "0.8", "equity": "100000", "market_value": "55000", "missing_close": false},
+  {"cap": "0.8", "equity": null, "market_value": "5", "missing_close": true},
+  {"cap": "0.8", "equity": "0", "market_value": "5", "missing_close": false},
+  {"cap": "0.8", "equity": "-1", "market_value": "5", "missing_close": false},
+  {"cap": "0.755", "equity": "12698", "market_value": "3300.55", "missing_close": true},
+  {"cap": "1", "equity": "1000", "market_value": "2000", "missing_close": false},
+  {"cap": "0.100", "equity": "3", "market_value": "1", "missing_close": false},
+  {"cap": "0.80", "equity": "100000", "market_value": "63250", "missing_close": false}
+ ],
+ "output": [
+  {"row": {"cap": "0.8", "incomplete": false, "pct": "0.5500", "room": "25000.00"}, "text": "仓位占比 55.0%（上限 80%），剩余额度 $25000.00"},
+  {"row": {"cap": "0.8", "incomplete": true, "pct": null, "room": null}, "text": "仓位占比 —（未提供账户资金）（有持仓缺日线，占比偏低）"},
+  {"row": {"cap": "0.8", "incomplete": false, "pct": null, "room": null}, "text": "仓位占比 —（未提供账户资金）"},
+  {"row": {"cap": "0.8", "incomplete": false, "pct": null, "room": null}, "text": "仓位占比 —（未提供账户资金）"},
+  {"row": {"cap": "0.755", "incomplete": true, "pct": "0.2599", "room": "6286.44"}, "text": "仓位占比 26.0%（上限 75.5%），剩余额度 $6286.44（有持仓缺日线，占比偏低）"},
+  {"row": {"cap": "1", "incomplete": false, "pct": "2.0000", "room": "0.00"}, "text": "仓位占比 200.0%（上限 100%），剩余额度 $0.00"},
+  {"row": {"cap": "0.100", "incomplete": false, "pct": "0.3333", "room": "0.00"}, "text": "仓位占比 33.3%（上限 10%），剩余额度 $0.00"},
+  {"row": {"cap": "0.80", "incomplete": false, "pct": "0.6325", "room": "16750.00"}, "text": "仓位占比 63.3%（上限 80%），剩余额度 $16750.00"}
+ ],
+ "source": "investment_assistant.facts.exposure.exposure"
+}

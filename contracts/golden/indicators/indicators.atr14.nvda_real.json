@@ -1,0 +1,39 @@
+{
+ "case": "indicators.atr14.nvda_real",
+ "input": {
+  "bars": [
+   {"adj_close": 216.743576, "close": 217.089996, "high": 219.619995, "id": 1, "low": 214.699997, "open": 218.100006, "price_date": "2026-10-19", "split_factor": 1.0, "volume": 98684700},
+   {"adj_close": 216.124573, "close": 216.470001, "high": 218.460007, "id": 2, "low": 212.770004, "open": 215.979996, "price_date": "2026-10-20", "split_factor": 1.0, "volume": 79609100},
+   {"adj_close": 221.615799, "close": 221.970001, "high": 222.190002, "id": 3, "low": 217.660004, "open": 220.960007, "price_date": "2026-10-21", "split_factor": 1.0, "volume": 87085700},
+   {"adj_close": 211.871368, "close": 212.210007, "high": 218.880005, "id": 4, "low": 211.259995, "open": 217.130005, "price_date": "2026-10-22", "split_factor": 1.0, "volume": 125407600},
+   {"adj_close": 210.623367, "close": 210.960007, "high": 213.850006, "id": 5, "low": 210.179993, "open": 210.990005, "price_date": "2026-10-23", "split_factor": 1.0, "volume": 80189800},
+   {"adj_close": 215.655319, "close": 216.0, "high": 217.75, "id": 6, "low": 212.610001, "open": 213.110001, "price_date": "2026-10-26", "split_factor": 1.0, "volume": 90829300},
+   {"adj_close": 217.592224, "close": 217.940002, "high": 219.190002, "id": 7, "low": 215.529999, "open": 218.309998, "price_date": "2026-10-27", "split_factor": 1.0, "volume": 84799700},
+   {"adj_close": 215.036316, "close": 215.380005, "high": 219.990005, "id": 8, "low": 214.470001, "open": 219.919998, "price_date": "2026-10-28", "split_factor": 1.0, "volume": 93030200},
+   {"adj_close": 213.319061, "close": 213.660004, "high": 215.330002, "id": 9, "low": 212.080002, "open": 214.360001, "price_date": "2026-10-29", "split_factor": 1.0, "volume": 77568100},
+   {"adj_close": 204.313446, "close": 204.639999, "high": 209.059998, "id": 10, "low": 200.919998, "open": 208.940002, "price_date": "2026-10-30", "split_factor": 1.0, "volume": 168386400},
+   {"adj_close": 201.737564, "close": 202.059998, "high": 209.979996, "id": 11, "low": 201.660004, "open": 207.529999, "price_date": "2026-11-02", "split_factor": 1.0, "volume": 119272200},
+   {"adj_close": 206.360184, "close": 206.690002, "high": 209.139999, "id": 12, "low": 205.929993, "open": 207.960007, "price_date": "2026-11-03", "split_factor": 1.0, "volume": 91943400},
+   {"adj_close": 199.810654, "close": 200.130005, "high": 206.789993, "id": 13, "low": 199.679993, "open": 203.5, "price_date": "2026-11-04", "split_factor": 1.0, "volume": 149033300},
+   {"adj_close": 181.310226, "close": 181.600006, "high": 196.25, "id": 14, "low": 181.460007, "open": 196.070007, "price_date": "2026-11-05", "split_factor": 1.0, "volume": 306127800},
+   {"adj_close": 186.342178, "close": 186.639999, "high": 194.899994, "id": 15, "low": 185.220001, "open": 191.100006, "price_date": "2026-11-06", "split_factor": 1.0, "volume": 180212300},
+   {"adj_close": 178.384888, "close": 178.669998, "high": 179.919998, "id": 16, "low": 170.240005, "open": 173.070007, "price_date": "2026-11-09", "split_factor": 1.0, "volume": 462719300},
+   {"adj_close": 168.620499, "close": 168.889999, "high": 174.690002, "id": 17, "low": 165.889999, "open": 173.970001, "price_date": "2026-11-10", "split_factor": 1.0, "volume": 429273200},
+   {"adj_close": 173.452774, "close": 173.729996, "high": 177.539993, "id": 18, "low": 170.770004, "open": 172.800003, "price_date": "2026-11-11", "split_factor": 1.0, "volume": 339214800},
+   {"adj_close": 165.924805, "close": 166.190002, "high": 167.139999, "id": 19, "low": 148.800003, "open": 151.009995, "price_date": "2026-11-12", "split_factor": 1.0, "volume": 747707600},
+   {"adj_close": 162.590134, "close": 162.850006, "high": 170.0, "id": 20, "low": 158.389999, "open": 169.910004, "price_date": "2026-11-13", "split_factor": 1.0, "volume": 365796600},
+   {"adj_close": 155.890839, "close": 156.139999, "high": 163.199997, "id": 21, "low": 155.009995, "open": 159.020004, "price_date": "2026-11-16", "split_factor": 1.0, "volume": 333822100},
+   {"adj_close": 155.211929, "close": 155.460007, "high": 158.190002, "id": 22, "low": 150.330002, "open": 156.899994, "price_date": "2026-11-17", "split_factor": 1.0, "volume": 406985100},
+   {"adj_close": 150.719116, "close": 150.960007, "high": 159.699997, "id": 23, "low": 150.399994, "open": 159.190002, "price_date": "2026-11-18", "split_factor": 1.0, "volume": 349791400},
+   {"adj_close": 145.747055, "close": 145.979996, "high": 158.130005, "id": 24, "low": 145.710007, "open": 152.919998, "price_date": "2026-11-19", "split_factor": 1.0, "volume": 322940100},
+   {"adj_close": 125.329689, "close": 125.529999, "high": 143.729996, "id": 25, "low": 124.5, "open": 143.520004, "price_date": "2026-11-20", "split_factor": 1.0, "volume": 633418400},
+   {"adj_close": 164.786621, "close": 165.050003, "high": 171.5, "id": 26, "low": 156.929993, "open": 167.039993, "price_date": "2026-11-23", "split_factor": 1.0, "volume": 782593300},
+   {"adj_close": 155.132065, "close": 155.380005, "high": 159.919998, "id": 27, "low": 150.5, "open": 159.100006, "price_date": "2026-11-24", "split_factor": 1.0, "volume": 386223600},
+   {"adj_close": 149.061752, "close": 149.300003, "high": 150.369995, "id": 28, "low": 141.169998, "open": 144.059998, "price_date": "2026-11-25", "split_factor": 1.0, "volume": 366571900},
+   {"adj_close": 150.249863, "close": 150.490005, "high": 151.979996, "id": 29, "low": 145.389999, "open": 151.899994, "price_date": "2026-11-27", "split_factor": 1.0, "volume": 185759600},
+   {"adj_close": 152.30658, "close": 152.550003, "high": 153.470001, "id": 30, "low": 146.880005, "open": 147.320007, "price_date": "2026-11-30", "split_factor": 1.0, "volume": 282858200}
+  ]
+ },
+ "output": "14.65214214285714285714285714",
+ "source": "investment_assistant.derivation.indicators.price.atr14"
+}

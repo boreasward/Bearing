@@ -1,0 +1,1 @@
+{"case": "calendar.all_past", "input": {"dates": ["2026-08-01"], "today": "2026-11-01"}, "output": {"earnings_date": null, "status": "unknown"}, "source": "investment_assistant.data.adapters.earnings.fetch_next"}

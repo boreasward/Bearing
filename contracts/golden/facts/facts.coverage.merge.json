@@ -1,0 +1,53 @@
+{
+ "case": "facts.coverage.merge",
+ "input": {
+  "rows": [
+   {
+    "detail": {"reason": null},
+    "failures": [
+     {"reason": "timeout", "target": "AAPL"},
+     {"reason": "timeout", "target": "MSFT"},
+     {"reason": "timeout", "target": "NVDA"},
+     {"reason": "timeout", "target": "TSLA"},
+     {"reason": "timeout", "target": "AMD"},
+     {"reason": "timeout", "target": "INTC"},
+     {"reason": "timeout", "target": "AMZN"},
+     {"reason": "timeout", "target": "XLE"}
+    ],
+    "family": "bars",
+    "ok_count": 122,
+    "status": "success",
+    "target_count": 130
+   },
+   {"detail": {"reason": null}, "failures": [], "family": "bars", "ok_count": 8, "status": "success", "target_count": 8},
+   {"detail": {"reason": null}, "failures": [{"reason": "timeout", "target": "NVDA"}], "family": "news", "ok_count": 1, "status": "success", "target_count": 3},
+   {"detail": {"reason": null}, "failures": [{"reason": "again", "target": "NVDA"}], "family": "news", "ok_count": 0, "status": "success", "target_count": 1}
+  ],
+  "session": null
+ },
+ "output": {
+  "coverage": {
+   "families": {
+    "bars": {
+     "missing": [
+      {"reason": "timeout", "target": "AAPL"},
+      {"reason": "timeout", "target": "AMD"},
+      {"reason": "timeout", "target": "AMZN"},
+      {"reason": "timeout", "target": "INTC"},
+      {"reason": "timeout", "target": "MSFT"},
+      {"reason": "timeout", "target": "NVDA"},
+      {"reason": "timeout", "target": "TSLA"},
+      {"reason": "timeout", "target": "XLE"}
+     ],
+     "ok": 130,
+     "skipped": null,
+     "total": 138
+    },
+    "news": {"missing": [{"reason": "timeout", "target": "NVDA"}], "ok": 1, "skipped": null, "total": 4}
+   },
+   "missing_bars": ["AAPL", "AMD", "AMZN", "INTC", "MSFT", "NVDA", "TSLA", "XLE"]
+  },
+  "lines": ["日线：130/138，缺 AAPL、AMD、AMZN、INTC、MSFT、NVDA、TSLA、XLE", "资讯：1/4，缺 NVDA"]
+ },
+ "source": "investment_assistant.facts.coverage.coverage"
+}

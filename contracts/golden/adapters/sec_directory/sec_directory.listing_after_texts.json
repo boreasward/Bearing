@@ -1,0 +1,28 @@
+{
+ "case": "sec_directory.listing_after_texts",
+ "input": {
+  "now": "2026-11-20T23:30:00+00:00",
+  "responses": {
+   "https://data.sec.gov/submissions/CIK0000002000.json": {
+    "body": "{\"filings\": {\"files\": [], \"recent\": {\"form\": [\"10-Q\"], \"filingDate\": [\"2026-11-05\"], \"accessionNumber\": [\"0000002000-26-000002\"], \"primaryDocument\": [\"doc2.htm\"], \"acceptanceDateTime\": [\"\"], \"items\": [\"\"]}}}",
+    "status": 200
+   },
+   "https://data.sec.gov/submissions/CIK0000003000.json": {"body": "{\"filings\": {\"files\": [], \"recent\": {\"form\": [], \"filingDate\": [], \"accessionNumber\": [], \"primaryDocument\": [], \"acceptanceDateTime\": [], \"items\": []}}}", "status": 200},
+   "https://www.sec.gov/Archives/edgar/data/2000/000000200026000002/doc2.htm": {"body": "<html><body>quarter</body></html>", "status": 200},
+   "https://www.sec.gov/files/company_tickers.json": {"body": "{\"0\": {\"cik_str\": 2000, \"ticker\": \"SNDK\", \"title\": \"Sandisk\"}, \"1\": {\"cik_str\": 3000, \"ticker\": \"TSLA\", \"title\": \"Tesla\"}}", "status": 200}
+  },
+  "session": "2026-11-20",
+  "steps": [{"family": "sec_text", "ticker": "SNDK"}, {"family": "sec_text", "ticker": "TSLA"}, {"family": "sec_filings", "ticker": "SNDK"}, {"family": "sec_filings", "ticker": "TSLA"}],
+  "ticker": "SNDK",
+  "user_agent": true
+ },
+ "output": {
+  "steps": [
+   {"attempts": 3, "requested": ["https://www.sec.gov/files/company_tickers.json", "https://data.sec.gov/submissions/CIK0000002000.json", "https://www.sec.gov/Archives/edgar/data/2000/000000200026000002/doc2.htm"]},
+   {"attempts": 2, "requested": ["https://www.sec.gov/files/company_tickers.json", "https://data.sec.gov/submissions/CIK0000003000.json"]},
+   {"attempts": 2, "requested": ["https://www.sec.gov/files/company_tickers.json", "https://data.sec.gov/submissions/CIK0000002000.json"]},
+   {"attempts": 1, "requested": ["https://data.sec.gov/submissions/CIK0000003000.json"]}
+  ]
+ },
+ "source": "investment_assistant.data.adapters.sec_text"
+}

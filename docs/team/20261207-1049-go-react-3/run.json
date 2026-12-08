@@ -1,0 +1,69 @@
+{
+  "id": "20261207-1049-go-react-3",
+  "flow": "dev",
+  "title": "Go+React 第 3 期 采集与事实",
+  "repo": "/Users/chenjianrui/workspaces/investment-assistant/.claude/worktrees/go-react-migration",
+  "worktree": "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261207-1049-go-react-3",
+  "base": "4658a65ba99501640ab4a895fc0cfc6e712e4c42",
+  "created": "2026-12-07T02:49:22.703Z",
+  "short": "3vammb",
+  "dir": "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261207-1049-go-react-3/docs/team/20261207-1049-go-react-3",
+  "qaRounds": 1,
+  "stages": [
+    {
+      "id": "pm",
+      "role": "pm",
+      "status": "passed",
+      "attempt": 1,
+      "terminals": [
+        "t3t"
+      ],
+      "outputs": [
+        "01-prd.md"
+      ],
+      "feedback": []
+    },
+    {
+      "id": "architect",
+      "role": "architect",
+      "status": "passed",
+      "attempt": 1,
+      "terminals": [
+        "t4n"
+      ],
+      "outputs": [
+        "02-architecture.md",
+        "tasks.json"
+      ],
+      "feedback": []
+    },
+    {
+      "id": "coder",
+      "role": "coder",
+      "status": "passed",
+      "attempt": 2,
+      "terminals": [
+        "t4t"
+      ],
+      "outputs": [
+        "03-coding-2.md"
+      ],
+      "feedback": [
+        "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261207-1049-go-react-3/docs/team/20261207-1049-go-react-3/04-qa-1.md"
+      ]
+    },
+    {
+      "id": "qa",
+      "role": "qa",
+      "status": "passed",
+      "attempt": 2,
+      "terminals": [
+        "t4v"
+      ],
+      "outputs": [
+        "04-qa-2.md"
+      ],
+      "feedback": []
+    }
+  ]
+}

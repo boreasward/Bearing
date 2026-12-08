@@ -1,3 +1,5 @@
+// The assistant's own settings (investment_assistant/config.py): config/investment-assistant.json and the two source
+// credentials. Phases 1+2 (portfolio, research views) and phase 3 (collection, facts job) share it.
 package config
 
 import (
@@ -8,67 +10,58 @@ import (
 	"io/fs"
 	"math"
 	"os"
+	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 )
 
-// Assistant is the part of the Python AssistantConfig (investment_assistant/config.py) that the portfolio and research
-// services read: the workbench, v3 and backtest sections. Keys, defaults, casting and validation follow config.py; any
-// other section or key in the file is ignored, as there. Python reads the file for every request, so services call
-// LoadAssistant per request (a changed file takes effect at once).
+const defaultAssistantPath = "/opt/hermes-investment-assistant/config/investment-assistant.json"
+
+// Workbench is the position sizing of a trade plan.
+type Workbench struct{ RiskPct, SingleCap, TotalCap float64 }
+
+// V3 is the facts job's section. Signals holds the SignalParams overrides as written (numbers are json.Number).
+type V3 struct {
+	CollectWorkers, SecWorkers, MinGroup, ValidSessions int
+	BriefBudgetMinutes, ChatTurnSeconds, RetroMinSample int
+	DailyWeekdays                                       []int
+	DailyHour, DailyMinute, ToolResultMaxBytes          int
+	SectorETFs                                          []string
+	BriefsDir                                           string
+	WatchCap                                            int
+	SignalHorizons                                      []int
+	SignalMinSample                                     int
+	Signals                                             map[string]any
+}
+
+// Backtest is the historical replay's section; dates are YYYY-MM-DD.
+type Backtest struct {
+	Start, FetchStart         string
+	HoldCap                   int
+	Slippage                  float64
+	MinSample, ControlPerYear int
+	ControlStopATR            float64
+	ControlSeed               int
+	MaxFetchFailure           float64
+	StaleDays                 int
+}
+
+// Assistant is the part of the config file the Go side reads. Unknown sections and keys are ignored.
 type Assistant struct {
 	Workbench Workbench
 	V3        V3
 	Backtest  Backtest
-}
-
-// Workbench is the position-sizing section.
-type Workbench struct {
-	RiskPct   float64
-	SingleCap float64
-	TotalCap  float64
-}
-
-// V3 is the v3 agent-first section (the keys the Go services use are the ones with comments).
-type V3 struct {
-	CollectWorkers     int
-	SecWorkers         int
-	MinGroup           int
-	ValidSessions      int // how many sessions a plan stays valid
-	BriefBudgetMinutes int
-	ChatTurnSeconds    int
-	RetroMinSample     int // the smallest sample the retrospect statistics show
-	DailyWeekdays      []int
-	DailyHour          int
-	DailyMinute        int
-	ToolResultMaxBytes int
-	SectorETFs         []string
-	BriefsDir          string
-	WatchCap           int
-	SignalHorizons     []int
-	SignalMinSample    int
-	Signals            map[string]any // overrides of the signal parameters, kept as decoded JSON (numbers as json.Number)
-}
-
-// Backtest is the v3.6 backtest section.
-type Backtest struct {
-	Start           string
-	FetchStart      string
-	HoldCap         int
-	Slippage        float64
-	MinSample       int
-	ControlPerYear  int
-	ControlStopATR  float64
-	ControlSeed     int
-	MaxFetchFailure float64
-	StaleDays       int
+	// FilingsDir is filings.output_dir, where owned originals live; SECMonitorStateDir is sec_monitor.state_dir.
+	FilingsDir, SECMonitorStateDir string
 }
 
 // DefaultAssistant is the configuration of an absent or empty file.
 func DefaultAssistant() Assistant {
 	return Assistant{
-		Workbench: Workbench{RiskPct: 0.01, SingleCap: 0.25, TotalCap: 0.8},
+		Workbench:  Workbench{RiskPct: 0.01, SingleCap: 0.25, TotalCap: 0.8},
+		FilingsDir: "/srv/investment-assistant/filings",
 		V3: V3{
 			CollectWorkers: 6, SecWorkers: 3, MinGroup: 3, ValidSessions: 5, BriefBudgetMinutes: 20,
 			ChatTurnSeconds: 300, RetroMinSample: 10, DailyWeekdays: []int{2, 3, 4, 5, 6}, DailyHour: 11,
@@ -83,316 +76,357 @@ func DefaultAssistant() Assistant {
 	}
 }
 
-// LoadAssistant reads the configuration file at path; a missing file is the defaults. Validation failures are errors
-// whose text is Python's ValueError message (the HTTP layer reports them as such).
-func LoadAssistant(path string) (Assistant, error) {
-	cfg := DefaultAssistant()
-	if path == "" {
-		return cfg, nil
+// environment reads like Load: the process environment wins over envFile (the repository's .env when empty).
+func environment(envFile string) (func(string) string, error) {
+	if envFile == "" {
+		root, err := RepoRoot()
+		if err != nil {
+			return nil, err
+		}
+		envFile = filepath.Join(root, ".env")
 	}
-	data, err := os.ReadFile(path)
+	content, err := os.ReadFile(envFile)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("read %s: %w", envFile, err)
+	}
+	file := parseDotenv(string(content), os.LookupEnv) // same parser as Load: a bare $VAR stays literal
+	return func(key string) string {
+		if value, ok := os.LookupEnv(key); ok {
+			return value
+		}
+		return file[key]
+	}, nil
+}
+
+// Credentials are the source secrets; both are empty when not configured, and neither has a default.
+type Credentials struct{ FREDAPIKey, SECUserAgent string }
+
+// LoadCredentials reads FRED_API_KEY and SEC_USER_AGENT.
+func LoadCredentials(envFile string) (Credentials, error) {
+	get, err := environment(envFile)
+	if err != nil {
+		return Credentials{}, err
+	}
+	return Credentials{FREDAPIKey: get("FRED_API_KEY"), SECUserAgent: get("SEC_USER_AGENT")}, nil
+}
+
+// BriefsDir is where the daily brief lands: v3.briefs_dir, else $INVESTMENT_ASSISTANT_RUNTIME_BASE/briefs, else
+// .local/v3/briefs. A relative answer is taken from the repository root, where the Python service runs.
+func BriefsDir(a Assistant, envFile string) (string, error) {
+	dir := a.V3.BriefsDir
+	if dir == "" {
+		get, err := environment(envFile)
+		if err != nil {
+			return "", err
+		}
+		if base := get("INVESTMENT_ASSISTANT_RUNTIME_BASE"); base != "" {
+			dir = filepath.Join(base, "briefs")
+		} else {
+			dir = ".local/v3/briefs"
+		}
+	}
+	if filepath.IsAbs(dir) {
+		return dir, nil
+	}
+	root, err := RepoRoot()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(root, dir), nil
+}
+
+// LoadAssistant reads path; empty means $INVESTMENT_ASSISTANT_CONFIG, else the deployed location. A missing file
+// gives the defaults. The messages of a refused value are Python's.
+func LoadAssistant(path string) (Assistant, error) {
+	out := DefaultAssistant()
+	if path == "" {
+		get, err := environment("")
+		if err != nil {
+			return out, err
+		}
+		if path = get("INVESTMENT_ASSISTANT_CONFIG"); path == "" {
+			path = defaultAssistantPath
+		}
+	}
+	raw, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return cfg, nil
+		return out, nil
 	}
 	if err != nil {
-		return Assistant{}, err
+		return out, err
 	}
-	decoder := json.NewDecoder(bytes.NewReader(data))
+	var file map[string]any
+	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.UseNumber()
-	var root map[string]any
-	if err := decoder.Decode(&root); err != nil {
-		return Assistant{}, fmt.Errorf("%s: %w", path, err)
+	if err := decoder.Decode(&file); err != nil {
+		return out, fmt.Errorf("%s: %w", path, err)
 	}
-	if section, ok := root["workbench"]; ok {
-		values, ok := section.(map[string]any)
-		if !ok {
-			return Assistant{}, fmt.Errorf("workbench must be an object")
-		}
-		if err := fillWorkbench(&cfg.Workbench, values); err != nil {
-			return Assistant{}, err
-		}
-		if err := validateWorkbench(cfg.Workbench); err != nil {
-			return Assistant{}, err
+	for _, apply := range []func(map[string]any, *Assistant) error{applyWorkbench, applyV3, applyBacktest, applyDirectories} {
+		if err := apply(file, &out); err != nil {
+			return out, err
 		}
 	}
-	if values, ok := root["v3"].(map[string]any); ok {
-		if err := fillV3(&cfg.V3, values); err != nil {
-			return Assistant{}, err
-		}
-		if err := validateV3(&cfg.V3); err != nil {
-			return Assistant{}, err
-		}
-	}
-	if values, ok := root["backtest"].(map[string]any); ok {
-		if err := fillBacktest(&cfg.Backtest, values); err != nil {
-			return Assistant{}, err
-		}
-		if err := validateBacktest(cfg.Backtest); err != nil {
-			return Assistant{}, err
-		}
-	}
-	return cfg, nil
+	return out, nil
 }
 
-// pyInt is int(value) of a decoded JSON value: numbers truncate toward zero, bool is 0 or 1, a string is parsed as
-// Python's int() does (surrounding whitespace, sign, underscores between digits).
-func pyInt(value any) (int, error) {
+// section reads one object of the file, casting each known key like Python's _dataclass_from_dict.
+type section struct {
+	name   string
+	values map[string]any
+	err    error
+}
+
+func (s *section) fail(key, want string) {
+	if s.err == nil {
+		s.err = fmt.Errorf("%s.%s must be %s", s.name, key, want)
+	}
+}
+
+func (s *section) number(key string) (float64, bool) {
+	value, found := s.values[key]
+	if !found {
+		return 0, false
+	}
+	var text string
 	switch v := value.(type) {
 	case json.Number:
-		if i, err := strconv.ParseInt(v.String(), 10, 64); err == nil {
-			return int(i), nil
-		}
-		f, err := v.Float64()
-		if err != nil || math.IsInf(f, 0) || math.IsNaN(f) {
-			return 0, fmt.Errorf("int() argument must be a number, not %q", v.String())
-		}
-		return int(math.Trunc(f)), nil
+		text = v.String()
+	case string:
+		text = strings.TrimSpace(v)
 	case bool:
 		if v {
-			return 1, nil
+			return 1, true
 		}
-		return 0, nil
-	case string:
-		text := strings.ReplaceAll(strings.TrimSpace(v), "_", "")
-		i, err := strconv.ParseInt(text, 10, 64)
-		if err != nil {
-			return 0, fmt.Errorf("invalid literal for int() with base 10: %q", v)
-		}
-		return int(i), nil
+		return 0, true
+	default:
+		s.fail(key, "a number")
+		return 0, false
 	}
-	return 0, fmt.Errorf("int() argument must be a string or a real number, not %T", value)
-}
-
-func pyFloat(value any) (float64, error) {
-	switch v := value.(type) {
-	case json.Number:
-		return v.Float64()
-	case bool:
-		if v {
-			return 1, nil
-		}
-		return 0, nil
-	case string:
-		f, err := strconv.ParseFloat(strings.ReplaceAll(strings.TrimSpace(v), "_", ""), 64)
-		if err != nil {
-			return 0, fmt.Errorf("could not convert string to float: %q", v)
-		}
-		return f, nil
+	number, err := strconv.ParseFloat(text, 64)
+	if err != nil {
+		s.fail(key, "a number")
+		return 0, false
 	}
-	return 0, fmt.Errorf("float() argument must be a string or a real number, not %T", value)
+	return number, true
 }
 
-func fillWorkbench(w *Workbench, values map[string]any) error {
-	return setAll(values, map[string]func(any) error{
-		"risk_pct":   floatSetter(&w.RiskPct),
-		"single_cap": floatSetter(&w.SingleCap),
-		"total_cap":  floatSetter(&w.TotalCap),
-	})
-}
-
-func fillV3(v *V3, values map[string]any) error {
-	return setAll(values, map[string]func(any) error{
-		"collect_workers": intSetter(&v.CollectWorkers), "sec_workers": intSetter(&v.SecWorkers),
-		"min_group": intSetter(&v.MinGroup), "valid_sessions": intSetter(&v.ValidSessions),
-		"brief_budget_minutes": intSetter(&v.BriefBudgetMinutes), "chat_turn_seconds": intSetter(&v.ChatTurnSeconds),
-		"retro_min_sample": intSetter(&v.RetroMinSample), "daily_hour": intSetter(&v.DailyHour),
-		"daily_minute": intSetter(&v.DailyMinute), "tool_result_max_bytes": intSetter(&v.ToolResultMaxBytes),
-		"watch_cap": intSetter(&v.WatchCap), "signal_min_sample": intSetter(&v.SignalMinSample),
-		"daily_weekdays":  func(x any) error { return exactIntList("v3.daily_weekdays", x, &v.DailyWeekdays) },
-		"signal_horizons": func(x any) error { return exactIntList("v3.signal_horizons", x, &v.SignalHorizons) },
-		"sector_etfs": func(x any) error {
-			list, ok := x.([]any)
-			if !ok {
-				return fmt.Errorf("v3.sector_etfs must be a list")
-			}
-			v.SectorETFs = v.SectorETFs[:0:0]
-			for _, item := range list {
-				v.SectorETFs = append(v.SectorETFs, strings.ToUpper(strings.TrimSpace(fmt.Sprint(item))))
-			}
-			return nil
-		},
-		"briefs_dir": func(x any) error { v.BriefsDir = fmt.Sprint(x); return nil },
-		"signals": func(x any) error {
-			m, ok := x.(map[string]any)
-			if !ok {
-				return fmt.Errorf("v3.signals must be an object of SignalParams overrides")
-			}
-			v.Signals = m
-			return nil
-		},
-	})
-}
-
-func fillBacktest(b *Backtest, values map[string]any) error {
-	text := func(dst *string) func(any) error { return func(x any) error { *dst = fmt.Sprint(x); return nil } }
-	return setAll(values, map[string]func(any) error{
-		"start": text(&b.Start), "fetch_start": text(&b.FetchStart),
-		"hold_cap": intSetter(&b.HoldCap), "slippage": floatSetter(&b.Slippage), "min_sample": intSetter(&b.MinSample),
-		"control_per_year": intSetter(&b.ControlPerYear), "control_stop_atr": floatSetter(&b.ControlStopATR),
-		"control_seed": intSetter(&b.ControlSeed), "max_fetch_failure": floatSetter(&b.MaxFetchFailure),
-		"stale_days": intSetter(&b.StaleDays),
-	})
-}
-
-// setAll applies the keys the section knows, in the file's order of keys being irrelevant; unknown keys are ignored.
-func setAll(values map[string]any, setters map[string]func(any) error) error {
-	for key, setter := range setters {
-		if value, ok := values[key]; ok {
-			if err := setter(value); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-func intSetter(dst *int) func(any) error {
-	return func(x any) error {
-		i, err := pyInt(x)
-		if err != nil {
-			return err
-		}
-		*dst = i
-		return nil
+func (s *section) integer(key string, into *int) {
+	if number, ok := s.number(key); ok {
+		*into = int(math.Trunc(number))
 	}
 }
 
-func floatSetter(dst *float64) func(any) error {
-	return func(x any) error {
-		f, err := pyFloat(x)
-		if err != nil {
-			return err
-		}
-		*dst = f
-		return nil
+func (s *section) float(key string, into *float64) {
+	if number, ok := s.number(key); ok {
+		*into = number
 	}
 }
 
-// exactIntList accepts a JSON list whose items are all integer literals (Python checks `type(day) is int`, so 2.0 and
-// true are refused); anything else is the validation error of that key.
-func exactIntList(name string, x any, dst *[]int) error {
-	list, ok := x.([]any)
-	if !ok || len(list) == 0 {
-		return fmt.Errorf("%s", listMessage(name))
+func (s *section) text(key string, into *string) {
+	if value, found := s.values[key]; found {
+		if text, ok := value.(string); ok {
+			*into = text
+		} else {
+			s.fail(key, "a string")
+		}
+	}
+}
+
+// integers reads a list of whole numbers written as such; ok is false for anything else.
+func integers(value any) ([]int, bool) {
+	list, ok := value.([]any)
+	if !ok {
+		return nil, false
 	}
 	out := make([]int, 0, len(list))
 	for _, item := range list {
 		number, ok := item.(json.Number)
-		if !ok || strings.ContainsAny(number.String(), ".eE") {
-			return fmt.Errorf("%s", listMessage(name))
+		if !ok {
+			return nil, false
 		}
-		i, err := strconv.Atoi(number.String())
+		n, err := strconv.Atoi(number.String())
 		if err != nil {
-			return fmt.Errorf("%s", listMessage(name))
+			return nil, false
 		}
-		out = append(out, i)
+		out = append(out, n)
 	}
-	*dst = out
-	return nil
+	return out, true
 }
 
-func listMessage(name string) string {
-	if name == "v3.daily_weekdays" {
-		return "v3.daily_weekdays must be a non-empty subset of 1..7"
+func applyWorkbench(file map[string]any, a *Assistant) error {
+	values, ok := file["workbench"].(map[string]any)
+	if !ok {
+		return nil
 	}
-	return "v3.signal_horizons must be a non-empty ascending subset of (5, 10, 20)"
-}
-
-func validateWorkbench(w Workbench) error {
+	s := &section{name: "workbench", values: values}
+	c := &a.Workbench
+	s.float("risk_pct", &c.RiskPct)
+	s.float("single_cap", &c.SingleCap)
+	s.float("total_cap", &c.TotalCap)
 	switch {
-	case !(0 < w.RiskPct && w.RiskPct <= 0.05):
+	case s.err != nil:
+		return s.err
+	case !(c.RiskPct > 0 && c.RiskPct <= 0.05):
 		return errors.New("workbench.risk_pct must be in (0, 0.05]")
-	case !(0 < w.SingleCap && w.SingleCap <= 1):
+	case !(c.SingleCap > 0 && c.SingleCap <= 1):
 		return errors.New("workbench.single_cap must be in (0, 1]")
-	case !(0 < w.TotalCap && w.TotalCap <= 1):
+	case !(c.TotalCap > 0 && c.TotalCap <= 1):
 		return errors.New("workbench.total_cap must be in (0, 1]")
 	}
 	return nil
 }
 
-func validateV3(v *V3) error {
-	inRange := func(name string, value, low, high int) error {
-		if value < low || value > high {
-			return fmt.Errorf("v3.%s must be in [%d, %d]", name, low, high)
-		}
+func applyV3(file map[string]any, a *Assistant) error {
+	values, ok := file["v3"].(map[string]any)
+	if !ok {
 		return nil
 	}
-	for _, check := range []error{
-		inRange("collect_workers", v.CollectWorkers, 1, 6),
-		inRange("sec_workers", v.SecWorkers, 1, 4),
-		minimum("min_group", v.MinGroup, 2),
-		inRange("valid_sessions", v.ValidSessions, 1, 20),
-		inRange("brief_budget_minutes", v.BriefBudgetMinutes, 1, 120),
-		inRange("chat_turn_seconds", v.ChatTurnSeconds, 30, 1800),
-		inRange("retro_min_sample", v.RetroMinSample, 1, 100),
+	s := &section{name: "v3", values: values}
+	c := &a.V3
+	for key, into := range map[string]*int{
+		"collect_workers": &c.CollectWorkers, "sec_workers": &c.SecWorkers, "min_group": &c.MinGroup,
+		"valid_sessions": &c.ValidSessions, "brief_budget_minutes": &c.BriefBudgetMinutes,
+		"chat_turn_seconds": &c.ChatTurnSeconds, "retro_min_sample": &c.RetroMinSample, "daily_hour": &c.DailyHour,
+		"daily_minute": &c.DailyMinute, "tool_result_max_bytes": &c.ToolResultMaxBytes, "watch_cap": &c.WatchCap,
+		"signal_min_sample": &c.SignalMinSample,
 	} {
-		if check != nil {
-			return check
+		s.integer(key, into)
+	}
+	s.text("briefs_dir", &c.BriefsDir)
+	if s.err != nil {
+		return s.err
+	}
+	weekdaysOK := true
+	if value, found := values["daily_weekdays"]; found {
+		c.DailyWeekdays, weekdaysOK = integers(value)
+	}
+	horizonsOK := true
+	if value, found := values["signal_horizons"]; found {
+		c.SignalHorizons, horizonsOK = integers(value)
+	}
+	signalsOK := true
+	if value, found := values["signals"]; found {
+		c.Signals, signalsOK = value.(map[string]any)
+	}
+	if value, found := values["sector_etfs"]; found {
+		list, ok := value.([]any)
+		if !ok {
+			return errors.New("v3.sector_etfs must be a list")
+		}
+		c.SectorETFs = nil
+		for _, item := range list {
+			c.SectorETFs = append(c.SectorETFs, strings.ToUpper(strings.TrimSpace(fmt.Sprint(item))))
 		}
 	}
-	if len(v.DailyWeekdays) == 0 {
-		return errors.New(listMessage("v3.daily_weekdays"))
-	}
-	for _, day := range v.DailyWeekdays {
-		if day < 1 || day > 7 {
-			return errors.New(listMessage("v3.daily_weekdays"))
-		}
-	}
-	for _, check := range []error{
-		inRange("daily_hour", v.DailyHour, 0, 23),
-		inRange("daily_minute", v.DailyMinute, 0, 59),
-		inRange("tool_result_max_bytes", v.ToolResultMaxBytes, 65536, 8388608),
-		inRange("watch_cap", v.WatchCap, 1, 200),
-	} {
-		if check != nil {
-			return check
-		}
-	}
-	if len(v.SignalHorizons) == 0 {
-		return errors.New(listMessage("v3.signal_horizons"))
-	}
-	for i, days := range v.SignalHorizons {
-		if (days != 5 && days != 10 && days != 20) || (i > 0 && days <= v.SignalHorizons[i-1]) {
-			return errors.New(listMessage("v3.signal_horizons"))
-		}
-	}
-	return inRange("signal_min_sample", v.SignalMinSample, 1, 100)
-}
-
-func minimum(name string, value, low int) error {
-	if value < low {
-		return fmt.Errorf("v3.%s must be >= %d", name, low)
+	within := func(v, low, high int) bool { return v >= low && v <= high }
+	switch {
+	case !within(c.CollectWorkers, 1, 6):
+		return errors.New("v3.collect_workers must be in [1, 6]")
+	case !within(c.SecWorkers, 1, 4):
+		return errors.New("v3.sec_workers must be in [1, 4]")
+	case c.MinGroup < 2:
+		return errors.New("v3.min_group must be >= 2")
+	case !within(c.ValidSessions, 1, 20):
+		return errors.New("v3.valid_sessions must be in [1, 20]")
+	case !within(c.BriefBudgetMinutes, 1, 120):
+		return errors.New("v3.brief_budget_minutes must be in [1, 120]")
+	case !within(c.ChatTurnSeconds, 30, 1800):
+		return errors.New("v3.chat_turn_seconds must be in [30, 1800]")
+	case !within(c.RetroMinSample, 1, 100):
+		return errors.New("v3.retro_min_sample must be in [1, 100]")
+	case !weekdaysOK || len(c.DailyWeekdays) == 0 ||
+		slices.ContainsFunc(c.DailyWeekdays, func(d int) bool { return !within(d, 1, 7) }):
+		return errors.New("v3.daily_weekdays must be a non-empty subset of 1..7")
+	case !within(c.DailyHour, 0, 23):
+		return errors.New("v3.daily_hour must be in [0, 23]")
+	case !within(c.DailyMinute, 0, 59):
+		return errors.New("v3.daily_minute must be in [0, 59]")
+	case !within(c.ToolResultMaxBytes, 65536, 8388608):
+		return errors.New("v3.tool_result_max_bytes must be in [65536, 8388608]")
+	case !within(c.WatchCap, 1, 200):
+		return errors.New("v3.watch_cap must be in [1, 200]")
+	case !horizonsOK || len(c.SignalHorizons) == 0 || !ascendingHorizons(c.SignalHorizons):
+		return errors.New("v3.signal_horizons must be a non-empty ascending subset of (5, 10, 20)")
+	case !within(c.SignalMinSample, 1, 100):
+		return errors.New("v3.signal_min_sample must be in [1, 100]")
+	case !signalsOK:
+		return errors.New("v3.signals must be an object of SignalParams overrides")
 	}
 	return nil
 }
 
-func validateBacktest(b Backtest) error {
+func ascendingHorizons(days []int) bool {
+	for i, d := range days {
+		if d != 5 && d != 10 && d != 20 || i > 0 && d <= days[i-1] {
+			return false
+		}
+	}
+	return true
+}
+
+func applyBacktest(file map[string]any, a *Assistant) error {
+	values, ok := file["backtest"].(map[string]any)
+	if !ok {
+		return nil
+	}
+	s := &section{name: "backtest", values: values}
+	c := &a.Backtest
+	s.text("start", &c.Start)
+	s.text("fetch_start", &c.FetchStart)
+	s.integer("hold_cap", &c.HoldCap)
+	s.float("slippage", &c.Slippage)
+	s.integer("min_sample", &c.MinSample)
+	s.integer("control_per_year", &c.ControlPerYear)
+	s.float("control_stop_atr", &c.ControlStopATR)
+	s.integer("control_seed", &c.ControlSeed)
+	s.float("max_fetch_failure", &c.MaxFetchFailure)
+	s.integer("stale_days", &c.StaleDays)
+	if s.err != nil {
+		return s.err
+	}
 	days := map[string]time.Time{}
-	for name, text := range map[string]string{"start": b.Start, "fetch_start": b.FetchStart} {
-		day, err := time.Parse("2006-01-02", text)
-		if err != nil || day.Format("2006-01-02") != text {
-			// Python's date.fromisoformat also takes 20160101; the file is written as YYYY-MM-DD
-			return fmt.Errorf("backtest.%s must be a YYYY-MM-DD date", name)
+	for _, field := range [][2]string{{"start", c.Start}, {"fetch_start", c.FetchStart}} {
+		day, err := time.Parse(time.DateOnly, field[1])
+		if err != nil {
+			return fmt.Errorf("backtest.%s must be a YYYY-MM-DD date", field[0])
 		}
-		days[name] = day
-	}
-	if days["start"].Sub(days["fetch_start"]).Hours()/24 < 480 {
-		return errors.New("backtest.start must be at least 480 days after backtest.fetch_start (320 bars of room)")
-	}
-	for name, value := range map[string]int{"hold_cap": b.HoldCap, "min_sample": b.MinSample, "control_per_year": b.ControlPerYear} {
-		if value < 1 {
-			return fmt.Errorf("backtest.%s must be a positive integer", name)
-		}
+		days[field[0]] = day
 	}
 	switch {
-	case !(b.ControlStopATR > 0):
+	case days["start"].Sub(days["fetch_start"]) < 480*24*time.Hour:
+		return errors.New("backtest.start must be at least 480 days after backtest.fetch_start (320 bars of room)")
+	case c.HoldCap < 1:
+		return errors.New("backtest.hold_cap must be a positive integer")
+	case c.MinSample < 1:
+		return errors.New("backtest.min_sample must be a positive integer")
+	case c.ControlPerYear < 1:
+		return errors.New("backtest.control_per_year must be a positive integer")
+	case !(c.ControlStopATR > 0):
 		return errors.New("backtest.control_stop_atr must be greater than 0")
-	case b.StaleDays < 1:
+	case c.StaleDays < 1:
 		return errors.New("backtest.stale_days must be a positive integer")
-	case !(0 <= b.Slippage && b.Slippage <= 0.01):
+	case !(c.Slippage >= 0 && c.Slippage <= 0.01):
 		return errors.New("backtest.slippage must be in [0, 0.01]")
-	case !(0 < b.MaxFetchFailure && b.MaxFetchFailure <= 0.5):
+	case !(c.MaxFetchFailure > 0 && c.MaxFetchFailure <= 0.5):
 		return errors.New("backtest.max_fetch_failure must be in (0, 0.5]")
+	}
+	return nil
+}
+
+func applyDirectories(file map[string]any, a *Assistant) error {
+	for _, entry := range []struct {
+		section, key string
+		into         *string
+	}{{"filings", "output_dir", &a.FilingsDir}, {"sec_monitor", "state_dir", &a.SECMonitorStateDir}} {
+		values, ok := file[entry.section].(map[string]any)
+		if !ok {
+			continue
+		}
+		s := &section{name: entry.section, values: values}
+		s.text(entry.key, entry.into)
+		if s.err != nil {
+			return s.err
+		}
 	}
 	return nil
 }

@@ -1,0 +1,6 @@
+{
+ "case": "nasdaq.redirect",
+ "input": {"body": "", "status": 302, "today": "2026-11-01"},
+ "output": {"error": "Nasdaq HTTP 302", "kind": "other", "status": 302},
+ "source": "investment_assistant.data.sources.nasdaq.fetch_earnings_date"
+}

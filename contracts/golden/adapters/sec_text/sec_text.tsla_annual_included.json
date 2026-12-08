@@ -1,0 +1,50 @@
+{
+ "case": "sec_text.tsla_annual_included",
+ "input": {
+  "calls": 1,
+  "files": {},
+  "indexed": {},
+  "monitor": null,
+  "now": "2026-11-20T23:30:00+00:00",
+  "prior": {},
+  "responses": {
+   "https://data.sec.gov/submissions/CIK0000003000.json": {
+    "body": "{\"filings\": {\"files\": [], \"recent\": {\"form\": [\"10-K\"], \"filingDate\": [\"2026-02-20\"], \"accessionNumber\": [\"0000002000-26-000005\"], \"primaryDocument\": [\"doc5.htm\"], \"acceptanceDateTime\": [\"\"], \"items\": [\"\"]}}}",
+    "status": 200
+   },
+   "https://www.sec.gov/Archives/edgar/data/3000/000000200026000005/doc5.htm": {"body": "<html><body>Item 2.02 results</body></html>", "status": 200},
+   "https://www.sec.gov/files/company_tickers.json": {"body": "{\"0\": {\"cik_str\": 2000, \"ticker\": \"SNDK\", \"title\": \"Sandisk\"}, \"1\": {\"cik_str\": 3000, \"ticker\": \"TSLA\", \"title\": \"Tesla\"}}", "status": 200}
+  },
+  "session": "2026-11-20",
+  "ticker": "TSLA",
+  "user_agent": true
+ },
+ "output": {
+  "budget": "{\"attempted\": [\"0000002000-26-000005:doc5.htm\"], \"timeout\": false}",
+  "calls": [
+   {
+    "attempts": 3,
+    "requested": 3,
+    "rows": [
+     {
+      "accepted_at": null,
+      "accession_number": "0000002000-26-000005",
+      "attachments": [],
+      "document_urls": {"TSLA/10-K/0000002000-26-000005-doc5.htm": "https://www.sec.gov/Archives/edgar/data/3000/000000200026000005/doc5.htm"},
+      "downloaded": true,
+      "downloaded_documents": 1,
+      "edgar_url": "https://www.sec.gov/Archives/edgar/data/3000/000000200026000005/doc5.htm",
+      "filing_date": "2026-02-20",
+      "form": "10-K",
+      "items": [],
+      "path": "TSLA/10-K/0000002000-26-000005-doc5.htm",
+      "primary_document": "doc5.htm",
+      "ticker": "TSLA"
+     }
+    ]
+   }
+  ],
+  "saved": ["TSLA/10-K/0000002000-26-000005-doc5.htm"]
+ },
+ "source": "investment_assistant.data.adapters.sec_text"
+}

@@ -1,0 +1,34 @@
+{
+ "case": "bars.known_split_row",
+ "input": {
+  "answers": [
+   {
+    "bars": [
+     {"adj_close": "25.000000", "close": "25.000000", "date": "2026-11-18", "high": "26.000000", "low": "24.000000", "open": "25.000000", "split_factor": "1.000000", "volume": 1000},
+     {"adj_close": "25.250000", "close": "25.250000", "date": "2026-11-19", "high": "26.250000", "low": "24.250000", "open": "25.250000", "split_factor": "1.000000", "volume": 1000},
+     {"adj_close": "25.500000", "close": "25.500000", "date": "2026-11-20", "high": "26.500000", "low": "24.500000", "open": "25.500000", "split_factor": "8.000000", "volume": 1000}
+    ],
+    "end": "2026-11-20",
+    "start": "2026-11-18"
+   }
+  ],
+  "session": "2026-11-20",
+  "start": "2026-11-18",
+  "stored": [
+   {"adj_close": "198.000000", "close": "198.000000", "date": "2026-11-16", "high": "199.000000", "low": "197.000000", "open": "198.000000", "split_factor": "1.000000", "volume": 1000},
+   {"adj_close": "199.000000", "close": "199.000000", "date": "2026-11-17", "high": "200.000000", "low": "198.000000", "open": "199.000000", "split_factor": "1.000000", "volume": 1000},
+   {"adj_close": "25.000000", "close": "25.000000", "date": "2026-11-18", "high": "26.000000", "low": "24.000000", "open": "25.000000", "split_factor": "1.000000", "volume": 1000},
+   {"adj_close": "25.500000", "close": "25.500000", "date": "2026-11-20", "high": "26.500000", "low": "24.500000", "open": "25.500000", "split_factor": "8.000000", "volume": 1000}
+  ],
+  "target": "SNDK"
+ },
+ "output": {
+  "bars": [
+   {"adj_close": "25.000000", "close": "25.000000", "date": "2026-11-18", "high": "26.000000", "low": "24.000000", "open": "25.000000", "split_factor": "1.000000", "volume": 1000},
+   {"adj_close": "25.250000", "close": "25.250000", "date": "2026-11-19", "high": "26.250000", "low": "24.250000", "open": "25.250000", "split_factor": "1.000000", "volume": 1000},
+   {"adj_close": "25.500000", "close": "25.500000", "date": "2026-11-20", "high": "26.500000", "low": "24.500000", "open": "25.500000", "split_factor": "8.000000", "volume": 1000}
+  ],
+  "skipped": []
+ },
+ "source": "investment_assistant.data.adapters.bars._fetch"
+}

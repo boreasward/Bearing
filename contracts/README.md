@@ -175,3 +175,52 @@ flowchart LR
 - 表内容指六张写入表（`v3_trades`、`v3_cash_flows`、`v3_equity`、`v3_voids`、`v3_plans`、`v3_plan_events`）按 `id` 排序后逐行的 PostgreSQL JSON 文本，去掉 `id`、`created_at`、`updated_at`；`expected.json` 只记每步改动过的表。
 - 报错、预览和重放的步骤必须不改任何表，导出时与 Go 测试里都断言。
 - `compare` 只接受本机 55433 的一次性库地址（取 `INVESTMENT_ASSISTANT_TEST_DATABASE_URL`），需要 `go` 在 PATH 里且 8793 端口空闲；两个对照库结束时删除，同名库已存在时直接拒绝。任何差异以非 0 退出。
+
+## 金样：`golden/`
+
+分析侧纯函数的标准答案：线上 Python 函数在固定输入上的结果。Go 的 `backend/internal/domain/**` 测试读同一份文件。
+
+```bash
+.venv/bin/python -m scripts.contracts.export_golden                 # 全部模块
+.venv/bin/python -m scripts.contracts.export_golden --module rules  # 只导一个
+.venv/bin/python -m pytest -q scripts/contracts/test_export_golden.py  # 仓库里的文件与重新导出的一致
+```
+
+- 不连数据库、不联网；输入取现有测试夹具与 `yahoo/` 的真实日线截取，不含账户数据。
+- 文件是 `golden/<Go 包>/<用例>.json`：`{"source": 导出它的 Python 函数, "case": 用例名, "input": …, "output": …}`。键排序、短对象一行、结尾换行，重复导出没有 diff；删掉或改名的用例不留旧文件。
+- 名字与 `tests/fixtures/numbers_snapshot.json` 的键相同的用例，导出时顺带与旧值比对，不一致的打印出来（不改 snapshot）。
+- `golden/collect/` 是采集记账（`data/tally.py`）的对照样本，`backend/internal/marketdata/collect` 的测试读它。
+- `golden/adapters/` 是采集适配器的对照样本，由 `scripts.contracts.export_adapter_cases` 导出。
+
+比较规则（`backend/internal/platform/golden`）：
+
+| JSON 值 | 规则 |
+| --- | --- |
+| 字符串（Decimal 都写成字符串） | 逐字相等（`"1.50"` 与 `"1.5"` 不同） |
+| 数字（Python 里本来是 float 或 int） | 相对误差 1e-9；两个都小于 1e-12 时视为相等 |
+| `null`、布尔、键集合、数组长度与顺序 | 严格相等 |
+
+改动一个金样的值，或改动 Go 实现的舍入方式，对应的 domain 测试就会失败。
+
+金样在 Go module（`backend/`）之外，`go test` 的结果缓存不跟踪它们；重新导出后要用 `go test -count=1 ./internal/domain/...`。
+
+### `numbers_snapshot.json` 59 个键的去向
+
+| 去向 | 键 | 数量 |
+| --- | --- | --- |
+| 本期重新导出为金样 | `agent.tools.indicators.{full_300,short_120_nulls}`、`plans.atr14.{constant_tr_2,flat_zero,fourteen_bars_none}`、`rules.precondition.{ok_none,insufficient_history,missing_signal_bar,adjustment_anomaly}`、`rules.evaluate.{abnormal_move,earnings_gap_down,earnings_gap_up,new_filing,plan_stop,plan_target,position_drawdown,trend_break}`、`regime.breadth.{eligibility_by_history,excludes_stale_ticker,new_high_and_low}`、`regime.sector_strength.{mixed,short_history_none,strong,weak}` | 24 |
+| 归第 1+2 期执行侧（`execution/plan_levels.py` → `domain/plan`） | `plans.rule_levels.{half_up_rounding,ref100_atr3}`、`plans.size.{no_equity,risk_bound,single_cap,total_cap_no_room}`、`plans.validity.{regular_week,thanksgiving_week}` | 8 |
+| Python 里已没有对应函数，无法重新导出（v2 代码在提交 `3a8a51e` 删除） | `monthly.month_return.{missing_snapshot,superseded_snapshot,with_flows}`、`monthly.month_return_v2.{ledger_endpoints,snapshot_fallback}`、`monthly.review_flag.{beating_spy_is_ok,loss_and_underperform}`、`monthly.sensitivity.drawdown`、`monthly.tier.boundaries`、`tracks.actual_track_v2.{closed_fill_basis,no_plan,not_executed_after_validity,open_lot,pending_before_valid_until}`、`discipline.evaluate.chase_above_entry_high`、`discipline.evaluate_v2.unplanned_buy`、`paper_fill.settle_day.{breakout_stop,next_open,zone_limit}.{gap_down,gap_up,in_zone}`、`screen.evaluate.{earnings_window,trigger_setup_illiquid_skip}` | 27 |
+
+24 + 8 + 27 = 59。`screen.evaluate.*` 的筛选器与 `paper_fill` 一样已经删除，现存代码只剩几个指标函数（`derivation/indicators/screen_metrics.py`）。
+
+## 带虚构账户数据的用例：`brief/`、`scenarios/`
+
+`golden/` 不放任何账户数据（有测试守着），需要账户的对照放在这两处。数据全部是虚构的。
+
+| 目录 | 内容 | 导出 |
+| --- | --- | --- |
+| `brief/` | 简报排版：给定视图数据，渲染出的 Markdown | `.venv/bin/python -m scripts.contracts.export_brief_cases` |
+| `scenarios/` | 数据库场景：用 Python 灌一个一次性 schema，存下灌好的行，跑一步 Python 并存下结果；Go 把同样的行载进自己的 schema，跑自己的那一步，结果要一样（体检与信号、计划复查、简报装配、事实任务、回测）。采集写库的两个场景（`collect.*`，`scripts/contracts/collect_scenarios.py`）同样如此，但输入是虚构的上游应答或写库行：`collect.writes` 跑九个数据族三轮，逐表比较写下的行与 `data_fetch_runs`；`collect.filing_texts` 用固定路径写公告原文，逐位比较 `content_hash` 与 `revision`（原文的本地路径计入哈希，只能这样比） | `.venv/bin/python -m scripts.contracts.export_scenario_cases`（需要 `INVESTMENT_ASSISTANT_TEST_DATABASE_URL`） |
+
+行时间与随机 id 在导出时固定下来，重复导出没有 diff（`scripts/contracts/test_export_scenario_cases.py` 守着）。两边整条链路的端到端对照见 [影子运行](../docs/operations/go-shadow-run.md) 与 [采集对照](../docs/operations/go-yfinance-parity.md)。

@@ -1,0 +1,7 @@
+{
+  "status": "done",
+  "summary": "已写出第 3 期 PRD：9 条用户故事、AC-1 到 AC-43（遗留修复、采集、计算与金样、事实任务与回测、采集对照、影子运行、文档、约束），以及假设与待确认。重点待确认：numbers_snapshot 的 59 个用例里只有 26 个属于分析侧且 Python 仍能重新导出，其余 8 个归第 1+2 期、25 个来自已删除的 v2 代码，PRD 据此调整了金样范围。",
+  "outputs": [
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261207-1049-go-react-3/docs/team/20261207-1049-go-react-3/01-prd.md"
+  ]
+}

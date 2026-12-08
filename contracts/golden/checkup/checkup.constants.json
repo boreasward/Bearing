@@ -1,0 +1,22 @@
+{
+ "case": "checkup.constants",
+ "input": {},
+ "output": {
+  "level": {
+   "big_bar_high": "放量 K 线高点",
+   "big_bar_low": "放量 K 线低点",
+   "gap_bottom": "缺口下沿",
+   "gap_top": "缺口上沿",
+   "high_252": "52 周高点",
+   "low_252": "52 周低点",
+   "ma20": "20 日线",
+   "ma200": "200 日线",
+   "ma50": "50 日线",
+   "swing_high": "波段高点",
+   "swing_low": "波段低点"
+  },
+  "min_bars": 60,
+  "trend": {"down": "下降", "flat": "横盘", "insufficient": "数据不足", "up": "上升"}
+ },
+ "source": "investment_assistant.analysis.checkup"
+}

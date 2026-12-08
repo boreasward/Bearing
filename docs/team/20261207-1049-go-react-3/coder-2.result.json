@@ -1,0 +1,7 @@
+{
+  "status": "done",
+  "summary": "修掉 QA 的两处差异（公告原文哈希写法、sec_text 公司代码表缓存），补了 Python 导出的写库对照测试，2 个提交；Go 全量与 Python 两套通过且与基线一致，QA 的写库差分归零。",
+  "outputs": [
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261207-1049-go-react-3/docs/team/20261207-1049-go-react-3/03-coding-2.md"
+  ]
+}

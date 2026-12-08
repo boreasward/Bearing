@@ -1,0 +1,6 @@
+{
+ "case": "calendar.earliest_upcoming",
+ "input": {"dates": ["2027-02-24", "2026-11-18"], "today": "2026-11-01"},
+ "output": {"earnings_date": "2026-11-18", "status": "known"},
+ "source": "investment_assistant.data.adapters.earnings.fetch_next"
+}

@@ -1,0 +1,1 @@
+{"case": "indicators.fiscal.empty", "input": {"limit": 12, "rows": []}, "output": [], "source": "investment_assistant.derivation.indicators.fiscal.financial_series"}

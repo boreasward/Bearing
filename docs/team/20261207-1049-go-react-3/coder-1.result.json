@@ -1,0 +1,8 @@
+{
+  "status": "done",
+  "summary": "T1–T30 全部实现并各自提交；Go 全量测试通过且数据库测试零跳过，Python 两套全量与基线一致，采集对照与影子运行（构造输入）零差异。待用户处理：金样实为 24 个（PRD 写 26）、SEC/FRED 仅离线验证、合并后用真实库 dump 做 5 个交易日影子运行、Python facts run CLI 的现有序列化问题。",
+  "outputs": [
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261207-1049-go-react-3/docs/team/20261207-1049-go-react-3/03-coding-1.md",
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261207-1049-go-react-3/docs/team/20261207-1049-go-react-3/coder-1.result.json"
+  ]
+}

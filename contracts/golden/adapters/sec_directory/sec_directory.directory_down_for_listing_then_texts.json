@@ -1,0 +1,26 @@
+{
+ "case": "sec_directory.directory_down_for_listing_then_texts",
+ "input": {
+  "now": "2026-11-20T23:30:00+00:00",
+  "responses": {"https://www.sec.gov/files/company_tickers.json": {"body": "down", "status": 503}},
+  "session": "2026-11-20",
+  "steps": [{"family": "sec_filings", "ticker": "SNDK"}, {"family": "sec_text", "ticker": "SNDK"}, {"family": "sec_text", "ticker": "TSLA"}],
+  "ticker": "SNDK",
+  "user_agent": true
+ },
+ "output": {
+  "steps": [
+   {
+    "attempts": 3,
+    "error": "SEC HTTP 503; Retry-After=无: https://www.sec.gov/files/company_tickers.json (3 attempts)",
+    "kind": "http_5xx",
+    "requested": ["https://www.sec.gov/files/company_tickers.json", "https://www.sec.gov/files/company_tickers.json", "https://www.sec.gov/files/company_tickers.json"],
+    "status": 503,
+    "target": "sec:company_tickers"
+   },
+   {"attempts": 3, "error": "SEC HTTP 503; Retry-After=无: https://www.sec.gov/files/company_tickers.json (3 attempts)", "kind": "http_5xx", "requested": [], "status": 503, "target": "sec:company_tickers"},
+   {"attempts": 3, "error": "SEC HTTP 503; Retry-After=无: https://www.sec.gov/files/company_tickers.json (3 attempts)", "kind": "http_5xx", "requested": [], "status": 503, "target": "sec:company_tickers"}
+  ]
+ },
+ "source": "investment_assistant.data.adapters.sec_text"
+}

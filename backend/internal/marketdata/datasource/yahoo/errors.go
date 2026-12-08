@@ -15,6 +15,8 @@ var (
 	ErrEmpty       = errors.New("yahoo: no data")
 	ErrRateLimited = errors.New("yahoo: rate limited")
 	ErrNetwork     = errors.New("yahoo: network error")
+	// ErrTimeout is a network failure that was a timeout.
+	ErrTimeout = fmt.Errorf("%w: timeout", ErrNetwork)
 )
 
 // transportFailure is how the HTTP layer under go-yfinance (CycleTLS) words a connection that failed: it hands it
@@ -39,8 +41,10 @@ func kindOf(err error) error {
 		return ErrEmpty
 	case errors.As(err, &chart) && chart.Code == "Not Found":
 		return ErrEmpty
-	case client.IsTimeoutError(err), errors.Is(err, client.ErrNetwork), errors.As(err, &network),
-		errors.Is(err, context.DeadlineExceeded), strings.Contains(err.Error(), transportFailure):
+	case client.IsTimeoutError(err), errors.Is(err, context.DeadlineExceeded),
+		errors.As(err, &network) && network.Timeout():
+		return ErrTimeout
+	case errors.Is(err, client.ErrNetwork), errors.As(err, &network), strings.Contains(err.Error(), transportFailure):
 		return ErrNetwork
 	}
 	return nil

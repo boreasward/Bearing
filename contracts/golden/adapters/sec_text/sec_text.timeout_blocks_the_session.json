@@ -1,0 +1,38 @@
+{
+ "case": "sec_text.timeout_blocks_the_session",
+ "input": {
+  "calls": 2,
+  "files": {},
+  "indexed": {},
+  "monitor": null,
+  "now": "2026-11-20T23:30:00+00:00",
+  "prior": {},
+  "responses": {
+   "https://data.sec.gov/submissions/CIK0000002000.json": {
+    "body": "{\"filings\": {\"files\": [], \"recent\": {\"form\": [\"10-Q\"], \"filingDate\": [\"2026-11-05\"], \"accessionNumber\": [\"0000002000-26-000002\"], \"primaryDocument\": [\"doc2.htm\"], \"acceptanceDateTime\": [\"2026-11-05T21:00:00.000Z\"], \"items\": [\"\"]}}}",
+    "status": 200
+   },
+   "https://www.sec.gov/Archives/edgar/data/2000/000000200026000002/doc2.htm": {"timeout": true},
+   "https://www.sec.gov/files/company_tickers.json": {"body": "{\"0\": {\"cik_str\": 2000, \"ticker\": \"SNDK\", \"title\": \"Sandisk\"}, \"1\": {\"cik_str\": 3000, \"ticker\": \"TSLA\", \"title\": \"Tesla\"}}", "status": 200}
+  },
+  "session": "2026-11-20",
+  "ticker": "SNDK",
+  "user_agent": true
+ },
+ "output": {
+  "budget": "{\"attempted\": [\"0000002000-26-000002:doc2.htm\"], \"timeout\": true}",
+  "calls": [
+   {
+    "attempts": 3,
+    "error": "SEC 请求失败 (ReadTimeout; request_timeout): https://www.sec.gov/Archives/edgar/data/2000/000000200026000002/doc2.htm",
+    "kind": "timeout",
+    "requested": 3,
+    "status": null,
+    "target": "sec:archive:0000002000-26-000002"
+   },
+   {"attempts": null, "error": "SEC text target timed out this session; retry next session", "kind": "timeout", "requested": 0, "status": null, "target": null}
+  ],
+  "saved": []
+ },
+ "source": "investment_assistant.data.adapters.sec_text"
+}

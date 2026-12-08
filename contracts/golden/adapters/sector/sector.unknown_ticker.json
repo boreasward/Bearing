@@ -1,0 +1,13 @@
+{
+ "case": "sector.unknown_ticker",
+ "input": {
+  "responses": {
+   "https://data.sec.gov/submissions/CIK0000002000.json": {"body": "{}", "status": 200},
+   "https://www.sec.gov/files/company_tickers.json": {"body": "{\"0\": {\"cik_str\": 2000, \"ticker\": \"SNDK\", \"title\": \"Sandisk\"}, \"1\": {\"cik_str\": 3000, \"ticker\": \"TSLA\", \"title\": \"Tesla\"}}", "status": 200}
+  },
+  "ticker": "NOPE",
+  "user_agent": true
+ },
+ "output": {"attempts": 1, "error": "SEC 未找到 NOPE 的 CIK", "kind": "empty", "status": null, "target": "sec:company_tickers"},
+ "source": "investment_assistant.data.adapters.sector"
+}

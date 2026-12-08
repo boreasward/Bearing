@@ -1,0 +1,1 @@
+{"case": "swings.points.empty", "input": {"bars": [], "k": 3}, "output": {"highs": [], "lows": []}, "source": "investment_assistant.analysis.swings.swing_points"}

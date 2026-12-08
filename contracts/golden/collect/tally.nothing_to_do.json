@@ -1,0 +1,21 @@
+{
+ "case": "tally.nothing_to_do",
+ "input": {"detail": {}, "family": "fundamentals", "run_id": null, "scope": "screen_new_members", "steps": [], "targets": []},
+ "output": {
+  "detail": {"source_counts": {}, "source_counts_complete": true},
+  "failures": [],
+  "family": "fundamentals",
+  "finished_at": "2026-12-05T01:02:03.450000+00:00",
+  "job": "v3",
+  "ok_count": 0,
+  "run_id": null,
+  "scope": "screen_new_members",
+  "session": "2026-12-04",
+  "started_at": "2026-12-05T01:00:00+00:00",
+  "status": "success",
+  "target_count": 0,
+  "ticker": null,
+  "trigger": "scheduled"
+ },
+ "source": "investment_assistant.data.tally.Tally.row"
+}

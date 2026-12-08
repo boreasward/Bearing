@@ -1,0 +1,6 @@
+{
+ "case": "facts.factors.regime_tier",
+ "input": ["risk_on", "neutral", "risk_off", "insufficient", "other"],
+ "output": ["favorable", "neutral", "unfavorable", "insufficient", "insufficient"],
+ "source": "investment_assistant.facts.factors.regime_tier"
+}

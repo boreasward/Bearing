@@ -87,12 +87,28 @@ HTTPS_PROXY=http://127.0.0.1:1082 go run ./cmd/ia yahoo-compare --diffs <文件>
 
 | 差异 | 处理 |
 | --- | --- |
+| go-yfinance 的 `chartBarAt` 在 `adjclose` 为 null 时把 `AdjClose` 填成 `Close`；`filterValidBars` 还会把开高低收全空但有成交量的行整行丢掉。Python 的 `normalize_history` 对前者记跳过日期，对后者也记跳过日期 | 封装不再经 `ticker.History`，自己读 chart 响应（`datasource/yahoo/chart.go`），按 yfinance 的规则取行：只有整条 `adjclose` 序列缺席时才用收盘价顶替，序列里的 null 保持缺失、该日记进跳过日期；开高低收、复权价、成交量、分红、拆股全空的行才丢弃。离线对照 `TestChartAnswerIsReadLikePython`，标准答案由 `python -m scripts.contracts.yahoo_chart` 用线上同一套代码从同一份原始响应生成 |
 | `adj_close` 抖动（float32 精度，每次请求都不同） | 相对容差 5e-6（办法 A）；实测最大相对差 1.6e-6。如果以后超过容差，先重跑确认不是偶发，再回到这里重新裁决 |
 | 连接失败（代理掉线）被 go-yfinance 报成鉴权错误或解析错误，搜索接口还丢掉状态码 | 封装对认不出种类的失败再发一次最小的搜索请求：连不上记 `ErrNetwork`，429 记 `ErrRateLimited`（`datasource/yahoo/errors.go`） |
 | go-yfinance 把缺失的成交量报成 0；Python 跳过缺失值、保留真实的 0 | 无法区分，按 0 保留。本次 4 只股票两边都没有跳过日期，也没有成交量为 0 的日子 |
 | 财报日按本机时区从时间戳取日期（两边都是） | 对照与参照要在同一时区的机器上跑；本次为 UTC+8 |
 | GOOGL 资讯两边都是 0 条 | 过滤规则相同（`relatedTickers` 不含该代码即丢弃）；参照 0 条时只要求不报错 |
 | 资讯的搜索结果会在几分钟内变化 | 只记录不判失败；NVDA 在 `go test` 那次与参照没有相同链接（标题见下），几分钟后的 `yahoo-compare` 20 条全部相同，裁决后的三次重跑里 NVDA、TSLA 又没有相同链接 |
+
+## 批量采集前的低并发压测
+
+第 3 期开工时做（2026-12-07 14:33Z，经代理 `127.0.0.1:1082`）：一个 `yahoo.Client`，按采集时的用法取每只股票近一个月日线和财报日。
+
+| 代码数 | 请求数 | 并发 | 总耗时 | 成功 | 失败 | 限流（429） |
+| --- | --- | --- | --- | --- | --- | --- |
+| 30 | 60 | 4 | 23.8s | 60 | 0 | 0 |
+
+```bash
+cd backend
+HTTPS_PROXY=http://127.0.0.1:1082 go test -tags live -run TestLowConcurrencyLoad ./internal/marketdata/datasource/yahoo/ -v -count=1
+```
+
+同一天封装改为**全进程共用一个 AuthManager**（cookie 与 crumb 只取一次，并发请求不再互相覆盖共享 client 的 cookie），日线与财报日由封装自己读响应，不再每次新建 go-yfinance 的 Ticker。改完后重新导出参照并联网对照（14:34Z，`ia yahoo-compare`）：结论「通过」，日线 0 处差异，财报日 10 只全部相同。
 
 ## 本次结果
 
@@ -234,3 +250,61 @@ TSLA 两边没有相同链接，标题并列（只记录，不判失败）：
 | Nvidia faces major governance and financial transparency risk | Jim Cramer Picks Micron Over SK Hynix — Analyst Sees NVDA And GOOG Driving 75% Of AI Memory Demand Next Year |
 | Better AI Stock: Anthropic vs. Nvidia | Nvidia Stock Price Prediction: Could NVDA Reach $300 By 2028? |
 | Lucid’s Deliveries Slipped. Gravity Gave Investors an Intriguing Silver Lining. | NVDA Rose 31% the Day Nvidia Reinstated Jensen Huang. Trump Says He ‘Made The Deal’ While Owning Up to $62 Million in Nvidia Stock. |
+
+## 第 3 期采集对照（`ia collect-parity`）
+
+第 0 期对照的是取数库本身；这一节对照的是整条采集链路写进数据库的行。同一组股票、同一个已收盘交易日、同一个采集时刻，Python（`facts.collect.collect_daily`，经 `scripts/shadow/py_collect.py`，业务代码不改）与 Go（`marketdata` 的采集服务）各写进一个新建的一次性库，逐表比对后删库。
+
+```mermaid
+flowchart LR
+  N[同一组股票 · 交易日 · 采集时刻] --> PY[Python 采集] --> A[(p3_cmp_py)]
+  N --> GO[Go 采集] --> B[(p3_cmp_go)]
+  A & B --> C[collectparity 逐表比对] --> R[.local/parity/…/report.md]
+```
+
+```bash
+cd backend
+go run ./cmd/ia collect-parity --python <装好依赖的 python> --out ../.local/parity   # 默认样本 NVDA,AAPL,KO,ARM
+go run ./cmd/ia collect-parity --session 2026-12-04 --tickers NVDA,KO --families bars,news
+```
+
+- 差异为 0 退出 0；有差异退出 1；跑不起来（地址不在范围、不是已收盘交易日、某一侧采集出错）退出 2。
+- 只接受本机 55433 端口的一次性库服务器（`--server`）；自建 `p3_cmp_py`、`p3_cmp_go`，结束时删掉；不读 `INVESTMENT_ASSISTANT_DATABASE_URL`。
+- 设了 `SEC_USER_AGENT` / `FRED_API_KEY`（环境变量或仓库根的 `.env`）时自动把对应数据族纳入联网对照；没设时报告里标「只做了离线验证」。
+
+比对规则：除下面几项外逐位相等。
+
+| 项 | 规则 |
+| --- | --- |
+| `price_bars.adj_close` | 相对容差 5e-6（上面的办法 A），只此一列 |
+| 时刻文本 | 同一时刻写成不同时区或精度算相等 |
+| 资讯（`news_items`） | 第 0 期口径：标题与链接非空、发布时间可解析、条数不少于参照的一半，链接不重合只记录 |
+| 运行记录（`data_fetch_runs`） | 不比 `run_id`、起止时间与 `detail` 里的 `elapsed_ms`；资讯族另不比写入条数与最新时间 |
+| 各表 | 不比自增 id 与 `fetched_at`、`created_at` 一类时间戳列 |
+
+两边都没取到不算通过：某只股票两边都没有日线、Nasdaq 两边都失败、Python 侧某族状态不是 `success`，都记为差异（多半是代理或限流，先查错误再重跑）。
+
+### 结果（2026-12-07 联网一次，交易日 2026-12-04）
+
+样本 AAPL、ARM、KO、NVDA；日线另含 SPY 与 13 只行业 ETF。**差异 0。**
+
+| 来源 | 方式 | Python 行 | Go 行 | 差异 |
+| --- | --- | --- | --- | --- |
+| 日线 | 联网 | 5220 | 5220 | 0（每只 290 行，交易日集合相同） |
+| 财报日（yfinance） | 联网 | 4 | 4 | 0 |
+| 财报日（Nasdaq 备源） | 联网 | 4 | 4 | 0 |
+| 资讯 | 联网 | 76 | 76 | 0（76 条链接全部相同） |
+| 股票范围文件 | 本地文件 | 100 | 100 | 0 |
+| 运行记录 | 联网 | 5 | 5 | 0 |
+
+**只做了离线验证**（本次没有凭据，没有联网对照）：FRED 宏观序列、行业分类、SEC filing 列表、SEC filing 文本、SEC 财务事实。结论来自两类由 Python 录出的夹具（`go test ./internal/marketdata/...`，数据库用例要设 `INVESTMENT_ASSISTANT_TEST_DATABASE_URL`），夹具不能发现上游接口本身的变化。合并后在有凭据的机器上重跑一次本命令即可补上联网对照。
+
+| 验的是什么 | 夹具 | 做法 |
+| --- | --- | --- |
+| 取数与归一化 | `contracts/golden/adapters/` | 同一份上游应答，比较两边适配器交出的行；`sec_directory/` 另比较同一个 SEC 源上多个目标、多个数据族各自请求了什么、记了几次尝试 |
+| 写库 | `contracts/scenarios/collect.writes.json` | 同一套虚构的上游应答，两边各把九个数据族采进一个一次性 schema，三轮（第二轮改值，第三轮原样重复），逐表比较写下的行与 `data_fetch_runs` |
+| 公告原文的哈希 | `contracts/scenarios/collect.filing_texts.json` | 同一批固定路径的原文行，两边各写三次，逐位比较 `content_hash` 与 `revision` |
+
+写库场景里不比自增 id、数据库自己填的时间与 `elapsed_ms`；公告原文的本地路径计入 `content_hash`，两边临时目录不同，所以 `collect.writes` 不比 `filings` 观察值的 `content_hash` 与 `revision`（行数与其余各列照比），这两列由 `collect.filing_texts` 比。时刻一律在 UTC 会话里读出：Python 写进 `data_fetch_runs` 的 `latest` 带它自己数据库会话的时区，Go 固定写 UTC，是同一时刻的两种写法。
+
+`sec_text` 的代码表缓存与 Python 一致：每个目标从当前 SEC 源复制一份，带走已经取到的代码表（或取失败的记录），自己取到的不回写。所以同一次采集里前面跑过 `sec_filings` 时不再请求 `company_tickers.json`，单独采 `sec_text` 时每个目标各请求一次。

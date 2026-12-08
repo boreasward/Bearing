@@ -1,0 +1,46 @@
+{
+ "case": "job.no_migration_040",
+ "input": {
+  "calls": [
+   {
+    "checkup_tables": false,
+    "collect": true,
+    "config": {
+     "backtest": {
+      "control_per_year": 4,
+      "control_seed": 20261120,
+      "control_stop_atr": 2.0,
+      "fetch_start": "2014-07-01",
+      "hold_cap": 252,
+      "max_fetch_failure": 0.1,
+      "min_sample": 30,
+      "slippage": 0.0005,
+      "stale_days": 90,
+      "start": "2016-01-01"
+     },
+     "v3": {"min_group": 3, "signal_horizons": [5, 10, 20], "signal_min_sample": 10, "signals": {}, "valid_sessions": 5},
+     "workbench": {"risk_pct": 0.01, "single_cap": 0.25, "total_cap": 0.8}
+    },
+    "ledger": true,
+    "migrated": false,
+    "now": "2026-11-05T03:30:00+00:00",
+    "tables": {
+     "v3_trades": [
+      "{\"id\": 1, \"fee\": 0.000000, \"note\": \"\", \"side\": \"buy\", \"price\": 120.000000, \"ticker\": \"HELD\", \"plan_id\": null, \"quantity\": 10.000000, \"voided_at\": null, \"created_at\": \"2026-11-05T01:30:00+00:00\", \"request_id\": \"held-1\", \"executed_at\": \"2026-11-02T15:00:00+00:00\"}"
+     ]
+    },
+    "trigger": "scheduled"
+   }
+  ]
+ },
+ "output": {
+  "calls": [
+   {
+    "draft": "# 简报 · 2026-11-04\n\n今天无法检查止损：数据库还没有执行迁移 040，今天不出简报\n\n数据截至 2026-11-04 收盘（采集于北京时间 2026-11-05 11:30）。规则未经验证，不构成投资建议。\n",
+    "result": {"checkups": 0, "error": "数据库还没有执行迁移 040，今天不出简报", "review": {"changes": [], "errors": [], "unchecked": []}, "session": "2026-11-04", "signals": 0, "status": "error"},
+    "run": "{\"error\": \"数据库还没有执行迁移 040，今天不出简报\", \"market\": {}, \"status\": \"error\", \"dropped\": [], \"factors\": {}, \"session\": \"2026-11-04\", \"trigger\": \"scheduled\", \"coverage\": {}, \"draft_md\": \"# 简报 · 2026-11-04\\n\\n今天无法检查止损：数据库还没有执行迁移 040，今天不出简报\\n\\n数据截至 2026-11-04 收盘（采集于北京时间 2026-11-05 11:30）。规则未经验证，不构成投资建议。\\n\", \"holdings\": []}"
+   }
+  ]
+ },
+ "source": "scripts/contracts/export_scenario_cases.py"
+}
