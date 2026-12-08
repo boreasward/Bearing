@@ -22,6 +22,7 @@ type Config struct {
 	MarketdataAddr  string // IA_MARKETDATA_ADDR
 	PortfolioAddr   string // IA_PORTFOLIO_ADDR
 	ResearchAddr    string // IA_RESEARCH_ADDR
+	AgentAddr       string // IA_AGENT_ADDR
 	// AssistantConfigPath is the assistant configuration file (INVESTMENT_ASSISTANT_CONFIG, default the Python
 	// deployment path); LoadAssistant reads it, and a missing file is the defaults.
 	AssistantConfigPath string
@@ -46,8 +47,7 @@ const (
 	defaultMarketdataAddr = "127.0.0.1:8791"
 	defaultPortfolioAddr  = "127.0.0.1:8793"
 	defaultResearchAddr   = "127.0.0.1:8792"
-	// defaultAssistantConfig is investment_assistant/runtime_paths.DEFAULT_CONFIG_PATH.
-	defaultAssistantConfig = "/opt/hermes-investment-assistant/config/investment-assistant.json"
+	defaultAgentAddr      = "127.0.0.1:8794"
 )
 
 // Load reads envFile (the repository's .env when empty; a missing file is not an error). A variable set in the
@@ -113,7 +113,7 @@ func Load(envFile string) (Config, error) {
 	}
 	// The assistant configuration file is where Python looks: INVESTMENT_ASSISTANT_CONFIG, else the deployment path
 	// (investment_assistant/runtime_paths.py). A file that does not exist is the defaults, so no repository root is needed.
-	assistantPath := or(get("INVESTMENT_ASSISTANT_CONFIG"), defaultAssistantConfig)
+	assistantPath := or(get("INVESTMENT_ASSISTANT_CONFIG"), defaultAssistantPath)
 
 	port := defaultPort
 	if raw := get("IA_SERVER_PORT"); raw != "" {
@@ -137,6 +137,7 @@ func Load(envFile string) (Config, error) {
 		MarketdataAddr:      or(get("IA_MARKETDATA_ADDR"), defaultMarketdataAddr),
 		PortfolioAddr:       or(get("IA_PORTFOLIO_ADDR"), defaultPortfolioAddr),
 		ResearchAddr:        or(get("IA_RESEARCH_ADDR"), defaultResearchAddr),
+		AgentAddr:           or(get("IA_AGENT_ADDR"), defaultAgentAddr),
 		AssistantConfigPath: assistantPath,
 		AllowDropV2:         get("INVESTMENT_ASSISTANT_ALLOW_DROP_V2_TABLES") == "1",
 		Server: ServerConfig{

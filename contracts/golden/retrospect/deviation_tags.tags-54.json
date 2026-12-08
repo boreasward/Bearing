@@ -1,0 +1,44 @@
+{
+ "case": "deviation_tags.tags-54",
+ "fictional_account": true,
+ "input": {
+  "bars": [
+   {"close": "98.521315", "high": "99.167712", "low": "96.000509", "open": "97.231410", "price_date": "2026-10-07"},
+   {"close": "99.507983", "high": "103.393584", "low": "94.769388", "open": "98.713161", "price_date": "2026-10-09"},
+   {"close": "101.053495", "high": "107.338980", "low": "99.160397", "open": "103.617847", "price_date": "2026-10-12"},
+   {"close": "101.902954", "high": "104.644250", "low": "98.305572", "open": "99.259216", "price_date": "2026-10-13"},
+   {"close": "101.166583", "high": "104.401026", "low": "99.542432", "open": "101.056083", "price_date": "2026-10-08"},
+   {"close": "106.705124", "high": "110.557541", "low": "103.585728", "open": "108.551105", "price_date": "2026-10-05"},
+   {"close": "101.970661", "high": "106.622664", "low": "100.134181", "open": "100.276757", "price_date": "2026-10-06"}
+  ],
+  "events": [],
+  "plan": {
+   "end_reason": "5 个交易日未买入",
+   "ended_session": "2026-10-13",
+   "entry_high": "104.000000",
+   "entry_low": "96.000000",
+   "id": 54,
+   "initial_stop": "92.000000",
+   "kind": "planned",
+   "outcome": {"entry_in_zone": null, "exit_reason": "initial_stop", "r_multiple": null, "r_text": null, "realized_pct": "0.01", "realized_pnl": "12.500000", "stop_delay_sessions": 0},
+   "research_id": 3,
+   "session": "2026-10-02",
+   "shares": 100,
+   "signal_kinds": ["range_breakout", "weakening", "new_kind"],
+   "status": "closed",
+   "stop": "94.000000",
+   "target1": "109.000000",
+   "target2": null,
+   "target3": "116.000000",
+   "ticker": "MSFT",
+   "valid_from": "2026-10-05",
+   "valid_until": "2026-10-07"
+  },
+  "trades": [
+   {"executed_at": "2026-10-28T03:00:00+00:00", "fee": "0", "id": "1", "price": "101.623609", "quantity": "33.333333", "side": "buy", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-15T15:00:00+00:00", "fee": "0", "id": "2", "price": "105.606009", "quantity": "10.000000", "side": "sell", "ticker": "AAPL", "voided_at": "2026-11-10T15:00:00+00:00"}
+  ]
+ },
+ "output": [{"code": "stop_order_missing", "sessions": null, "text": "止损未挂"}],
+ "source": "investment_assistant.execution.retrospect.deviation_tags"
+}

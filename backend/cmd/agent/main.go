@@ -1,0 +1,100 @@
+// Command agent runs the agent service; `agent mcp` is its tool surface over stdio and `agent brief run` runs the brief
+// session of one trading day.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/boreasward/Bearing/backend/internal/agent"
+	"github.com/boreasward/Bearing/backend/internal/agent/runtime"
+	"github.com/boreasward/Bearing/backend/internal/agent/service"
+	"github.com/boreasward/Bearing/backend/internal/platform/config"
+	"github.com/boreasward/Bearing/backend/internal/platform/db"
+	"github.com/boreasward/Bearing/backend/internal/platform/httpserver"
+)
+
+// piVariables are what the Pi process inherits from the repository's .env, where the Python services read them.
+func piVariables(key string) bool {
+	return key == "INVESTMENT_ASSISTANT_PI_BIN" || key == "INVESTMENT_ASSISTANT_PI_DIR" ||
+		strings.Contains(strings.ToLower(key), "proxy")
+}
+
+func main() {
+	// the tool surface Pi starts: it takes nothing from the repository's .env
+	if len(os.Args) > 1 && os.Args[1] == "mcp" {
+		os.Exit(runMCP(context.Background(), os.Args[2:], os.Stdin, os.Stdout, os.Stderr))
+	}
+	if root, err := config.RepoRoot(); err == nil {
+		if err := config.AdoptEnvFile(filepath.Join(root, ".env"), piVariables); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+	}
+	if len(os.Args) > 1 && os.Args[1] == "brief" {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		code := runBriefCommand(ctx, os.Args[2:], os.Stdout, os.Stderr)
+		stop()
+		os.Exit(code)
+	}
+	cfg, err := config.Load("")
+	if err == nil {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		gin.SetMode(gin.ReleaseMode)
+		err = run(ctx, cfg)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+func run(ctx context.Context, cfg config.Config) error {
+	if err := httpserver.RequireLoopback(cfg.AgentAddr); err != nil {
+		return fmt.Errorf("IA_AGENT_ADDR: %w", err)
+	}
+	if cfg.DatabaseURL == "" {
+		return errors.New("INVESTMENT_ASSISTANT_DATABASE_URL is not set: the agent service needs a database")
+	}
+	conn, err := db.Open(cfg.DatabaseURL)
+	if err != nil {
+		return fmt.Errorf("open the database: %w", err)
+	}
+	root, err := config.RepoRoot()
+	if err != nil {
+		return fmt.Errorf("the agent service needs agent/playbook.md of the repository: %w", err)
+	}
+	turns := service.NewTurns()
+	engine := agent.New(agent.Deps{
+		DB:        conn,
+		Now:       time.Now,
+		Assistant: func() (config.Assistant, error) { return config.LoadAssistant(cfg.AssistantConfigPath) },
+		PiDir:     runtime.DefaultPiDir(),
+		Turns:     turns,
+		MCP: runtime.MCPInput{DatabaseURL: cfg.DatabaseURL, ConfigPath: cfg.AssistantConfigPath,
+			PortfolioAddr: cfg.PortfolioAddr, ResearchAddr: cfg.ResearchAddr, MarketdataAddr: cfg.MarketdataAddr},
+		Playbook:  filepath.Join(root, "agent", "playbook.md"),
+		Knowledge: filepath.Join(root, "docs", "knowledge"),
+	})
+	srv := &http.Server{Addr: cfg.AgentAddr, Handler: engine, ReadHeaderTimeout: 10 * time.Second}
+	fmt.Fprintf(os.Stderr, "agent listening on http://%s\n", cfg.AgentAddr)
+	// on SIGINT or SIGTERM the running turns are cancelled (their streams end, their rows are written) and no Pi
+	// process is left behind
+	defer context.AfterFunc(ctx, turns.Shutdown)()
+	err = httpserver.Run(ctx, srv, httpserver.Grace)
+	turns.Shutdown()
+	turns.Wait(500 * time.Millisecond)
+	runtime.KillAll()
+	return err
+}

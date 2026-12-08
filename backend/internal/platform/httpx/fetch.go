@@ -1,6 +1,7 @@
 package httpx
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -28,7 +29,11 @@ type Error struct {
 	Target     string
 	RetryAfter *time.Duration
 	TotalMS    *int // wall clock of the whole fetch, backoff waits included
+	cause      error
 }
+
+// Unwrap is the cancellation that ended the fetch, if one did.
+func (e *Error) Unwrap() error { return e.cause }
 
 func (e *Error) Error() string { return e.Message }
 
@@ -80,11 +85,10 @@ type Fetched[T any] struct {
 }
 
 // Fetch calls fn under policy: retryable kinds are tried again after the backoff, the rest fail at once. A 429 waits
-// min(Retry-After, backoff) and never more than RetryAfterCap in total. The error is always an *Error.
-func Fetch[T any](target string, fn func() (T, error), policy Policy, sleep func(time.Duration)) (Fetched[T], error) {
-	if sleep == nil {
-		sleep = time.Sleep
-	}
+// min(Retry-After, backoff) and never more than RetryAfterCap in total. When ctx is done nothing is tried again and
+// the wait in progress ends. The error is always an *Error.
+func Fetch[T any](ctx context.Context, target string, fn func() (T, error), policy Policy,
+	sleep func(time.Duration)) (Fetched[T], error) {
 	var attempts []Attempt
 	started := time.Now()
 	var waited429 time.Duration
@@ -98,13 +102,24 @@ func Fetch[T any](target string, fn func() (T, error), policy Policy, sleep func
 		kind, status := Classify(err)
 		var inner *Error
 		isFetch := errors.As(err, &inner)
-		if isFetch && len(inner.Attempts) > 0 {
+		if isFetch && len(inner.Attempts) > 0 && ctx.Err() == nil {
 			if inner.Target == "" {
 				inner.Target = target
 			}
 			return Fetched[T]{}, inner
 		}
 		attempts = append(attempts, Attempt{N: n, Kind: kind, Status: status, ElapsedMS: millis(time.Since(began))})
+		cancelled := func() (Fetched[T], error) {
+			total, cause := millis(time.Since(started)), ctx.Err()
+			if cause == nil {
+				cause = context.Canceled
+			}
+			return Fetched[T]{}, &Error{Message: truncate(clean(err.Error()), 270), Kind: kind, Status: status,
+				Attempts: attempts, Target: target, TotalMS: &total, cause: cause}
+		}
+		if ctx.Err() != nil || errors.Is(err, context.Canceled) {
+			return cancelled()
+		}
 		var retryAfter *time.Duration
 		if isFetch {
 			retryAfter = inner.RetryAfter
@@ -118,7 +133,9 @@ func Fetch[T any](target string, fn func() (T, error), policy Policy, sleep func
 				delay = max(0, min(delay, RetryAfterCap-waited429))
 				waited429 += delay
 			}
-			sleep(delay)
+			if !wait(ctx, delay, sleep) {
+				return cancelled()
+			}
 			continue
 		}
 		total := millis(time.Since(started))
@@ -127,6 +144,32 @@ func Fetch[T any](target string, fn func() (T, error), policy Policy, sleep func
 			Attempts: attempts, Target: target, RetryAfter: retryAfter, TotalMS: &total,
 		}
 	}
+}
+
+// wait sleeps delay unless ctx ends first, and reports whether the whole of it passed. A nil sleep is a timer.
+func wait(ctx context.Context, delay time.Duration, sleep func(time.Duration)) bool {
+	var passed <-chan time.Time
+	done := make(chan struct{})
+	switch {
+	case sleep == nil:
+		timer := time.NewTimer(delay)
+		defer timer.Stop()
+		passed = timer.C
+	case ctx.Done() == nil:
+		sleep(delay)
+		return true
+	default:
+		go func() { // sleep takes no context; one that is abandoned ends by itself
+			sleep(delay)
+			close(done)
+		}()
+	}
+	select {
+	case <-done:
+	case <-passed:
+	case <-ctx.Done():
+	}
+	return ctx.Err() == nil
 }
 
 func millis(d time.Duration) int { return int(d.Round(time.Millisecond) / time.Millisecond) }
@@ -156,8 +199,9 @@ func message(kind Kind, status int, err error, classified bool, policy Policy, a
 
 func secondsText(d time.Duration) string { return strconv.FormatFloat(d.Seconds(), 'g', -1, 64) }
 
-// Deadline runs fn and gives up after d with a timeout. The abandoned call is left to its own library timeout.
-func Deadline[T any](d time.Duration, fn func() (T, error)) (T, error) {
+// Deadline runs fn and gives up after d with a timeout, or at once when ctx ends. The abandoned call is left to its
+// own library timeout.
+func Deadline[T any](ctx context.Context, d time.Duration, fn func() (T, error)) (T, error) {
 	type result struct {
 		value T
 		err   error
@@ -169,11 +213,13 @@ func Deadline[T any](d time.Duration, fn func() (T, error)) (T, error) {
 	}()
 	timer := time.NewTimer(d)
 	defer timer.Stop()
+	var zero T
 	select {
 	case r := <-done:
 		return r.value, r.err
 	case <-timer.C:
-		var zero T
 		return zero, NewError("timeout after "+secondsText(d)+"s", Timeout)
+	case <-ctx.Done():
+		return zero, ctx.Err()
 	}
 }

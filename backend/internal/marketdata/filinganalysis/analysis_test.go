@@ -8,7 +8,7 @@ import (
 )
 
 func TestAnalyzeMatchesPython(t *testing.T) {
-	for _, c := range golden.Load(t, "adapters/filing_analysis") {
+	for _, c := range golden.Cases(t, "adapters/filing_analysis", "") {
 		t.Run(c.Name, func(t *testing.T) {
 			var in struct {
 				Form        string                    `json:"form"`

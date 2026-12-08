@@ -1,0 +1,231 @@
+{
+ "summary": {
+  "cells": {
+   "pullback_end||": {
+    "avg_r": "0.30",
+    "ret": {
+     "20": "0.030"
+    },
+    "signals": 40
+   },
+   "pullback_end||电子": {
+    "avg_r": "0.50",
+    "ret": {
+     "20": null
+    },
+    "signals": 20
+   },
+   "pullback_end|neutral|电子": {
+    "avg_r": null,
+    "ret": {
+     "20": "0.100"
+    },
+    "signals": 12
+   },
+   "range_breakout||": {
+    "avg_r": "-0.20",
+    "ret": {
+     "20": "0.010"
+    },
+    "signals": 31
+   }
+  },
+  "controls": {
+   "|": {
+    "avg_r": "-0.20",
+    "ret": {
+     "20": "0.010"
+    },
+    "filled": 90
+   },
+   "|电子": {
+    "avg_r": "0.50",
+    "ret": {
+     "20": "0.0205"
+    },
+    "filled": 31
+   },
+   "neutral|电子": {
+    "avg_r": null,
+    "ret": {
+     "20": null
+    },
+    "filled": 30
+   }
+  },
+  "tables": {
+   "by_kind": [
+    {
+     "kind": "oversold_base",
+     "signals": 3,
+     "stats": null,
+     "control": null
+    }
+   ]
+  }
+ },
+ "picks": [
+  {
+   "kind": "pullback_end",
+   "regime": "neutral",
+   "industry": "电子",
+   "want": {
+    "level": "kind_regime_industry",
+    "regime": "neutral",
+    "industry": "电子",
+    "stats": {
+     "avg_r": null,
+     "ret": {
+      "20": "0.100"
+     },
+     "signals": 12
+    },
+    "control": {
+     "regime": "neutral",
+     "industry": "电子",
+     "filled": 30,
+     "avg_r": null,
+     "ret20": null,
+     "edge_r": null,
+     "edge_ret20": null
+    }
+   }
+  },
+  {
+   "kind": "pullback_end",
+   "regime": "risk_on",
+   "industry": "电子",
+   "want": {
+    "level": "kind_industry",
+    "regime": null,
+    "industry": "电子",
+    "stats": {
+     "avg_r": "0.50",
+     "ret": {
+      "20": null
+     },
+     "signals": 20
+    },
+    "control": {
+     "regime": null,
+     "industry": "电子",
+     "filled": 31,
+     "avg_r": "0.50",
+     "ret20": "0.0205",
+     "edge_r": "0.00",
+     "edge_ret20": null
+    }
+   }
+  },
+  {
+   "kind": "pullback_end",
+   "regime": "insufficient",
+   "industry": "电子",
+   "want": {
+    "level": "kind_industry",
+    "regime": null,
+    "industry": "电子",
+    "stats": {
+     "avg_r": "0.50",
+     "ret": {
+      "20": null
+     },
+     "signals": 20
+    },
+    "control": {
+     "regime": null,
+     "industry": "电子",
+     "filled": 31,
+     "avg_r": "0.50",
+     "ret20": "0.0205",
+     "edge_r": "0.00",
+     "edge_ret20": null
+    }
+   }
+  },
+  {
+   "kind": "pullback_end",
+   "regime": null,
+   "industry": "医药",
+   "want": {
+    "level": "kind",
+    "regime": null,
+    "industry": null,
+    "stats": {
+     "avg_r": "0.30",
+     "ret": {
+      "20": "0.030"
+     },
+     "signals": 40
+    },
+    "control": {
+     "regime": null,
+     "industry": null,
+     "filled": 90,
+     "avg_r": "-0.20",
+     "ret20": "0.010",
+     "edge_r": "0.50",
+     "edge_ret20": "0.020"
+    }
+   }
+  },
+  {
+   "kind": "pullback_end",
+   "regime": "neutral",
+   "industry": null,
+   "want": {
+    "level": "kind",
+    "regime": null,
+    "industry": null,
+    "stats": {
+     "avg_r": "0.30",
+     "ret": {
+      "20": "0.030"
+     },
+     "signals": 40
+    },
+    "control": {
+     "regime": null,
+     "industry": null,
+     "filled": 90,
+     "avg_r": "-0.20",
+     "ret20": "0.010",
+     "edge_r": "0.50",
+     "edge_ret20": "0.020"
+    }
+   }
+  },
+  {
+   "kind": "range_breakout",
+   "regime": "neutral",
+   "industry": "电子",
+   "want": {
+    "level": "kind",
+    "regime": null,
+    "industry": null,
+    "stats": {
+     "avg_r": "-0.20",
+     "ret": {
+      "20": "0.010"
+     },
+     "signals": 31
+    },
+    "control": {
+     "regime": null,
+     "industry": null,
+     "filled": 90,
+     "avg_r": "-0.20",
+     "ret20": "0.010",
+     "edge_r": "0.00",
+     "edge_ret20": "0.000"
+    }
+   }
+  },
+  {
+   "kind": "oversold_base",
+   "regime": "neutral",
+   "industry": "电子",
+   "want": null
+  }
+ ]
+}

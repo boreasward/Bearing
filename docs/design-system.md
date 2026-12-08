@@ -209,6 +209,7 @@
 | `RefLink` | `{ ref: string; onFact?: (key) => void; onCall?: (ref) => void; expanded?: boolean }` | 一条引用的渲染：`fact:` 有 `onFact` 时是调用回调的链接式按钮，否则纯文字；`call:` 有 `onCall`（调用方能展开）时是 `aria-expanded` 按钮，否则纯文字；其余（`know:`、`concept:`、`user:` 等）纯文字。列表外壳与展开的工具调用区域归调用方 |
 | `SourceBadge` | `{ source: string; fallback?: boolean }` | 数据来源名（等宽）；`fallback` 时加淡警告底与文字「备源」 |
 | `DataBlock` | `{ state; message?; skeleton?: 'row' \| 'block' \| 'table'; onRetry?; retryLabel?: string; page?: boolean; children? }` | 第 5 节五态包装；`degraded` 先 `Alert` 再渲染 `children`，`error` 有 `onRetry` 时加一个按钮（默认「重试」），`page` 撑满内容区（`min-h-[50vh]`） |
+| `ErrorBoundary` | `{ resetKey?: string; className?: string; children }`（只在 `frontend/`） | 子树渲染抛错时只在这一块显示中文说明与「重试」，壳和其余内容照常；`resetKey` 变化（换地址、换调用）自动重试。用在路由内容外与每张工具结果卡外 |
 | `PageHeader` | `{ title: string; level?: 1 \| 2 \| 3; meta?: Snippet; actions?: Snippet }`（`level` 默认 2） | 标题 + `meta` 次要行 + 右侧一个动作区（`data-slot="page-header-actions"`）。**迁移时每个标题保持原有级别**（测试按 `level` 查标题） |
 | `Section` | `{ title?: string; level?: 2 \| 3 \| 4; description?: string; actions?: Snippet; children: Snippet }`（`level` 默认 3） | 分段；有标题时是 `aria-labelledby` 命名的 `region`；级别规则同上 |
 | `Icon` | `{ name: IconName; size?: 16 \| 20; label?: string }` | `@lucide/svelte` 的薄包装；无 `label` 时 `aria-hidden="true"`，有则 `role="img"` + `aria-label`。`icons.ts` 是显式映射表（逐个 `import X from '@lucide/svelte/icons/<name>'`），**加图标就是在这张表加一行** |

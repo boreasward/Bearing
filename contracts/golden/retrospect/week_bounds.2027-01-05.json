@@ -1,0 +1,1 @@
+{"case": "week_bounds.2027-01-05", "fictional_account": true, "input": {"session": "2027-01-05"}, "output": ["2027-01-04", "2027-01-05"], "source": "investment_assistant.execution.retrospect.week_bounds"}

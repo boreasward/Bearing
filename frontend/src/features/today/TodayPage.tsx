@@ -30,7 +30,13 @@ const Note = ({ children }: { children: ReactNode }) => <p className="text-sm te
 
 export function TodayPage({ session }: { session: string | null }) {
   const [picked, setPicked] = useState<string | null>(null)
-  const path = picked ?? session
+  // a new address wins over a brief picked by hand
+  const [addressed, setAddressed] = useState(session)
+  if (addressed !== session) {
+    setAddressed(session)
+    setPicked(null)
+  }
+  const path = addressed !== session ? session : (picked ?? session)
   const today = useToday()
   const briefs = useBriefs()
   const brief = useBrief(path)
@@ -82,15 +88,19 @@ export function TodayPage({ session }: { session: string | null }) {
     )
   }
 
+  // the one shown, or the one asked for while it loads or when it does not exist
+  const shown = current?.session ?? (path !== null && path !== 'latest' ? path : '')
+  const label = (item: { session: string; status: string }) => `${item.session}${item.status !== 'final' ? '（草稿）' : ''}`
+  const listed = list.find((item) => item.session === shown)
   const picker = list.length > 1 && (
-    <Select value={current?.session ?? ''} onValueChange={setPicked}>
+    <Select value={shown} onValueChange={setPicked}>
       <SelectTrigger aria-label="选择简报" size="sm">
-        <SelectValue />
+        <SelectValue placeholder="选择简报">{listed ? label(listed) : shown}</SelectValue>
       </SelectTrigger>
       <SelectContent>
         {list.map((item) => (
           <SelectItem key={item.session} value={item.session}>
-            {`${item.session}${item.status !== 'final' ? '（草稿）' : ''}`}
+            {label(item)}
           </SelectItem>
         ))}
       </SelectContent>

@@ -13,13 +13,10 @@ import (
 
 	portfolioclient "github.com/boreasward/Bearing/backend/internal/clients/portfolio"
 	"github.com/boreasward/Bearing/backend/internal/domain/basis"
+	"github.com/boreasward/Bearing/backend/internal/domain/indicators"
+	"github.com/boreasward/Bearing/backend/internal/domain/signals"
+	"github.com/boreasward/Bearing/backend/internal/research/facts"
 )
-
-// ErrNeedsCheckup means a stock of the page has no stored check-up for the session (added after the daily run): Python
-// computes one on the fly, which is not ported yet.
-//
-// 合并时待处理：改调 internal/domain/checkup，删掉转交。
-var ErrNeedsCheckup = errors.New("a stock has no stored check-up for the session")
 
 // ErrUnknownTicker is a stock that is neither watched nor held.
 var ErrUnknownTicker = errors.New("unknown_ticker")
@@ -99,12 +96,19 @@ type page struct {
 	watch   map[string]watchRow
 	plans   map[string]portfolioclient.PlanRef
 	actions map[string]portfolioclient.Action
+
+	// for the stocks without a stored check-up (added after the daily run)
+	tx       *gorm.DB
+	asOf     facts.AsOf
+	industry map[string]*facts.Industry
+	spy      []indicators.Bar
 }
 
 func read(tx *gorm.DB, env Env, plans portfolioclient.PlanContext) (page, error) {
 	p := page{
 		stored: map[string]json.RawMessage{}, roles: map[string]string{}, watch: map[string]watchRow{},
-		plans: map[string]portfolioclient.PlanRef{}, actions: plans.Actions,
+		plans: map[string]portfolioclient.PlanRef{}, actions: plans.Actions, tx: tx,
+		asOf: facts.AsOf{Session: env.Session.Time(), Cutoff: env.CutoffAt, Config: env.Cfg},
 	}
 	var checkups []struct {
 		Ticker string
@@ -138,16 +142,37 @@ func read(tx *gorm.DB, env Env, plans portfolioclient.PlanContext) (page, error)
 	return p, nil
 }
 
-func (p page) body(ticker string) (json.RawMessage, checkupBody, error) {
+// body is the stock's stored check-up, or one computed now and not stored (facts.watchlist._body).
+func (p *page) body(ticker string) (json.RawMessage, checkupBody, error) {
 	raw, ok := p.stored[ticker]
 	if !ok {
-		return nil, checkupBody{}, ErrNeedsCheckup
+		var err error
+		if raw, err = p.compute(ticker); err != nil {
+			return nil, checkupBody{}, fmt.Errorf("check-up of %s: %w", ticker, err)
+		}
 	}
 	var body checkupBody
 	if err := json.Unmarshal(raw, &body); err != nil {
 		return nil, checkupBody{}, fmt.Errorf("check-up of %s: %w", ticker, err)
 	}
 	return raw, body, nil
+}
+
+func (p *page) compute(ticker string) (json.RawMessage, error) {
+	if p.spy == nil {
+		var err error
+		if p.spy, err = facts.BenchmarkBars(p.tx, p.asOf); err != nil {
+			return nil, err
+		}
+		if p.industry, err = facts.RunIndustry(p.tx, p.asOf.Session); err != nil {
+			return nil, err
+		}
+	}
+	row, err := facts.CheckupFor(p.tx, ticker, p.roles[ticker], p.asOf, p.industry, p.spy)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(row)
 }
 
 func (p page) today(ticker string, body checkupBody) Today {
@@ -171,7 +196,7 @@ func (p page) today(ticker string, body checkupBody) Today {
 		return Today{"instruction", &text}
 	}
 	if weakening {
-		text := signalText["weakening"]
+		text := signals.Text["weakening"]
 		return Today{"warning", &text}
 	}
 	return Today{Kind: "none"}

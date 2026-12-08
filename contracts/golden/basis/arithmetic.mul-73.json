@@ -1,0 +1,1 @@
+{"case": "arithmetic.mul-73", "fictional_account": true, "input": {"a": "39530.030150", "b": "1627.163473", "op": "mul"}, "output": "64321821.146668710950", "source": "investment_assistant.execution.basis (decimal)"}

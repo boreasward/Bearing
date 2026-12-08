@@ -13,7 +13,7 @@ import (
 )
 
 func TestSECTickerDirectoryIsKeptLikePython(t *testing.T) {
-	for _, c := range golden.Load(t, "adapters/sec_directory") {
+	for _, c := range golden.Cases(t, "adapters/sec_directory", "") {
 		t.Run(c.Name, func(t *testing.T) {
 			var in struct {
 				textInput

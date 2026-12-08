@@ -13,8 +13,11 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/shopspring/decimal"
+
+	"github.com/boreasward/Bearing/backend/internal/domain/basis"
 )
 
 // Decode reads JSON keeping each number's literal, which decides whether Python would hold an int or a float.
@@ -268,7 +271,17 @@ func float(b *strings.Builder, f float64) error {
 
 func quote(b *strings.Builder, s string) {
 	b.WriteByte('"')
-	for _, r := range s {
+	skip := 0
+	for i, r := range s {
+		if skip > 0 {
+			skip--
+			continue
+		}
+		if r == utf8.RuneError && surrogateAt(s, i) != 0 { // kept: Python fails where the text is encoded
+			b.WriteString(s[i : i+3])
+			skip = 2
+			continue
+		}
 		switch r {
 		case '"':
 			b.WriteString(`\"`)
@@ -295,16 +308,8 @@ func quote(b *strings.Builder, s string) {
 	b.WriteByte('"')
 }
 
-func layout(t time.Time, separator string) string {
-	out := t.Format("2006-01-02" + separator + "15:04:05")
-	if micros := t.Nanosecond() / 1000; micros != 0 {
-		out += fmt.Sprintf(".%06d", micros)
-	}
-	return out + t.Format("-07:00")
-}
-
 // Isoformat is datetime.isoformat() of an aware datetime.
-func Isoformat(t time.Time) string { return layout(t, "T") }
+func Isoformat(t time.Time) string { return basis.Isoformat(t) }
 
 // Str is str(datetime) of an aware datetime.
-func Str(t time.Time) string { return layout(t, " ") }
+func Str(t time.Time) string { return strings.Replace(basis.Isoformat(t), "T", " ", 1) }

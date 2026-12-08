@@ -1,0 +1,40 @@
+{
+ "case": "build.random-31",
+ "fictional_account": true,
+ "input": {
+  "splits": [{"day": "2026-10-14", "factor": "0.500000"}],
+  "trades": [
+   {"executed_at": "2026-10-04T16:09:00+00:00", "fee": "0.000000", "id": "1", "price": "50.288047", "quantity": "4", "side": "buy", "ticker": "NVDA", "voided_at": null},
+   {"executed_at": "2026-10-10T11:11:00+00:00", "fee": "0.000000", "id": "4", "price": "150.58", "quantity": "181", "side": "buy", "ticker": "NVDA", "voided_at": "2026-11-10T15:00:00+00:00"},
+   {"executed_at": "2026-10-09T04:38:00+00:00", "fee": "0", "id": "3", "price": "102.513313", "quantity": "284", "side": "sell", "ticker": "NVDA", "voided_at": null},
+   {"executed_at": "2026-10-09T01:19:00+00:00", "fee": "0.000000", "id": "2", "price": "563.83", "quantity": "280", "side": "buy", "ticker": "NVDA", "voided_at": null}
+  ]
+ },
+ "output": {
+  "closed": [
+   {
+    "buy_trade_id": "1",
+    "closed_at": "2026-10-09T04:38:00+00:00",
+    "entry_cost_per_share": "50.288047",
+    "exit_price": "102.513313",
+    "opened_at": "2026-10-04T16:09:00+00:00",
+    "quantity": "4",
+    "realized_pnl": "208.901064",
+    "sell_trade_id": "3"
+   },
+   {
+    "buy_trade_id": "2",
+    "closed_at": "2026-10-09T04:38:00+00:00",
+    "entry_cost_per_share": "563.83",
+    "exit_price": "102.513313",
+    "opened_at": "2026-10-09T01:19:00+00:00",
+    "quantity": "280",
+    "realized_pnl": "-129168.672360",
+    "sell_trade_id": "3"
+   }
+  ],
+  "open": [],
+  "position": null
+ },
+ "source": "investment_assistant.execution.positions.build"
+}

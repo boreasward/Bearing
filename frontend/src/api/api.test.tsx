@@ -27,7 +27,7 @@ describe('queries', () => {
     ['chat', () => q.useChat('00000000-0000-4000-8000-000000000001'), '/api/chats/00000000-0000-4000-8000-000000000001'],
     [
       'chat call',
-      () => q.useChatCall('00000000-0000-4000-8000-000000000001', 'chat-00000000-0000-4000-8000-000000000001-1', 'call:1'),
+      () => q.useToolCall('00000000-0000-4000-8000-000000000001', 'chat-00000000-0000-4000-8000-000000000001-1', 'call:1'),
       '/api/chats/00000000-0000-4000-8000-000000000001/calls?agent_session=chat-00000000-0000-4000-8000-000000000001-1&ref=call%3A1',
     ],
     ['briefs', () => q.useBriefs(), '/api/briefs?limit=30'],
@@ -104,6 +104,21 @@ describe('two-step write', () => {
     expect(api.calls).toHaveLength(2)
   })
 
+  it('F6 没有 crypto.randomUUID 时照常发出写操作，request_id 是 UUID v4', async () => {
+    const real = globalThis.crypto
+    const api = mockApi({ 'POST /api/cash-flows': { status: 200, body: { write: false, preview: 'p' } } })
+    vi.stubGlobal('crypto', { getRandomValues: real.getRandomValues.bind(real) })
+    const { wrapper } = withClient()
+    const { result } = renderHook(() => useTwoStepWrite('cash'), { wrapper })
+    await act(() => result.current.submit('/api/cash-flows', { amount: 1 }))
+    await act(() => result.current.submit('/api/cash-flows', { amount: 2 }))
+    expect(result.current.error).toBe('')
+    const ids = api.calls.map((c) => (c.body as { request_id: string }).request_id)
+    expect(ids).toHaveLength(2)
+    for (const id of ids) expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+    expect(ids[0]).not.toBe(ids[1])
+  })
+
   it('keeps the request_id of a failed write for the same input, and takes a new one for changed input', async () => {
     let fail = true
     const api = mockApi({
@@ -145,6 +160,26 @@ describe('two-step write', () => {
     // the market page and panel list the holdings and pending plans
     for (const kind of ['trade', 'void', 'planAction'] as const) expect(roots(kind)).toContain('market')
     expect(roots('settings')).toContain('settings')
+  })
+})
+
+describe('what a write refreshes', () => {
+  const stale = (client: ReturnType<typeof withClient>['client'], keys: unknown[][]) =>
+    keys.filter((queryKey) => client.getQueryState(queryKey)?.isInvalidated)
+
+  it('F1 取消计划后复盘数据失效', () => {
+    const { client } = withClient()
+    client.setQueryData(['retrospect', null, 20], {})
+    q.invalidateAfter(client, 'planAction')
+    expect(stale(client, [['retrospect', null, 20]])).toHaveLength(1)
+  })
+
+  it('F8 保存设置只失效对话列表与当前对话', () => {
+    const { client } = withClient()
+    const keys = [['chats'], ['chats', 'a'], ['chats', 'b'], ['chats', 'a', 'calls', 's', 'call:1'], ['chats', 'b', 'calls', 's', 'call:1'], ['settings'], ['settings', 'options']]
+    for (const queryKey of keys) client.setQueryData(queryKey, {})
+    q.invalidateAfter(client, 'settings', 'a')
+    expect(stale(client, keys)).toEqual([['chats'], ['chats', 'a'], ['settings'], ['settings', 'options']])
   })
 })
 

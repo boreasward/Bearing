@@ -12,7 +12,7 @@ var keys = []string{
 	"INVESTMENT_ASSISTANT_ALLOW_DROP_V2_TABLES", "HERMES_DASHBOARD_HOST", "HERMES_DASHBOARD_PORT",
 	"HERMES_DASHBOARD_USER", "SERVER_PWD", "HERMES_DASHBOARD_PASSWORD", "HERMES_DASHBOARD_ALLOW_PUBLIC",
 	"IA_SERVER_PORT", "IA_PYTHON_UPSTREAM", "IA_STATIC_DIR", "IA_MIGRATIONS_DIR", "IA_MARKETDATA_ADDR",
-	"IA_PORTFOLIO_ADDR", "IA_RESEARCH_ADDR", "INVESTMENT_ASSISTANT_CONFIG",
+	"IA_PORTFOLIO_ADDR", "IA_RESEARCH_ADDR", "IA_AGENT_ADDR", "INVESTMENT_ASSISTANT_CONFIG",
 }
 
 // clearEnv removes every variable Load reads, restoring them when the test ends.
@@ -55,6 +55,7 @@ func TestLoadDefaults(t *testing.T) {
 		MarketdataAddr:      "127.0.0.1:8791",
 		PortfolioAddr:       "127.0.0.1:8793",
 		ResearchAddr:        "127.0.0.1:8792",
+		AgentAddr:           "127.0.0.1:8794",
 		AssistantConfigPath: "/opt/hermes-investment-assistant/config/investment-assistant.json",
 		Server:              ServerConfig{Host: "127.0.0.1", Port: 8790, User: "jianjustin"},
 	}
@@ -126,12 +127,13 @@ func TestOverrides(t *testing.T) {
 	t.Setenv("IA_MARKETDATA_ADDR", "127.0.0.1:9001")
 	t.Setenv("IA_PORTFOLIO_ADDR", "127.0.0.1:9003")
 	t.Setenv("IA_RESEARCH_ADDR", "127.0.0.1:9002")
+	t.Setenv("IA_AGENT_ADDR", "127.0.0.1:9004")
 	t.Setenv("HERMES_DASHBOARD_HOST", "0.0.0.0")
 	t.Setenv("INVESTMENT_ASSISTANT_TEST_DATABASE_URL", "test-url")
 	cfg := load(t, "")
 	if cfg.PythonUpstream != "http://127.0.0.1:9999" || cfg.StaticDir != "/tmp/static" ||
 		cfg.MigrationsDir != "/tmp/migrations" || cfg.MarketdataAddr != "127.0.0.1:9001" ||
-		cfg.PortfolioAddr != "127.0.0.1:9003" || cfg.ResearchAddr != "127.0.0.1:9002" ||
+		cfg.PortfolioAddr != "127.0.0.1:9003" || cfg.ResearchAddr != "127.0.0.1:9002" || cfg.AgentAddr != "127.0.0.1:9004" ||
 		cfg.Server.Host != "0.0.0.0" || cfg.TestDatabaseURL != "test-url" {
 		t.Fatalf("got %+v", cfg)
 	}
@@ -204,5 +206,36 @@ func TestLoadDefaultsNeedRepoRoot(t *testing.T) {
 	t.Setenv("IA_MIGRATIONS_DIR", "/srv/ia/migrations") // the static default still needs the root
 	if _, err := Load(""); err == nil || !strings.Contains(err.Error(), "repository root") {
 		t.Fatalf("err = %v, want the repository root error", err)
+	}
+}
+
+// The Python services call load_dotenv, so what Pi inherits may come from .env; AdoptEnvFile does that for the
+// variables it is asked for and never overrides the process environment.
+func TestAdoptEnvFile(t *testing.T) {
+	clearEnv(t)
+	for _, key := range []string{"IA_ADOPT_A", "IA_ADOPT_SET", "IA_ADOPT_OTHER"} {
+		t.Setenv(key, "")
+		os.Unsetenv(key)
+	}
+	t.Setenv("IA_ADOPT_SET", "")
+	file := filepath.Join(t.TempDir(), ".env")
+	if err := os.WriteFile(file, []byte("IA_ADOPT_A=1\nIA_ADOPT_SET=2\nIA_ADOPT_OTHER=3\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wanted := func(key string) bool { return key != "IA_ADOPT_OTHER" }
+	if err := AdoptEnvFile(file, wanted); err != nil {
+		t.Fatal(err)
+	}
+	if got := os.Getenv("IA_ADOPT_A"); got != "1" {
+		t.Errorf("A = %q", got)
+	}
+	if got := os.Getenv("IA_ADOPT_SET"); got != "" {
+		t.Errorf("a set (empty) variable was overridden: %q", got)
+	}
+	if _, found := os.LookupEnv("IA_ADOPT_OTHER"); found {
+		t.Error("an unwanted variable was adopted")
+	}
+	if err := AdoptEnvFile(filepath.Join(t.TempDir(), "absent"), wanted); err != nil {
+		t.Errorf("absent file: %v", err)
 	}
 }

@@ -17,16 +17,20 @@ internal/marketdata/          marketdata 服务；datasource/yahoo/ 是 go-yfina
 internal/archtest/            结构规则检查
 internal/platform/config/     读进程环境与仓库根 .env
 internal/platform/universe/   读股票范围文件 config/universes/
-internal/research/            事实任务（facts/）、回测（backtest/）、影子运行比对（shadow/）与研究侧的表（model、repository）
 internal/platform/db/         gorm 连接、迁移执行器；dbtest/ 是测试用的临时 schema
 internal/platform/httpserver/ 回环地址检查、信号与优雅退出
 cmd/portfolio/ cmd/research/  账户与计划服务、研究读接口服务
+cmd/agent/                    对话服务；子命令 mcp（工具面）与 brief run（简报会话）
+internal/agent/               简报、对话与设置（handler / service / repository / model / runtime / mcp）
 internal/portfolio/           账本、计划、今日、复盘与 7 个写接口（handler / service / repository / model / analysis）
-internal/research/            关注、信号统计、市场、回测与运行记录的读接口（handler / view）
-internal/clients/             服务之间的内部 HTTP 客户端（portfolio、research）
+internal/research/            读接口与工具（handler / view / tools）、事实任务（facts/）、回测（backtest/）、
+                              影子运行比对（shadow/）与研究侧的表（model、repository）
+internal/clients/             服务之间的内部 HTTP 客户端（portfolio、research、marketdata、agent）
 internal/domain/              纯函数：basis（定点小数与时间）、account、plan、retrospect、targets
 internal/platform/pyapi/      与 Python 一致的错误信封、参数解析与校验报错
+internal/platform/toolapi/    工具内部接口的协议（agent → portfolio / research）
 scripts/dev.sh                一次起全部服务
+scripts/pi-smoke.sh           真实 Pi 冒烟（先征得同意再跑，见 docs/operations/go-agent.md）
 OWNERSHIP.md                  表归属登记
 ```
 
@@ -53,7 +57,11 @@ OWNERSHIP.md                  表归属登记
 | `IA_MARKETDATA_ADDR` | `127.0.0.1:8791` | `marketdata` 监听地址，只能是回环地址 |
 | `IA_PORTFOLIO_ADDR` | `127.0.0.1:8793` | `portfolio` 监听地址，只能是回环地址；`gateway` 据此把计划、账户、账本、复盘与写接口转给它 |
 | `IA_RESEARCH_ADDR` | `127.0.0.1:8792` | `research` 监听地址，只能是回环地址；`gateway` 据此把关注、信号统计、市场、回测、运行记录转给它 |
-| `INVESTMENT_ASSISTANT_CONFIG` | `/opt/hermes-investment-assistant/config/investment-assistant.json` | 助手配置文件，与 Python 读同一个；`portfolio`、`research` 每个请求读一次，文件不存在按默认值 |
+| `IA_AGENT_ADDR` | `127.0.0.1:8794` | `agent` 监听地址，只能是回环地址；`gateway` 据此把简报、对话、设置转给它 |
+| `INVESTMENT_ASSISTANT_PI_DIR` | `~/.pi-ia` | Pi 专用配置目录；`agent` 从它的 `models.json`、`auth.json` 列提供方与模型 |
+| `INVESTMENT_ASSISTANT_CONFIG` | `/opt/hermes-investment-assistant/config/investment-assistant.json` | 助手配置文件，与 Python 读同一个；`portfolio`、`research` 每个请求读一次，文件不存在按默认值；JSON 语法错返回 400（`error` / `detail` 与 Python 相同），无权限或是目录返回 500 |
+
+每个连库的服务进程连接池上限为 **8**（`platform/db.Open`）。时间字段按数据库会话的 `TimeZone` 输出（与 Python 的 psycopg 一致），启动时读一次；改了库的时区要重启服务。
 
 仓库根目录是从当前工作目录向上第一个同时含 `migrations/` 与 `backend/` 的目录。**只有需要它时才去找**：读默认的 `.env`，或 `IA_MIGRATIONS_DIR`、`IA_STATIC_DIR` 里有哪一个没给而要用默认值。两个目录都显式给出时，可以在仓库之外启动（LaunchAgent、systemd）；此时找不到仓库根就当作没有 `.env`，所有取值只来自进程环境。要用默认值却找不到仓库根才报错。
 
@@ -63,9 +71,22 @@ OWNERSHIP.md                  表归属登记
 
 - 不展开裸 `$VAR`：`B=p$W0RD#x` 读成字面 `p$W0RD#x`，`C="q$HOME"` 读成字面 `q$HOME`（早先用 godotenv 时会被展开成 `p#x`、`q`）。
 - 未加引号的值里，只有「空白 + `#`」才开始注释；引号内的 `#` 与空白原样保留；支持 `export ` 前缀、单引号字面量、双引号内的转义与跨行的引号值。
-- `${VAR}`、`${VAR:-默认}` 会展开，先看进程环境，再看文件里更早的行。
+- `${VAR}`、`${VAR:-默认}` 会展开，先看进程环境，再看文件里更早的行；同一个键写了多次时按行顺序求值（引用拿到的是那一行时的值）。
 
 **鉴权变量的取值来源与 Python 不同。** Python 的 `api/auth.py` 在导入时就从进程环境读 `HERMES_DASHBOARD_USER`、`SERVER_PWD` / `HERMES_DASHBOARD_PASSWORD`、`HERMES_DASHBOARD_HOST`、`HERMES_DASHBOARD_ALLOW_PUBLIC`，而 `api/server.py` 的 `main()` 里的 `load_dotenv()` 在这之后才执行，所以 Python 实际**不从 `.env` 取**这些鉴权变量，只认进程环境。Go 版（`gateway`）两处都读：进程环境优先，其次是 `.env`。因此只在 `.env` 里写了密码时，Python 不鉴权而 Go 鉴权；部署时以进程环境为准，两边就一致。
+
+### 与 Python 的已知差异
+
+| 场景 | Python | Go | 说明 |
+| --- | --- | --- | --- |
+| 写接口请求体里有 `NaN`、`Infinity`、`1e400` | `json.loads` 接受，按无穷大或非数继续处理 | 400 `json_invalid` | **有意偏离**：非有限数没有任何合法含义，在入口拒绝 |
+| 写接口请求体用 UTF-16 / UTF-32 编码 | `json.loads` 认得这两种编码 | 400（不是 UTF-8 的按读不了或语法错误拒绝） | 浏览器与前端只发 UTF-8；UTF-8（含 BOM）下的接受与拒绝、错误文字与位置两边相同 |
+| 请求或工具参数里有孤立代理项（`\ud800`），而且拒绝信息要引用它（工具的未知参数名、`get_concept` 的未知 id） | 拒绝信息编码失败，异常抛出 `dispatch.call`，`agent mcp` 进程退出 | 照常回拒绝，代理项写成 U+FFFD | 不照搬崩溃。其余情形两边一致：写库参数与返回结果编码失败时回 `'utf-8' codec can't encode …`，什么都不写 |
+| 一个页面要读两个服务 | 一个进程、一个事务快照 | 两次内部 HTTP 调用各读各的快照 | **跨服务读不在同一快照**：两次读之间恰好有写入时，同一页面的两部分可能相差这一次写入 |
+
+| `/api/briefs/{session}` 里写得很怪的日期 | pydantic 的完整日期解析 | 常见写法与报错文字一致；个别畸形串的报错原因可能不同 | 状态码都是 400，页面只发 `YYYY-MM-DD` |
+
+内部接口返回 4xx 时调用方原样返回其状态码与错误体；只有连不上或 5xx 才答 502 `upstream_unavailable`。
 
 ## `ia migrate`
 
@@ -110,7 +131,11 @@ flowchart TD
   | GET | `/api/today`、`/api/plans`、`/api/plans/{}`、`/api/account`、`/api/ledger`、`/api/retrospect` | portfolio（`IA_PORTFOLIO_ADDR`） |
   | POST | `/api/trades`、`/api/cash-flows`、`/api/reconcile`、`/api/voids`、`/api/plans/{}/stop-order`、`/api/plans/{}/raise-stop`、`/api/plans/{}/cancel` | portfolio |
   | GET | `/api/watchlist`、`/api/watchlist/{}`、`/api/signals/stats`、`/api/market`、`/api/backtest`、`/api/backtest/reference`、`/api/backtest/history`、`/api/runs` | research（`IA_RESEARCH_ADDR`） |
-  | 其余 | `/api/briefs*`、`/api/chats*`、`/api/settings*`（含 `PUT /api/settings`）与任何未登记路径 | Python |
+  | GET | `/api/briefs`、`/api/briefs/latest`、`/api/briefs/{}`、`/api/chats`、`/api/chats/{}`、`/api/chats/{}/calls`、`/api/settings`、`/api/settings/options` | agent（`IA_AGENT_ADDR`） |
+  | POST、PUT | `POST /api/chats`、`/api/chats/{}/messages`、`/api/chats/{}/cancel`，`PUT /api/settings` | agent |
+  | 其余 | 没有业务接口；任何未登记的方法或路径 | Python |
+
+  落到 Python 兜底的只有这些情形：尾斜杠（`/api/briefs/`）、`HEAD` / `OPTIONS` / `DELETE` 等没登记的方法、登记路径上多出的段、完全未知的 `/api/` 路径。Python 没在运行时它们返回 502 `upstream_unavailable`，页面不会发出这些请求。
 
   `/api/plans/abc` 这类非整数段也进 Go，由 Go 复现 Python 的 400。
 - **代理**原样转发方法、路径、查询串、请求头（含 `Authorization`，所以浏览器只认证一次）与请求体，响应逐段刷出（SSE）；上游中途断开时客户端连接也被掐断，不会看起来像正常结束。
@@ -136,6 +161,8 @@ go run ./cmd/marketdata
 失败时返回 `{"error": 种类, "message": 说明}`：`400 invalid_request`、`502 fetch_failed`、`500 internal`，数据库没配置或连不上是 `503 database_unavailable`（此时服务照常启动、健康检查照常）。
 
 采集用到的配置：`INVESTMENT_ASSISTANT_DATABASE_URL`、`INVESTMENT_ASSISTANT_CONFIG`（`v3.collect_workers`、`v3.sec_workers`、`filings.output_dir`、`sec_monitor.state_dir`）、`SEC_USER_AGENT`、`FRED_API_KEY`、`HTTPS_PROXY`。缺 `SEC_USER_AGENT` 时 SEC 数据族记失败，缺 `FRED_API_KEY` 时 FRED 记跳过，都不发请求、不写数据。
+
+配置文件与凭据（进程环境之外的 `.env`）**每次采集请求现读**，改了不用重启服务。`filings.output_dir`、`sec_monitor.state_dir` 按写法使用：相对路径从服务的工作目录解析（与 Python 一致，写进库里的也是这个相对路径），所以**部署时用绝对路径**。
 
 ## 事实任务（`ia facts run / show`）
 
@@ -225,14 +252,89 @@ flowchart LR
   G[gateway] -->|"计划 · 账户 · 账本 · 今日 · 复盘 · 写接口"| PF[portfolio]
   G -->|"关注 · 信号统计 · 市场 · 回测 · 运行记录"| RS[research]
   PF -->|"/internal/signals/today"| RS
-  RS -->|"/internal/plan-context · /internal/plans/{id}"| PF
-  RS -->|需要现场体检的关注请求| PY[Python]
+  RS -->|"/internal/plan-context · /internal/active-plans · /internal/plans/{id}"| PF
   PF --> DB[(PostgreSQL)]
   RS --> DB
 ```
 
-- `portfolio` 是唯一写库的服务，只写 [OWNERSHIP.md](OWNERSHIP.md) 里归它的六张表；每个写请求一个事务，重复的 `request_id` 回放第一次的结果。写接口先收 `confirmed: false` 返回复述，`confirmed: true` 才写。请求体必须声明为 JSON（`Content-Type: application/json`），否则 400，与 Python 相同；浏览器免预检的跨站请求因此写不进来。
-- `research` 只读。关注列表与个股页里需要现场计算体检的情形（当天没有存好的体检行）暂时整个转给 Python（`IA_PYTHON_UPSTREAM`），体检函数移植后改为本地计算。
+- `portfolio` 写 [OWNERSHIP.md](OWNERSHIP.md) 里归它的账本与计划表；页面的每个写请求一个事务，重复的 `request_id` 回放第一次的结果。写接口先收 `confirmed: false` 返回复述，`confirmed: true` 才写。请求体必须声明为 JSON（`Content-Type: application/json`），否则 400，与 Python 相同；浏览器免预检的跨站请求因此写不进来。
+- `research` 的页面接口只读。关注列表与个股页里当天没有存好体检的股票（每日任务之后才加的）现场计算、不入库。
+
+### 工具内部接口（`POST /internal/tools/{name}`）
+
+agent 的工具由拥有数据的服务执行。请求体 `{ctx: {session, cutoff_at, mode, origin, agent_session, known_refs}, args}`；业务拒绝也回 200（`{"error": "代码[: 说明]", "detail"?}`），成功回 `{"data": …}`，数据库不可用回 503，不认识的工具回 404。调用方用 `internal/platform/toolapi`：连不上、超时与非 200 都是 `ErrUnavailable`。工具名、参数名与类型、可用模式由调用方（agent）检查。读工具在只读事务里跑；`research` 的 `ensure_data` 经 marketdata 采集（要几分钟，调用方不设超时），marketdata 不可达按不可用回 503。`save_verdict` 与 `watchlist_remove` 要改几张表（含归 portfolio 的计划表），由 research 一个库事务写完（登记在 `OWNERSHIP.md` 的临时例外）。
+
+## `agent`（默认 `127.0.0.1:8794`）
+
+```bash
+cd backend
+INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://... go run ./cmd/agent
+```
+
+对话页、简报页与设置页的后端，外加模型用的工具面，移植自 `api/routes/{briefs,chats,settings}.py`。运行、锁与运行时目录、Pi 目录、冒烟脚本和第 5 期切换要改的地方见 [go-agent](../docs/operations/go-agent.md)。与其他服务一样只能绑回环地址、不鉴权、启动要求数据库地址，`GET /internal/healthz` 供自检。
+
+| 接口 | 说明 |
+| --- | --- |
+| `GET /api/briefs`、`/api/briefs/latest`、`/api/briefs/{session}` | 简报列表与单份简报；正文按固定标题分节 |
+| `GET /api/chats`、`/api/chats/{id}`、`/api/chats/{id}/calls` | 对话列表、详情、某次工具调用的参数与结果 |
+| `GET /api/settings`、`/api/settings/options` | 当前运行时设置与可选项 |
+| `POST /api/chats` | 按当前设置开一个对话；三项设置不全时 `no_runtime_selected` |
+| `POST /api/chats/{id}/messages` | 发一条消息，回答以 SSE 返回；前置检查依次是 `no_chat`、`chat_read_only`、`no_run`、`text` 非空、锁（`brief_running` / `chat_running`） |
+| `POST /api/chats/{id}/cancel` | 停掉该对话正在跑的一轮 |
+| `PUT /api/settings` | 校验后保存三项设置，并把其他运行时的对话置为只读 |
+
+一轮对话全程持有 `pi.lock`：先存提问，边跑边推事件，最后按结束方式（`ok` / `error` / `timeout` / `cancelled`）存回答。点停止、客户端断开、服务收到 SIGINT / SIGTERM 都按取消处理，回答照样入库，Pi 进程组被杀掉。
+
+与 Python 的差别：消息序号与 `.pi/mcp.json` 在拿到锁之后才读写（Python 在之前），同一对话几乎同时发两次时不会互相覆盖。
+
+### 运行时（`internal/agent/runtime`）
+
+移植自 `investment_assistant/runtime/`。
+
+- **同一时刻只有一个会话。** `<运行时目录>/pi.lock` 上的非阻塞 `flock`，与 Python 用同一个文件：运行时目录是 `v3.briefs_dir`（缺省 `$INVESTMENT_ASSISTANT_RUNTIME_BASE/briefs`，再缺省 `.local/v3/briefs`）的父目录，相对路径按仓库根算。
+- **Pi**：命令行与环境变量白名单同 `runtime/pi.py`；子进程自成进程组，超时、取消、结束和服务退出时整组杀掉。`INVESTMENT_ASSISTANT_PI_BIN`（默认 `~/.local/bin/pi`）、`INVESTMENT_ASSISTANT_PI_DIR` 与代理变量可以写在仓库根 `.env`。
+- **工具面配置**：每轮写 `<workdir>/.pi/mcp.json`（启动 `agent mcp`）和 `<workdir>/.pi/ia.env`（权限 0600，`agent` 自己正在用的数据库地址、助手配置路径和三个服务地址）。取值含单引号、换行或 `${` 时拒绝启动会话（`env_file_unsafe: <变量名>`）。
+- **fake**：默认构建里选 `fake` 只有 `done`。要按脚本回放，用 `go build -tags fakescript` 并设 `IA_AGENT_FAKE_SCRIPT=<脚本>`（只用于测试与对照）。
+
+测试用 `testdata/fakepi` 编出的假可执行文件，从不启动真实 Pi。设 `IA_TEST_PYTHON=<解释器>` 时另跑与 Python 的锁互通和运行时目录对照。
+
+与 Python 的差别：Python 把仓库根 `.env` 交给工具面进程，库地址可能与页面服务实际用的不同；Go 传的是自己解析出的值。
+
+### 工具面（`internal/agent/mcp`，`agent mcp`）
+
+```bash
+agent mcp --session 2026-11-04 --mode chat --agent-session <编号> --env-file <workdir>/.pi/ia.env
+```
+
+stdio 上的换行分隔 JSON-RPC（MCP），移植自 `toolsurface/`：brief 模式 21 个工具、chat 模式 32 个。配置只来自进程环境与 `--env-file`，不读仓库根 `.env`；参数错退出码 2。交易日与数据截止时点在进程启动时固定。`fake` 运行时在 `agent` 进程内走同一个分发器。
+
+```mermaid
+flowchart LR
+  pi[Pi] -- stdio JSON-RPC --> mcp[agent mcp]
+  mcp -- POST /internal/tools --> portfolio
+  mcp -- POST /internal/tools --> research
+  research -- POST /internal/collect --> marketdata
+  mcp -- v3_tool_calls、v3_briefs --> db[(PostgreSQL)]
+```
+
+- 先查参数（对象、工具名、模式、多余、缺失、类型，顺序与文字同 `dispatch.py`），再交给拥有数据的服务；`get_concept`（读 `docs/knowledge/concepts/`）与 `save_summary` 在 `agent` 本地做。agent 只写自己的表。
+- 每次调用记一行 `v3_tool_calls`（含被拒的），结果按 Python 的 `json.dumps(sort_keys=True, ensure_ascii=False)` 序列化后取 sha256，超过 `tool_result_max_bytes` 只存字节数；记不进去时 `ref` 是 `call:0`，结果照常返回。
+- 服务不可达、超时或 503 时信封是 `unavailable`。
+
+与 Python 的差别：返回给模型的 `data` 键按字典序（Python 按构造顺序），值相同；数据库连不上时 `agent mcp` 启动即退出（Python 能启动、每次调用报 `unavailable`）；概念卡的完整校验仍由 Python 的 `knowledge check` 做，Go 只要求展示用到的字段。
+
+### 简报会话（`POST /internal/brief/run`，`agent brief run`）
+
+```
+POST /internal/brief/run {"session": "2026-11-04"}
+agent brief run --session 2026-11-04
+```
+
+移植自 `daily/session.py`：按 research 的 `get_agenda` 逐次起新会话（编号 `brief-{session}-{n}`，工作目录 `<运行时目录>/briefs/{session}/attempt-{n}`），直到议程完成或总预算（`v3.brief_budget_minutes`）用完；重试之间退避 0.5 秒起翻倍、封顶 30 秒；运行时起不来立即停。整个会话持 `brief` 锁。返回 `{attempts, complete, usage, elapsed_seconds, error, agenda}`。
+
+- 接口同步返回；调用方断开即取消会话。锁被占 409 `{"error":"chat_running"}` / `{"error":"brief_running"}`，设置页没选运行时 400 `{"error":"no_runtime_selected"}`。
+- 命令行在自己的进程里跑（只要求 `research`、`portfolio` 在运行），打印一行 JSON；议程完成退出 0、未完成 1、参数错 2。
+- 草稿、定稿、推送仍由 Python 每日任务做，本期没有调用方。
 
 ## Yahoo 取数与 `ia yahoo-compare`
 
@@ -250,10 +352,12 @@ HTTPS_PROXY=http://127.0.0.1:1082 go test -tags live ./internal/marketdata/datas
 ## 一键启动（开发用）
 
 ```bash
-backend/scripts/dev.sh
+INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://test@127.0.0.1:55433/<一次性库> backend/scripts/dev.sh
 ```
 
-编译到 `backend/bin/` 后同时起 `gateway`、`marketdata`、`research`、`portfolio`（8790–8793；端口只认进程环境，不读 `.env`）。起完做自检：四个健康检查、经 `gateway` 取两个已移植接口（`/api/account`、`/api/runs`）与一个转给 Python 的接口（`/api/settings`；Python 没在运行时提示并继续）。端口被占用、服务起不来或自检失败时返回非零并停掉已起的服务；Ctrl-C 一起退出。`portfolio` 会写库，注意 `INVESTMENT_ASSISTANT_DATABASE_URL` 指向哪里。定时任务、系统服务与容器的改动放在第 5 期。
+这些服务会写库，所以脚本只认**进程环境里显式给出**的本机 55433 一次性库地址（仓库根 `.env` 里的不算；端口 5432 或别的主机一律拒绝），在编译和启动任何服务之前非零退出。
+
+编译到 `backend/bin/` 后同时起 `gateway`、`marketdata`、`research`、`portfolio`、`agent`（8790–8794；端口只认进程环境，不读 `.env`）。起完做自检：五个健康检查、经 `gateway` 各取 portfolio、research、agent 的一个接口（`/api/account`、`/api/runs`、`/api/settings`）。不需要 Python 在运行。端口被占用、服务起不来或自检失败时返回非零并停掉已起的服务；Ctrl-C 一起退出。定时任务、系统服务与容器的改动放在第 5 期。
 
 ## 服务规则
 

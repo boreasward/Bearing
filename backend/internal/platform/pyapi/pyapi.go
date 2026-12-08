@@ -16,6 +16,8 @@ import (
 	"unicode"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/boreasward/Bearing/backend/internal/domain/identity"
 )
 
 // NotFoundCodes are the error codes that mean the object asked for does not exist; they map to 404, every other
@@ -32,7 +34,26 @@ type Error struct {
 	Detail    any
 	HasDetail bool
 
-	fields []FieldError // the failed parameters of a validation error
+	// message is the ValueError message New was given; explicit says the detail was given beside it (a ToolError).
+	message  string
+	explicit bool
+
+	fields []FieldError
+	// set by Passthrough
+	contentType string
+	raw         []byte // the failed parameters of a validation error
+}
+
+// Refusal is the error the way a tool answers it (toolsurface.dispatch): the whole message of the ValueError, and the
+// detail only when the error carries one of its own.
+func (e *Error) Refusal() (message string, detail any, hasDetail bool) {
+	if e.message == "" {
+		return e.Code, e.Detail, e.HasDetail
+	}
+	if !e.explicit {
+		return e.message, nil, false
+	}
+	return e.message, e.Detail, true
 }
 
 func (e *Error) Error() string {
@@ -56,12 +77,12 @@ func (e *Error) Body() map[string]any {
 // codes are 404, anything else 400 (ok_or_error).
 func New(message string) *Error {
 	code, rest, _ := strings.Cut(message, ":")
-	code = pyStrip(code)
-	e := &Error{Status: http.StatusBadRequest, Code: code}
+	code = identity.Strip(code)
+	e := &Error{Status: http.StatusBadRequest, Code: code, message: message}
 	if NotFoundCodes[code] {
 		e.Status = http.StatusNotFound
 	}
-	if text := pyStrip(rest); text != "" {
+	if text := identity.Strip(rest); text != "" {
 		e.Detail, e.HasDetail = text, true
 	}
 	return e
@@ -70,7 +91,7 @@ func New(message string) *Error {
 // WithDetail is New(code) with an explicit, possibly structured, detail (a ToolError that carries one).
 func WithDetail(code string, detail any) *Error {
 	e := New(code)
-	e.Detail, e.HasDetail = detail, true
+	e.Detail, e.HasDetail, e.explicit = detail, true, true
 	return e
 }
 
@@ -80,14 +101,16 @@ func Sentence(message string) *Error {
 	return &Error{Status: http.StatusBadRequest, Code: message}
 }
 
+// Passthrough is a refusal another service has already worded: its status, content type and body as they are.
+func Passthrough(status int, contentType string, body []byte) *Error {
+	return &Error{Status: status, contentType: contentType, raw: body}
+}
+
 // BadArgument is routes/plans.py's and routes/retrospect.py's _bad: {"error": "invalid_argument: <message>"}.
 func BadArgument(message string) *Error { return Sentence("invalid_argument: " + message) }
 
 // Internal is what Starlette answers when a handler fails unexpectedly.
 var Internal = &Error{Status: http.StatusInternalServerError, Code: "Internal Server Error"}
-
-// pyStrip is str.strip(): it removes Unicode whitespace on both ends.
-func pyStrip(s string) string { return strings.TrimFunc(s, unicode.IsSpace) }
 
 // Write sends status and body as the Python service does: UTF-8 JSON, indent 2, no ASCII escaping.
 func Write(c *gin.Context, status int, body any) {
@@ -109,6 +132,10 @@ func OK(c *gin.Context, body any) { Write(c, http.StatusOK, body) }
 func Fail(c *gin.Context, err error) {
 	var refused *Error
 	if errors.As(err, &refused) {
+		if refused.raw != nil {
+			c.Data(refused.Status, refused.contentType, refused.raw)
+			return
+		}
 		if refused.Status == http.StatusInternalServerError {
 			c.Data(refused.Status, "text/plain; charset=utf-8", []byte(refused.Code))
 			return
@@ -146,11 +173,15 @@ func Invalid(errs ...FieldError) *Error {
 }
 
 // Together is the one answer for the validation errors of several parts of a request, in their order; nil when none of
-// them failed.
+// them failed. A failure that is not a validation error (a body that cannot be parsed at all) is the answer by itself,
+// as FastAPI raises it before validating anything.
 func Together(parts ...*Error) *Error {
 	var fields []FieldError
 	for _, part := range parts {
 		if part != nil {
+			if len(part.fields) == 0 {
+				return part
+			}
 			fields = append(fields, part.fields...)
 		}
 	}
@@ -191,6 +222,36 @@ func MissingField(where, name string) FieldError {
 	return FieldError{Type: "missing", Loc: []any{where, name}, Msg: "Field required", Input: nil}
 }
 
+// Str is str() of a decoded JSON value.
+func Str(value any) string {
+	if text, ok := value.(string); ok {
+		return text
+	}
+	return pyRepr(value)
+}
+
+// Truthy is bool() of a decoded JSON value: null, false, zero and everything empty are false.
+func Truthy(value any) bool {
+	switch v := value.(type) {
+	case nil:
+		return false
+	case bool:
+		return v
+	case string:
+		return v != ""
+	case json.Number:
+		number, err := strconv.ParseFloat(v.String(), 64)
+		return err != nil || number != 0
+	case []any:
+		return len(v) > 0
+	case map[string]any:
+		return len(v) > 0
+	case Object:
+		return len(v.Keys) > 0
+	}
+	return true
+}
+
 // pyRepr renders a decoded JSON value (or string, bytes, nil) as Python's repr would.
 func pyRepr(value any) string {
 	switch v := value.(type) {
@@ -219,6 +280,9 @@ func pyRepr(value any) string {
 				return text
 			}
 			return pyFloatRepr(f)
+		}
+		if text == "-0" { // an int has no negative zero
+			return "0"
 		}
 		return strings.TrimPrefix(text, "+")
 	case []any:

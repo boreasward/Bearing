@@ -1,0 +1,44 @@
+{
+ "case": "build.random-25",
+ "fictional_account": true,
+ "input": {
+  "splits": [],
+  "trades": [
+   {"executed_at": "2026-10-05T01:35:00+00:00", "fee": "0.000000", "id": "2", "price": "540.980654", "quantity": "259", "side": "buy", "ticker": "NVDA", "voided_at": null},
+   {"executed_at": "2026-10-10T08:54:00+00:00", "fee": "0", "id": "4", "price": "471.21", "quantity": "227", "side": "buy", "ticker": "NVDA", "voided_at": null},
+   {"executed_at": "2026-10-03T21:22:00+00:00", "fee": "0.000000", "id": "1", "price": "443.539577", "quantity": "129", "side": "buy", "ticker": "NVDA", "voided_at": null},
+   {"executed_at": "2026-10-05T07:05:00+00:00", "fee": "13.364805", "id": "3", "price": "237.526263", "quantity": "388", "side": "sell", "ticker": "NVDA", "voided_at": null},
+   {"executed_at": "2026-10-13T11:04:00+00:00", "fee": "10.156147", "id": "5", "price": "43.95", "quantity": "253", "side": "buy", "ticker": "NVDA", "voided_at": null}
+  ]
+ },
+ "output": {
+  "closed": [
+   {
+    "buy_trade_id": "1",
+    "closed_at": "2026-10-05T07:05:00+00:00",
+    "entry_cost_per_share": "443.539577",
+    "exit_price": "237.526263",
+    "opened_at": "2026-10-03T21:22:00+00:00",
+    "quantity": "129",
+    "realized_pnl": "-26580.16095920876288659793814",
+    "sell_trade_id": "3"
+   },
+   {
+    "buy_trade_id": "2",
+    "closed_at": "2026-10-05T07:05:00+00:00",
+    "entry_cost_per_share": "540.980654",
+    "exit_price": "237.526263",
+    "opened_at": "2026-10-05T01:35:00+00:00",
+    "quantity": "259",
+    "realized_pnl": "-78603.60862079123711340206186",
+    "sell_trade_id": "3"
+   }
+  ],
+  "open": [
+   {"buy_trade_id": "4", "cost_per_share": "471.21", "opened_at": "2026-10-10T08:54:00+00:00", "quantity": "227"},
+   {"buy_trade_id": "5", "cost_per_share": "43.99014287351778656126482213", "opened_at": "2026-10-13T11:04:00+00:00", "quantity": "253"}
+  ],
+  "position": {"avg_cost": "246.0295336395833333333333333", "opened_at": "2026-10-10T08:54:00+00:00", "quantity": "480"}
+ },
+ "source": "investment_assistant.execution.positions.build"
+}

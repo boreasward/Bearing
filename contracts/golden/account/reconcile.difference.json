@@ -1,0 +1,7 @@
+{
+ "case": "reconcile.difference",
+ "fictional_account": true,
+ "input": {"computed": "9398.000000", "reported": "10000"},
+ "output": {"computed": "9398.000000", "difference": "602.000000", "reported": "10000"},
+ "source": "investment_assistant.execution.account.reconcile"
+}

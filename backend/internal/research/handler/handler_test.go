@@ -2,11 +2,10 @@ package handler_test
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"testing"
 	"time"
 
@@ -23,35 +22,17 @@ func clock() time.Time { return contracttest.SeedNow }
 
 func assistant() (config.Assistant, error) { return config.DefaultAssistant(), nil }
 
-type fixture struct {
-	handler   http.Handler
-	forwarded []string
-}
+type fixture struct{ handler http.Handler }
 
-// start wires research to a real portfolio service (portfolioURL overrides it) and a fake Python upstream.
+// start wires research to a real portfolio service (portfolioURL overrides it).
 func start(t *testing.T, conn *gorm.DB, portfolioURL string) *fixture {
 	t.Helper()
-	f := &fixture{}
 	if portfolioURL == "" {
-		other := httptest.NewServer(portfolio.New(portfolio.Deps{DB: conn, Now: clock, Assistant: assistant}))
-		t.Cleanup(other.Close)
-		portfolioURL = other.URL
+		return startAt(t, conn, clock)
 	}
-	python := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		f.forwarded = append(f.forwarded, r.Method+" "+r.URL.RequestURI()+" "+r.Header.Get("Authorization"))
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		_, _ = io.WriteString(w, `{"from":"python"}`)
-	}))
-	t.Cleanup(python.Close)
-	upstream, err := url.Parse(python.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.handler = research.New(research.Deps{
-		DB: conn, Now: clock, Assistant: assistant, Portfolio: portfolioclient.New(portfolioURL, nil), PythonUpstream: upstream,
-	})
-	return f
+	return &fixture{handler: research.New(research.Deps{
+		DB: conn, Now: clock, Assistant: assistant, Portfolio: portfolioclient.New(portfolioURL, nil),
+	})}
 }
 
 func (f *fixture) get(target string) *httptest.ResponseRecorder {
@@ -62,35 +43,10 @@ func (f *fixture) get(target string) *httptest.ResponseRecorder {
 	return recorder
 }
 
-// A watched stock without a stored check-up for the session sends the whole request to Python, as it came.
-func TestWatchlistWithoutAStoredCheckupGoesToPython(t *testing.T) {
-	conn := contracttest.SeededDB(t)
-	if err := conn.Exec(`INSERT INTO watchlist_items (ticker, status, thesis, tags) VALUES ('NEW', 'active', 't', '{}')`).Error; err != nil {
-		t.Fatal(err)
-	}
-	f := start(t, conn, "")
-	for _, target := range []string{"/api/watchlist", "/api/watchlist/new?x=1"} {
-		recorder := f.get(target)
-		if recorder.Code != http.StatusOK || recorder.Body.String() != `{"from":"python"}` {
-			t.Fatalf("%s: %d %s", target, recorder.Code, recorder.Body.String())
-		}
-	}
-	want := []string{"GET /api/watchlist Basic abc", "GET /api/watchlist/new?x=1 Basic abc"}
-	if len(f.forwarded) != 2 || f.forwarded[0] != want[0] || f.forwarded[1] != want[1] {
-		t.Fatalf("forwarded %q", f.forwarded)
-	}
-	// a stock that has its check-up is answered here even while another lacks one
-	recorder := f.get("/api/watchlist/msft")
-	if recorder.Code != http.StatusOK || len(f.forwarded) != 2 {
-		t.Fatalf("MSFT: %d, forwarded %q", recorder.Code, f.forwarded)
-	}
-}
-
-func TestUnknownTickerIs404WithoutForwarding(t *testing.T) {
+func TestUnknownTickerIs404(t *testing.T) {
 	f := start(t, contracttest.SeededDB(t), "")
-	recorder := f.get("/api/watchlist/ZZZZ")
-	if recorder.Code != http.StatusNotFound || len(f.forwarded) != 0 {
-		t.Fatalf("%d %s %q", recorder.Code, recorder.Body.String(), f.forwarded)
+	if recorder := f.get("/api/watchlist/ZZZZ"); recorder.Code != http.StatusNotFound {
+		t.Fatalf("%d %s", recorder.Code, recorder.Body.String())
 	}
 }
 
@@ -124,6 +80,26 @@ func TestBacktestArgumentsAndFailures(t *testing.T) {
 		_ = json.Unmarshal(recorder.Body.Bytes(), &body)
 		if got := fmt.Sprintf("%d %s", recorder.Code, body.Error); got != want {
 			t.Errorf("%s: %s, want %s", target, got, want)
+		}
+	}
+}
+
+// Python's GET /api/market reads no configuration: whatever state the file is in, the page is the same, although its
+// watch rows come from the portfolio service.
+func TestMarketDoesNotDependOnTheConfiguration(t *testing.T) {
+	conn := contracttest.SeededDB(t)
+	want := start(t, conn, "").get("/api/market")
+	for name, failure := range map[string]error{
+		"a syntax error":   &config.DecodeError{Message: "Expecting value: line 1 column 1 (char 0)"},
+		"an unusable file": &config.Fault{Err: errors.New("permission denied")},
+		"a refused value":  errors.New("v3.risk_pct must be a number"),
+	} {
+		owner := httptest.NewServer(portfolio.New(portfolio.Deps{DB: conn, Now: clock,
+			Assistant: func() (config.Assistant, error) { return config.DefaultAssistant(), failure }}))
+		got := start(t, conn, owner.URL).get("/api/market")
+		owner.Close()
+		if want.Code != http.StatusOK || got.Code != http.StatusOK || got.Body.String() != want.Body.String() {
+			t.Errorf("%s: %d %.300s", name, got.Code, got.Body.String())
 		}
 	}
 }

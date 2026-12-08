@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/boreasward/Bearing/backend/internal/clients"
 	"github.com/boreasward/Bearing/backend/internal/clients/marketdata"
 	"github.com/boreasward/Bearing/backend/internal/domain/indicators"
 )
@@ -93,5 +94,22 @@ func TestFailures(t *testing.T) {
 	_, err = marketdata.New(server.URL, nil).Collect(context.Background(), marketdata.CollectRequest{})
 	if !errors.Is(err, marketdata.ErrUnreachable) {
 		t.Errorf("closed: %v", err)
+	}
+}
+
+// A refusal keeps the status and body marketdata sent, for a caller that hands them on.
+func TestErrorKeepsTheAnswer(t *testing.T) {
+	const body = `{"kind":"invalid_argument","message":"unknown family"}`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(body))
+	}))
+	defer server.Close()
+	_, err := marketdata.New(server.URL, nil).Collect(context.Background(), marketdata.CollectRequest{})
+	var answered *clients.StatusError
+	if !errors.As(err, &answered) || !answered.Refused() || string(answered.Body) != body ||
+		answered.ContentType != "application/json" || err.Error() != "unknown family" {
+		t.Fatalf("err = %v, answer %+v", err, answered)
 	}
 }

@@ -1,0 +1,1 @@
+{"case": "build.empty", "fictional_account": true, "input": {"splits": [], "trades": []}, "output": {"closed": [], "open": [], "position": null}, "source": "investment_assistant.execution.positions.build"}

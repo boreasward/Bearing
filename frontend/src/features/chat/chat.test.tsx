@@ -27,29 +27,6 @@ function detail(patch: { content?: string; refs?: string[]; user?: string; agent
 }
 
 describe('chat history', () => {
-  it('lists the chats when none is open, with no way to start or send one', async () => {
-    const chats = fixture<{ chats: Record<string, unknown>[] }>('GET_chats')
-    chats.chats[0].chat_id = ID
-    chats.chats.push({ ...chats.chats[0], chat_id: 'old', title: '', read_only: true })
-    mockApi({ 'GET /api/chats': { status: 200, body: chats } })
-    renderWithClient(<ChatPage chatId={null} />)
-    expect(screen.getByRole('heading', { level: 1, name: '对话历史' })).toBeInTheDocument()
-    const list = await screen.findByRole('list', { name: '全部对话' })
-    expect(within(list).getByRole('link', { name: '示例对话' })).toHaveAttribute('href', `#chat/${ID}`)
-    expect(list).toHaveTextContent('example-model')
-    expect(within(list).getByRole('link', { name: '新对话' })).toHaveAttribute('href', '#chat/old')
-    expect(list).toHaveTextContent('只读')
-    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /新开对话|发送|取消/ })).not.toBeInTheDocument()
-  })
-
-  it('says there is no chat yet', async () => {
-    mockApi({ 'GET /api/chats': { status: 200, body: { chats: [] } } })
-    renderWithClient(<ChatPage chatId={null} />)
-    expect(await screen.findByText('还没有对话')).toBeInTheDocument()
-    expect(screen.queryByRole('list', { name: '全部对话' })).not.toBeInTheDocument()
-  })
-
   it('shows the messages and the result of each call', async () => {
     const api = mockApi({ [`GET /api/chats/${ID}`]: detail(), [callKey('call:1')]: call('get_account', { equity: '100000.00', as_of: '2026-11-03' }) })
     renderWithClient(<ChatPage chatId={ID} />)
@@ -61,8 +38,7 @@ describe('chat history', () => {
     expect(card).toHaveTextContent('get_account · call:1 · 2026-11-04 11:30:00 北京')
     expect(card).toHaveTextContent('没有持仓记录')
     expect(api.calls.every((c) => c.method === 'GET')).toBe(true)
-    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /发送|取消|记出入金|对账|记成交/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '取消' })).not.toBeInTheDocument()
   })
 
   it('renders each kind of result as the web cards do', async () => {
@@ -174,5 +150,56 @@ describe('chat history', () => {
     const card = await resultCard(call('record_trade', { trade: { ticker: 'MU', quantity: '10', price: '96.00' } }), '成交记录')
     expect(card).toHaveTextContent('MU · 没算 10 股 @ $96.00')
     expect(card).toHaveTextContent('计划变化：没算')
+  })
+})
+
+describe('actions on result cards, as in web/', () => {
+  const show = async (reply: ReturnType<typeof call>, title: string) => {
+    mockApi({ [`GET /api/chats/${ID}`]: detail({ refs: ['call:1'] }), [callKey('call:1')]: reply })
+    renderWithClient(<ChatPage chatId={ID} />)
+    const card = await screen.findByRole('region', { name: title })
+    await waitFor(() => expect(card).toHaveTextContent('get_'))
+    return card
+  }
+  const chips = () => screen.queryAllByRole('button', { name: /^移除/ }).map((button) => button.getAttribute('aria-label'))
+
+  it.each<[string, unknown, string, string]>([
+    ['get_earnings', { ticker: 'MU', next_date: '2026-12-18' }, '财报日', 'MU'],
+    ['get_plans', [{ id: 7, ticker: 'MU', status: 'open' }], '计划快照', 'MU · 计划 #7'],
+    ['record_trade', { trade: { ticker: 'MU', plan_id: 7 } }, '成交记录', 'MU · 计划 #7'],
+    ['save_holding_review', { plan: { id: 7, ticker: 'MU' }, reasons: '仍成立' }, '记录', 'MU · 计划 #7'],
+  ])('就这个继续问 on a %s card puts its subject into the question', async (tool, result, title, chip) => {
+    mockApi({ [`GET /api/chats/${ID}`]: detail({ refs: ['call:1'] }), [callKey('call:1')]: call(tool, result) })
+    renderWithClient(<ChatPage chatId={ID} />)
+    const card = await screen.findByRole('region', { name: title })
+    await userEvent.click(await within(card).findByRole('button', { name: '就这个继续问' }))
+    expect(chips()).toEqual([`移除 ${chip}`])
+    expect(screen.getByRole('textbox', { name: '提问' })).toHaveFocus()
+  })
+
+  it('offers no follow-up on a preview or an error', async () => {
+    const card = await show(call('get_earnings', { ticker: 'MU', write: false, preview: '确认吗' }), '财报日')
+    expect(within(card).queryByRole('button', { name: '就这个继续问' })).not.toBeInTheDocument()
+  })
+
+  it('has a follow-up and a trade form for each of several plans', async () => {
+    const card = await show(call('get_plans', [{ id: 7, ticker: 'MU', shares: 10 }, { id: 8, ticker: 'AMD' }]), '计划快照')
+    const follow = within(card).getAllByRole('button', { name: '就这个继续问' })
+    expect(follow).toHaveLength(2)
+    await userEvent.click(follow[1])
+    expect(chips()).toEqual(['移除 AMD · 计划 #8'])
+    await userEvent.click(within(card).getAllByRole('button', { name: '记成交' })[0])
+    const form = await screen.findByRole('dialog')
+    expect(within(form).getByDisplayValue('MU')).toBeInTheDocument()
+    expect(within(form).getByDisplayValue('10')).toBeInTheDocument()
+  })
+
+  it('records cash and reconciles from the account card, and brings a position into the question', async () => {
+    const card = await show(call('get_account', { ledger: { positions: [{ ticker: 'AAA', quantity: '10' }] } }), '账户')
+    await userEvent.click(within(card).getByRole('button', { name: '带进对话' }))
+    expect(chips()).toEqual(['移除 AAA'])
+    expect(within(card).getByRole('button', { name: '对账' })).toBeEnabled()
+    await userEvent.click(within(card).getByRole('button', { name: '记出入金' }))
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
   })
 })

@@ -14,7 +14,7 @@ import (
 )
 
 func TestLoadMatchesPython(t *testing.T) {
-	for _, c := range golden.Load(t, "adapters/universe") {
+	for _, c := range golden.Cases(t, "adapters/universe", "") {
 		t.Run(c.Name, func(t *testing.T) {
 			var raw struct {
 				File rawJSON `json:"file"`

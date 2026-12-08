@@ -1,0 +1,7 @@
+{
+ "case": "arithmetic.div-61",
+ "fictional_account": true,
+ "input": {"a": "51886.853349", "b": "2559.451785", "op": "div"},
+ "output": "20.27264340476724393540392479",
+ "source": "investment_assistant.execution.basis (decimal)"
+}

@@ -1,0 +1,212 @@
+{
+ "summary": {
+  "cells": {
+   "pullback_end||": {
+    "avg_r": "0.30",
+    "ret": {
+     "20": "0.030"
+    },
+    "signals": 40
+   },
+   "pullback_end||电子": {
+    "avg_r": "0.50",
+    "ret": {
+     "20": null
+    },
+    "signals": 20
+   },
+   "pullback_end|neutral|电子": {
+    "avg_r": null,
+    "ret": {
+     "20": "0.100"
+    },
+    "signals": 12
+   },
+   "range_breakout||": {
+    "avg_r": "-0.20",
+    "ret": {
+     "20": "0.010"
+    },
+    "signals": 31
+   }
+  },
+  "controls": {
+   "|": {
+    "avg_r": "-0.20",
+    "ret": {
+     "20": "0.010"
+    },
+    "filled": 90
+   },
+   "|电子": {
+    "avg_r": "0.50",
+    "ret": {
+     "20": "0.0205"
+    },
+    "filled": 31
+   },
+   "neutral|电子": {
+    "avg_r": null,
+    "ret": {
+     "20": null
+    },
+    "filled": 30
+   }
+  },
+  "tables": {
+   "by_kind": [
+    {
+     "kind": "oversold_base",
+     "signals": 3,
+     "stats": null,
+     "control": null
+    }
+   ]
+  }
+ },
+ "refs": [
+  {
+   "kinds": [
+    "pullback_end",
+    "range_breakout",
+    "oversold_base"
+   ],
+   "regime": "neutral",
+   "industry": "电子",
+   "state": "ok",
+   "want": {
+    "status": "ok",
+    "note": null,
+    "run": {
+     "id": 3,
+     "through": "2026-01-01",
+     "stale": true
+    },
+    "kind": "pullback_end",
+    "kind_text": "回调结束",
+    "level": "kind_regime_industry",
+    "level_text": "回调结束 × 中性 × 电子",
+    "optimistic": false,
+    "stats": {
+     "avg_r": null,
+     "ret": {
+      "20": "0.100"
+     },
+     "signals": 12
+    },
+    "control": {
+     "level_text": "中性 × 电子",
+     "filled": 30,
+     "avg_r": null,
+     "ret20": null,
+     "edge_r": null,
+     "edge_ret20": null
+    },
+    "others": [
+     {
+      "kind": "range_breakout",
+      "kind_text": "整理突破",
+      "level": "kind",
+      "level_text": "整理突破",
+      "signals": 31,
+      "avg_r": "-0.20"
+     },
+     {
+      "kind": "oversold_base",
+      "kind_text": "超跌企稳",
+      "level": null,
+      "level_text": null,
+      "signals": 3,
+      "avg_r": null
+     }
+    ]
+   }
+  },
+  {
+   "kinds": [
+    "oversold_base"
+   ],
+   "regime": null,
+   "industry": null,
+   "state": "ok",
+   "want": {
+    "status": "insufficient",
+    "note": "样本不足",
+    "run": {
+     "id": 3,
+     "through": "2026-01-01",
+     "stale": true
+    },
+    "kind": "oversold_base",
+    "kind_text": "超跌企稳",
+    "level": null,
+    "level_text": null,
+    "optimistic": true,
+    "stats": null,
+    "control": null,
+    "others": []
+   }
+  },
+  {
+   "kinds": [
+    "pullback_end"
+   ],
+   "regime": null,
+   "industry": null,
+   "state": "stale_params",
+   "want": {
+    "status": "stale_params",
+    "note": "信号参数已变，需要重跑回测",
+    "run": {
+     "id": 3,
+     "through": "2026-01-01",
+     "stale": true
+    },
+    "kind": "pullback_end",
+    "kind_text": "回调结束",
+    "level": null,
+    "level_text": null,
+    "optimistic": false,
+    "stats": null,
+    "control": null,
+    "others": []
+   }
+  }
+ ],
+ "params": {
+  "signals": {
+   "swing_k": "3",
+   "ma_slope_sessions": "10",
+   "level_lookback": "120",
+   "level_merge_atr": "0.5",
+   "gap_lookback": "120",
+   "big_bar_lookback": "60",
+   "big_bar_range_atr": "1.5",
+   "big_bar_volume_ratio": "2",
+   "pullback_high_sessions": "20",
+   "pullback_low_sessions": "5",
+   "pullback_min_sessions": "3",
+   "pullback_touch_atr": "1",
+   "pullback_volume_ratio": "0.8",
+   "pullback_today_volume_ratio": "1.2",
+   "breakout_sessions": "15",
+   "breakout_max_range_atr": "4",
+   "breakout_volume_ratio": "1.5",
+   "breakout_far_stop_atr": "3",
+   "oversold_lookback": "60",
+   "oversold_drawdown": "0.25",
+   "trend_break_volume_ratio": "1.5",
+   "stop_buffer_atr": "0.25",
+   "no_repeat_sessions": "10"
+  },
+  "slippage": 0.0005,
+  "hold_cap": 252,
+  "valid_sessions": 5,
+  "control_stop_atr": 2.0,
+  "min_sample": 30,
+  "control_per_year": 4,
+  "control_seed": 20261120,
+  "start": "2016-01-04",
+  "zone_fill": true
+ }
+}

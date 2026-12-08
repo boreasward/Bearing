@@ -17,6 +17,7 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/marketdata/collect"
 	"github.com/boreasward/Bearing/backend/internal/marketdata/model"
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
+	"github.com/boreasward/Bearing/backend/internal/platform/contracttest"
 	"github.com/boreasward/Bearing/backend/internal/platform/db"
 	"github.com/boreasward/Bearing/backend/internal/platform/db/dbtest"
 	"github.com/boreasward/Bearing/backend/internal/platform/httpx"
@@ -304,6 +305,41 @@ func TestReadyNamesTheMissingTables(t *testing.T) {
 	err := collect.NewDeps(conn).Ready(context.Background())
 	var unavailable *collect.UnavailableError
 	if !errors.As(err, &unavailable) || !strings.Contains(err.Error(), "price_bars") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+// A pass that does not run the universe family has no wide members, as facts/collect.py: the range file stands in only
+// after that family ran and could not be had.
+func TestCollectDailyWithoutUniverseKeepsTargets(t *testing.T) {
+	seen := &recorder{targets: map[string][]string{}}
+	var written []model.FetchRun
+	c := collector(seen, nil, &written)
+	if _, _, err := c.CollectFamilies(context.Background(), daily(), []string{"bars", "earnings"}, facts()); err != nil {
+		t.Fatal(err)
+	}
+	for family, want := range map[string]string{"bars": "MSFT SMH SPY", "earnings": "MSFT"} {
+		got := slices.Clone(seen.targets[family])
+		slices.Sort(got)
+		if strings.Join(got, " ") != want {
+			t.Errorf("%s targets: %v", family, got)
+		}
+	}
+}
+
+// The same probe as core.schema.missing_tables: the column the filings of the workbench are read by counts as a table.
+func TestReadyRequiresFilingsAcceptedAt(t *testing.T) {
+	conn := contracttest.EmptyDB(t)
+	deps := collect.NewDeps(conn)
+	if err := deps.Ready(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.Exec("ALTER TABLE filings DROP COLUMN accepted_at CASCADE").Error; err != nil {
+		t.Fatal(err)
+	}
+	err := deps.Ready(context.Background())
+	var unavailable *collect.UnavailableError
+	if !errors.As(err, &unavailable) || !strings.HasSuffix(unavailable.Reason, "：filings.accepted_at") {
 		t.Errorf("err = %v", err)
 	}
 }

@@ -2,7 +2,7 @@
 
 v4 迁移的前端，逐期取代 `web/`（Svelte）。前后端分离：单独构建，只经 `/api` 与 Go 后端的 [gateway](../backend/README.md) 通信。整体方案见 [迁移设计](../docs/specs/2026-12-05-go-react-migration-design.md)，第 0 期的实施步骤见 [plan](../docs/plans/2026-12-05-go-react-migration.md)。
 
-**现状**：`web/` 的全部页面、写操作与设置面板都有了 React 版（第 1+2 期），对话只读；线上页面仍是 `web/`。
+**现状**：`web/` 的全部页面、写操作与设置面板（第 1+2 期）和对话（第 4 期）都有了 React 版；线上页面仍是 `web/`。
 
 技术栈（spec §4.2）：Vite、React 19、TypeScript、Tailwind v4、shadcn/ui、TanStack Query、react-router（hash 路由）、lucide-react、sonner、Vitest + Testing Library。
 
@@ -24,8 +24,8 @@ flowchart LR
   V -->|/api · /healthz| G[gateway :8790]
   B -->|生产| G
   G -->|/ 与 /assets/| D[frontend/dist]
-  G -->|"已移植的接口"| GO["portfolio :8793 · research :8792"]
-  G -->|"简报 · 对话 · 设置"| PY[Python :8787]
+  G -->|"账户、计划与研究"| GO["portfolio :8793 · research :8792"]
+  G -->|"简报 · 对话 · 设置"| AG[agent :8794]
 ```
 
 ## 目录
@@ -80,7 +80,7 @@ flowchart LR
 
 页面只请求同源的 `/api/*`，不直连任何服务端口。读到的数据一直保留，直到某次写入按失效表让它过期。同一份输入提交失败后重试沿用原 `request_id`（写入结果丢失时不会重复写），改了输入换新的。
 
-右侧面板与 `web/` 同为四个：仪表（今日操作、账户、持仓与计划、今日信号、市场温度）、行情、定时任务、工具清单。与 `web/` 的差异：左栏没有「新开对话」，页面与面板上没有「带进对话」「就这个继续问」（对话本期只读）；主题切换在左栏底部。
+右侧面板与 `web/` 同为四个：仪表（今日操作、账户、持仓与计划、今日信号、市场温度）、行情、定时任务、工具清单。「带进对话」在仪表与行情两个侧栏。对话里的结果卡与 `web/` 同样带「就这个继续问」、持仓行的「带进对话」、账户卡的「记出入金」「对账」和计划卡的「记成交」。与 `web/` 的差异：各页面本身（今日、账户、计划等）上没有「带进对话」「就这个继续问」；页面写操作后对话里的反馈行用该操作的提示语（如「已上调止损」，`web/` 的计划页统一写「已更新计划与持仓」）；主题切换在左栏底部。
 
 ## 页面
 
@@ -94,16 +94,26 @@ flowchart LR
 | `#retrospect` | 复盘 | 按周的汇总、执行复盘、规则检验 |
 | `#backtest` | 回测 | 运行信息与四张分组表 |
 | `#jobs` | 定时任务 | 计划表与运行记录 |
-| `#`、`#chat/<id>` | 对话历史（只读） | 对话列表、消息与每次工具调用的结果 |
+| `#`、`#chat/<id>` | 对话 | 新开对话、流式回答、取消、工具调用卡、快捷提问与上下文标签 |
 | `#_ui` | 组件画廊 | 令牌与组件 |
 
 ## 写操作与设置
 
 7 个写接口都是两步：表单提交发 `confirmed: false` 取复述，确认对话框里再用同一个 `request_id` 发 `confirmed: true`。失败时表单保留已填内容并给出中文原因；请求进行中按钮禁用，重复点击只发一次。账本里每条有效的成交与出入金可以作废（`web/` 里没有这个入口）。
 
-设置面板（左栏底部）打开时读 `GET /api/settings` 与 `/api/settings/options`，三项齐全后 `PUT /api/settings`；成功后关闭并让设置与对话列表重读。
+设置面板（左栏底部）打开时读 `GET /api/settings` 与 `/api/settings/options`，三项齐全后 `PUT /api/settings`；成功后关闭并让设置与对话列表重读。两个请求都经 `gateway` 到 Go 的 `agent`，不需要 Python 在运行。
 
-对话只读：没有发消息、取消、新开对话，结果卡片里也没有写按钮和「带进对话」。
+## 对话
+
+```mermaid
+flowchart LR
+  P["ChatPanel / ChatComposer"] --> S["features/chat/store.ts"]
+  S -->|"POST …/messages（SSE）"| G["gateway → agent"]
+  G -->|"start · text · tool_start · tool_end · done"| S
+  S -->|"写工具成功"| I["invalidations.ts 失效表"] --> Q["页面查询重读"]
+```
+
+store 挂在路由之外，切到别的页面回答照常到达。`Cmd/Ctrl+K` 回到对话并聚焦输入框。历史对话里每张工具卡进入可视区才请求结果。写工具返回预览（`write: false`）时不让任何页面过期。
 
 ## 页面对照
 

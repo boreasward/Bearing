@@ -1,0 +1,7 @@
+{
+ "case": "price_as_of.reverse-float-1",
+ "fictional_account": true,
+ "input": {"day": "2026-11-02", "float": 53.5, "splits": [{"day": "2026-11-03", "factor": "0.100000"}]},
+ "output": 5.35,
+ "source": "investment_assistant.execution.basis.price_as_of"
+}

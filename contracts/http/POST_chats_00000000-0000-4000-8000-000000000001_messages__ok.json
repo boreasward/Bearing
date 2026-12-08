@@ -1,0 +1,326 @@
+{
+  "events": [
+    {
+      "data": {
+        "agent_session": "chat-00000000-0000-4000-8000-000000000001-3",
+        "kind": "start"
+      },
+      "event": "start"
+    },
+    {
+      "data": {
+        "kind": "text",
+        "ref": "",
+        "text": "看一下市场。",
+        "tool": "",
+        "usage": {}
+      },
+      "event": "text"
+    },
+    {
+      "data": {
+        "kind": "tool_start",
+        "ref": "",
+        "text": "",
+        "tool": "get_market",
+        "usage": {}
+      },
+      "event": "tool_start"
+    },
+    {
+      "data": {
+        "kind": "tool_end",
+        "ref": "call:1",
+        "text": "",
+        "tool": "get_market",
+        "usage": {}
+      },
+      "event": "tool_end"
+    },
+    {
+      "data": {
+        "kind": "tool_start",
+        "ref": "",
+        "text": "",
+        "tool": "get_checkup",
+        "usage": {}
+      },
+      "event": "tool_start"
+    },
+    {
+      "data": {
+        "kind": "tool_end",
+        "ref": "call:2",
+        "text": "",
+        "tool": "get_checkup",
+        "usage": {}
+      },
+      "event": "tool_end"
+    },
+    {
+      "data": {
+        "kind": "text",
+        "ref": "",
+        "text": "[get_checkup 失败] invalid_ticker",
+        "tool": "",
+        "usage": {}
+      },
+      "event": "text"
+    },
+    {
+      "data": {
+        "kind": "text",
+        "ref": "",
+        "text": "账户如下。",
+        "tool": "",
+        "usage": {}
+      },
+      "event": "text"
+    },
+    {
+      "data": {
+        "kind": "tool_start",
+        "ref": "",
+        "text": "",
+        "tool": "get_account",
+        "usage": {}
+      },
+      "event": "tool_start"
+    },
+    {
+      "data": {
+        "kind": "tool_end",
+        "ref": "call:3",
+        "text": "",
+        "tool": "get_account",
+        "usage": {}
+      },
+      "event": "tool_end"
+    },
+    {
+      "data": {
+        "kind": "usage",
+        "ref": "",
+        "text": "",
+        "tool": "",
+        "usage": {
+          "input": 10,
+          "output": 5,
+          "total": 15
+        }
+      },
+      "event": "usage"
+    },
+    {
+      "data": {
+        "kind": "usage",
+        "ref": "",
+        "text": "",
+        "tool": "",
+        "usage": {
+          "input": 1,
+          "output": 2,
+          "total": 3
+        }
+      },
+      "event": "usage"
+    },
+    {
+      "data": {
+        "kind": "done",
+        "ref": "",
+        "text": "",
+        "tool": "",
+        "usage": {}
+      },
+      "event": "done"
+    }
+  ],
+  "request": {
+    "body": {
+      "text": "现在的持仓怎么样？"
+    },
+    "method": "POST",
+    "path": "/api/chats/00000000-0000-4000-8000-000000000001/messages",
+    "query": {}
+  },
+  "rows": {
+    "v3_chat_messages": [
+      {
+        "agent_session": null,
+        "chat_id": "<uuid>",
+        "content": "现在的持仓怎么样？",
+        "error": null,
+        "role": "user",
+        "seq": 3,
+        "session": "2026-11-04",
+        "status": "ok",
+        "tool_refs": [],
+        "usage": {}
+      },
+      {
+        "agent_session": "chat-00000000-0000-4000-8000-000000000001-3",
+        "chat_id": "<uuid>",
+        "content": "看一下市场。[get_checkup 失败] invalid_ticker账户如下。",
+        "error": null,
+        "role": "assistant",
+        "seq": 4,
+        "session": "2026-11-04",
+        "status": "ok",
+        "tool_refs": [
+          "call:1",
+          "call:2",
+          "call:3"
+        ],
+        "usage": {
+          "input": 11,
+          "output": 7,
+          "total": 18
+        }
+      }
+    ],
+    "v3_chats": [
+      {
+        "chat_id": "<uuid>",
+        "model": "example-model",
+        "provider": "example",
+        "read_only": false,
+        "runtime": "fake",
+        "title": "示例对话"
+      }
+    ],
+    "v3_tool_calls": [
+      {
+        "agent_session": "chat-00000000-0000-4000-8000-000000000001-3",
+        "args": {},
+        "error": null,
+        "mode": "chat",
+        "result": {
+          "breadth": {
+            "above_200": 40,
+            "above_50": 45,
+            "eligible_200": 80,
+            "eligible_50": 90,
+            "eligible_52w": 70,
+            "new_highs": 4,
+            "new_lows": 2,
+            "pct_200": 0.5,
+            "pct_50": 0.5,
+            "tickers": 100
+          },
+          "calc_version": "regime-v3",
+          "etf_table": [
+            {
+              "etf": "XLK",
+              "ret20": 0.02,
+              "rs20": 0.01,
+              "rs60": null,
+              "state": "mixed"
+            }
+          ],
+          "label": "neutral",
+          "macro": {
+            "DGS10": {
+              "change": 0.1,
+              "change_from": "2026-10-05",
+              "obs_date": "2026-11-04",
+              "value": 4.1
+            }
+          },
+          "regime_tier": "neutral",
+          "session": "2026-11-04",
+          "spy_ret20": 0.01
+        },
+        "result_sha256": "36d026291d16d04655e52f4ab139117811a3ad39afd4b7be0bf3b5768bb8c350",
+        "seq": 1,
+        "session": "2026-11-04",
+        "tool": "get_market",
+        "truncated": false
+      },
+      {
+        "agent_session": "chat-00000000-0000-4000-8000-000000000001-3",
+        "args": {
+          "ticker": "!!"
+        },
+        "error": "invalid_ticker",
+        "mode": "chat",
+        "result": {
+          "error": "invalid_ticker"
+        },
+        "result_sha256": null,
+        "seq": 2,
+        "session": "2026-11-04",
+        "tool": "get_checkup",
+        "truncated": false
+      },
+      {
+        "agent_session": "chat-00000000-0000-4000-8000-000000000001-3",
+        "args": {},
+        "error": null,
+        "mode": "chat",
+        "result": {
+          "exposure": {
+            "cap": "0.8",
+            "incomplete": false,
+            "pct": "0.5493",
+            "room": "25108.40"
+          },
+          "latest_equity": null,
+          "ledger": {
+            "cash": "45140.500000000000",
+            "cash_negative": false,
+            "equity": "100160.500000000000",
+            "market_value": "55020.00000000",
+            "notes": [],
+            "opening": {
+              "amount": "100000.00",
+              "created_at": "<ts>",
+              "effective_at": "<ts>",
+              "id": 1,
+              "kind": "opening",
+              "note": "",
+              "request_id": "seed-opening",
+              "voided_at": null
+            },
+            "positions": [
+              {
+                "avg_cost": "39.500000",
+                "last_close": "40.0",
+                "market_value": "12040.0000000",
+                "quantity": "301.000000",
+                "ticker": "AAA",
+                "unrealized_pct": "0.012658227848101265822784810",
+                "unrealized_pnl": "150.500000000000"
+              },
+              {
+                "avg_cost": "42.970000",
+                "last_close": "42.98",
+                "market_value": "42980.00000000",
+                "quantity": "1000.000000",
+                "ticker": "CCC",
+                "unrealized_pct": "0.000232720502676285780777286",
+                "unrealized_pnl": "10.000000000000"
+              }
+            ],
+            "realized_pnl": "0"
+          },
+          "recent_outcomes": [],
+          "reconciliation": null,
+          "sizing_snapshot": {
+            "as_of": "2026-11-04",
+            "equity": "100160.500000000000",
+            "id": null,
+            "source": "ledger"
+          }
+        },
+        "result_sha256": "5e2fc1c50b55393e82d4814bb18d0861d5d2a5445128b33884f632adda98f0c6",
+        "seq": 3,
+        "session": "2026-11-04",
+        "tool": "get_account",
+        "truncated": false
+      }
+    ]
+  },
+  "script": "chat_tools",
+  "status": 200
+}

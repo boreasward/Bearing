@@ -1,0 +1,7 @@
+{
+ "case": "reconcile.no-ledger",
+ "fictional_account": true,
+ "input": {"computed": null, "reported": "1.50"},
+ "output": {"computed": null, "difference": null, "reported": "1.50"},
+ "source": "investment_assistant.execution.account.reconcile"
+}

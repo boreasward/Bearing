@@ -1,0 +1,27 @@
+{
+ "case": "ledger.random-0",
+ "fictional_account": true,
+ "input": {
+  "cash_flows": [
+   {"amount": "443655.614269", "effective_at": "2026-10-06T15:00:00+00:00", "id": 1, "kind": "opening", "note": "", "voided_at": null},
+   {"amount": "7897.638153", "effective_at": "2026-10-05T15:00:00+00:00", "id": 2, "kind": "deposit", "note": "", "voided_at": null}
+  ],
+  "closes": {"NVDA": "592.444243"},
+  "splits": {},
+  "trades": [
+   {"executed_at": "2026-10-03T21:46:00+00:00", "fee": "0", "id": "2", "price": "467.62", "quantity": "11", "side": "buy", "ticker": "NVDA", "voided_at": null},
+   {"executed_at": "2026-10-01T19:31:00+00:00", "fee": "0.000000", "id": "1", "price": "234.91", "quantity": "28", "side": "buy", "ticker": "NVDA", "voided_at": "2026-11-10T15:00:00+00:00"}
+  ]
+ },
+ "output": {
+  "cash": "443655.614269",
+  "cash_negative": false,
+  "equity": "450172.500942",
+  "market_value": "6516.886673",
+  "notes": [],
+  "opening": {"amount": "443655.614269", "effective_at": "2026-10-06T15:00:00+00:00", "id": 1, "kind": "opening", "note": "", "voided_at": null},
+  "positions": [{"avg_cost": "467.62", "last_close": "592.444243", "market_value": "6516.886673", "quantity": "11", "ticker": "NVDA", "unrealized_pct": "0.266935210213421153928403404", "unrealized_pnl": "1373.066673"}],
+  "realized_pnl": "0"
+ },
+ "source": "investment_assistant.execution.account.ledger"
+}

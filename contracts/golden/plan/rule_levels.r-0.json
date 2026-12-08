@@ -1,0 +1,7 @@
+{
+ "case": "rule_levels.r-0",
+ "fictional_account": true,
+ "input": {"atr": "2", "ref_price": "100"},
+ "output": {"entry_high": "101.00", "entry_low": "99.00", "stop": "96.00", "target1": "108.00"},
+ "source": "investment_assistant.execution.plan_levels.rule_levels"
+}

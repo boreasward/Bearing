@@ -36,8 +36,8 @@ func earningsRow(date *time.Time) model.Earnings {
 // fetchCalendar makes its own requests under fetch-1 so that the record keeps the real attempts.
 func fetchCalendar(ds Datasources) func(context.Context, Request) (Output, error) {
 	return func(ctx context.Context, r Request) (Output, error) {
-		fetched, err := httpx.Fetch("earnings:"+strings.ToUpper(r.Target), func() (*time.Time, error) {
-			date, err := withDeadline(func() (*time.Time, error) {
+		fetched, err := httpx.Fetch(ctx, "earnings:"+strings.ToUpper(r.Target), func() (*time.Time, error) {
+			date, err := withDeadline(ctx, func() (*time.Time, error) {
 				return ds.Calendar.NextEarnings(ctx, r.Target, r.Session)
 			})
 			return date, yahooError(err)

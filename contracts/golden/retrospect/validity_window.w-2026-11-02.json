@@ -1,0 +1,7 @@
+{
+ "case": "validity_window.w-2026-11-02",
+ "fictional_account": true,
+ "input": {"session": "2026-11-02", "valid_until": "2026-11-11"},
+ "output": ["2026-11-03", "2026-11-11"],
+ "source": "investment_assistant.execution.retrospect.validity_window"
+}

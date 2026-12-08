@@ -1,0 +1,38 @@
+{
+ "case": "deviation_tags.tags-92",
+ "fictional_account": true,
+ "input": {
+  "bars": [
+   {"close": "102.568758", "high": "108.541277", "low": "100.164018", "open": "104.020382", "price_date": "2026-10-13"},
+   {"close": "102.216710", "high": "108.775456", "low": "99.687885", "open": "101.303780", "price_date": "2026-10-09"},
+   {"close": "104.450710", "high": "105.171303", "low": "100.441647", "open": "102.960547", "price_date": "2026-10-14"},
+   {"close": "104.643594", "high": "109.029546", "low": "104.643594", "open": "108.112712", "price_date": "2026-10-12"}
+  ],
+  "events": [{"event": "deviation", "reason": "买入 30 股，多于计划的 10 股", "session": "2026-10-08"}, {"event": "created", "reason": "", "session": "2026-10-12"}],
+  "plan": {
+   "end_reason": "5 个交易日未买入",
+   "ended_session": "2026-10-15",
+   "entry_high": "104.000000",
+   "entry_low": "99.000000",
+   "id": 92,
+   "initial_stop": "95.000000",
+   "kind": "adopted",
+   "outcome": {"entry_in_zone": null, "exit_reason": "trailing_stop", "r_multiple": null, "r_text": "补录，不计", "realized_pct": "0.01", "realized_pnl": "12.500000", "stop_delay_sessions": null},
+   "research_id": null,
+   "session": "2026-10-08",
+   "shares": 10,
+   "signal_kinds": ["range_breakout", "weakening", "new_kind"],
+   "status": "closed",
+   "stop": "94.000000",
+   "target1": "106.000000",
+   "target2": "112.000000",
+   "target3": "116.000000",
+   "ticker": "AAPL",
+   "valid_from": "2026-10-09",
+   "valid_until": "2026-10-13"
+  },
+  "trades": []
+ },
+ "output": [],
+ "source": "investment_assistant.execution.retrospect.deviation_tags"
+}

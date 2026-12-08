@@ -1,0 +1,6 @@
+{
+ "case": "parse.body_closes_the_cell",
+ "input": "<html><body><table><tr><td></body>x</td></tr></table></html>",
+ "output": [["/html", "x"], ["/html/body", ""], ["/html/body/table", ""], ["/html/body/table/tr", ""], ["/html/body/table/tr/td", ""]],
+ "source": "investment_assistant.data.sec.extraction (lxml.html.fromstring with an HTMLParser)"
+}

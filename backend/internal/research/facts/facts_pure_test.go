@@ -40,7 +40,7 @@ func stored(t *testing.T, value any) json.RawMessage {
 }
 
 func TestMarketViewMatchesPython(t *testing.T) {
-	for _, c := range golden.Prefixed(t, golden.Load(t, "facts"), "facts.market.") {
+	for _, c := range golden.Cases(t, "facts", "facts.market.") {
 		var in struct {
 			Session  indicators.Date     `json:"session"`
 			Universe []shaped            `json:"universe"`
@@ -74,8 +74,7 @@ func TestMarketViewMatchesPython(t *testing.T) {
 }
 
 func TestIndustryStrengthMatchesPython(t *testing.T) {
-	all := golden.Load(t, "facts")
-	for _, c := range golden.Prefixed(t, all, "facts.factors.") {
+	for _, c := range golden.Cases(t, "facts", "facts.factors.") {
 		if c.Name == "facts.factors.regime_tier" {
 			continue
 		}
@@ -94,7 +93,7 @@ func TestIndustryStrengthMatchesPython(t *testing.T) {
 		}
 		c.Check(t, stored(t, facts.IndustryStrength(bars, in.SPY, in.Groups, in.Session.T(), in.MinGroup)))
 	}
-	c := golden.Named(t, all, "facts.factors.regime_tier")
+	c := golden.One(t, "facts", "facts.factors.regime_tier")
 	var labels, tiers []string
 	c.Decode(t, &labels)
 	for _, label := range labels {
@@ -104,7 +103,7 @@ func TestIndustryStrengthMatchesPython(t *testing.T) {
 }
 
 func TestCoverageMatchesPython(t *testing.T) {
-	for _, c := range golden.Prefixed(t, golden.Load(t, "facts"), "facts.coverage.") {
+	for _, c := range golden.Cases(t, "facts", "facts.coverage.") {
 		var in struct {
 			Rows    []marketdata.FetchRun `json:"rows"`
 			Session *indicators.Date      `json:"session"`
@@ -125,7 +124,7 @@ func TestCoverageMatchesPython(t *testing.T) {
 }
 
 func TestPoolMatchesPython(t *testing.T) {
-	for _, c := range golden.Prefixed(t, golden.Load(t, "facts"), "facts.pool.") {
+	for _, c := range golden.Cases(t, "facts", "facts.pool.") {
 		var rows []struct {
 			Ticker string   `json:"ticker"`
 			Status string   `json:"status"`
@@ -147,7 +146,7 @@ func TestPoolMatchesPython(t *testing.T) {
 }
 
 func TestExposureMatchesPython(t *testing.T) {
-	c := golden.Named(t, golden.LoadContract(t, "brief"), "brief.exposure")
+	c := golden.ContractOne(t, "brief", "brief.exposure")
 	var in []struct {
 		Equity       *decimal.Decimal `json:"equity"`
 		MarketValue  decimal.Decimal  `json:"market_value"`

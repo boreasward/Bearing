@@ -6,6 +6,7 @@ package backtest
 
 import (
 	"cmp"
+	"encoding/json"
 	"maps"
 	"slices"
 	"strings"
@@ -40,7 +41,33 @@ type Stats struct {
 	Exits           map[string]string  `json:"exits"`
 	Targets         map[string]string  `json:"targets"`
 	Ret             map[string]*string `json:"ret"`
+
+	stored json.RawMessage // the cell as a finished run stored it: it is passed through unchanged
 }
+
+// UnmarshalJSON reads a stored cell, keeping its own text.
+func (s *Stats) UnmarshalJSON(data []byte) error {
+	type plain Stats
+	var out plain
+	if err := json.Unmarshal(data, &out); err != nil {
+		return err
+	}
+	*s = Stats(out)
+	s.stored = append(json.RawMessage(nil), data...)
+	return nil
+}
+
+// MarshalJSON writes a stored cell as it was read, a computed one field by field.
+func (s Stats) MarshalJSON() ([]byte, error) {
+	if s.stored != nil {
+		return s.stored, nil
+	}
+	type plain Stats
+	return json.Marshal(plain(s))
+}
+
+// empty is a stored cell that is null: Python's dict.get then finds nothing.
+func (s Stats) empty() bool { return string(s.stored) == "null" }
 
 // text quantizes half up; a zero never carries a minus sign.
 func text(value decimal.Decimal, places int32) string {
@@ -184,9 +211,9 @@ type Control struct {
 	Regime    *string `json:"regime"`
 	Industry  *string `json:"industry"`
 	Filled    int     `json:"filled"`
-	AvgR      string  `json:"avg_r"`
+	AvgR      *string `json:"avg_r"`
 	Ret20     *string `json:"ret20"`
-	EdgeR     string  `json:"edge_r"`
+	EdgeR     *string `json:"edge_r"`
 	EdgeRet20 *string `json:"edge_ret20"`
 }
 
@@ -304,22 +331,35 @@ func against(controls map[string]Stats, stats Stats, regime, industry *string) *
 	chain = append(chain, [2]*string{})
 	for _, used := range chain {
 		found, ok := controls[controlKey(used[0], used[1])]
-		if !ok {
+		if !ok || found.empty() {
 			continue
 		}
-		difference := func(a, b string, places int32) string {
-			x, y := decimal.RequireFromString(a), decimal.RequireFromString(b) // both written by text()
-			return text(indicators.Sub(x, y), places)
+		var average *string
+		if found.AvgR != "" {
+			average = &found.AvgR
 		}
-		out := &Control{Regime: used[0], Industry: used[1], Filled: found.Filled, AvgR: found.AvgR,
-			Ret20: found.Ret["20"], EdgeR: difference(stats.AvgR, found.AvgR, 2)}
-		if stats.Ret["20"] != nil && found.Ret["20"] != nil {
-			edge := difference(*stats.Ret["20"], *found.Ret["20"], 3)
-			out.EdgeRet20 = &edge
+		var own *string
+		if stats.AvgR != "" {
+			own = &stats.AvgR
 		}
-		return out
+		return &Control{Regime: used[0], Industry: used[1], Filled: found.Filled, AvgR: average, Ret20: found.Ret["20"],
+			EdgeR: difference(own, average, 2), EdgeRet20: difference(stats.Ret["20"], found.Ret["20"], 3)}
 	}
 	return nil
+}
+
+// difference is a − b at places digits, nil when either side has no number.
+func difference(a, b *string, places int32) *string {
+	if a == nil || b == nil {
+		return nil
+	}
+	x, errX := decimal.NewFromString(*a)
+	y, errY := decimal.NewFromString(*b)
+	if errX != nil || errY != nil {
+		return nil
+	}
+	out := text(indicators.Sub(x, y), places)
+	return &out
 }
 
 // Summarize is summarize(). A trade with several signals counts under each.
@@ -436,7 +476,7 @@ func Pick(summary Summary, kind string, regime, industry *string) *Reference {
 	}
 	levels = append(levels, level{name: "kind"})
 	for _, l := range levels {
-		if stats, ok := summary.Cells[cell(kind, l.regime, l.industry)]; ok {
+		if stats, ok := summary.Cells[cell(kind, l.regime, l.industry)]; ok && !stats.empty() {
 			return &Reference{Level: l.name, Regime: l.regime, Industry: l.industry, Stats: stats,
 				Control: against(summary.Controls, stats, l.regime, l.industry)}
 		}

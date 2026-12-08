@@ -32,6 +32,29 @@ const box = (label: string) => screen.getByRole('combobox', { name: new RegExp(`
 const puts = (calls: { method: string; body: unknown }[]) => calls.filter((c) => c.method === 'PUT')
 
 describe('settings sheet', () => {
+  const OPTIONS = { runtimes: ['pi', 'fake'], providers: ['example', 'other'], models: { example: ['example-model'], other: ['other-model'] } }
+  const answers = (settings: object) =>
+    mockApi({ 'GET /api/settings': { status: 200, body: settings }, 'GET /api/settings/options': { status: 200, body: OPTIONS } })
+
+  it('F3 当前值不在选项里时触发器写着它，没有值写占位', async () => {
+    answers({ runtime: null, provider: 'example', model: 'retired-model' })
+    renderWithClient(<Harness />)
+    await openSheet()
+    await waitFor(() => expect(box('模型')).toHaveTextContent('retired-model'))
+    expect(box('运行时')).toHaveTextContent('选择运行时')
+  })
+
+  it('F3 换提供方后，新列表里没有的模型被清掉', async () => {
+    answers({ runtime: 'fake', provider: 'example', model: 'example-model' })
+    renderWithClient(<Harness />)
+    await openSheet()
+    await waitFor(() => expect(box('提供方')).toHaveTextContent('example'))
+    await userEvent.click(box('提供方'))
+    await userEvent.click(screen.getByRole('option', { name: 'other' }))
+    expect(box('模型')).toHaveTextContent('选择模型')
+    expect(screen.getByRole('button', { name: '保存' })).toBeDisabled()
+  })
+
   it('reads the values and the options when it opens, not before', async () => {
     const api = mockApi()
     renderWithClient(<Harness />)

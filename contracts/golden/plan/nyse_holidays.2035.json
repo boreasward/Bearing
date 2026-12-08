@@ -1,0 +1,7 @@
+{
+ "case": "nyse_holidays.2035",
+ "fictional_account": true,
+ "input": {"year": 2035},
+ "output": ["2035-01-01", "2035-01-15", "2035-02-19", "2035-03-23", "2035-05-28", "2035-06-19", "2035-07-04", "2035-09-03", "2035-11-22", "2035-12-25"],
+ "source": "investment_assistant.data.calendar.nyse_holidays"
+}

@@ -26,9 +26,7 @@ func dates(days []time.Time) []string {
 }
 
 func TestGolden(t *testing.T) {
-	cases := golden.Load(t, "calendar")
-	for _, name := range []string{"calendar.closed_weekdays.1995_2012", "calendar.closed_weekdays.2013_2040"} {
-		c := golden.Named(t, cases, name)
+	for _, c := range golden.Cases(t, "calendar", "calendar.closed_weekdays.") {
 		var in struct{ Start, End string }
 		c.Decode(t, &in)
 		var closed []time.Time
@@ -40,7 +38,7 @@ func TestGolden(t *testing.T) {
 		c.Check(t, dates(closed))
 	}
 
-	steps := golden.Named(t, cases, "calendar.add_trading_days")
+	steps := golden.One(t, "calendar", "calendar.add_trading_days")
 	var moves []struct {
 		Day string
 		N   int
@@ -52,7 +50,7 @@ func TestGolden(t *testing.T) {
 	}
 	steps.Check(t, dates(moved))
 
-	spans := golden.Named(t, cases, "calendar.trading_days_between")
+	spans := golden.One(t, "calendar", "calendar.trading_days_between")
 	var ranges []struct{ Start, End string }
 	spans.Decode(t, &ranges)
 	between := [][]string{}
@@ -61,11 +59,14 @@ func TestGolden(t *testing.T) {
 	}
 	spans.Check(t, between)
 
-	for name, fn := range map[string]func(time.Time) time.Time{
-		"calendar.latest_closed_session":      calendar.LatestClosedSession,
-		"calendar.last_completed_trading_day": calendar.LastCompletedTradingDay,
+	for _, check := range []struct {
+		c  golden.Case
+		fn func(time.Time) time.Time
+	}{
+		{golden.One(t, "calendar", "calendar.latest_closed_session"), calendar.LatestClosedSession},
+		{golden.One(t, "calendar", "calendar.last_completed_trading_day"), calendar.LastCompletedTradingDay},
 	} {
-		c := golden.Named(t, cases, name)
+		c, fn := check.c, check.fn
 		var moments []time.Time
 		c.Decode(t, &moments)
 		var got []time.Time

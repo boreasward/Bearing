@@ -1,0 +1,21 @@
+{
+ "case": "bars_as_of.two-float",
+ "fictional_account": true,
+ "input": {
+  "day": "2026-11-02",
+  "float_bars": [
+   {"adj_close": 88.091536, "close": 88.151536, "high": 88.411536, "low": 87.631536, "open": 88.041536, "price_date": "2026-11-02", "split_factor": 1.0, "volume": 2000992},
+   {"adj_close": 153.997754, "close": 154.057754, "high": 154.317754, "low": 153.537754, "open": 153.947754, "price_date": "2026-11-03", "split_factor": 1.0, "volume": 4983507},
+   {"adj_close": 258.571285, "close": 258.631285, "high": 258.891285, "low": 258.111285, "open": 258.521285, "price_date": "2026-11-04", "split_factor": 1.0, "volume": 3983494},
+   {"adj_close": 88.091536, "close": 88.151536, "high": 88.411536, "low": 87.631536, "open": 88.041536, "price_date": "2026-11-05", "split_factor": 1.0, "volume": 5}
+  ],
+  "splits": [{"day": "2026-11-03", "factor": "2.000000"}, {"day": "2026-11-05", "factor": "3.000000"}]
+ },
+ "output": [
+  {"adj_close": 528.549216, "close": 528.909216, "high": 530.469216, "low": 525.789216, "open": 528.249216, "price_date": "2026-11-02", "split_factor": 1.0, "volume": 333499},
+  {"adj_close": 923.986524, "close": 924.346524, "high": 925.906524, "low": 921.226524, "open": 923.686524, "price_date": "2026-11-03", "split_factor": 1.0, "volume": 830584},
+  {"adj_close": 1551.42771, "close": 1551.78771, "high": 1553.34771, "low": 1548.66771, "open": 1551.12771, "price_date": "2026-11-04", "split_factor": 1.0, "volume": 663916},
+  {"adj_close": 528.549216, "close": 528.909216, "high": 530.469216, "low": 525.789216, "open": 528.249216, "price_date": "2026-11-05", "split_factor": 1.0, "volume": 1}
+ ],
+ "source": "investment_assistant.execution.basis.bars_as_of"
+}

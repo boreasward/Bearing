@@ -2,11 +2,14 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { HashRouter, Route, Routes, useLocation } from 'react-router'
 import { createQueryClient, useChats, useToday } from '@/api/queries'
+import { ErrorBoundary } from '@/components/domain/ErrorBoundary'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { AccountPage } from '@/features/account/AccountPage'
 import { BacktestPage } from '@/features/backtest/BacktestPage'
+import { ACTION_EVENT } from '@/features/chat/actions'
 import { ChatPage } from '@/features/chat/ChatPage'
+import { ChatStoreProvider, useChatStore } from '@/features/chat/useChatTurn'
 import { JobsPage } from '@/features/jobs/JobsPage'
 import { MarketPage } from '@/features/market/MarketPage'
 import { PlansPage } from '@/features/plans/PlansPage'
@@ -14,7 +17,7 @@ import { RetrospectPage } from '@/features/retrospect/RetrospectPage'
 import { SettingsSheet } from '@/features/settings/SettingsSheet'
 import { TodayPage } from '@/features/today/TodayPage'
 import { WatchPage } from '@/features/watch/WatchPage'
-import { parseHash, type Route as PageRoute, type ViewName } from '@/lib/router'
+import { hrefOf, parseHash, type Route as PageRoute, type ViewName } from '@/lib/router'
 import { drawerPane } from '@/shell/panes'
 import { Shell } from '@/shell/Shell'
 
@@ -64,6 +67,18 @@ function Workbench({ route, session }: { route: Exclude<PageRoute, { kind: 'gall
     if (route.kind === 'chat' && chatId) recent.current = chatId
   }, [route.kind, chatId])
   const title = route.kind === 'view' ? TITLES[route.view] : rows.find((row) => row.chat_id === chatId)?.title || '新对话'
+  const store = useChatStore()
+
+  const openChat = () => {
+    window.location.hash = chatId ? hrefOf({ kind: 'chat', chatId }) : '#'
+    store.requestFocus()
+  }
+  useEffect(() => {
+    if (!chatId) return
+    const onAction = (event: Event) => store.appendFeedback(chatId, (event as CustomEvent<string>).detail)
+    window.addEventListener(ACTION_EVENT, onAction)
+    return () => window.removeEventListener(ACTION_EVENT, onAction)
+  }, [chatId, store])
 
   return (
     <>
@@ -75,11 +90,19 @@ function Workbench({ route, session }: { route: Exclude<PageRoute, { kind: 'gall
         currentChatId={chatId}
         route={route}
         onOpenSettings={() => setSettingsOpen(true)}
+        onNewChat={() => void store.create()}
+        onOpenChat={openChat}
+        onBring={(chip) => {
+          store.addChips([chip])
+          openChat()
+        }}
         drawerPane={drawerPane}
       >
-        {route.kind === 'chat' ? <ChatPage chatId={chatId} /> : <View route={route} session={session} />}
+        <ErrorBoundary className="p-4" resetKey={route.kind === 'chat' ? `chat ${chatId}` : `${route.view} ${route.id} ${session}`}>
+          {route.kind === 'chat' ? <ChatPage chatId={chatId} /> : <View route={route} session={session} />}
+        </ErrorBoundary>
       </Shell>
-      <SettingsSheet open={settingsOpen} onOpenChange={setSettingsOpen} />
+      <SettingsSheet open={settingsOpen} onOpenChange={setSettingsOpen} chatId={chatId} />
     </>
   )
 }
@@ -103,14 +126,16 @@ export function App() {
   const [queryClient] = useState(createQueryClient)
   return (
     <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <HashRouter>
-          <Routes>
-            <Route path="*" element={<Page />} />
-          </Routes>
-        </HashRouter>
-        <Toaster />
-      </TooltipProvider>
+      <ChatStoreProvider>
+        <TooltipProvider>
+          <HashRouter>
+            <Routes>
+              <Route path="*" element={<Page />} />
+            </Routes>
+          </HashRouter>
+          <Toaster />
+        </TooltipProvider>
+      </ChatStoreProvider>
     </QueryClientProvider>
   )
 }

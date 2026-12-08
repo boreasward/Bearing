@@ -1,0 +1,7 @@
+{
+  "status": "done",
+  "summary": "QA 第 2 轮的 AC-8、AC-60 已修复，并处理了 3.2 中的四项观察，共 9 个提交。Go 全量 963 通过 0 失败，前端 433 项与构建通过，Python 套件同基线；超长整数与配置文件其他异常两类观察未改。",
+  "outputs": [
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261208-2258-go-react-4/docs/team/20261208-2258-go-react-4/03-coding-3.md"
+  ]
+}

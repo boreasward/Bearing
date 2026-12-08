@@ -49,7 +49,7 @@ type want struct {
 
 func scenario(t *testing.T, name string) (call, want) {
 	t.Helper()
-	c := golden.Named(t, golden.LoadContract(t, "scenarios"), name)
+	c := golden.ContractOne(t, "scenarios", name)
 	var in struct {
 		Calls []call `json:"calls"`
 	}

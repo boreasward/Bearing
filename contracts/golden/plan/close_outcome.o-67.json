@@ -1,0 +1,49 @@
+{
+ "case": "close_outcome.o-67",
+ "fictional_account": true,
+ "input": {
+  "closed_lots": [
+   {
+    "buy_trade_id": "1",
+    "closed_at": "2026-10-07T19:20:00+00:00",
+    "entry_cost_per_share": "305.6560194119718309859154930",
+    "exit_price": "482.838253",
+    "opened_at": "2026-10-02T23:34:00+00:00",
+    "quantity": "232.000000",
+    "realized_pnl": "41086.42046842253521126760562",
+    "sell_trade_id": "4"
+   }
+  ],
+  "plan": {
+   "atr": "2.000000",
+   "confirmed_stop_order": null,
+   "entry_high": "104.250000",
+   "entry_low": "96.000000",
+   "initial_stop": null,
+   "kind": "planned",
+   "sell_instruction": "target",
+   "sell_quantity": "40.000000",
+   "shares": null,
+   "stage": 3,
+   "start_session": "2026-10-01",
+   "stop": "100.000000",
+   "stop_hit_session": null,
+   "stop_quantity_stale": true,
+   "target1": "108.000000",
+   "target2": null,
+   "target3": null,
+   "tranche_shares": 0,
+   "valid_from": "2026-10-05",
+   "valid_until": "2026-10-09"
+  },
+  "sessions_since_stop_hit": 0,
+  "trades": [
+   {"executed_at": "2026-10-07T16:15:00+00:00", "fee": "4.198435", "id": "3", "price": "97.000000", "quantity": "181", "side": "buy", "ticker": "NVDA", "voided_at": null},
+   {"executed_at": "2026-10-07T19:20:00+00:00", "fee": "19.857724", "id": "4", "price": "97.000000", "quantity": "232.000000", "side": "sell", "ticker": "NVDA", "voided_at": null},
+   {"executed_at": "2026-10-05T07:36:00+00:00", "fee": "0", "id": "2", "price": "97.000000", "quantity": "231", "side": "buy", "ticker": "NVDA", "voided_at": null},
+   {"executed_at": "2026-10-02T23:34:00+00:00", "fee": "2.459557", "id": "1", "price": "105.000000", "quantity": "284", "side": "buy", "ticker": "NVDA", "voided_at": null}
+  ]
+ },
+ "output": {"entry_in_zone": false, "exit_reason": "manual", "r_multiple": null, "r_text": null, "realized_pct": "0.5793985025742328750127492095", "realized_pnl": "41086.42046842253521126760562", "stop_delay_sessions": null},
+ "source": "investment_assistant.execution.plan_line.close_outcome"
+}

@@ -1,0 +1,1 @@
+{"case": "brief.split.heading_with_two_spaces", "input": "##  账户\n现金", "output": {"footer": null, "lead": "##  账户\n现金", "sections": []}, "source": "investment_assistant.facts.brief.split_brief"}

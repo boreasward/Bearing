@@ -1,6 +1,7 @@
 // A form that writes in two steps: 提交 asks for the preview, the confirmation writes it. A refusal keeps the form.
 import type { FormEvent, ReactNode } from 'react'
 import { useTwoStepWrite } from '@/api/mutations'
+import { reportAction } from '@/features/chat/actions'
 import type { WriteKind } from '@/api/queries'
 import { ConfirmDialog } from '@/components/domain/ConfirmDialog'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -34,6 +35,7 @@ export function FormDialog({ kind, title, description, confirmTitle, confirmLabe
   const confirm = async () => {
     if (!(await write.confirm())) return
     notify.success(done)
+    reportAction(done)
     onClose()
   }
   return (

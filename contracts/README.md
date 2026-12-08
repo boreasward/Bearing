@@ -52,7 +52,7 @@ Python 迁移执行器在空 schema 里跑完 `migrations/*.sql` 后的目录快
 
 ## 接口快照：`http/`
 
-固定种子数据上，Python 服务（经 `create_app()`）对 51 个 GET 请求的响应，另有空库的 14 个（`http/empty/`）。React 测试与 Go 接口对照读它们。
+固定种子数据上，Python 服务（经 `create_app()`）对 73 个 GET 请求的响应，另有空库的 19 个（`http/empty/`），以及对话与设置页的 24 个写请求（`POST_*`、`PUT_*`，见下面「agent 接口与工具面」）。React 测试与 Go 接口对照读它们。
 
 ```bash
 .venv/bin/python -m scripts.contracts.export_http
@@ -72,8 +72,9 @@ Python 迁移执行器在空 schema 里跑完 `migrations/*.sql` 后的目录快
 | --- | --- |
 | 最初 21 份（内容不变） | 19 个页面接口（今日、简报、计划与详情、关注与个股、信号统计、市场、账户、账本、复盘、回测三个、任务、设置两个、对话列表）与两种 404（`GET_plans_999999`、`GET_nope`） |
 | 第 1 期参数 | `GET_plans__group_{holdings,pending,ended}`、`GET_retrospect__week`（`week=2026-11-06`）、`GET_backtest_reference__plan_id`（存在的计划） |
-| 后续各期要读的三个 | `GET_briefs_2026-11-04`、`GET_chats_<id>`、`GET_chats_<id>_calls`（带 `agent_session` 与 `ref`）；前端对话历史页的夹具与网关转发测试用，Go 不实现 |
+| 后续各期要读的三个 | `GET_briefs_2026-11-04`、`GET_chats_<id>`、`GET_chats_<id>_calls`（带 `agent_session` 与 `ref`）；前端对话历史页的夹具与网关转发测试用；第 4 期起由 Go 的 `agent` 实现并对照 |
 | 校验与找不到 | 非法 `group` / `limit` / `week`（`20261106` 紧凑写法与 `abc`）、`GET_plans_abc`、`GET_backtest_reference__{no_params,plan_id_unknown}`、`GET_backtest_history__ticker_missing`、`GET_watchlist_NOPE`、`GET_{ledger,runs,retrospect}__limit_*` |
+| 对话与简报页的边界（第 4 期） | `GET_{briefs,chats}__limit_*`、简报日期（`2026-13-01`、`2026-02-30`、`20261104`、`abc`、不存在的日期）、不存在的对话、`calls` 的各种 `ref`（前导零、非数字、全角数字、超大、别的对话、缺参数） |
 | 整数解析 | `GET_ledger__limit_{abc,1_5,5_0,space_5,plus_5,05,empty}`：哪些写法算整数以 Python 的实际结果为准（`5.0`、` 5`、`+5`、`05` 通过，`abc`、`1.5`、空串 400），Go 的 `pyapi.QueryInt` 照这几份实现 |
 
 易变值抹平规则（只改字符串值，`null` 与数字保持原样）：
@@ -93,7 +94,7 @@ Python 迁移执行器在空 schema 里跑完 `migrations/*.sql` 后的目录快
 
 ### 空库快照：`http/empty/`
 
-只跑迁移、不灌种子时，本期 14 个 GET 的响应（没有运行记录：需要运行的接口 `404 {"error":"no_run"}`；今日 `session:null`；复盘与回测退到日历上最近一个已收盘交易日，仍是 200 的空视图）。Go 服务在空库上对它们断言等价。
+只跑迁移、不灌种子时，19 个 GET 的响应（没有运行记录：需要运行的接口 `404 {"error":"no_run"}`；今日 `session:null`；复盘与回测退到日历上最近一个已收盘交易日，仍是 200 的空视图）。Go 服务在空库上对它们断言等价。
 
 ### 给临时上游灌同一份种子
 
@@ -109,21 +110,100 @@ HERMES_DASHBOARD_PORT=8797 INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://test@1
 
 脚本只接受本机 55433 端口上还没有任何表的库，跑 `migrations/*.sql` 后灌入与快照相同的种子。
 
-## 金样：`golden/<模块>/<函数>.json`
+## agent 接口与工具面
 
-Python 纯函数的输入与输出，Go 的 `internal/domain/<模块>` 逐条比对。
+对话、设置页的写接口和 MCP 工具面的「标准答案」。两条导出命令（都需要 `INVESTMENT_ASSISTANT_TEST_DATABASE_URL`）：
 
 ```bash
-python -m scripts.contracts.export_golden        # 不连库、不联网
-python -m pytest -q scripts/contracts/test_export_golden.py   # 提交的文件与 Python 现在的结果一致
+.venv/bin/python -m scripts.contracts.export_http        # contracts/http/ 里的 POST_*、PUT_*（与 GET 快照同一次导出）
+.venv/bin/python -m scripts.contracts.export_mcp_cases   # contracts/mcp/（tool_defs.json 与 writes/sequence.json 除外）
 ```
 
-- 文件格式 `{"function": …, "cases": [{"name", "args", "want"}]}`；Python 抛 `ValueError` / `ArithmeticError` 的用例没有 `want`，改为 `error`（异常文本）。
-- Decimal 写成 `str(Decimal)`（尾零与科学计数法原样），日期与时刻用 `isoformat()`；Go 侧按字符串逐字相等，数字按数值相等。
-- `export_golden.py` 只做分发；用例写在各组自己的 `golden_*.py` 里（执行侧：`golden_execution.py`，固定种子生成的用例加手写边界）。
-- 改了 Python 的这些函数就重跑导出，再让 Go 跟上。
-- 每个文件都要有读取方：`internal/platform/contracttest` 的 `TestEveryGoldenFileIsRead` 在 `backend` 的 `Test*` 函数里找 `contracttest.Cases(t, "<模块>", "<函数>")`（两个名字写字面量），找不到就失败。
-- 不比对负零：`0 × 负数` 在 Python 是 `-0.0`，Go 的 decimal 没有负零；业务运算里不出现（金额取分得到的 `-0.00` 保留）。
+```mermaid
+flowchart LR
+  FS["agent/fake_scripts/*.json"] --> FR["scripts/contracts/fake_runtime.py<br/>注入 Python"]
+  FS --> GF["Go fake 运行时<br/>-tags fakescript"]
+  FR --> H["http/POST_*、PUT_*"]
+  SEED["mcp/seed.sql"] --> M["mcp/ 各用例文件"]
+```
+
+### Pi 事件流：`agent/pi_events_expected.json`
+
+`PiRuntime` 对每份事件流解析出的事件序列：`tests/fixtures/pi_events/` 的三份录制样本，加 `agent/pi_events/` 里手工写的边界行（坏行、非本层事件、工具结果里找 `call:N`、用量缺项、`stopReason=error` 无原因）。重新导出（不需要数据库）：
+
+```bash
+.venv/bin/python -m scripts.contracts.export_mcp_cases pi-events
+```
+
+Go 的测试用一个假的 Pi 可执行文件回放同样的文件并逐项比较。
+
+### 假运行时脚本：`agent/fake_scripts/`
+
+Python 与 Go 的 `fake` 运行时读同一批文件（手工维护）：
+
+```json
+{"delay_seconds": 0, "items": [
+  {"kind": "text", "text": "看一下市场。"},
+  {"call": "get_market", "args": {}},
+  {"kind": "usage", "usage": {"input": 10, "output": 5, "total": 15}},
+  {"kind": "done"}]}
+```
+
+语义是 `runtime/fake.py` 的 `FakeRuntime.run`：每项前查取消与超时、`delay_seconds` 每项前等待；`call` 项产生 `tool_start` → 调工具 → `tool_end(ref)`，信封带 `error` 时再补一条 `text`「[工具 失败] 原因」；没有终点事件时补 `done`。
+
+| 脚本 | 用途 |
+| --- | --- |
+| `chat_tools.json` | 一轮对话：两个成功的读工具、一个被拒绝的调用、两段用量 |
+| `chat_cancel.json` | 慢速长回答，用来在中途停止 |
+| `brief_agenda.json` | 把 `mcp/seed.sql` 当天的议程逐项做完 |
+| `chat_writes.json` | 一轮带写工具的对话（预览、出入金、成交、加关注），端到端对照用 |
+
+Python 侧的注入不改 Python 源码：`fake_runtime.injected(runtime)` 在进程内替换 `api.routes.chats._runtime_for` 与 `runtime.settings.build`；工具调用的会话从宿主刚写好的 `<workdir>/.pi/mcp.json` 读（交易日、模式、`agent_session`）。
+
+### 写请求快照：`http/POST_*`、`http/PUT_*`
+
+每个请求跑在一个单独的库上：全部迁移 → `http/seed.sql` → 该文件的 `setup`。时钟固定在种子时刻，运行时目录、Pi 目录和 `pi` 可执行文件都是临时的（假 `pi` 对任何 `auth check` 回 `{"status":"missing"}`）。
+
+```json
+{"request": {"method": "POST", "path": "/api/chats/<id>/messages", "query": {}, "body": {"text": "…"}},
+ "setup": ["UPDATE v3_chats SET read_only = TRUE"], "lock": "brief", "script": "chat_tools",
+ "status": 200,
+ "events": [{"event": "start", "data": {}}],
+ "rows": {"v3_chat_messages": [], "v3_tool_calls": [], "v3_chats": []}}
+```
+
+- 改动追加表的 `setup`（清空消息、把运行记录改成失败）手工维护在 `agent/write_setups.json`：追加表守护测试扫的是 `scripts/` 里的 SQL 字面量，这些只作用于一次性快照库的语句和写序列的 `setup_sql` 一样放在数据文件里。
+- `request.body` 是 JSON 请求体；非 JSON 体改记 `request.raw`；两者都没有表示不带请求体。`setup`、`lock`（请求时谁持有 `pi.lock`）、`script`、`cancel_after_text`（第一段文字到达后按停止）只在用到时出现。
+- 响应是 SSE 时记 `events`，否则记 `body`。`rows` 是请求之后的表：`v3_chat_messages`、`v3_tool_calls` 只记本次新增的行，`v3_chats`、`v3_settings` 记全表；自增 id 与时间列不记。
+- 前端测试的缺省应答只用 `GET_*`；写请求的快照是同一请求的多种分支，用到哪个由测试自己指定。
+
+抹平规则（在 GET 快照规则之上）：32 位十六进制的新对话号 → `"<id>"`，由它派生的会话号 → `"chat-<id>-N"`，`elapsed_seconds` → `"<elapsed>"`；种子对话的固定 UUID 按 UUID 规则抹成 `"<uuid>"`，但 `agent_session` 里嵌着的保持原样。`v3_tool_calls.result_sha256` 与截断记录里的字节数**不抹**：Go 要算出同样的值。
+
+### 工具面：`mcp/`
+
+| 文件 | 内容 |
+| --- | --- |
+| `seed.sql` | `scripts/dev/export_tool_fixtures.py` 的种子（与 `http/seed.sql` 内容不同，所以单独一份），写法同 `http/seed.sql` |
+| `results/get_concept.json` | 当前概念卡目录（`tests/fixtures/tool_results/get_concept.json` 落后于概念卡，其余 31 个工具以那批夹具为准） |
+| `jsonrpc.json` | `[{"name","mode","lines":[请求行原文],"replies":[回复对象]}]`；`tools/call` 的回复里 `content[0].text` 是 JSON 文本，按解析后的值比较 |
+| `refusals.json` | `[{"mode","tool","args","v3"?,"envelope"}]`：按文件顺序在同一个库上执行；`ref` 抹成 `call:N`；`v3` 是该条覆盖的 `V3Config` 字段 |
+| `tool_calls.json` | `{"calls":[{"tool","args","tool_result_max_bytes"?}],"rows":[…]}`：这些调用写下的 `v3_tool_calls` 行（含截断与哈希） |
+| `writes/sequence.json` | **手工维护**的写序列：`setup_sql` 与 `steps`（`name`、`mode`、`tool`、`kind`、`args`，个别步骤带自己的 `setup_sql`）；`kind` 是 `read` / `preview` / `write` / `replay` / `refusal` / `settle`（被拒但仍要落一笔信号结果） |
+| `writes/expected.json` | 每步的信封与改动过的表（`v3_verdicts`、`v3_signals`、`v3_plans`、`v3_plan_events`、`v3_holding_reviews`、`v3_briefs`、`v3_trades`、`v3_cash_flows`、`v3_equity`、`v3_voids`、`watchlist_items`；行的写法同 `writes/`） |
+
+除 `seed.sql` 外都在「全部迁移 + `seed.sql`」的库上取得，会话时区 UTC，交易日 2026-11-04、数据截止时点 2026-11-05 03:30 UTC。`writes/sequence.json` 里每种模式用一个固定的会话号 `parity-<mode>`，所以步骤可以用 `call:N` 引用本会话先前的调用。
+
+### 端到端对照：`scripts/contracts/agent_parity.py`
+
+Python 与 Go 在两个一次性库（`p4_parity_py`、`p4_parity_go`，种子 `mcp/seed.sql`）上用同一批脚本跑同一条链路，比较响应、SSE 事件序列与全部 `v3_*` 表；有差异非零退出，结束删库。不启动 Pi。
+
+```bash
+.venv/bin/python -m scripts.contracts.agent_parity chat    # 保存设置、新开对话、读 / 写 / 取消三个回合
+.venv/bin/python -m scripts.contracts.agent_parity brief   # 一次简报会话
+.venv/bin/python -m scripts.contracts.agent_parity pages   # 对话面板页面对照（先在 web/、frontend/ 各 npm run build）
+```
+
+需要 8790–8794 与 8798 端口空闲、`go` 在 PATH 里（`pages` 还要 `node` 与系统 Chrome）。抹平规则：去掉自增 `id`；不早于本次运行开始的时间戳 → `"<ts>"`；`elapsed_seconds` → `"<elapsed>"`；32 位十六进制的对话号（含 `agent_session` 里的）→ `"<id>"`；结果里含本次运行时间戳的工具调用不比 `result_sha256`（结果本体抹平后照比），输出里写明有几条。
 
 ## 工具定义：`mcp/tool_defs.json`
 
@@ -178,31 +258,43 @@ flowchart LR
 
 ## 金样：`golden/`
 
-分析侧纯函数的标准答案：线上 Python 函数在固定输入上的结果。Go 的 `backend/internal/domain/**` 测试读同一份文件。
+线上 Python 纯函数在固定输入上的结果，Go 的测试逐条比对。分析侧与执行侧同一种格式、同一个导出入口、同一种读取方式。
 
 ```bash
-.venv/bin/python -m scripts.contracts.export_golden                 # 全部模块
-.venv/bin/python -m scripts.contracts.export_golden --module rules  # 只导一个
+.venv/bin/python -m scripts.contracts.export_golden                    # 全部目录；不连库、不联网
+.venv/bin/python -m scripts.contracts.export_golden --module rules     # 只导一个（可重复）
 .venv/bin/python -m pytest -q scripts/contracts/test_export_golden.py  # 仓库里的文件与重新导出的一致
 ```
 
-- 不连数据库、不联网；输入取现有测试夹具与 `yahoo/` 的真实日线截取，不含账户数据。
-- 文件是 `golden/<Go 包>/<用例>.json`：`{"source": 导出它的 Python 函数, "case": 用例名, "input": …, "output": …}`。键排序、短对象一行、结尾换行，重复导出没有 diff；删掉或改名的用例不留旧文件。
-- 名字与 `tests/fixtures/numbers_snapshot.json` 的键相同的用例，导出时顺带与旧值比对，不一致的打印出来（不改 snapshot）。
-- `golden/collect/` 是采集记账（`data/tally.py`）的对照样本，`backend/internal/marketdata/collect` 的测试读它。
-- `golden/adapters/` 是采集适配器的对照样本，由 `scripts.contracts.export_adapter_cases` 导出。
+**格式**：一个用例一个文件 `golden/<目录>/<用例名>.json`。键排序、短对象一行、结尾换行，重复导出没有 diff；删掉或改名的用例不留旧文件。
+
+```json
+{"source": "导出它的 Python 函数", "case": "用例名（等于文件名）",
+ "fictional_account": true,
+ "input": {}, "output": {}}
+```
+
+- Python 抛 `ValueError` / `ArithmeticError` 的用例没有 `output`，改为 `"error": "异常文本"`。
+- Decimal 写成 `str(Decimal)`（尾零与科学计数法原样），日期与时刻用 `isoformat()`。
+- 不比对负零：`0 × 负数` 在 Python 是 `-0.0`，Go 的 decimal 没有负零；业务运算里不出现（金额取分得到的 `-0.00` 保留）。
+
+**账户数据**：金样不放任何真实账户数据。执行侧五个目录（`account`、`basis`、`plan`、`retrospect`、`targets`）的输入是代码里写死或固定种子生成的虚构账户，每个文件声明 `"fictional_account": true`；其他目录不声明。没有声明却出现账户字段（`cash_flow*`、`equity`、`positions`、`executed_at`、`realized_pnl`、`account`）的文件、以及在别的目录里声明虚构账户，都会让 `test_export_golden.py` 失败。
+
+**用例写在哪**：`scripts/contracts/golden_cases/<目录>.py`，导出时自动发现（`_` 开头的是公用代码），模块的 `cases()` 返回上面格式的字典列表。执行侧是固定种子生成的用例加手写边界；分析侧输入取现有测试夹具与 `yahoo/` 的真实日线截取。`golden_cases/adapters.py` 一个模块写到 `golden/adapters/<数据族>/`（采集适配器对照）；`golden/collect/` 是采集记账（`data/tally.py`）的对照样本。名字与 `tests/fixtures/numbers_snapshot.json` 的键相同的用例，导出时顺带与旧值比对，不一致的打印出来（不改 snapshot）。
+
+**读取**（`backend/internal/platform/golden`）：`golden.Cases(t, "<目录>", "<名字前缀>")`（前缀 `""` 是整个目录）或 `golden.One(t, "<目录>", "<用例名>")`，两个参数写字面量；一个都读不到时测试失败。每个金样文件都要有读取方：`TestEveryGoldenFileIsRead` 在 `backend` 的 `Test*` 函数里找这两种调用，漏掉任何一个文件就失败。
 
 比较规则（`backend/internal/platform/golden`）：
 
 | JSON 值 | 规则 |
 | --- | --- |
 | 字符串（Decimal 都写成字符串） | 逐字相等（`"1.50"` 与 `"1.5"` 不同） |
-| 数字（Python 里本来是 float 或 int） | 相对误差 1e-9；两个都小于 1e-12 时视为相等 |
+| 数字（Python 里本来是 float 或 int） | `Check`：相对误差 1e-9，两个都小于 1e-12 时视为相等；执行侧用 `CheckExact`：数值完全相等 |
 | `null`、布尔、键集合、数组长度与顺序 | 严格相等 |
 
-改动一个金样的值，或改动 Go 实现的舍入方式，对应的 domain 测试就会失败。
+改动一个金样的值，或改动 Go 实现的舍入方式，对应的测试就会失败。改了 Python 的这些函数就重跑导出，再让 Go 跟上。
 
-金样在 Go module（`backend/`）之外，`go test` 的结果缓存不跟踪它们；重新导出后要用 `go test -count=1 ./internal/domain/...`。
+金样在 Go module（`backend/`）之外，`go test` 的结果缓存不跟踪它们；重新导出后要用 `go test -count=1 ./...`。
 
 ### `numbers_snapshot.json` 59 个键的去向
 
@@ -216,11 +308,11 @@ flowchart LR
 
 ## 带虚构账户数据的用例：`brief/`、`scenarios/`
 
-`golden/` 不放任何账户数据（有测试守着），需要账户的对照放在这两处。数据全部是虚构的。
+需要整套账户行（数据库场景、简报视图）的对照放在这两处，数据全部是虚构的。Go 侧用同一个读取包：`golden.ContractCases` / `golden.ContractOne`。
 
 | 目录 | 内容 | 导出 |
 | --- | --- | --- |
-| `brief/` | 简报排版：给定视图数据，渲染出的 Markdown | `.venv/bin/python -m scripts.contracts.export_brief_cases` |
+| `brief/` | 简报排版：给定视图数据，渲染出的 Markdown（`brief.render.*`、`brief.error.*`）；简报分节 `split_brief` 的输入与结果（`brief.split.*`，给 `agent` 的简报页） | `.venv/bin/python -m scripts.contracts.export_brief_cases` |
 | `scenarios/` | 数据库场景：用 Python 灌一个一次性 schema，存下灌好的行，跑一步 Python 并存下结果；Go 把同样的行载进自己的 schema，跑自己的那一步，结果要一样（体检与信号、计划复查、简报装配、事实任务、回测）。采集写库的两个场景（`collect.*`，`scripts/contracts/collect_scenarios.py`）同样如此，但输入是虚构的上游应答或写库行：`collect.writes` 跑九个数据族三轮，逐表比较写下的行与 `data_fetch_runs`；`collect.filing_texts` 用固定路径写公告原文，逐位比较 `content_hash` 与 `revision`（原文的本地路径计入哈希，只能这样比） | `.venv/bin/python -m scripts.contracts.export_scenario_cases`（需要 `INVESTMENT_ASSISTANT_TEST_DATABASE_URL`） |
 
 行时间与随机 id 在导出时固定下来，重复导出没有 diff（`scripts/contracts/test_export_scenario_cases.py` 守着）。两边整条链路的端到端对照见 [影子运行](../docs/operations/go-shadow-run.md) 与 [采集对照](../docs/operations/go-yfinance-parity.md)。

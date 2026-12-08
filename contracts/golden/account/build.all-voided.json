@@ -1,0 +1,7 @@
+{
+ "case": "build.all-voided",
+ "fictional_account": true,
+ "input": {"splits": [], "trades": [{"executed_at": "2026-10-01T15:00:00+00:00", "fee": "0", "id": "b1", "price": "100", "quantity": "1", "side": "buy", "ticker": "NVDA", "voided_at": "2026-11-10T15:00:00+00:00"}]},
+ "output": {"closed": [], "open": [], "position": null},
+ "source": "investment_assistant.execution.positions.build"
+}

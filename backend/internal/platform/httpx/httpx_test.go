@@ -60,7 +60,7 @@ func status(code int, body string, headers ...string) http.HandlerFunc {
 func get(address string, policy, numbers Policy) (Fetched[[]byte], sleeps, *Error) {
 	var waited sleeps
 	client := NewClient(policy)
-	fetched, err := Fetch("t", func() ([]byte, error) {
+	fetched, err := Fetch(context.Background(), "t", func() ([]byte, error) {
 		return Read(context.Background(), client, address, nil)
 	}, numbers, waited.sleep)
 	var failure *Error
@@ -108,7 +108,7 @@ func TestClassify(t *testing.T) {
 
 func TestSuccessIsOneAttempt(t *testing.T) {
 	var waited sleeps
-	out, err := Fetch("NVDA", func() (int, error) { return 42, nil }, Default(), waited.sleep)
+	out, err := Fetch(context.Background(), "NVDA", func() (int, error) { return 42, nil }, Default(), waited.sleep)
 	if err != nil || out.Value != 42 || len(waited) != 0 || len(out.Attempts) != 1 {
 		t.Fatalf("out %+v, err %v, sleeps %v", out, err, waited)
 	}
@@ -233,7 +233,7 @@ func TestInnerFailureWithAttemptsIsFinal(t *testing.T) {
 	inner.Attempts = []Attempt{{N: 1, Kind: Network}, {N: 2, Kind: Network}, {N: 3, Kind: Network}}
 	calls := 0
 	var waited sleeps
-	_, err := Fetch("outer", func() (int, error) { calls++; return 0, inner }, Default(), waited.sleep)
+	_, err := Fetch(context.Background(), "outer", func() (int, error) { calls++; return 0, inner }, Default(), waited.sleep)
 	var failure *Error
 	if !errors.As(err, &failure) || failure != inner || calls != 1 || len(waited) != 0 || inner.Target != "outer" {
 		t.Errorf("err %v, %d calls, waits %v", err, calls, waited)
@@ -243,7 +243,7 @@ func TestInnerFailureWithAttemptsIsFinal(t *testing.T) {
 func TestOnlyRetryableKindsRetry(t *testing.T) {
 	calls := 0
 	var waited sleeps
-	_, err := Fetch("t", func() (int, error) { calls++; return 0, errors.New("bad data") }, Default(), waited.sleep)
+	_, err := Fetch(context.Background(), "t", func() (int, error) { calls++; return 0, errors.New("bad data") }, Default(), waited.sleep)
 	if kind, _ := Classify(err); calls != 1 || kind != Other || err.Error() != "bad data" || len(waited) != 0 {
 		t.Errorf("%d calls, %v", calls, err)
 	}
@@ -276,7 +276,7 @@ func TestSanitizeReason(t *testing.T) {
 		t.Errorf("kept %d characters", len(got))
 	}
 	var waited sleeps
-	_, err := Fetch("t", func() (int, error) {
+	_, err := Fetch(context.Background(), "t", func() (int, error) {
 		return 0, errors.New("GET /api/webhooks/123/abc-DEF_9 FRED-KEY-0123456789")
 	}, Default(), waited.sleep)
 	if err.Error() != "GET /api/webhooks/<redacted> ***" {
@@ -317,11 +317,11 @@ func TestGetJSON(t *testing.T) {
 
 func TestDeadline(t *testing.T) {
 	began := time.Now()
-	_, err := Deadline(100*time.Millisecond, func() (int, error) { time.Sleep(2 * time.Second); return 1, nil })
+	_, err := Deadline(context.Background(), 100*time.Millisecond, func() (int, error) { time.Sleep(2 * time.Second); return 1, nil })
 	if kind, _ := Classify(err); kind != Timeout || err.Error() != "timeout after 0.1s" || time.Since(began) > time.Second {
 		t.Errorf("%v", err)
 	}
-	if value, err := Deadline(time.Second, func() (int, error) { return 7, nil }); value != 7 || err != nil {
+	if value, err := Deadline(context.Background(), time.Second, func() (int, error) { return 7, nil }); value != 7 || err != nil {
 		t.Errorf("%d %v", value, err)
 	}
 }
@@ -344,5 +344,56 @@ func TestClientUsesTheEnvironmentProxy(t *testing.T) {
 	out, err := child.CombinedOutput()
 	if err != nil || hits.Load() != 1 {
 		t.Fatalf("child: %v, %d proxy hits\n%s", err, hits.Load(), out)
+	}
+}
+
+// A cancelled request is over: the failure is not one of the kinds worth trying again.
+func TestFetchStopsOnCancel(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	var calls int
+	var waited sleeps
+	_, err := Fetch(ctx, "t", func() (int, error) {
+		calls++
+		cancel()
+		return 0, &url.Error{Op: "Get", URL: "x", Err: context.Canceled} // would count as a network failure
+	}, Default(), waited.sleep)
+	var failure *Error
+	if calls != 1 || len(waited) != 0 || !errors.As(err, &failure) || !errors.Is(err, context.Canceled) ||
+		len(failure.Attempts) != 1 {
+		t.Errorf("calls %d, waits %v, err %v", calls, waited, err)
+	}
+	// whatever the source made of it
+	_, err = Fetch(ctx, "t", func() (int, error) {
+		calls++
+		return 0, NewError("SEC 请求失败", Network)
+	}, Default(), waited.sleep)
+	if calls != 2 || len(waited) != 0 || !errors.Is(err, context.Canceled) {
+		t.Errorf("calls %d, waits %v, err %v", calls, waited, err)
+	}
+}
+
+func TestBackoffWaitHonorsCancel(t *testing.T) {
+	for name, sleep := range map[string]func(time.Duration){"default": nil, "given": time.Sleep} {
+		ctx, cancel := context.WithCancel(context.Background())
+		var calls int
+		time.AfterFunc(20*time.Millisecond, cancel)
+		began := time.Now()
+		_, err := Fetch(ctx, "t", func() (int, error) { calls++; return 0, NewError("slow", Timeout) }, Default(), sleep)
+		if took := time.Since(began); took > 70*time.Millisecond || calls != 1 || !errors.Is(err, context.Canceled) {
+			t.Errorf("%s: %s, %d calls, %v", name, took, calls, err)
+		}
+	}
+}
+
+// A library call that takes no context is abandoned as soon as the request is cancelled.
+func TestDeadlineHonorsCancel(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	release := make(chan struct{})
+	defer close(release)
+	time.AfterFunc(20*time.Millisecond, cancel)
+	began := time.Now()
+	_, err := Deadline(ctx, time.Minute, func() (int, error) { <-release; return 0, nil })
+	if took := time.Since(began); took > 70*time.Millisecond || !errors.Is(err, context.Canceled) {
+		t.Errorf("%s: %v", took, err)
 	}
 }

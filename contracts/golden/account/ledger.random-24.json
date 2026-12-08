@@ -1,0 +1,37 @@
+{
+ "case": "ledger.random-24",
+ "fictional_account": true,
+ "input": {
+  "cash_flows": [{"amount": "23501.606816", "effective_at": "2026-10-05T15:00:00+00:00", "id": 1, "kind": "opening", "note": "", "voided_at": null}],
+  "closes": {"AAPL": "200.175427"},
+  "splits": {"AAPL": [{"day": "2026-10-12", "factor": "3.000000"}]},
+  "trades": [
+   {"executed_at": "2026-10-08T23:53:00+00:00", "fee": "0.000000", "id": "2", "price": "302.090422", "quantity": "99.673796", "side": "sell", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-05T16:51:00+00:00", "fee": "18.894492", "id": "1", "price": "541.39", "quantity": "299.021387", "side": "buy", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-16T18:11:00+00:00", "fee": "11.179270", "id": "5", "price": "207.460165", "quantity": "120.948750", "side": "buy", "ticker": "AAPL", "voided_at": "2026-11-10T15:00:00+00:00"},
+   {"executed_at": "2026-10-14T17:49:00+00:00", "fee": "0.000000", "id": "4", "price": "409.52", "quantity": "132.898394", "side": "sell", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-14T09:33:00+00:00", "fee": "13.845575", "id": "3", "price": "484.39", "quantity": "199.347591", "side": "sell", "ticker": "AAPL", "voided_at": null}
+  ]
+ },
+ "output": {
+  "cash": "42678.707052421912",
+  "cash_negative": false,
+  "equity": "95884.692585550388000000",
+  "market_value": "53205.985533128476000000",
+  "notes": [],
+  "opening": {"amount": "23501.606816", "effective_at": "2026-10-05T15:00:00+00:00", "id": 1, "kind": "opening", "note": "", "voided_at": null},
+  "positions": [
+   {
+    "avg_cost": "180.4843959204050734560557258",
+    "last_close": "200.175427",
+    "market_value": "53205.985533128476000000",
+    "quantity": "265.796788000000",
+    "ticker": "AAPL",
+    "unrealized_pct": "0.109101016623502532307344738",
+    "unrealized_pnl": "5233.812813364503816476328933"
+   }
+  ],
+  "realized_pnl": "67149.27295618588418352367105"
+ },
+ "source": "investment_assistant.execution.account.ledger"
+}

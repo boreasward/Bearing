@@ -1,6 +1,6 @@
 // Package htmltree reads HTML the way libxml2's HTML parser does, which the Python code uses: tags as written (no
-// implied tbody, no foster parenting), XHTML self-closing elements kept empty, a few elements closed by their
-// successors, html and body implied. An HTML5 parser would give other trees, and so other texts and element paths.
+// implied tbody, no foster parenting), XHTML self-closing elements kept empty, elements closed by their successors,
+// html and body implied. An HTML5 parser would give other trees, and so other texts and element paths.
 package htmltree
 
 import (
@@ -117,47 +117,29 @@ var (
 	voidElements = []string{"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param",
 		"source", "track", "wbr", "basefont", "frame", "isindex"}
 	headElements = []string{"base", "link", "meta", "script", "style", "title"}
-	blocks       = []string{"address", "blockquote", "center", "dd", "dir", "div", "dl", "dt", "fieldset", "form",
-		"h1", "h2", "h3", "h4", "h5", "h6", "hr", "li", "menu", "ol", "p", "pre", "table", "ul"}
 )
-
-// closes reports whether starting name ends the open element, and where the search for such elements stops.
-func closes(name, open string) (ends, stops bool) {
-	switch {
-	case open == "p" && slices.Contains(blocks, name):
-		return true, false
-	case name == "li":
-		return open == "li", open == "ul" || open == "ol"
-	case name == "tr":
-		return open == "tr" || open == "td" || open == "th", open == "table"
-	case name == "td" || name == "th":
-		return open == "td" || open == "th", open == "tr" || open == "table"
-	case name == "tbody" || name == "thead" || name == "tfoot":
-		return slices.Contains([]string{"tr", "td", "th", "tbody", "thead", "tfoot"}, open), open == "table"
-	case name == "option":
-		return open == "option", open == "select"
-	}
-	return false, name != "p" && !slices.Contains(blocks, name) || slices.Contains(blocks, open) && open != "p"
-}
 
 type builder struct {
 	root, head, body *Node
 	open             []*Node // below body (or head)
+	left             bool    // </body> was read: what follows hangs from html, until another <body>
+	ended            bool    // </html> was read: what follows is not part of this document
+	closing          bool    // an end tag was read: text no longer implies a paragraph
 }
 
 func (b *builder) current() *Node {
 	if len(b.open) > 0 {
 		return b.open[len(b.open)-1]
 	}
-	if b.body != nil {
+	if b.body != nil && !b.left {
 		return b.body
 	}
 	return b.root
 }
 
 func (b *builder) enterBody(attr []html.Attribute) {
-	if b.body == nil {
-		b.open = nil
+	if b.body == nil || b.left {
+		b.open, b.left = nil, false
 		b.body = b.root.add(&Node{Name: "body"})
 	}
 	b.body.Attr = append(b.body.Attr, attr...)
@@ -187,16 +169,12 @@ func (b *builder) start(name string, attr []html.Attribute, empty bool) {
 			parent = b.current()
 		}
 	default:
-		b.enterBody(nil)
-		for i := len(b.open) - 1; i >= 0; i-- {
-			ends, stops := closes(name, b.open[i].Name)
-			if ends {
-				b.open = b.open[:i]
-				continue
-			}
-			if stops {
-				break
-			}
+		if b.body == nil {
+			b.enterBody(nil)
+		}
+		// only the innermost element is asked, again and again
+		for len(b.open) > 0 && closersOf[b.open[len(b.open)-1].Name][name] {
+			b.open = b.open[:len(b.open)-1]
 		}
 		parent = b.current()
 	}
@@ -207,9 +185,24 @@ func (b *builder) start(name string, attr []html.Attribute, empty bool) {
 }
 
 func (b *builder) end(name string) {
+	b.closing = true
+	switch name {
+	case "html":
+		b.ended = len(b.root.Children) > 0
+		return
+	case "body":
+		if b.body != nil {
+			b.open, b.left = nil, true
+		}
+		return
+	}
+	priority := endPriority(name)
 	for i := len(b.open) - 1; i >= 0; i-- {
 		if b.open[i].Name == name {
 			b.open = b.open[:i]
+			return
+		}
+		if endPriority(b.open[i].Name) > priority {
 			return
 		}
 	}
@@ -220,7 +213,11 @@ func (b *builder) text(data string) {
 		if strings.TrimSpace(data) == "" {
 			return
 		}
-		b.start("p", nil, false) // libxml2 implies a paragraph for text outside any element
+		if b.closing {
+			b.enterBody(nil)
+		} else {
+			b.start("p", nil, false) // libxml2 implies a paragraph for text outside any element
+		}
 	}
 	b.current().add(&Node{Data: data})
 }
@@ -229,7 +226,7 @@ func (b *builder) text(data string) {
 func Parse(content string) *Node {
 	b := &builder{root: &Node{Name: "html"}}
 	z := html.NewTokenizer(strings.NewReader(content))
-	for {
+	for !b.ended {
 		switch z.Next() {
 		case html.ErrorToken: // the end; a string reader gives no other error
 			return b.root
@@ -237,6 +234,9 @@ func Parse(content string) *Node {
 			b.text(string(z.Text()))
 		case html.StartTagToken:
 			token := z.Token()
+			if token.Data == "noscript" {
+				z.NextIsNotRawText() // libxml2 reads elements inside it
+			}
 			b.start(token.Data, token.Attr, false)
 		case html.SelfClosingTagToken:
 			z.NextIsNotRawText() // <script/> has no raw text to read
@@ -247,4 +247,5 @@ func Parse(content string) *Node {
 			b.end(string(name))
 		}
 	}
+	return b.root
 }

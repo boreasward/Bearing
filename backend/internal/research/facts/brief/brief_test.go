@@ -47,7 +47,7 @@ func same(t *testing.T, name, got, want string) {
 }
 
 func TestRenderMatchesPython(t *testing.T) {
-	cases := golden.Prefixed(t, golden.LoadContract(t, "brief"), "brief.render.")
+	cases := golden.ContractCases(t, "brief", "brief.render.")
 	if len(cases) < 18 {
 		t.Fatalf("only %d render cases", len(cases))
 	}
@@ -62,7 +62,7 @@ func TestRenderMatchesPython(t *testing.T) {
 }
 
 func TestErrorBrief(t *testing.T) {
-	for _, c := range golden.Prefixed(t, golden.LoadContract(t, "brief"), "brief.error.") {
+	for _, c := range golden.ContractCases(t, "brief", "brief.error.") {
 		var in struct {
 			Session     indicators.Date `json:"session"`
 			AsOf        time.Time       `json:"as_of"`
@@ -77,7 +77,7 @@ func TestErrorBrief(t *testing.T) {
 }
 
 func TestTexts(t *testing.T) {
-	c := golden.Named(t, golden.LoadContract(t, "brief"), "brief.texts")
+	c := golden.ContractOne(t, "brief", "brief.texts")
 	var values []string
 	c.Decode(t, &values)
 	got := []map[string]string{}

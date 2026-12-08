@@ -1,0 +1,1 @@
+{"case": "last_completed_trading_day.now-5", "fictional_account": true, "input": {"now": "2027-01-02T00:00:00+00:00"}, "output": "2026-12-31", "source": "investment_assistant.data.calendar.last_completed_trading_day"}

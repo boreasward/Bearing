@@ -185,13 +185,14 @@ func runShadow(ctx context.Context, plan shadowPlan, python, golang shadowRunner
 		if err := sideConfig(plan, *side); err != nil {
 			return result, err
 		}
-		url, drop, err := plan.server.Create(ctx, "p3_shadow_"+side.name)
+		name := plan.server.Own("shadow_" + side.name)
+		url, drop, err := plan.server.Create(ctx, name)
 		if err != nil {
 			return result, err
 		}
 		side.url = url
 		if !plan.keep {
-			defer dropOwn(&failure, "p3_shadow_"+side.name, drop)
+			defer dropOwn(&failure, name, drop)
 		}
 		if err := shadow.Restore(ctx, plan.dump, side.url, childEnv(nil)); err != nil {
 			return result, err

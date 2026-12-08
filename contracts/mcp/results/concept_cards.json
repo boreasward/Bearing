@@ -1,0 +1,667 @@
+{
+ "indicator.atr14": {
+  "concept_ref": "concept:indicator.atr14@2",
+  "id": "indicator.atr14",
+  "title": "ATR14",
+  "group": "indicator",
+  "version": 2,
+  "applies_to": [
+   "indicator-1",
+   "plan-2",
+   "plan-1"
+  ],
+  "summary": "最近 14 个真实波幅的平均，衡量一只股票一天通常波动多少；止损、目标位、入场区间都以它为尺。",
+  "body": "## 是什么\n\nATR14 是「14 日平均真实波幅」。它告诉你这只股票一天的典型波动幅度（以美元计）：波动大的股票 ATR 大，止损就要放得更远才不会被日常波动扫掉。`plan-1` 不用固定百分比，而是用 ATR 的倍数定所有价位，让不同波动的股票用同一把尺。\n\n**原数据族 ATR** 已并入指标注册表（concept:indicator.registry）：由日线现算、不入库、不单独拉取；更新其输入仍是拉取日线。plan-2 沿用原数值，不因归类变化重算旧计划。\n\n## 怎么算 / 从哪来\n\n- 某一天的**真实波幅**（TR）取三者中最大的：当日最高 − 最低、|当日最高 − 前收盘|、|当日最低 − 前收盘|。这样隔夜跳空也算进波动。\n- ATR14 按 Wilder 方法：第一个值是 14 个 TR 的平均，之后用（前值 × 13 + 当日 TR）÷ 14 平滑。系统只取最近 15 根日线（得到 14 个 TR），因此实际等于最近 14 个真实波幅的简单平均。\n- 价格用开高低收（拆股调整、未分红调整），见日线。不足 15 根日线算不出来，显示为空。\n- 计划里的 ATR 在生成时冻结，保留到小数点后 6 位。\n- 注册项 `atr14` 的 basis=high_low、window=15；`atr_pct` 也是15根，值为 ATR14 / **close**，不是 adj_close。覆盖须区分样本不足与截止日缺日线；不足15根时计划记 `atr_unavailable`。\n\n## 在系统里哪里看到\n\n- 规则计划的各价位都以它为尺：入场区间（concept:plan.entry_zone）（信号日收盘 ± 0.5 ATR）、止损（concept:plan.stop）（信号止损，离入场下沿至少 0.5 ATR）、目标位（concept:plan.targets）（至少 1 倍风险，关键价位之间至少相距 0.5 ATR）。\n- 体检里的关键价位去重（相距不到 0.5 ATR 只留较新的）、放量大 K 线的振幅门槛（不小于 1.5 ATR）也以它为尺，见五个信号（concept:plan.signals）。\n- Agent 的 `get_indicators` 仍返回原 `atr14`；「标的」页关键数据与「数据 → 指标」中的 ATR 注册项也可核对。\n\n## 注意\n\n- ATR 只描述过去的波动，不预测未来；跳空超过止损时，实际亏损会大于 2 ATR。\n- 它是 `plan-1` 的计算输入，而 `plan-1` 的规则**未经验证**（Phase 0 Gate HOLD）。",
+  "content_sha256": "0337daffe332249ba43db0d393a1efc1da2aea44c15bf8e48fdc146164910429",
+  "knowledge_version": "knowledge-1",
+  "point_in_time": false,
+  "note": "概念卡随代码版本走，不按截止时间回读"
+ },
+ "indicator.breadth": {
+  "concept_ref": "concept:indicator.breadth@1",
+  "id": "indicator.breadth",
+  "title": "广度",
+  "group": "indicator",
+  "version": 1,
+  "applies_to": [
+   "regime-2"
+  ],
+  "summary": "样本池里站上 MA50 / MA200 的股票占比与 52 周新高新低数量；合格样本不足 20 只时为「样本不足」。",
+  "body": "## 是什么\n\n广度看的不是某一只股票，而是「一篮子股票里有多少比例处在上升趋势」。大盘指数可能被几只权重股托着上涨，而广度能告诉你上涨是不是普遍的。它是市场区制判断的唯一输入。\n\n## 怎么算 / 从哪来\n\n- **样本**：纳指 100 范围 ∪ 手动观察池中，**当天有日线**的股票。不用单独的观察池，是因为池每天会变，广度会跟着名单波动。范围文件加载失败时退回只用手动观察池，记 `regime_universe_missing`。持仓股不在样本里就不计入。\n- 全部按全复权收盘价计算：\n  - 站上 MA50 的占比 `pct_50` = 收盘 > MA50 的只数 ÷ 有至少 50 根日线的只数；\n  - 站上 MA200 的占比 `pct_200`，要求至少 200 根日线；\n  - 52 周新高 / 新低只数：收盘 ≥（或 ≤）前 251 个收盘的最大（或最小）值，要求至少 252 根日线。\n- 某只股票历史不够，只在它不够格的那一项里被排除，其他项照常计入；合格样本为空时占比为空。\n\n## 在系统里哪里看到\n\n- 「今日」顶部的市场环境；Agent 工具 `get_market_context` 的 `breadth`。\n- 据此得出的区制（concept:indicator.regime）标签。\n\n## 注意\n\n- 有 200 根日线的股票不足 20 只时，区制一直显示「样本不足」。\n- 广度是描述性的，未经验证它对交易有帮助（Phase 0 Gate HOLD）。",
+  "content_sha256": "1bc35165bbb0373a4f1e0f4a08179153673c6f5cf14e3fca6413a22193eff93a",
+  "knowledge_version": "knowledge-1",
+  "point_in_time": false,
+  "note": "概念卡随代码版本走，不按截止时间回读"
+ },
+ "indicator.dollar_volume_20": {
+  "concept_ref": "concept:indicator.dollar_volume_20@1",
+  "id": "indicator.dollar_volume_20",
+  "title": "20 日平均成交额",
+  "group": "indicator",
+  "version": 1,
+  "applies_to": [
+   "indicator-1"
+  ],
+  "summary": "最近 20 日 收盘价 × 成交量 的平均值，单位美元。v3.5 起没有每日筛选，它只作为登记的指标保留。",
+  "body": "## 是什么\n\n成交额是一天里成交的钱数，比成交量更能说明一只股票是不是「好进好出」。它原来是每日筛选的流动性门槛；v3.5 起筛选已换成关注名单（concept:plan.watchlist），这个指标只留在指标登记表里。\n\n## 怎么算 / 从哪来\n\n- 20 日平均成交额 = 最近 20 根日线各自的（收盘价 × 成交量）之和 ÷ 20，价格用拆股调整的收盘价，单位美元。\n\n## 在系统里哪里看到\n\n- 只在指标登记表里（见指标登记（concept:indicator.registry））。\n\n## 注意\n\n- 它只衡量过去 20 天的活跃度，不保证你下单时的成交质量。",
+  "content_sha256": "ed5bb5ca82ea5375537d44ffce059391218ebe53838609e42dc8b6b6acc1c456",
+  "knowledge_version": "knowledge-1",
+  "point_in_time": false,
+  "note": "概念卡随代码版本走，不按截止时间回读"
+ },
+ "indicator.gap": {
+  "concept_ref": "concept:indicator.gap@1",
+  "id": "indicator.gap",
+  "title": "跳空幅度",
+  "group": "indicator",
+  "version": 1,
+  "applies_to": [
+   "rules-1"
+  ],
+  "summary": "开盘价相对前一日收盘价的涨跌幅；财报后第一个交易日的跳空达到 ±3% 才触发财报跳空规则。",
+  "body": "## 是什么\n\n跳空是开盘价和前一日收盘价之间的缺口：收盘后发了财报，次日开盘直接在另一个价位。跳空幅度越大，说明市场对消息的反应越剧烈。\n\n## 怎么算 / 从哪来\n\n- 跳空幅度 `gap` = 当日开盘价 ÷ 前一日收盘价 − 1，价格为拆股调整、未分红调整的开高低收。\n- 只在**财报后第一个交易日**评估：由 8-K 的 Item 2.02 和受理时间决定哪一天第一次反映财报，见SEC 申报。\n- 阈值固定为 3%（`gap` 阈值 0.03）：\n  - 向上：`gap` ≥ +3%，且当日收盘 ≥ 开盘，见财报跳空向上（concept:rule.earnings_gap_up）；\n  - 向下：`gap` ≤ −3%，且当日收盘 ≤ 开盘，见财报跳空向下（concept:rule.earnings_gap_down）。\n\n## 在系统里哪里看到\n\n- 旧规则「财报跳空」（v3.5 起不再运行）触发时冻结的 `open`、`close`、`prev_close`、`gap`，「今日」展开触发依据时逐条核对。\n\n## 注意\n\n- 附加的「收盘方向不反转」条件是为了排除跳空后被反向吞掉的情形。\n- 受理时间缺失时算不出是哪一天，只记跳过原因 `earnings_time_unknown`，不猜；盘中发布的财报不触发跳空规则。规则**未经验证**。",
+  "content_sha256": "c584350d4fb1356ab6aa0f61052078cd1d2f688f67dac14b753223feb25f0a08",
+  "knowledge_version": "knowledge-1",
+  "point_in_time": false,
+  "note": "概念卡随代码版本走，不按截止时间回读"
+ },
+ "indicator.high_low": {
+  "concept_ref": "concept:indicator.high_low@1",
+  "id": "indicator.high_low",
+  "title": "区间高低点",
+  "group": "indicator",
+  "version": 1,
+  "applies_to": [],
+  "summary": "20 日、252 日的最高价与最低价；市场广度的新高新低用的是另一种口径。",
+  "body": "## 是什么\n\n区间高低点是一段时间内出现过的最高价和最低价，用来判断现价处在近期区间的什么位置：接近区间顶端说明强势，接近底端说明弱势。252 个交易日大约是一年，所以常叫「52 周」高低点。\n\n## 怎么算 / 从哪来\n\n系统里有三种相近但**不是同一口径**的「新高」，别混着读：\n\n- **工具与关键数据里的区间高低**：`high_20`、`low_20`、`high_252`、`low_252`，取最近 n 根日线（含当天）的最高价的最大值、最低价的最小值；历史不足 n 根时为空。\n- **体检的 252 日高低点**：体检里的关键价位「52 周高点 / 低点」取最近 252 个交易日的最高价与最低价，与上面的 `high_252` 同口径，见五个信号（concept:plan.signals）。\n- **市场广度的 52 周新高 / 新低**：当天全复权收盘价大于等于（或小于等于）前 251 个收盘价的最大（或最小）值，要求至少 252 根日线。\n\n## 在系统里哪里看到\n\n- Agent 工具 `get_indicators` 返回 20 日与 252 日高低；「标的」页的关键数据。\n- 广度（concept:indicator.breadth）里的新高新低计数；体检里的关键价位。\n\n## 注意\n\n- 同一天的「区间高点」和「突破用的前高」可能不是同一个数，因为一个用最高价、一个用收盘价。\n- 创新高只是价格事实，不等于会继续上涨；相关规则**未经验证**。",
+  "content_sha256": "f26e809168bb6df3bdfdddd9137e518dd26a05782fd08cef01f2282e37e0a91f",
+  "knowledge_version": "knowledge-1",
+  "point_in_time": false,
+  "note": "概念卡随代码版本走，不按截止时间回读"
+ },
+ "indicator.hy_oas": {
+  "concept_ref": "concept:indicator.hy_oas@1",
+  "id": "indicator.hy_oas",
+  "title": "HY 信用利差",
+  "group": "indicator",
+  "version": 1,
+  "applies_to": [
+   "regime-2"
+  ],
+  "summary": "FRED 序列 BAMLH0A0HYM2，高收益债相对国债的期权调整利差；只作背景信息，附 20 个观测前的变化。",
+  "body": "## 是什么\n\n高收益债（俗称垃圾债）比国债多付的利息，叫信用利差。市场担心违约、风险偏好下降时，投资者要求的补偿变多，利差就会走阔；风险偏好好时利差收窄。`BAMLH0A0HYM2` 是 ICE BofA 美国高收益债指数的期权调整利差，单位是百分点。\n\n## 怎么算 / 从哪来\n\n- 来自FRED，每次批处理取最近 120 天。\n- 展示最新值，以及与 20 个观测之前相比的变化（`change`）及对应日期；观测不足 21 个时没有变化值。\n- 同一天被修订的值追加记录，读取时按截止时间还原。\n\n## 在系统里哪里看到\n\n- 「今日」顶部的市场环境、「数据」菜单的 FRED 浏览，以及 Agent 的 `get_market_context` 里的 `macro`。\n\n## 注意\n\n- 它是背景信息，**不参与区制标签**，不改计划价位。\n- 没有配置 FRED 密钥时显示「未配置」；单位和变化都是描述性数字，不是交易信号。",
+  "content_sha256": "e56428e939f1757a3a4b0dd36323aa21d5ee6b15283cef73b8c8c9d3b67f4827",
+  "knowledge_version": "knowledge-1",
+  "point_in_time": false,
+  "note": "概念卡随代码版本走，不按截止时间回读"
+ },
+ "indicator.moving_average": {
+  "concept_ref": "concept:indicator.moving_average@2",
+  "id": "indicator.moving_average",
+  "title": "均线 MA20 / MA50 / MA200",
+  "group": "indicator",
+  "version": 2,
+  "applies_to": [
+   "indicator-1",
+   "rules-1",
+   "regime-2"
+  ],
+  "summary": "20/50/200根的简单均线分别登记 close 与 adj_close 两套：Agent/图表用拆股调整收盘价，规则/广度用全复权价，本版不统一数值。",
+  "body": "## 是什么\n\n均线是最近若干个交易日收盘价的平均值，用来抹平日常噪声、看趋势方向：20 日偏短期，50 日偏中期，200 日偏长期。价格在均线上方通常被当作上升趋势，下方当作走弱，系统的趋势类规则就建立在这个朴素的想法上。\n\n## 怎么算 / 从哪来\n\n- MAn = 最近 n 个收盘价的简单平均，n 取 20、50、200；历史不足 n 根时不算。\n- **规则 v1 和市场广度用全复权收盘价 `adj_close`**（含分红调整），避免除息日出现假的「跌破」。注册项为 `ma20_adj_close`、`ma50_adj_close`、`ma200_adj_close`。\n- **「标的」页 K 线和 Agent 的 `get_indicators` 用拆股调整的收盘价 `close`**。没有分红时两者相同，有分红时数值会略有差异——所以图上均线与另一口径算出的 `ma50` 可能差几分钱，以各处写明的口径为准。\n- close 注册项为 `ma20_close`、`ma50_close`、`ma200_close`；两套窗口均为20/50/200根，不设混淆口径的 `ma20` 注册别名。旧 Agent dict 的 ma20/ma50/ma200 仍映射 close 版，原数值/类型不变。\n- `indicator-1` 只包装原公式，没有统一两种价格口径；这种统一要另行改口径与验证，不能在注册搬家时悄悄完成。\n\n## 在系统里哪里看到\n\n- 体检里的用法：趋势状态看收盘与 50 日线的关系和 50 日线的方向，20、50、200 日线也是关键价位（concept:plan.signals）；旧规则里的跌破 MA50（concept:rule.trend_break）。\n- 广度（concept:indicator.breadth）统计站上 MA50 / MA200 的股票占比。\n- 「标的」页 K 线图叠加 MA20 / MA50 / MA200。\n\n## 注意\n\n- 均线是滞后指标：它描述已发生的价格，不预测方向。\n- 这些规则的阈值是事先固定的，没有用历史数据调参，也**未经验证**（Phase 0 Gate HOLD）。",
+  "content_sha256": "5140cc0b89bccb17c7108f1e0524c7cafc43954920a90e5f675bb562a3df73b1",
+  "knowledge_version": "knowledge-1",
+  "point_in_time": false,
+  "note": "概念卡随代码版本走，不按截止时间回读"
+ },
+ "indicator.regime": {
+  "concept_ref": "concept:indicator.regime@1",
+  "id": "indicator.regime",
+  "title": "区制",
+  "group": "indicator",
+  "version": 1,
+  "applies_to": [
+   "regime-2",
+   "condition-1"
+  ],
+  "summary": "按广度把市场分为进攻 / 中性 / 防守 / 样本不足；只给计划加提示，不改价位、仓位和有效性。",
+  "body": "## 是什么\n\n区制是对「现在市场整体偏强还是偏弱」的一个粗略标签，每个交易日一个。它的目的只有一个：让你在看一份买入计划时，同时知道大环境是顺风还是逆风。\n\n## 怎么算 / 从哪来\n\n标签只由广度（concept:indicator.breadth）决定，判定顺序固定如下（`pct_200`、`pct_50` 分别是站上 MA200、MA50 的占比）：\n\n| 标签 | 代码 | 条件 |\n| --- | --- | --- |\n| 样本不足 | `insufficient` | 有 200 根日线的合格样本不足 20 只 |\n| 进攻 | `risk_on` | `pct_200` ≥ 60% 且 `pct_50` ≥ 50% |\n| 防守 | `risk_off` | `pct_200` < 40% 且 `pct_50` < 30% |\n| 中性 | `neutral` | 其余情况 |\n\n阈值是事先固定的，没有用历史数据调参。旧快照保留 `regime-1` 的口径。\n\n## 在系统里哪里看到\n\n- 「今日」顶部的市场环境；Agent 的 `get_market_context`。\n- 每份计划冻结的 `inputs.context`；防守区制给计划加提示 `regime_risk_off`，见市场环境提示（concept:plan.context_flags）。\n- Agent 的条件 `regime_is`：区制变成指定标签时成立；区制不可用或样本不足时为「无法判定」。\n\n## 注意\n\n- 区制**只加提示，不改任何价位、仓位和计划有效性**。\n- 利差（FRED）只作背景展示，不参与标签。\n- 这个标签本身**未经验证**：没有证据表明「防守」时少买会更好。",
+  "content_sha256": "de0647f8570081a0674af571e86f1a80ff84bc1ba169957c1d56063a2205263d",
+  "knowledge_version": "knowledge-1",
+  "point_in_time": false,
+  "note": "概念卡随代码版本走，不按截止时间回读"
+ },
+ "indicator.registry": {
+  "concept_ref": "concept:indicator.registry@1",
+  "id": "indicator.registry",
+  "title": "标准指标注册表",
+  "group": "indicator",
+  "version": 1,
+  "applies_to": [
+   "indicator-1",
+   "plan-2",
+   "screen-1",
+   "regime-2",
+   "rules-1"
+  ],
+  "summary": "22个注册项包装既有计算，按截止日现算、不落表；窗口是所需日线根数，保留 close/adj_close 均线和 SPY/QQQ 相强差异。",
+  "body": "## 是什么\n\n`indicator-1` 把已有公式登记为 `id/title/basis/window/inputs/fn/version/concept/used_by`。它不采集数据、不落指标表、不修改已有数值或舍入；原数据族 ATR 已并入ATR14（concept:indicator.atr14）。\n\n## 怎么算 / 从哪来\n\n全部22项 `inputs=('bars',)`；`window` 是读取根数，不是名字里的周期。按 `price_date ≤ session` 排序、取末尾窗口，基准同样过滤；日线已由调用者按入库截止时间读取。样本/基准不足返回空，不补零。\n\n| id | basis | window（根） | used_by / 口径 |\n| --- | --- | --- | --- |\n| `atr14` | high_low | 15 | plan-2、screen-1、agent-tools |\n| `ma20_close` | close | 20 | agent-tools |\n| `ma50_close` | close | 50 | agent-tools |\n| `ma200_close` | close | 200 | agent-tools |\n| `ma20_adj_close` | adj_close | 20 | rules-v1 |\n| `ma50_adj_close` | adj_close | 50 | rules-v1、screen-1 |\n| `ma200_adj_close` | adj_close | 200 | rules-v1、screen-1 |\n| `high_20` | high_low | 20 | agent-tools，含当日 |\n| `low_20` | high_low | 20 | agent-tools，含当日 |\n| `high_252` | high_low | 252 | agent-tools，含当日 |\n| `low_252` | high_low | 252 | agent-tools，含当日 |\n| `avg_volume_20` | volume | 20 | agent-tools，含当日 |\n| `volume_ratio` | volume | 20 | agent-tools，当前量 / 含当日20日均量 |\n| `rs20` | adj_close | 21 | agent-tools，相对 SPY |\n| `rs60` | adj_close | 61 | agent-tools，相对 SPY |\n| `screen_rs` | adj_close | 61 | screen-1，½(r20−QQQ r20)+½(r60−QQQ r60) |\n| `ret20` | adj_close | 21 | screen-1 |\n| `ret60` | adj_close | 61 | screen-1 |\n| `dollar_volume_20` | volume | 20 | screen-1，close×volume |\n| `atr_pct` | high_low | 15 | screen-1，ATR14 / close |\n| `breadth` | breadth | None | regime-2，各标的/指标独立判资格 |\n| `sector_strength` | adj_close | 61 | regime-2，相对 SPY |\n\n两套均线（concept:indicator.moving_average）不统一：Agent 用拆股调整 `close`，规则用全复权 `adj_close`。`rs20/rs60` 与 `sector_strength` 用 SPY；`screen_rs` 用 QQQ，调用者须分别供基准，不能替换成同一个。`rules-v1` 是 used_by 标签，规则版本仍为 `rules-1`。\n\n`get_indicators` 保持旧 dict 的键、顺序与数值：close 均线仍叫 `ma20/ma50/ma200`，`last_close` 是日线字段，不是第23项。单项工具 `get_indicator` 返回 id、basis、window、value、computed_through、version。独立推导重算仍用自己的常量与计算，不调用注册表 fn。\n\n## 在系统里哪里看到\n\n「数据 → 指标」列出全部注册项、窗口与使用方；计划推导与 Agent 工具结果可对应具体指标 id。\n\n## 注意\n\n广度没有统一最小窗口，`None` 不等于无需样本：MA50/MA200/52周分别要求50/200/252根，并排除截止日无日线的标的。计算一致只证明口径保持，所有规则、计划和 Agent 继续 Gate HOLD。",
+  "content_sha256": "403ebdd6162f9bff36e8462bbb720661faa5fa10ae3214ae71e9dd977f4ac1a9",
+  "knowledge_version": "knowledge-1",
+  "point_in_time": false,
+  "note": "概念卡随代码版本走，不按截止时间回读"
+ },
+ "indicator.relative_strength": {
+  "concept_ref": "concept:indicator.relative_strength@1",
+  "id": "indicator.relative_strength",
+  "title": "相对 SPY 强弱",
+  "group": "indicator",
+  "version": 1,
+  "applies_to": [
+   "condition-1"
+  ],
+  "summary": "rs20 / rs60 = 标的区间收益减 SPY 同期收益（全复权收盘价）；为正表示跑赢大盘，Agent 的 rs_below 条件用它。",
+  "body": "## 是什么\n\n相对强弱回答「这只股票比大盘强还是弱」。系统用 SPY（标普 500 ETF）当大盘的代表：同一段时间里标的涨得比 SPY 多，相对强弱就为正。\n\n## 怎么算 / 从哪来\n\n- rsN = 标的 N 日收益 − SPY 同期 N 日收益，N 取 20 和 60；收益 = 最新全复权收盘价 ÷ N 个交易日前的全复权收盘价 − 1。\n- 标的与 SPY 都至少要有 N + 1 根日线，否则为空，显示「不可用」。\n- 结果是小数：`0.05` 表示比 SPY 多涨 5 个百分点。\n\n## 在系统里哪里看到\n\n- Agent 工具 `get_indicators` 返回 `rs20`、`rs60`；「标的」页关键数据。\n- Agent 的失效 / 复查条件 `rs_below`：窗口取 20 或 60，数值由 Agent 给出；当 rsN 小于该数值时条件成立，rsN 不可用则为「无法判定」，见失效条件。\n\n## 注意\n\n- 它只是价格表现的比较，不说明原因；SPY 本身下跌时，「比 SPY 强」仍可能是亏钱的。\n- 指标登记表里另有一种以 QQQ 为基准的相对强弱，见筛选相对强弱（concept:indicator.screen_rs）；它不参与任何结论。",
+  "content_sha256": "da17e549fb2971738d417fae64acb674b18dafdb909d7ada6d421cc6f542caee",
+  "knowledge_version": "knowledge-1",
+  "point_in_time": false,
+  "note": "概念卡随代码版本走，不按截止时间回读"
+ },
+ "indicator.screen_rs": {
+  "concept_ref": "concept:indicator.screen_rs@1",
+  "id": "indicator.screen_rs",
+  "title": "筛选相对强弱",
+  "group": "indicator",
+  "version": 1,
+  "applies_to": [
+   "indicator-1"
+  ],
+  "summary": "RS = ½(r20 − r20(QQQ)) + ½(r60 − r60(QQQ))；基准是 QQQ。v3.5 起没有每日筛选，它只作为登记的指标保留，不参与任何排序或信号。",
+  "body": "## 是什么\n\n最近 20 日和 60 日各比 QQQ 强多少的平均。它原来给每日筛选的候选排序；v3.5 把筛选换成了关注名单（concept:plan.watchlist），这个指标留在指标登记表里，没有任何结论依赖它。\n\n## 怎么算 / 从哪来\n\n- r20 = 全复权收盘价的 20 日收益，r60 同理；对基准 QQQ 也算一遍。\n- RS = ½ × (r20 − r20(QQQ)) + ½ × (r60 − r60(QQQ))。20 日和 60 日权重各一半。\n\n## 在系统里哪里看到\n\n- 只在指标登记表里（见指标登记（concept:indicator.registry））；页面和 agent 的工具里没有它。\n\n## 注意\n\n- 基准是 QQQ，不是相对 SPY 强弱（concept:indicator.relative_strength）里用的 SPY；两个数不能互相比较。\n- 它只是价格表现的比较，不代表后市表现。",
+  "content_sha256": "a1da35e8768a35186fe2c46050af93cbf71ade73a0e923e59135625fa675f07b",
+  "knowledge_version": "knowledge-1",
+  "point_in_time": false,
+  "note": "概念卡随代码版本走，不按截止时间回读"
+ },
+ "indicator.sector_strength": {
+  "concept_ref": "concept:indicator.sector_strength@1",
+  "id": "indicator.sector_strength",
+  "title": "行业强弱",
+  "group": "indicator",
+  "version": 1,
+  "applies_to": [
+   "regime-2"
+  ],
+  "summary": "SMH / XLK / QQQ 相对 SPY 的 20 日、60 日强弱，归为强、弱、分化、数据不足四种状态。",
+  "body": "## 是什么\n\n行业强弱看一只股票所在的板块是顺风还是逆风。系统只维护三个行业 ETF：SMH（半导体）、XLK（科技）、QQQ（纳指 100），每只股票通过观察名单里的 `sector:<ETF>` 标签映射到其中一个。\n\n## 怎么算 / 从哪来\n\n- 对每个 ETF 算 `rs20`、`rs60`：ETF 的 20 日（60 日）全复权收益减去 SPY 同期收益，口径同相对 SPY 强弱（concept:indicator.relative_strength）。\n- 状态：\n  - 两者都为负 → 弱（`weak`）；\n  - 两者都为正 → 强（`strong`）；\n  - 其余 → 分化（`mixed`）；\n  - ETF 或 SPY 任一不足 61 根日线 → 数据不足。\n\n## 在系统里哪里看到\n\n- 「今日」顶部的市场环境；Agent 的 `get_market_context` 里的 `sectors`。\n- 行业为弱时，计划加提示 `sector_weak`，见市场环境提示（concept:plan.context_flags）；Agent 的条件 `sector_weak` 在所属行业转弱时成立，行业未映射或状态不可用时为「无法判定」。\n\n## 注意\n\n- 没有设置行业标签的股票没有行业强弱。\n- 与区制一样，它只加提示，不改价位；也**未经验证**。",
+  "content_sha256": "17a66a3ef6d918093e60f28beedac414013231244c116904268ccd3f6959b0d0",
+  "knowledge_version": "knowledge-1",
+  "point_in_time": false,
+  "note": "概念卡随代码版本走，不按截止时间回读"
+ },
+ "indicator.t10y2y": {
+  "concept_ref": "concept:indicator.t10y2y@1",
+  "id": "indicator.t10y2y",
+  "title": "2s10s 利差",
+  "group": "indicator",
+  "version": 1,
+  "applies_to": [
+   "regime-2"
+  ],
+  "summary": "FRED 序列 T10Y2Y，10 年期与 2 年期美债收益率之差；只作背景信息，附 20 个观测前的变化。",
+  "body": "## 是什么\n\n2s10s 利差是 10 年期美债收益率减 2 年期美债收益率，单位是百分点。通常长债收益率高于短债；当它变成负数（收益率曲线「倒挂」）时，常被当作市场对经济前景谨慎的背景信号。\n\n## 怎么算 / 从哪来\n\n- 来自FRED的序列 `T10Y2Y`，每次批处理取最近 120 天。\n- 展示最新值，以及与 20 个观测之前相比的变化；观测不足 21 个时没有变化值。\n- 同一天被修订的值追加记录。\n\n## 在系统里哪里看到\n\n- 「今日」顶部的市场环境、「数据」菜单的 FRED 浏览，以及 Agent 的 `get_market_context` 里的 `macro`。\n\n## 注意\n\n- 它是背景信息，**不参与区制标签**，也不改任何计划价位。\n- 倒挂与衰退之间的关系是宏观上的经验观察，本系统没有验证它对个股交易有用。",
+  "content_sha256": "3615680a683d5257ff7f59778d59c531455d1452169e730023a2196764619d83",
+  "knowledge_version": "knowledge-1",
+  "point_in_time": false,
+  "note": "概念卡随代码版本走，不按截止时间回读"
+ },
+ "indicator.volatility_20": {
+  "concept_ref": "concept:indicator.volatility_20@1",
+  "id": "indicator.volatility_20",
+  "title": "近 20 日波动率",
+  "group": "indicator",
+  "version": 1,
+  "applies_to": [
+   "rules-1"
+  ],
+  "summary": "最近 20 个日收益的标准差（不含当天）；当日涨跌幅绝对值达到它的 2.5 倍，就触发「异常波动」。",
+  "body": "## 是什么\n\n波动率衡量一只股票的日收益平时「摇摆」多大。系统用它当尺子，判断当天的涨跌是否大到不寻常——同样涨 4%，对平时每天动 0.5% 的股票是大事，对平时每天动 3% 的股票只是日常。\n\n## 怎么算 / 从哪来\n\n- 用全复权收盘价算最近 21 个日收益（每个 = 当天 ÷ 前一天 − 1）；其中**前 20 个**（不含当天）的样本标准差，就是 `stdev_20`。\n- 这是日波动率，没有年化。\n- 异常波动（concept:rule.abnormal_move）的条件：当日收益不为 0，且其绝对值 ≥ 2.5 × `stdev_20`（阈值 `sigma` = 2.5）。\n\n## 在系统里哪里看到\n\n- 旧规则「异常波动」（v3.5 起不再运行）触发时冻结的 `return` 与 `stdev_20`，当时在「今日」的触发依据里逐条核对。\n\n## 注意\n\n- 它和 ATR14（concept:indicator.atr14） 都描述波动，但口径不同：ATR 用美元的真实波幅，这里用收益率的标准差。\n- 当天出现新财报时不触发异常波动，改由「新财报」规则观察；规则**未经验证**。",
+  "content_sha256": "63c7ab46ae2f7b5d47d596183d6537aafa430eacbf1093c83fd5a6fa66be88ff",
+  "knowledge_version": "knowledge-1",
+  "point_in_time": false,
+  "note": "概念卡随代码版本走，不按截止时间回读"
+ },
+ "indicator.volume_ratio": {
+  "concept_ref": "concept:indicator.volume_ratio@1",
+  "id": "indicator.volume_ratio",
+  "title": "量比与均量",
+  "group": "indicator",
+  "version": 1,
+  "applies_to": [
+   "rules-1"
+  ],
+  "summary": "规则用「当日成交量 ≥ 前 50 日均量 × 1.5」判断放量；工具另给 20 日均量和量比，两者口径不同。",
+  "body": "## 是什么\n\n成交量表示当天有多少股被买卖。突破时成交量明显放大，通常被看作更多资金参与、突破更可信；量比就是把当天成交量和平时的量相比。\n\n## 怎么算 / 从哪来\n\n- **信号里的量比**：五个信号（concept:plan.signals）用的量比是当天成交量与前面若干个交易日的平均成交量之比（缩量回调看 0.8，当日放量看 1.2，整理突破与趋势破坏看 1.5 等，阈值是事先固定的默认值）；窗口不含当天，口径以信号的理由行为准。\n- **工具与关键数据**：`avg_volume_20` = 最近 20 根日线（**含当天**）的平均成交量；`volume_ratio` = 当天成交量 ÷ `avg_volume_20`。不足 20 根日线时为空。\n- 因为分母的窗口和是否含当天都不同，工具里的量比不能直接拿来对照信号的阈值。\n\n## 在系统里哪里看到\n\n- 体检里信号的理由行；Agent 的 `get_indicators`；「标的」页关键数据。\n\n## 注意\n\n- 成交量单位是股数；除权、拆股前后的成交量不可比，系统以日线里已按拆股调整后的数据为准。\n- 放量不代表方向，只是说明当天关注度高；相关规则**未经验证**。",
+  "content_sha256": "7df6f13e63c7955dc52e2239695e5756ad0515cc532b5b26ad403007b92c7ee4",
+  "knowledge_version": "knowledge-1",
+  "point_in_time": false,
+  "note": "概念卡随代码版本走，不按截止时间回读"
+ },
+ "rule.abnormal_move": {
+  "concept_ref": "concept:rule.abnormal_move@1",
+  "id": "rule.abnormal_move",
+  "title": "异常波动",
+  "group": "rule",
+  "version": 1,
+  "applies_to": [
+   "rules-1"
+  ],
+  "summary": "旧规则 v1 的观察信号（v3.5 起不再运行）：当日涨跌幅绝对值达到近 20 日波动率的 2.5 倍，且当日没有新财报。",
+  "body": "## 是什么\n\n没有明显消息，价格却一天里动得远超平时，值得你去看看发生了什么。这条旧规则产生**观察**信号，提醒你关注，不建议买卖。v3.5 起每日流程不再运行这条规则；现在的买入与持仓信号见五个信号（concept:plan.signals）。\n\n## 怎么算 / 从哪来\n\n- 当日收益（全复权收盘价的日涨跌幅）不为 0，且其绝对值 ≥ 2.5 × 近 20 日波动率（`sigma` = 2.5；波动率口径见近 20 日波动率（concept:indicator.volatility_20））。\n- 同一天出现新的财报申报时不触发，让位给新财报（concept:rule.new_filing）。\n- 规则触发时冻结 `return` 与 `stdev_20`。\n\n## 在系统里哪里看到\n\n- v3.5 之前出现在「今日」决策单元的「触发依据」里；v3.5 起页面与简报不再显示，名单上的体检与信号见五个信号（concept:plan.signals）。\n\n## 注意\n\n- 前置条件同其它价格规则：当日有日线、至少 200 根日线、复权因子无异常。\n- 方向不分涨跌；它也是 Agent 复查链时的一项系统信号（`abnormal_move`），见系统信号。\n- 阈值固定、没有调参；规则**未经验证**（Phase 0 Gate HOLD）。",
+  "content_sha256": "f09c018312c2056ffaa1e0ea6b4160528669e33c9eed1a65752d13706715e354",
+  "knowledge_version": "knowledge-1",
+  "point_in_time": false,
+  "note": "概念卡随代码版本走，不按截止时间回读"
+ },
+ "rule.earnings_gap_down": {
+  "concept_ref": "concept:rule.earnings_gap_down@1",
+  "id": "rule.earnings_gap_down",
+  "title": "财报跳空向下",
+  "group": "rule",
+  "version": 1,
+  "applies_to": [
+   "rules-1"
+  ],
+  "summary": "旧规则 v1 的卖出信号（v3.5 起不再运行）：8-K Item 2.02 财报发布后的第一个交易日，开盘较前收盘跳空 ≤ −3%，且收盘不高于开盘。",
+  "body": "## 是什么\n\n财报不及预期时，股价常在次日低开，并且当天没有收回来。这条旧规则把这样的股票标成**卖出**信号。v3.5 起每日流程不再运行这条规则；现在的买入与持仓信号见五个信号（concept:plan.signals）。它与财报跳空向上（concept:rule.earnings_gap_up）是同一个事件、方向相反。\n\n## 怎么算 / 从哪来\n\n- 事件与时点判断同财报跳空向上（concept:rule.earnings_gap_up）：8-K Item 2.02，按 SEC 受理时间换算，盘中发布不触发。\n- 条件：该日开盘较前一日收盘的跳空 `gap` ≤ −3%（见跳空幅度（concept:indicator.gap）），且当日收盘 ≤ 开盘。\n- 规则触发时冻结 `open`、`close`、`prev_close`、`gap`。\n\n## 在系统里哪里看到\n\n- v3.5 之前出现在「今日」决策单元的「触发依据」里；v3.5 起页面与简报不再显示。\n\n## 注意\n\n- 当时没有持仓的卖出信号标记「回避」；同日同时有买入信号则标「冲突」，见冲突与回避。\n- 受理时间缺失时只记 `earnings_time_unknown`，不猜；价格前置条件同其它规则。\n- 规则**未经验证**（Phase 0 Gate HOLD）。",
+  "content_sha256": "a14f998833768b8c5fca65d0fe56af21965b2942086eefcb3448bda692c0fce1",
+  "knowledge_version": "knowledge-1",
+  "point_in_time": false,
+  "note": "概念卡随代码版本走，不按截止时间回读"
+ },
+ "rule.earnings_gap_up": {
+  "concept_ref": "concept:rule.earnings_gap_up@1",
+  "id": "rule.earnings_gap_up",
+  "title": "财报跳空向上",
+  "group": "rule",
+  "version": 1,
+  "applies_to": [
+   "rules-1"
+  ],
+  "summary": "旧规则 v1 的买入信号（v3.5 起不再运行）：8-K Item 2.02 财报发布后的第一个交易日，开盘较前收盘跳空 ≥ +3%，且收盘不低于开盘。",
+  "body": "## 是什么\n\n财报超预期时，股价常在次日直接高开，并且当天没有被卖回去。这条规则把「财报后跳空高开且收盘站得住」的股票挑出来，动作是**买入**。v3.5 起每日流程不再运行这条规则；现在的买入与持仓信号见五个信号（concept:plan.signals）。\n\n## 怎么算 / 从哪来\n\n- 事件：公司提交的 8-K 含 Item 2.02（业绩公告）。\n- 看哪一天：按 SEC **受理时间**换算到纽约时间——盘后（16:00 之后）或非交易日发布算下一个交易日，盘前（9:30 之前）发布算当天，**盘中发布不触发**本规则。\n- 条件：该日开盘较前一日收盘的跳空 `gap` ≥ +3%（阈值 0.03，见跳空幅度（concept:indicator.gap）），且当日收盘 ≥ 开盘。\n- 规则触发时冻结 `open`、`close`、`prev_close`、`gap` 和对应的申报 id。\n\n## 在系统里哪里看到\n\n- v3.5 之前出现在「今日」决策单元的「触发依据」里；v3.5 起页面与简报不再显示。\n\n## 注意\n\n- 受理时间缺失时无法确定是哪一天，只记跳过原因 `earnings_time_unknown`；批处理会用 SEC 列表补全缺失的受理时间，只补空值，不覆盖，见SEC 申报。\n- 同一份财报也会触发新财报（concept:rule.new_filing）观察；价格前置条件同其它规则。\n- 规则**未经验证**（Phase 0 Gate HOLD）：跳空后是否延续没有被检验过。",
+  "content_sha256": "50c89c8d2db00b96d131840e76f687412caf26c52e4d429b4a97f242ee223bd8",
+  "knowledge_version": "knowledge-1",
+  "point_in_time": false,
+  "note": "概念卡随代码版本走，不按截止时间回读"
+ },
+ "rule.new_filing": {
+  "concept_ref": "concept:rule.new_filing@1",
+  "id": "rule.new_filing",
+  "title": "新财报",
+  "group": "rule",
+  "version": 1,
+  "applies_to": [
+   "rules-1"
+  ],
+  "summary": "旧规则 v1 的观察信号（v3.5 起不再运行）：当日出现对你而言是新的 10-Q / 10-K / 8-K 申报；它不看价格，只提醒你去读。",
+  "body": "## 是什么\n\n公司出了新的季报、年报或重大事项公告，是你应该去读一眼的时刻。这条规则不判断好坏，只在当天产生一个**观察**信号。v3.5 起每日流程不再运行这条规则；现在的买入与持仓信号见五个信号（concept:plan.signals）。\n\n## 怎么算 / 从哪来\n\n- 申报表单类型是 10-Q、10-K 或 8-K 之一。\n- 「对用户是新的」按申报进入你视野的那个交易日算：有受理时间的，盘后（16:00 之后）或非交易日发布算下一个交易日；缺受理时间的用申报日。\n- 当日所有符合的申报合并成一个信号，冻结表单列表和申报 id。\n\n## 在系统里哪里看到\n\n- v3.5 之前出现在「今日」决策单元里；v3.5 起不再显示。「标的」页的 SEC 列表可以看到具体文件，见SEC 申报。\n\n## 注意\n\n- 它**不需要价格数据**：即使日线不足 200 根，也能触发。\n- 有新财报的当天，异常波动（concept:rule.abnormal_move）不再触发——这天的大幅波动先归因于财报。\n- 财报引发的跳空另有财报跳空向上（concept:rule.earnings_gap_up）等价格规则。这类观察信号只提醒，不生成计划；规则**未经验证**。",
+  "content_sha256": "bb02840d44f147c146bb3bf39f9007bb3fc59a96e7a6f952bf5a048029d76196",
+  "knowledge_version": "knowledge-1",
+  "point_in_time": false,
+  "note": "概念卡随代码版本走，不按截止时间回读"
+ },
+ "rule.plan_stop": {
+  "concept_ref": "concept:rule.plan_stop@2",
+  "id": "rule.plan_stop",
+  "title": "计划止损",
+  "group": "rule",
+  "version": 2,
+  "applies_to": [
+   "rules-1"
+  ],
+  "summary": "持仓的离场线：当天最低价触及当天生效的止损，剩余全部按止损出局；止损随阶段只上不下，当天抬高的止损从下一个交易日起生效。",
+  "body": "## 是什么\n\n你按计划买入之后，计划里的止损价就成了这笔持仓的离场线。宿主每天收盘后检查最低价有没有碰到它，碰到就记「止损触及」，给出卖出剩余全部的指令。\n\n## 怎么算 / 从哪来\n\n- 只对**有计划的持仓**生效（补录的持仓也有止损，取最新收盘下方 2 ATR）；没有计划的持仓看持仓回撤（concept:rule.position_drawdown）。\n- 条件：当天最低价 ≤ 当天生效的止损；买入当天不看最低价，只看收盘价。\n- 止损随阶段只上不下，见三个目标位与分批出场（concept:plan.targets）：到第一目标位抬到成本价，到第二目标位抬到第一目标位，到第三目标位抬到第二目标位，之后跟着新确认的波段低点（下方 0.25 ATR）走。新的止损从下一个交易日起生效。\n- 同一天既触及止损又到目标位时，先按止损处理，这一天不再认目标位；趋势破坏排在止损之后、目标位之前。\n- 如果开仓后发生过拆股，计划的价位按拆股比例换算。\n\n## 在系统里哪里看到\n\n- 计划卡片与「今日操作」里的「止损已触及，未见卖出记录」；持仓体检里的当前止损与所处阶段；变化时间线里的止损触及与止损上调。\n\n## 注意\n\n- 触及后系统只给出指令，卖不卖、什么价卖由你决定并录入成交；跳空低开穿过止损时，实际成交价会比止损价更差。\n- 阈值在出计划时定下，规则**未经验证**。",
+  "content_sha256": "603439cc827d9f19a701908e835262dfcd199d86300b0cbac6879efc1ac15667",
+  "knowledge_version": "knowledge-1",
+  "point_in_time": false,
+  "note": "概念卡随代码版本走，不按截止时间回读"
+ },
+ "rule.plan_target": {
+  "concept_ref": "concept:rule.plan_target@1",
+  "id": "rule.plan_target",
+  "title": "计划目标",
+  "group": "rule",
+  "version": 1,
+  "applies_to": [
+   "rules-1"
+  ],
+  "summary": "卖出指令，仅限有计划的持仓：最高价触及目标位，按分批出场卖出三分之一（第三目标位不卖）。",
+  "body": "## 是什么\n\n计划里的目标位到了，按计划落袋一部分：持仓第一次碰到第一、第二目标位的那天各产生**卖出三分之一**的指令，同时抬高剩余部分的止损；第三目标位不卖，止损改为跟着波段低点走。\n\n## 怎么算 / 从哪来\n\n- 只对**有计划的持仓**生效，计划的选取同计划止损（concept:rule.plan_stop）。\n- 条件：当天最高价 ≥ 下一个还没到过的目标位（concept:plan.targets）（买入当天不认目标位）。\n- 每个目标位只触发一次；股数的算法（三分之一、向下取整、不够分时的规则）见三个目标位与分批出场（concept:plan.targets）。\n\n## 在系统里哪里看到\n\n- 「今日」有计划的持仓所在的决策单元；推导视图的触发段。「目标一此前未触及」这一条依赖计划状态，页面如实标「未冻结，无法复核」。\n\n## 注意\n\n- 同一天既触及目标位又触及止损时，只按止损处理；同一天跨过两个目标位，卖出合并成一条指令。\n- 实际卖多少、什么价卖由你决定并录入成交，记录的卖出会冲抵指令；规则**未经验证**。",
+  "content_sha256": "0e7d3a93277d5b727d669a9196a16c3c868ec679bfc6fbe0225994e3ab31c50c",
+  "knowledge_version": "knowledge-1",
+  "point_in_time": false,
+  "note": "概念卡随代码版本走，不按截止时间回读"
+ },
+ "rule.position_drawdown": {
+  "concept_ref": "concept:rule.position_drawdown@1",
+  "id": "rule.position_drawdown",
+  "title": "持仓回撤",
+  "group": "rule",
+  "version": 1,
+  "applies_to": [
+   "rules-1"
+  ],
+  "summary": "旧规则 v1 的卖出信号（v3.5 起不再运行），仅限没有计划的持仓：收盘较成本跌 ≥ 8%，或较持仓以来最高收盘回撤 ≥ 12%。",
+  "body": "## 是什么\n\n对于没有事先定好止损的持仓，这条规则提供一道兜底：亏得太多或从高点回吐太多，就提醒你卖出。动作是**卖出**。v3.5 起每日流程不再运行这条规则；现在的买入与持仓信号见五个信号（concept:plan.signals）。没有计划的持仓现在由补录时自动定的止损与三个目标位管，见计划止损（concept:rule.plan_stop）。\n\n## 怎么算 / 从哪来\n\n- 只对**没有计划的持仓**生效：持仓的当前未平仓批次里，没有哪一笔买入的决定关联了计划。有计划的持仓改用计划止损（concept:rule.plan_stop）和计划目标（concept:rule.plan_target）。\n- 满足任一条即触发（价格为拆股调整的收盘价）：\n  - 收盘较持仓平均成本下跌 ≥ 8%（`cost_stop` = 0.08）；\n  - 收盘较**开仓以来最高收盘**回撤 ≥ 12%（`trailing_stop` = 0.12）。\n- 规则触发时冻结 `close`、`avg_cost`、`high_since_opened`、`from_cost`、`from_high` 和命中了哪一条（`triggered`）。\n\n## 在系统里哪里看到\n\n- v3.5 之前出现在「今日」持仓对应的决策单元里；v3.5 起不再显示。\n\n## 注意\n\n- 持仓成本与开仓日来自你录入的成交，见持仓与成交；成交录错会让它判断错。\n- 阈值固定、没有调参；规则**未经验证**（Phase 0 Gate HOLD）。",
+  "content_sha256": "11b396b4b0f5717cc72e25d841f264f156c262cb4591fdd975b281e4b4c03a94",
+  "knowledge_version": "knowledge-1",
+  "point_in_time": false,
+  "note": "概念卡随代码版本走，不按截止时间回读"
+ },
+ "rule.trend_break": {
+  "concept_ref": "concept:rule.trend_break@1",
+  "id": "rule.trend_break",
+  "title": "跌破 MA50",
+  "group": "rule",
+  "version": 1,
+  "applies_to": [
+   "rules-1"
+  ],
+  "summary": "旧规则 v1 的卖出信号：此前至少连续 10 天收在 MA50 上方，当日收盘跌破 MA50；现在的趋势破坏见五个信号。",
+  "body": "## 是什么\n\n一只股票稳稳站在 50 日均线之上很久，突然收盘跌了下来，往往意味着中期趋势出现了破坏。这条旧规则把这种情形标成**卖出**信号，提醒你重新审视持仓；现在持仓的趋势破坏由体检按波段低点和放量跌破 50 日线判定，见五个信号（concept:plan.signals）。\n\n## 怎么算 / 从哪来\n\n信号日收盘（`adj_close`）满足：\n\n- 此前连续至少 10 天（`days_above_ma50` = 10），每一天的收盘都高于当天自己的 MA50；\n- 当日收盘 < MA50。\n\n信号里冻结 `close`、`ma50`。均线口径见均线（concept:indicator.moving_average）。\n\n## 在系统里哪里看到\n\n- 「今日」决策单元的规则信号。「连续 10 天在 MA50 上方」没有冻结每日均线，「触发依据」里如实标「未冻结，无法复核」。\n\n## 注意\n\n- 规则本身不看你有没有持仓：没有持仓的卖出信号会被标记「回避」，同一天同时有买入信号则标「冲突」、默认观察，见冲突与回避。\n- 前置条件同其它价格规则；规则**未经验证**（Phase 0 Gate HOLD）。",
+  "content_sha256": "d052773857aedcb946dccd495317f5ce34017704bf55531a855218424b01719f",
+  "knowledge_version": "knowledge-1",
+  "point_in_time": false,
+  "note": "概念卡随代码版本走，不按截止时间回读"
+ },
+ "plan.backtest": {
+  "concept_ref": "concept:plan.backtest@1",
+  "id": "plan.backtest",
+  "title": "历史参照与回测",
+  "group": "plan",
+  "version": 1,
+  "applies_to": [
+   "plan-1"
+  ],
+  "summary": "把三个买入信号在过去十年的历史日线上按今天的规则重放一遍，给出每种信号的胜率、每笔平均 R、盈亏比和对照组的差；只是历史参照，样本不足的组不给数，也不是确认或否决的理由。",
+  "body": "## 是什么\n\n回测回答一个问题：「这种信号，规则照今天这样定，过去十年里的表现怎么样」。它把三个买入信号在股票池的历史日线上逐日重放，每个信号都按每日流程的办法生成一份假设计划（入场区间、止损、三个目标位、有效期），再按计划线现有的持仓规则推演到结束，汇总成每种信号的数字。计划卡、简报里待入场计划下的一行、对话里的 `get_backtest_reference` 和「回测」页读的是同一份结果。\n\n它是历史参照，不是预测，也不是确认或否决一个信号的理由；二次确认仍然只看新闻、公告、财报日和基本面里的反证。\n\n## 怎么算 / 从哪来\n\n- **R**：一笔交易的盈亏，除以买入时「成交价到初始止损（concept:plan.stop）」的距离。亏掉初始止损那么多是 −1R，赚到风险的两倍是 +2R；买入和每笔卖出各扣成交价的 0.05% 滑点，展示的都是扣成本后的 R。\n- **胜率和盈亏比要一起看**：胜率是扣成本后 R 大于零的比例，盈亏比是赢的平均 R 除以亏的平均 R 的绝对值。胜率 43% 不低也不高，要看赢一次能赚多少、亏一次亏多少：胜率低而盈亏比大的信号，靠少数几笔大赢撑起平均 R，连亏会很长（卡里同时给最长连亏次数和 R 的上下四分位）。全赢或全亏的组没有盈亏比，页面写「—」。\n- **样本数与分组层级**：先看「信号类型 × 市场环境 × 行业」这一格，已结束的成交笔数不到 30，退到「信号类型 × 行业」，再不到退到「信号类型」，再不到写「样本不足」，不给数。每个参照都写明用的是哪一级、一共多少次信号，数字旁边没有层级和次数的不要信。市场环境是「样本不足」或股票没有行业分类时，直接从能用的那一级开始。\n- **次数不等于独立样本**：信号常常扎堆出现在同一段行情里，卡里「出现 N 次」那一行同时写涉及几只股票、跨几个月份（回测页的分组表也有这两列）；月份很少说明样本没有看上去那么多。\n- **对照**：同一级分组里，每只股票每年随机抽 4 个没有买入信号的交易日，用固定的止损（收盘下方 2 ATR）按同样的规则推演。「比对照高多少」是信号的每笔平均 R、20 日平均涨跌幅减去对照的；对照的止损距离与信号不同，按 R 的比较是粗的，所以同时看 20 日涨跌幅，它不依赖止损。\n- **成交与出场**：有效期内（5 个交易日）价格进入入场区间的那一天才算成交，成交价是开盘价夹到区间内，跳空落在区间下方不算成交；成交后最多持有 252 个交易日，没结束的按那天收盘价卖出，记「到上限」；日线到头还没结束的记「进行中」，不进任何统计；有效期还没走完日线就到头、还没成交的信号也记「进行中」。成交前收盘就跌破止损的计划当天作废，那天之后的新信号出新计划。成交价正好等于初始止损（风险为零）的交易不计 R。\n\n## 在系统里哪里看到\n\n- 买入计划卡的「历史参照」，简报「新信号与待入场计划」里每份计划下的一行（没有回测结果时不出这一行），关注页体检卡上这只股票自己最近的历史信号，「回测」页的各张分组表。\n- 对话里 `get_backtest_reference` 按信号类型、股票（或市场环境与行业）读同一份参照。\n- 状态只有四种：有数；还没有回测结果；信号参数已变，需要重跑回测（配置里的信号参数、成本、持有上限、有效期、样本门槛或对照抽样参数和这次回测记下的不一致，数字不再显示）；样本不足。回测截止日距今超过 90 天时照常显示，但建议重跑。\n\n## 注意\n\n- **偏乐观**：股票池是今天的标普 500 与纳指 100 成分（加上关注名单与持仓），已经退市、被剔除的股票不在里面，历史上跌下去的公司被系统性漏掉了；行业用今天的分类。「超跌企稳」尤其受影响（越跌越惨最后退出指数的公司恰好是它最想抓的那一类），它的每个数字旁都标「偏乐观」。\n- **不含**：agent 的二次确认、财报回避、仓位上限与现金限制、佣金与税；同一天几个买入信号只算一份计划，数字记在每一种信号名下。\n- **规则未经样本外验证**：信号的取值是事先定好的，回测是在同一段历史上重放，不是另一段没见过的数据上的检验。数字说「过去这样」，不说「以后也这样」。\n- 与现有的信号计分（concept:plan.signals）（只统计上线之后实际出现的信号，不足 10 次写「样本不足」）互相独立，页面把两者的第 5、10、20 日平均涨跌并排放；实盘那几列同样守它的规则，不够的一期只写「样本不足」，够的写平均数和已计分的次数。\n- 简报里待入场计划下的那一行，在对照退得比信号那一组更粗时写明对照用的是哪一级（例如「比对照（全部股票）高 0.40R」）。",
+  "content_sha256": "38c6ac5240c45f3a3010b4e23c8b7f0e24cdcf9f29a101a6a67033225796f1ae",
+  "knowledge_version": "knowledge-1",
+  "point_in_time": false,
+  "note": "概念卡随代码版本走，不按截止时间回读"
+ },
+ "plan.context_flags": {
+  "concept_ref": "concept:plan.context_flags@1",
+  "id": "plan.context_flags",
+  "title": "市场环境提示",
+  "group": "plan",
+  "version": 1,
+  "applies_to": [
+   "plan-1",
+   "context-2"
+  ],
+  "summary": "计划冻结当天的区制与行业状态，只加提示 regime_risk_off / regime_unavailable / sector_weak，不改价位、仓位和有效性。",
+  "body": "## 是什么\n\n一份买入计划是在什么样的大环境下生成的，会冻结进计划里；其中不利的情形以提示的形式显示。它只帮你判断「现在是不是逆风」，本身不改变计划。\n\n## 怎么算 / 从哪来\n\n分层、区制、所属行业和下次财报日一起冻结在计划的 `inputs.context`（`context-2`）。提示按下表生成：\n\n| 提示 | 条件 |\n| --- | --- |\n| `regime_risk_off` | 当天区制（concept:indicator.regime）为防守 |\n| `regime_unavailable` | 当天没有可用的区制快照（快照缺失或失败） |\n| `sector_weak` | 所属行业 ETF 的强弱（concept:indicator.sector_strength）状态为弱 |\n\n## 在系统里哪里看到\n\n- 计划块的提示列表；推导视图「输入快照」里的区制与行业。\n\n## 注意\n\n- **提示不改任何价位、仓位和计划有效性**——防守区制时计划仍然照常生成。\n- 区制标签「样本不足」不会产生提示；没有映射行业的股票也没有行业提示。\n- 区制与行业强弱的判定都**未经验证**（Phase 0 Gate HOLD）。",
+  "content_sha256": "aedbf328af9d925deb93d73ca158e47ae710e248e4ff2442687161ff404f570c",
+  "knowledge_version": "knowledge-1",
+  "point_in_time": false,
+  "note": "概念卡随代码版本走，不按截止时间回读"
+ },
+ "plan.derivation": {
+  "concept_ref": "concept:plan.derivation@1",
+  "id": "plan.derivation",
+  "title": "推导与一致性",
+  "group": "plan",
+  "version": 1,
+  "applies_to": [],
+  "summary": "只用计划 inputs 指向的已存行重算每一个价位和数字；结论分一致 / 不一致 / 不完整，「一致」只说明算术正确。",
+  "body": "## 是什么\n\n推导是回答「这份计划的每个数字是怎么来的」的办法：把算它用到的原始行读回来，一步步重新算一遍，再和计划里存的数比较。\n\n## 怎么算 / 从哪来\n\n- 用 `derivation-1`，一套**独立于生成计划代码**的实现：它自己声明常数，并有测试保证与生成时的常数一致，所以改了公式却没发新版本会让测试失败。\n- 只读取计划 `inputs` 里指向的那几行（按 id 取，不会误取后来修订的新行），逐步写出公式、代入的值、结果、已存的值，以及是否一致。\n- 一致性结论有三种：\n  - `consistent`（一致）：每一步重算值都等于已存值；\n  - `mismatch`（不一致）：有一步对不上，或触发段的某个条件被违反；\n  - `incomplete`（不完整）：缺行，或计划版本不认识——缺失优先于不一致。\n- 触发段只复核信号冻结的取值是否满足阈值；信号没有冻结的内容（如每日均线）标「未冻结，无法复核」。\n\n## 在系统里哪里看到\n\n- 「今日」计划块与没有计划的单元（只有「触发依据」）里的「展开推导」；计划页 `#plan/<id>`。批处理的 `plan`、`agent`、`review` 阶段结束前也会核对，有 `mismatch` / `incomplete` 时该阶段记 `degraded`。\n\n## 注意\n\n- **「推导一致」只说明算术正确，不说明规则有效**；规则与 `plan-1` 都**未经验证**（Phase 0 Gate HOLD），见证据状态。\n- 数字按后端给出的字符串原样显示，前端不重算。",
+  "content_sha256": "09bfdfe55c23c2823568cab0a5caf34991dfc61e8515f25e94d82029cf053815",
+  "knowledge_version": "knowledge-1",
+  "point_in_time": false,
+  "note": "概念卡随代码版本走，不按截止时间回读"
+ },
+ "plan.earnings": {
+  "concept_ref": "concept:plan.earnings@1",
+  "id": "plan.earnings",
+  "title": "财报规则与下次财报日",
+  "group": "plan",
+  "version": 1,
+  "applies_to": [
+   "plan-1"
+  ],
+  "summary": "有效期内有财报 → 计划作废；之后 10 个交易日内有财报，或财报日未知 → 加提示。",
+  "body": "## 是什么\n\n财报公布会让股价大幅跳空，止损在跳空面前形同虚设。所以计划对财报很保守：有效期内要发财报就不建议入场；财报离得近或日期不确定，则提醒你注意。\n\n## 怎么算 / 从哪来\n\n下次财报日来自 yfinance 的财报日历，状态为「已知」时才有日期；取不到就记「未知」，系统**绝不编造日期**。按信号日 T 判断：\n\n| 情形 | 结果 |\n| --- | --- |\n| 财报日落在有效期（T+1 至 T+3）内 | 计划作废，原因 `earnings_in_validity` |\n| 财报日在有效期之后、且在 T 之后 10 个交易日内 | 提示 `earnings_within_10d` |\n| 财报日未知、已经过去，或日历取不到 | 提示 `earnings_unknown` |\n| 其余 | 无 |\n\n## 在系统里哪里看到\n\n- 计划块的提示与作废原因；关注列表的「下一事件」列；推导视图里输入快照的财报行。\n\n## 注意\n\n- 作废原因和提示是两回事：作废的计划不可执行，提示只是提醒，价位与有效性不变，见计划状态（concept:plan.status）。\n- 在你自己提交价位的自定计划（concept:plan.own）里，作废原因降级为提示。\n- 财报日历来自免费来源，可能不准；规则**未经验证**（Phase 0 Gate HOLD）。",
+  "content_sha256": "4f74c69ad1d22385584d8b3fa33a9bed20c89eac24c5c55196779f84b8424232",
+  "knowledge_version": "knowledge-1",
+  "point_in_time": false,
+  "note": "概念卡随代码版本走，不按截止时间回读"
+ },
+ "plan.entry_type": {
+  "concept_ref": "concept:plan.entry_type@2",
+  "id": "plan.entry_type",
+  "title": "入场类型",
+  "group": "plan",
+  "version": 2,
+  "applies_to": [
+   "entry-1",
+   "plan-2",
+   "agent-3"
+  ],
+  "summary": "计划写明怎么挂单：区间限价、突破买入、次日开盘或回调买入四选一；规则基线恒用区间限价，Agent 只选类型，开盘情形的做法由系统按类型生成。",
+  "body": "## 是什么\n入场区间只说\"在哪个价位范围里买\"，入场类型进一步说\"用哪种单子买\"。每份带执行字段的计划（规则基线 `plan-2`、Agent `agent-3`、v2.9 起的自定计划）都必须写明一种，口径版本 `entry-1`：\n\n| 类型 | 代码 | 一句话 |\n| --- | --- | --- |\n| 区间限价 | `zone_limit` | 在入场区间内按限价买；规则基线恒用这一种 |\n| 突破买入 | `breakout_stop` | 用买入止损限价单，价格升破入场下沿才成交，限价是上沿 |\n| 次日开盘 | `next_open` | 只看第一个有效日，开盘价落在区间内才买，否则本计划作废 |\n| 回调买入 | `pullback` | 回调到入场区间内再买；v3.2 加的第四种，信号计划与自定计划都可用 |\n\n## 怎么算 / 从哪来\n- **Agent 只选类型，不写情形文字**：开盘高开、低开时怎么办，是系统按类型从固定模板生成的（见开盘三种情形（concept:plan.open_scenarios）），模板和影子模拟用同一张表，所以页面上写\"作废\"的格子，影子一定记作废。\n- `zone_limit` 与 `breakout_stop` 在日线上的成交规则相同（区别只在你挂的单子类型），所以影子结果一致；`next_open` 只看第一个有效日（计划生效的第一个交易日）。\n- v3 里入场类型没有自己的行为：v3.2 的 `pullback` 不改变任何判定（日线成交、复查、假设结果都用同一条规则），它与 `zone_limit` 的区别只是写在计划上给人看的标签。\n- 类型不在这四种之内，这一版 Agent 计划作废，原因 `invalid_entry_type`（见作废与跳过原因）。\n- 旧的 `agent-2` 版本没有这个字段，页面按 `zone_limit` 显示并注明\"旧版计划，执行字段按默认值显示\"。\n\n## 在系统里哪里看到\n「今日」计划表的\"入场类型与区间\"列、计划页的版本链、推送里新计划的第一行；改了类型会作为\"相对上版的变化\"写出（见变化说明）。\n\n## 注意\n- 系统不看盘前和盘中价格：开盘三种情形是收盘后写好的条件指令，不是盘前复核；你仍要自己挂单。\n- 本版不做分批入场和追高比例（追高本来就是纪律四项之一），也**未经验证**。",
+  "content_sha256": "479b7e5b43c495b626ed933a4baef6169e5187f490c20a5ee2a14ee392d79b96",
+  "knowledge_version": "knowledge-1",
+  "point_in_time": false,
+  "note": "概念卡随代码版本走，不按截止时间回读"
+ },
+ "plan.entry_zone": {
+  "concept_ref": "concept:plan.entry_zone@1",
+  "id": "plan.entry_zone",
+  "title": "入场区间",
+  "group": "plan",
+  "version": 1,
+  "applies_to": [
+   "plan-1"
+  ],
+  "summary": "信号日收盘上下各 0.5 个 ATR14，价位四舍五入到分；成交价高出上沿会被复盘记为「追高进场」。",
+  "body": "## 是什么\n\n入场区间是计划认为可以接受的买入价格带：不要求你买在某个精确的点，只要成交落在这条带里就算按计划入场。\n\n## 怎么算 / 从哪来\n\n- 入场下沿 = 参考价 − 0.5 × ATR14；入场上沿 = 参考价 + 0.5 × ATR14。\n- 价位四舍五入到分（0.01）。\n- 止损、入场区间与三个目标位必须有序（止损 < 入场下沿 ≤ 入场上沿 < 第一目标位 < 第二 < 第三），止损与目标位的算法见止损（concept:plan.stop）、目标位（concept:plan.targets）。\n\n## 在系统里哪里看到\n\n- 「今日」计划块的「入场区间 x–y」；「标的」页 K 线上的计划价位线。\n- 复盘里：成交价高于入场区间上沿，会被记为追高进场；影子模拟如何入场见计划影子。\n\n## 注意\n\n- 区间宽度只取决于波动率，与你的资金、仓位无关。\n- 你可以在采纳时改成自己的价位，见自定计划（concept:plan.own）。\n- 规则**未经验证**（Phase 0 Gate HOLD）：区间只是算术结果，不是买入建议。",
+  "content_sha256": "5cfcb23c2d9ac8c445077eac879bd424ff9078c04af6c1c1b18125e743b15a3f",
+  "knowledge_version": "knowledge-1",
+  "point_in_time": false,
+  "note": "概念卡随代码版本走，不按截止时间回读"
+ },
+ "plan.open_scenarios": {
+  "concept_ref": "concept:plan.open_scenarios@1",
+  "id": "plan.open_scenarios",
+  "title": "开盘三种情形",
+  "group": "plan",
+  "version": 1,
+  "applies_to": [
+   "entry-1"
+  ],
+  "summary": "每个有效日按开盘价分三种情形：开在区间内、高开过上沿、低开过下沿；每种怎么做由入场类型决定，开盘不高于止损或高开的次日开盘类计划作废。",
+  "body": "## 是什么\n记入场区间为 [L, U]、止损为 S。计划有效期内的每个交易日，系统按**当天开盘价 O** 把情形分三种，并按入场类型给出固定的做法（`entry-1`）：\n\n| 入场类型 | 开在区间内（L ≤ O ≤ U） | 高开（O > U） | 低开（O < L） |\n| --- | --- | --- | --- |\n| 区间限价 | 开盘买入 | 不追：限价留在 U，盘中回落到 U 才成交 | O ≤ S 作废；否则回升到 L 时买入 |\n| 突破买入 | 开盘买入 | 不追：限价 U，回落到 U 才成交 | O ≤ S 作废；否则升破 L 时买入 |\n| 次日开盘 | 只在第一个有效日开盘买入 | 不买，本计划作废 | 不买，本计划作废 |\n\n## 怎么算 / 从哪来\n- 文案由系统逐字生成，L、U、S、股数按计划行的值原样替换（\"开在 L–U：开盘买入 N 股\"、\"高开过 U：不追，挂 U 限价等回落\"、\"低开：≤ S 作废；否则回升到 L 时买入\"等）。\n- 同一根日线的成交价：开在区间内取开盘价；高开后回落取 U；低开后回升取 L。\n- **本计划何时作废**由系统汇总成一个清单：有效期过了仍没成交、开盘情形里加粗的\"作废\"格子、失效条件成立、持仓后的止损（见止损（concept:plan.stop））。\n- 开盘不高于止损的那一天起计划作废（影子记 0R，不计入有 R 的份数）；这是为了去掉\"开盘就破了止损、盘中反弹又成交、同一根又触止损\"的假成交。\n\n## 在系统里哪里看到\n「今日」计划表的\"开盘：区间内 / 高开 / 低开\"三列和\"本计划何时作废\"列，窄屏时三种情形纵排；计划影子的 `voided` 状态。\n\n## 注意\n这些是收盘后写好的条件指令，不是盘中信号；系统不看盘前、盘中价格。规则**未经验证**。",
+  "content_sha256": "c64d85d245ab9055c4203cef6af3d3ef3587597ace7106acc9287b86077de015",
+  "knowledge_version": "knowledge-1",
+  "point_in_time": false,
+  "note": "概念卡随代码版本走，不按截止时间回读"
+ },
+ "plan.own": {
+  "concept_ref": "concept:plan.own@1",
+  "id": "plan.own",
+  "title": "自定计划",
+  "group": "plan",
+  "version": 1,
+  "applies_to": [
+   "plan-1",
+   "plan-2"
+  ],
+  "summary": "录入成交时你提交自己的四个价位（和可选的最长持有），系统在同一事务里另存一份 own 计划并让成交关联它；仓位按新价位重算，规则计划的作废原因降为提示。",
+  "body": "## 是什么\n\n规则计划只是算术结果。如果你对价位有自己的看法，可以在录入成交时选「自定」并提交自己的入场区间、止损和目标，系统把它们另存为一份自定（`own`）计划，这笔成交就关联它（v2.9 之前是采纳决定时提交，见决定与执行依据）。\n\n## 怎么算 / 从哪来\n\n- 你提交四个价位：入场下沿、入场上沿、止损、目标 T1。必须都是正数，且满足 止损 < 入场下沿 ≤ 入场上沿 < 目标 T1，否则被拒绝。\n- 自定计划与成交在**同一个事务**里写入，并记录它是基于哪份规则计划（`based_on_id`）。v2.9 起是 `plan-2`：`entry_type = zone_limit`，最长持有默认 10 个交易日（可填 3–30）。\n- 它属于哪个单元：成交时刻你这只股票的活跃链所在的单元；没有就取成交日前 20 个交易日内最近一个有信号的单元；再没有就以成交日本身为信号日（不属于任何单元，也就没有链）。\n- 有效期只有成交当天（它是写给这笔成交的）；ATR 按该单元的日线重新计算。\n- 建议股数按你的价位重算：每股风险 = 入场区间中点 − 你的止损。\n\n## 在系统里哪里看到\n\n- 「复盘 → 交易与持仓」录入成交时的「关联计划」下拉里选「自定」（其余是活跃链的最新版、有效期覆盖成交日的规则基线、最近 5 个交易日内的自定计划，或「无计划」），见执行状态与备注；之后和规则计划并列出现在计划页与复盘里。\n\n## 注意\n\n- 规则计划因财报或没有仓位空间而作废时，这些原因在自定计划里降为**提示**，状态总是 `ok`——这是你自己的决定，系统只提醒，见计划状态（concept:plan.status）。\n- 价位由你负责：系统不判断你的价位好不好，规则的**未经验证**状态同样适用。",
+  "content_sha256": "fec1858cc105216417d623e63f69c542f2e1c54c884b40ab4f381eb7cc4ef341",
+  "knowledge_version": "knowledge-1",
+  "point_in_time": false,
+  "note": "概念卡随代码版本走，不按截止时间回读"
+ },
+ "plan.ref_price": {
+  "concept_ref": "concept:plan.ref_price@1",
+  "id": "plan.ref_price",
+  "title": "参考价",
+  "group": "plan",
+  "version": 1,
+  "applies_to": [
+   "plan-1"
+  ],
+  "summary": "计划价位的起点：信号日（T 日）的收盘价，生成时冻结；它不是让你下单的价格。",
+  "body": "## 是什么\n\n计划要给出入场区间、止损、目标位，总得有一个起点。系统取信号日（也就是买入信号出现的那个交易日，记作 T 日）的**收盘价**作为参考价，入场区间是「参考价 ± 0.5 个 ATR」。\n\n## 怎么算 / 从哪来\n\n- 参考价 = T 日收盘价（拆股调整、未分红调整的 `close`），保留到小数点后 6 位冻结在计划里。\n- 入场区间（concept:plan.entry_zone）由它和 ATR14（concept:indicator.atr14） 算出；止损（concept:plan.stop）来自信号，目标位（concept:plan.targets）的倍数从它量起。\n- 仓位计算里的每股风险 = 参考价 − 止损。\n\n## 在系统里哪里看到\n\n- 计划块的字段 `ref_price`，推导视图「输入快照」里的参考价和它指向的那根日线。\n\n## 注意\n\n- 参考价是**昨天的**收盘，不是下一个交易日的开盘价，更不是下单价；计划在 T+1 至 T+5 个交易日里有效，见有效期（concept:plan.validity）。\n- 参考价就是入场区间的中点，也是计算「风险」的起点。",
+  "content_sha256": "81e331d141ee6f0fdd8dd2df1d6c19adac41411909137e828b1e354f30ce91ec",
+  "knowledge_version": "knowledge-1",
+  "point_in_time": false,
+  "note": "概念卡随代码版本走，不按截止时间回读"
+ },
+ "plan.retrospect": {
+  "concept_ref": "concept:plan.retrospect@1",
+  "id": "plan.retrospect",
+  "title": "检验与复盘",
+  "group": "plan",
+  "version": 1,
+  "applies_to": [
+   "plan-1"
+  ],
+  "summary": "每份已结束的计划一行：计划说的、实际做的、R 倍数、偏差标签；没买的计划算一遍假设结果；按规则 / 形态 / 行业分组的胜率与平均 R，样本不足的组不给数。",
+  "body": "## 是什么\n复盘回答两个问题：「我执行得怎么样」（每份已结束的计划一行）与「哪种信号行不行」（分组统计）。它不另建记录表：每次都从 `v3_plans`、`v3_plan_events`、`v3_trades`、`v3_signals`、日线现算，页面打开时算，周报由每日任务用同一个函数算出来写进简报行。\n\n复盘对象是五个终态（`closed` / `expired` / `invalidated` / `replaced` / `cancelled`）各一份一行；补录计划进复盘但只算结果、不打偏差标签，R 倍数写「补录，不计」。\n\n## 怎么算 / 从哪来\n- **偏差标签**八个代码，全部由宿主按记录算：`not_bought_in_zone`（待入场过期且有效期窗口内有日线进过入场区间）、`entry_out_of_zone`（买价出区间）、`over_bought`（多买）、`stop_order_missing`（止损未挂）、`late_sell_after_stop` / `late_sell_after_instruction`（晚卖 N 个交易日）、`early_sell`（早卖）。价格从未进入场区间而没买记 `not_filled`——**不算偏差**，算「照做」。被取消、被移出名单、agent 否决作废的计划不打 `not_bought_in_zone`（结束不是用户的决定），只在假设结果里看。\n- **R 倍数** = (离场价 − 入场价) / (入场价 − 初始止损)。初始止损（concept:plan.stop）取计划行的 `initial_stop`：它是出计划时定下的止损（补录计划取补录时的止损），保证分母用的是「买入前定的止损」。\n- **假设结果**（没买的计划）：用计划行的价位和之后的日线模拟——窗口内某天 `low ≤ 入场上沿` 则成交，成交价 = `min(开盘, 入场上沿)`；没成交但收盘跌破止损 → 「未成交：收盘跌破止损」；窗口走完没成交 → 「未成交：价格未进入场区间」；成交后用计划线现有的持仓检查逐日推（`stop_hit` 当天按 `min(开盘, 生效止损)` 离场，`sell_instruction` 次日开盘离场）；日线用完还没离场 → 「进行中」。取消不影响模拟。有效期窗口从保存日的下一个交易日到最终 `valid_until`（中间被延续过也不漏交易日）。\n- **信号检验**：按信号类型与行业各分一次组（上线前的旧计划保留原来的触发规则标签），每组给样本数、胜率、平均 R、R 合计；真实成交与假设结果**两张表、互不相加**。样本数低于 `v3.retro_min_sample`（缺省 10）的组只显示样本数与「样本不足」，不给胜率与平均 R。\n- **周报**：每周最后一个交易日（当天的下一个交易日落在另一个 ISO 周）的每日任务在最终简报之后算本周汇总，写进简报行的 `weekly_md` 并单独推一条 Discord（同一周重跑不重推）；没选定模型的日子照常产出并推送（周报全是宿主算的），事实任务失败的日子不产出、下次也不补。\n\n## 在系统里哪里看到\n页面「复盘」块：顶部本周汇总（可切换以前的周）、中间执行复盘表（缺省最近 20 份、可翻）、底部信号检验两张表；没有已结束的计划时整块显示「还没有已结束的计划」。周报正文在当天的简报行里。\n\n## 注意\n- 复盘只给数，不改规则：按复盘结果调信号取值是另一版的事；规则**未经验证**，样本不足的组宁可不给数。\n- 假设结果与真实成交在任何一张表或一个数里都不混。",
+  "content_sha256": "85a2886ab9994aea0fad3c5b816338058dd5e1144b4c3c1967c42c2610a44c2f",
+  "knowledge_version": "knowledge-1",
+  "point_in_time": false,
+  "note": "概念卡随代码版本走，不按截止时间回读"
+ },
+ "plan.signals": {
+  "concept_ref": "concept:plan.signals@1",
+  "id": "plan.signals",
+  "title": "五个信号",
+  "group": "plan",
+  "version": 1,
+  "applies_to": [
+   "plan-1"
+  ],
+  "summary": "三个买入信号（回调结束、整理突破、超跌企稳）才会出买入计划；两个持仓信号（趋势破坏、形态走弱）只管持仓。全由日线算出，同一份日线两次算出同一结果。",
+  "body": "## 是什么\n\n系统每天给关注名单里的每只股票和每只持仓做一次体检：趋势、关键价位，再看今天有没有信号。信号是日线的纯函数，不读新闻也不问模型。**没有买入信号，系统不会给出买入计划**；有了买入信号，agent 还要做一次二次确认（找反证），确认了才出计划。\n\n趋势状态看收盘与 50 日线的关系和最近两对波段点（波段点取前后各 3 个交易日），分上升、下降、横盘、数据不足。\n\n## 怎么算 / 从哪来\n\n| 信号 | 代码 | 一句话 |\n| --- | --- | --- |\n| 回调结束 | `pullback_end` | 上升趋势里，波段高点之后缩量回调到关键价位附近，今天放量阳线收在昨日最高之上 |\n| 整理突破 | `range_breakout` | 前 15 个交易日的窄幅区间（不超过 4 倍 ATR），今天放量（量比不小于 1.5）收盘突破上沿 |\n| 超跌企稳 | `oversold_base` | 比 252 日高点回撤 25% 以上，之后低点抬高，今天收盘站上 20 日线；逆势也出计划 |\n| 趋势破坏 | `trend_break` | 持仓信号：收盘跌破最近的波段低点，或放量（量比不小于 1.5）收盘跌破 50 日线 |\n| 形态走弱 | `weakening` | 持仓信号：新确认的波段高点低于前一个，且这段上涨的日均量更小；只预警，不产生卖出指令 |\n\n- 每个买入信号带一个止损（信号低点下方 0.25 ATR 一类的位置，各信号的算法见体检里的理由行）；同一天出现几个买入信号时取固定次序里的第一个的止损，几个信号都记在计划上。\n- **不重复**：某种买入信号今天算「出现」，当且仅当今天的原始条件成立，且此前 10 个交易日里这种信号的原始条件都不成立。\n- 每次信号出现都记一行，之后第 5、10、20 个交易日补上当天的涨跌幅；按信号类型汇总，不足 10 次写「样本不足」，只统计上线之后实际出现的。\n- 信号当天已有有效计划，信号结果记「已有计划，不出新计划」；财报在计划有效期内，记「财报临近，不出计划」；agent 否决记「已否决」，无法判断记「无法判断」，没来得及处理记「未处理」。\n\n## 在系统里哪里看到\n\n- 页面「关注」页每只股票的今日一栏、单只股票的体检；今日页的当天信号；简报的「新信号与待入场计划」与「信号计分」。\n- 对话里 `get_checkup` 读单只体检，`get_signal_stats` 读信号计分，`compute_plan_levels` 读信号对应的计划。\n\n## 注意\n\n- 取值（3 日波段、15 日区间、25% 回撤、量比等）是事先定好的默认值，**未经验证**；历史回放见历史参照与回测（concept:plan.backtest），上线后实际出现的信号另有信号计分。\n- 信号只说「条件成立」，不是买入建议，也不保证之后上涨。",
+  "content_sha256": "713d172615ba028518b68d0735b8610879b5561179bac1281b0d1fc08b7c41a1",
+  "knowledge_version": "knowledge-1",
+  "point_in_time": false,
+  "note": "概念卡随代码版本走，不按截止时间回读"
+ },
+ "plan.sizing": {
+  "concept_ref": "concept:plan.sizing@4",
+  "id": "plan.sizing",
+  "title": "建议仓位与本金来源",
+  "group": "plan",
+  "version": 4,
+  "applies_to": [
+   "plan-1"
+  ],
+  "summary": "股数取 min(风险, 单只上限)，不被总仓位上限或现金压低；买超总仓位上限（80%）或现金不够时计划照出，标「钱不够」并写差额；本金取期初现金算出的总资产，其次最近一次对账，都没有则不算股数。",
+  "body": "## 是什么\n\n建议仓位回答「这笔交易买多少股」：先定好单笔最多愿意亏多少（占总资金的比例），用止损距离反推股数，同时不让单只股票超过上限。总持仓上限是总资产的 80%，它不再压低股数，只用来提示「钱不够」。v3.1 起本金不再是口述的快照，而是从账户的期初现金、出入金与成交算出来。\n\n## 怎么算 / 从哪来\n\n**本金来源三级**（`sizing_snapshot`）：\n\n1. 记过**期初现金**（一笔 `opening` 出入金）→ 取按成交与出入金算出的总资产（现金 + 持仓市值）；\n2. 没有期初现金、但有**对账记录** → 取最近一次对账报来的总资产；\n3. 两者都没有 → 不算股数，计划照常保存，写「未提供账户资金，未算股数」。\n\n取到本金后算两个上限，取最小的一个（向下取整到整股）：\n\n| 上限 | 代码 | 算法 |\n| --- | --- | --- |\n| 风险 | `risk` | 本金 × `risk_pct` ÷ 每股风险 |\n| 单只 | `single` | （本金 × `single_cap` − 该股现有市值）÷ 入场上沿 |\n\n- 每股风险 = 信号日收盘 − 止损（concept:plan.stop）。\n- `risk_pct`、`single_cap`、`total_cap` 来自 `workbench` 配置，默认分别为 1%、25%、**80%**。\n- 结果状态：最小的是风险上限为 `sized`，是单只上限为 `capped`；没有本金时只给每股风险、不给股数，标 `no_equity`。\n- **钱不够**：按这个股数买入会让总仓位超过总资产的 80%，或超过现金时，计划照常出，`sizing.short` 为真、`sizing.short_amount` 写差多少钱（总仓位的缺口与现金的缺口里较大的那个），计划警告里写「钱不够，差 X 美元」，由你决定卖哪只；你真的买超了，沿用「偏差」记录。\n- **仓位占比** = 持仓总市值 ÷ 总资产；**剩余额度** = 总资产 × `total_cap` − 持仓总市值，小于 0 记 0。\n\n## 在系统里哪里看到\n\n- 页面「计划与持仓」的待入场卡片（股数）、「记成交」表单预填的建议股数；仓位占比、上限与剩余额度见账户页概览卡、对话里的账户卡与简报账户段（接口里是 `account.exposure`；今日页右栏的账户条只显示现金、总资产与盈亏，不带占比）。\n- 账户条的现金、总资产、浮动与已实现盈亏（同一套账本算出）；对话里 `compute_plan_levels` 返回采用的上限与是否「钱不够」。\n\n## 注意\n\n- 最小值不大于 0 说明没有空间：记 `no_room`，不出计划：风险一项写「每笔风险预算不够买 1 股」，单只一项写「单只仓位上限内买不了 1 股」。仓位已高于上限时只显示占比，不产生任何卖出指令。\n- 计划的股数在出计划那天定下，之后不重算；有效期见有效期（concept:plan.validity）。\n- 现金算出来为负时如实显示，并注明「现金为负，可能漏记入金」；不模拟融资。\n- 这是风险预算的算术结果，不是投资建议，也**未经验证**。",
+  "content_sha256": "bf50cc1d92a6b306ff1b63b749a01acaa26337f6958a22fccf2f0ff3a379e0f6",
+  "knowledge_version": "knowledge-1",
+  "point_in_time": false,
+  "note": "概念卡随代码版本走，不按截止时间回读"
+ },
+ "plan.status": {
+  "concept_ref": "concept:plan.status@2",
+  "id": "plan.status",
+  "title": "计划状态与变化记录",
+  "group": "plan",
+  "version": 2,
+  "applies_to": [
+   "plan-1"
+  ],
+  "summary": "计划是一条跨天的线，状态七个：pending（待入场）与 open（已买入）算有效计划，另有五个终态；一只股票同时最多一份有效计划，每次变化记一行带原因的记录。",
+  "body": "## 是什么\n\nv3.1 起计划不再每天一份、过期作废，而是一条跨天的线：从保存那天起一直跟着这份计划，直到进入终态。状态共七个：\n\n| 状态 | 含义 | 终态 |\n| --- | --- | --- |\n| `pending` | 待入场 | 否（有效计划） |\n| `open` | 已买入 | 否（有效计划） |\n| `closed` | 已平仓 | 是 |\n| `expired` | 已过期（有效期内没买） | 是 |\n| `invalidated` | 已作废（收盘跌破止损 / 财报进入有效期 / agent 复查否决 / 移出关注名单） | 是 |\n| `replaced` | 被替换（v3.5 之前的旧状态，新计划不再有） | 是 |\n| `cancelled` | 已取消（用户取消） | 是 |\n\n「有效计划」= `pending` 或 `open`。终态不再变化；同一只股票之后可以有新的计划，那是另一条线，不复用旧状态。\n\n## 怎么算 / 从哪来\n\n- **一只股票同时最多一份有效计划**：由数据库部分唯一索引保证，不只靠代码检查；两条路径同时给同一只股票建计划，第二条被数据库拒绝。\n- 状态迁移：`pending` → `open`（记下买入成交）；`pending` → `expired` / `invalidated` / `cancelled`；`open` → `closed`（持仓卖完，记下已实现盈亏与离场原因）；没有有效计划时买入由宿主建「补录」计划直接进 `open`。\n- 每天的待入场复查（`pending_check`，按顺序命中即停）：收盘跌破止损 → 作废；财报进入有效期（concept:plan.validity） → 作废；到有效期末日 → 过期；否则保持待入场。当天缺日线时只跳过「跌破止损」一条，写「缺日线，未复查」。\n- **变化记录**（`v3_plan_events`，只追加）：每次状态或数字变化记一行——计划、交易日、类型、一句给人读的原因、变化前后的值、来源（宿主 / agent / 用户）、引用的工具调用。宿主同计划同交易日同类型只记一次，重跑不产生重复行。\n\n## 在系统里哪里看到\n\n- 页面「计划与持仓」的计划卡片：状态、价位、可展开的变化时间线；「已结束」组缺省折叠。\n- 简报的「和昨天比变了什么」；对话里 `get_plans` 按状态 / 股票 / 编号读计划及其变化记录。\n\n## 注意\n\n- 计划种类两种：`planned`（正常）与 `adopted`（补录）。补录计划的论点固定为「补录持仓，没有入场论点」。\n- 已过期、已作废之后才买入的，按补录处理，不复活旧计划。",
+  "content_sha256": "799906f5ce43e314b719f5198bc9d39640be28dbef590d6773803e4f246105b8",
+  "knowledge_version": "knowledge-1",
+  "point_in_time": false,
+  "note": "概念卡随代码版本走，不按截止时间回读"
+ },
+ "plan.stop": {
+  "concept_ref": "concept:plan.stop@2",
+  "id": "plan.stop",
+  "title": "止损",
+  "group": "plan",
+  "version": 2,
+  "applies_to": [
+   "plan-1"
+  ],
+  "summary": "来自买入信号的止损（信号低点下方留 0.25 ATR 的缓冲，离入场下沿至少 0.5 ATR）；之后只上不下，到目标位时分阶段抬高；任一交易日最低价触及即按止损处理。",
+  "body": "## 是什么\n\n止损是你为这笔交易事先认定「判断错了」的价位：触及就认赔离场，把单笔亏损控制在可接受的范围内。它同时是整份计划风险的度量，仓位和 R 都以它为准。\n\n## 怎么算 / 从哪来\n\n- 买入计划的止损取自触发它的买入信号（concept:plan.signals）；离入场区间下沿不足 0.5 ATR 时放宽到 0.5 ATR；离信号日收盘超过 3 ATR 时照常出计划，提示「止损较远，股数少」。\n- 每股风险 = 信号日收盘 − 止损；建议仓位（concept:plan.sizing）按它反推股数，目标位（concept:plan.targets）的倍数也从它量起。\n- 补录的持仓（没有计划的买入）：止损取最新收盘下方 2 ATR，你可以在对话里上调。\n- **只上不下**：到第一、第二、第三目标位时系统按分批出场（concept:plan.targets）抬高止损，第三目标位之后跟着新确认的波段低点走；你在对话里调高止损要求新止损高于当前止损且低于最新收盘，调低被拒。\n- 触及判定：持仓后的任一交易日，**最低价 ≤ 当天生效的止损**即触及，剩余全部按止损出局；当天抬高的止损从下一个交易日起生效；买入当天止损只看收盘价。\n\n## 在系统里哪里看到\n\n- 计划卡片的止损与「止损单需上调」提示；简报的持仓体检；对话里 `get_positions` 的 `stop`。\n\n## 注意\n\n- 止损是一个价位，不是保证：隔夜跳空、停牌时成交价可能远差于止损。\n- 拆股后，计划的价位按拆股比例换算后再与行情比较。\n- 规则**未经验证**。",
+  "content_sha256": "bf84b905bcd255f2582413437eb6ee176b18bf07d06804d69fb84ba7cbebd9f6",
+  "knowledge_version": "knowledge-1",
+  "point_in_time": false,
+  "note": "概念卡随代码版本走，不按截止时间回读"
+ },
+ "plan.targets": {
+  "concept_ref": "concept:plan.targets@1",
+  "id": "plan.targets",
+  "title": "三个目标位与分批出场",
+  "group": "plan",
+  "version": 1,
+  "applies_to": [
+   "plan-1"
+  ],
+  "summary": "出计划时定下三个目标位；到第一、第二目标位各卖三分之一并抬高止损，第三目标位不卖、之后跟着波段低点走；趋势破坏卖出全部。止损只上不下。",
+  "body": "## 是什么\n\n「风险」指入场区间中点（信号日收盘）到止损的距离，目标位的倍数都从中点量。出计划那天，系统在中点上方取至少 1 倍风险处的最近三个关键价位（彼此至少相距 0.5 ATR），由近到远是第一、第二、第三目标位，各标来源。关键价位不够三个时，缺的每个取「风险的整数倍里，不小于 2 倍、且比前一个目标位高出至少 0.5 ATR 的最小那个」。比 1 倍风险更近的关键价位不当目标位，只在计划上提示「上方 X 处有近阻力」。目标位在出计划时定下，之后不随均线等变化重算（拆股按比例调整）。\n\n## 怎么算 / 从哪来\n\n按当天日线判断（只有日线，所以都是收盘后才知道）：\n\n| 事件 | 卖出 | 剩余部分的止损 |\n| --- | --- | --- |\n| 最高价到第一目标位 | 买入股数的三分之一（向下取整） | 抬到成本价 |\n| 最高价到第二目标位 | 再卖三分之一 | 抬到第一目标位 |\n| 最高价到第三目标位 | 不卖 | 抬到第二目标位；之后每确认一个新的波段低点，抬到它下方 0.25 ATR |\n| 趋势破坏 | 剩余全部 | — |\n| 触及止损 | 剩余全部 | — |\n\n- **同一根日线上的先后**（日线分不出盘中先后，按保守的算）：先看止损，再看趋势破坏，最后看目标位；当天抬高的止损从下一个交易日起生效；买入当天不认目标位。\n- **止损只上不下**：算出来的新止损不高于当前止损时不动；新止损也不能在最新收盘之上（抬到成本价那一步，成本不低于当天收盘就先不动）。\n- **三分之一的基数**是第一次到目标位那天开盘时实际持有的股数（加上当天的买入；当天的卖出不从基数里减）；买入 1 股时不分批（到第一目标位只抬止损），买入 2 股时在第一目标位卖 1 股、第二目标位不卖。\n- 到目标位那天，系统给出「卖出 N 股（第 K 目标位）」，执行时点是下次开盘；你事先在券商挂了限价卖单并已成交的话，把成交记进来：交易日在目标位那天或之后、复查前已记录的卖出，会从这一档的股数里扣掉，扣到 0 就不给指令；给出指令之后再记录的卖出，则减少指令的待卖股数，减到 0 指令自动消失。\n- 同一天跨过两个目标位，卖出合并成一条指令，止损抬到较高的台阶。\n- **补录的持仓**（没有计划的买入）：止损取最新收盘下方 2 ATR，三个目标位按同一套规则在补录当天定下，「风险」取成交均价到这个止损的距离；之后你改止损也不重算目标位。\n\n## 在系统里哪里看到\n\n- 计划卡片的三个目标位、来源与所处阶段；「今日操作」里的卖出指令与「止损单需上调」；简报的持仓体检（当前止损、阶段、下一个目标位及距离）。\n- 对话里 `get_plans` 读计划，`get_positions` 读持仓与下一个交易日的操作。\n\n## 注意\n\n- agent 不给也不改任何价位或股数；目标位、止损、股数全由宿主算。\n- 止损抬高后需要你在券商改单，系统沿用「止损单需上调」的提示与确认流程；部分卖出之后提示「止损单数量需改」。\n- 这些规则**未经验证**，不是投资建议。",
+  "content_sha256": "4d0acafc28672d12f5c49c937a3ea359ac9e5009ed1d0cf464ec4659ee286ce9",
+  "knowledge_version": "knowledge-1",
+  "point_in_time": false,
+  "note": "概念卡随代码版本走，不按截止时间回读"
+ },
+ "plan.validity": {
+  "concept_ref": "concept:plan.validity@3",
+  "id": "plan.validity",
+  "title": "有效期",
+  "group": "plan",
+  "version": 3,
+  "applies_to": [
+   "plan-1"
+  ],
+  "summary": "保存那天之后的第 1 至第 5 个交易日可以入场；到期未买入记 expired；有效期不延长，之后再有信号是另一份新计划。",
+  "body": "## 是什么\n\n计划写下的价位只在短期内可信，有效期规定可以在哪几个交易日里按这份计划入场。v3.1 起有效期是 5 个交易日（配置 `v3.valid_sessions`，缺省 5），且计划跨天存续：到期只是这一条线的终态之一，见计划状态（concept:plan.status）。\n\n## 怎么算 / 从哪来\n\n- 有效期从保存那天 T 之后的第 1 个交易日（T+1）到第 5 个交易日（T+5），按美股交易日历数，周末和休市日不算。计划记 `valid_from` 与 `valid_until`。\n- **不延长也不修订**：待入场计划的价位、目标位与有效期保存后不再改；过期或作废之后，股票再出现买入信号时由 agent 二次确认，另存一份新计划。\n- **到期**：复查交易日已到或超过 `valid_until` 还没买入，计划记 `expired`，原因写实际交易日数（如「5 个交易日未买入」）。\n- 有效期内有财报，计划整份作废，见财报规则（concept:plan.earnings）。\n- 每天的到期与财报判定由宿主的待入场复查完成；当天缺日线时跳过「跌破止损」判定，其余照常。\n\n## 在系统里哪里看到\n\n- 页面「计划与持仓」的待入场卡片（有效至）；简报的「待入场计划」每份一行（第几天、有效至）。\n- 对话里 `get_plans` 读到的 `valid_from` / `valid_until`；变化记录里的「过期」行。\n\n## 注意\n\n- 与 v2 的口径（T+1 至 T+3、每天覆盖保存）不同：一只股票同时只有一份有效计划，不存在「每天一份新计划」。\n- 规则**未经验证**。",
+  "content_sha256": "71e937f9fd7f8f2a7db829a3f72f7f86adf5b66b476b5e42b3545c2f7161ff75",
+  "knowledge_version": "knowledge-1",
+  "point_in_time": false,
+  "note": "概念卡随代码版本走，不按截止时间回读"
+ },
+ "plan.watchlist": {
+  "concept_ref": "concept:plan.watchlist@1",
+  "id": "plan.watchlist",
+  "title": "关注名单",
+  "group": "plan",
+  "version": 1,
+  "applies_to": [
+   "plan-1"
+  ],
+  "summary": "最多 30 只，每只记代码、行业、在供应链上的位置和关注理由；系统每天为名单与持仓各做一次体检，只有名单里（或你点名）的股票才会出买入计划。",
+  "body": "## 是什么\n\n关注名单是你自己盯的股票，系统不再替你筛选。每只记：代码、行业（自由文字，如「半导体设备」）、在供应链上的位置（一句话）、关注理由。名单上限 30 只，满了 `watchlist_add` 会拒绝并说明。\n\n## 怎么算 / 从哪来\n\n- **加入方式**：你在对话里说一个行业，agent 列出候选，说明各自在链条上的位置和理由，**候选来自模型自己的知识，可能过时**，对话里必须这样说明；对你感兴趣的，先 `ensure_data` 补齐数据，再用 `get_checkup` 看体检；你确认之后才用 `watchlist_add` 写入。你也可以直接点名加入、移出。\n- **移出**：有待入场计划的股票，计划一并作废（事件理由「移出关注名单」）；有持仓的不许移出。\n- 每天的体检覆盖名单里的每只股票和每只持仓；纳指 100 的日线仍在采集，只用于市场温度与行业强弱。\n- 名单页排序：有买入信号或卖出指令的在前，持仓其次，其余按离最近关键价位的距离由近到远。\n\n## 在系统里哪里看到\n\n- 页面「关注」页：左边名单一览，点开是单只股票的体检（结论与理由、关键价位、买入计划、背景、该信号的计分）。\n- 对话里 `get_watchlist`、`get_checkup`；写入用 `watchlist_add`、`watchlist_remove`（先复述，确认后才写）。\n\n## 注意\n\n- 名单之外的股票也可以在对话里点名做体检，不写库；对话里的买入计划同样要求当天有买入信号。\n- 行业与链条位置是你和 agent 一起写下的说明，不参与任何信号计算。",
+  "content_sha256": "e7053982398f273f9bda64c9e1c488bd0af2aa3e436b962384837073e9e6a6c0",
+  "knowledge_version": "knowledge-1",
+  "point_in_time": false,
+  "note": "概念卡随代码版本走，不按截止时间回读"
+ },
+ "concept:plan.stop@1": {
+  "concept_ref": "concept:plan.stop@2",
+  "id": "plan.stop",
+  "title": "止损",
+  "group": "plan",
+  "version": 2,
+  "applies_to": [
+   "plan-1"
+  ],
+  "summary": "来自买入信号的止损（信号低点下方留 0.25 ATR 的缓冲，离入场下沿至少 0.5 ATR）；之后只上不下，到目标位时分阶段抬高；任一交易日最低价触及即按止损处理。",
+  "body": "## 是什么\n\n止损是你为这笔交易事先认定「判断错了」的价位：触及就认赔离场，把单笔亏损控制在可接受的范围内。它同时是整份计划风险的度量，仓位和 R 都以它为准。\n\n## 怎么算 / 从哪来\n\n- 买入计划的止损取自触发它的买入信号（concept:plan.signals）；离入场区间下沿不足 0.5 ATR 时放宽到 0.5 ATR；离信号日收盘超过 3 ATR 时照常出计划，提示「止损较远，股数少」。\n- 每股风险 = 信号日收盘 − 止损；建议仓位（concept:plan.sizing）按它反推股数，目标位（concept:plan.targets）的倍数也从它量起。\n- 补录的持仓（没有计划的买入）：止损取最新收盘下方 2 ATR，你可以在对话里上调。\n- **只上不下**：到第一、第二、第三目标位时系统按分批出场（concept:plan.targets）抬高止损，第三目标位之后跟着新确认的波段低点走；你在对话里调高止损要求新止损高于当前止损且低于最新收盘，调低被拒。\n- 触及判定：持仓后的任一交易日，**最低价 ≤ 当天生效的止损**即触及，剩余全部按止损出局；当天抬高的止损从下一个交易日起生效；买入当天止损只看收盘价。\n\n## 在系统里哪里看到\n\n- 计划卡片的止损与「止损单需上调」提示；简报的持仓体检；对话里 `get_positions` 的 `stop`。\n\n## 注意\n\n- 止损是一个价位，不是保证：隔夜跳空、停牌时成交价可能远差于止损。\n- 拆股后，计划的价位按拆股比例换算后再与行情比较。\n- 规则**未经验证**。",
+  "content_sha256": "bf84b905bcd255f2582413437eb6ee176b18bf07d06804d69fb84ba7cbebd9f6",
+  "knowledge_version": "knowledge-1",
+  "point_in_time": false,
+  "note": "概念卡随代码版本走，不按截止时间回读"
+ }
+}

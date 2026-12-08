@@ -1,0 +1,1 @@
+{"case": "decode.overlong_three", "input": "e080af", "output": "���", "source": "investment_assistant.data.sec.extraction.analyze_files (bytes.decode(\"utf-8\", errors=\"replace\"))"}

@@ -1,0 +1,8 @@
+{"delay_seconds": 0, "items": [
+  {"call": "record_cash_flow", "args": {"confirmed": false, "kind": "deposit", "amount": 5000.5, "request_id": "p-cash", "effective_at": "2026-11-04T15:00:00+00:00", "note": "入金"}},
+  {"call": "record_cash_flow", "args": {"confirmed": true, "kind": "deposit", "amount": 5000.5, "request_id": "p-cash", "effective_at": "2026-11-04T15:00:00+00:00", "note": "入金"}},
+  {"call": "record_trade", "args": {"confirmed": true, "ticker": "AAPL", "side": "buy", "quantity": 2, "price": 100.5, "fee": 1, "executed_at": "2026-11-04T15:30:00+00:00", "plan_id": 1, "request_id": "p-buy", "note": "加仓"}},
+  {"call": "watchlist_add", "args": {"confirmed": true, "ticker": "tsla", "thesis": "观察", "industry": "电动车", "chain_note": "整车", "request_id": "p-add"}},
+  {"kind": "text", "text": "记好了。"},
+  {"kind": "done"}
+]}

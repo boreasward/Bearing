@@ -65,7 +65,7 @@ func parityTestPlan(t *testing.T) parityPlan {
 
 func noParityLeftovers(t *testing.T, server disposableServer) {
 	t.Helper()
-	for _, name := range []string{"p3_cmp_py", "p3_cmp_go"} {
+	for _, name := range []string{server.Own("cmp_py"), server.Own("cmp_go")} {
 		if databaseExists(t, server, name) {
 			t.Errorf("%s left behind", name)
 		}

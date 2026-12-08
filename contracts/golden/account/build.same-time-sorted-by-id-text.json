@@ -1,0 +1,17 @@
+{
+ "case": "build.same-time-sorted-by-id-text",
+ "fictional_account": true,
+ "input": {
+  "splits": [],
+  "trades": [
+   {"executed_at": "2026-10-01T15:00:00+00:00", "fee": "0", "id": "9", "price": "11", "quantity": "1", "side": "sell", "ticker": "NVDA", "voided_at": null},
+   {"executed_at": "2026-10-01T15:00:00+00:00", "fee": "0", "id": "10", "price": "10", "quantity": "1", "side": "buy", "ticker": "NVDA", "voided_at": null}
+  ]
+ },
+ "output": {
+  "closed": [{"buy_trade_id": "10", "closed_at": "2026-10-01T15:00:00+00:00", "entry_cost_per_share": "10", "exit_price": "11", "opened_at": "2026-10-01T15:00:00+00:00", "quantity": "1", "realized_pnl": "1", "sell_trade_id": "9"}],
+  "open": [],
+  "position": null
+ },
+ "source": "investment_assistant.execution.positions.build"
+}

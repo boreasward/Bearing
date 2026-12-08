@@ -143,6 +143,7 @@ type NewPlanEvent struct {
 	Before  map[string]any
 	After   map[string]any
 	Source  string
+	Refs    []string // the citations of an agent change; none for the host
 }
 
 // Trade is a ledger trade; VoidedAt comes from v3_voids.

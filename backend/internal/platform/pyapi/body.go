@@ -4,12 +4,19 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"math"
 	"math/big"
 	"net/http"
+	"slices"
+	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/boreasward/Bearing/backend/internal/domain/pyjson"
+	"github.com/boreasward/Bearing/backend/internal/platform/config"
 )
 
 // Object is a JSON request body that keeps the order of its keys and the exact text of each value, the way a Python
@@ -40,13 +47,20 @@ func (o Object) Decoded(key string) any {
 	return DecodeValue(raw)
 }
 
-// DecodeValue decodes JSON text keeping numbers as json.Number (so the literal survives).
+// DecodeValue decodes JSON text keeping numbers as json.Number (so the literal survives) and a lone surrogate escape
+// as the surrogate (see pyjson), to be refused where Python would fail to encode it.
 func DecodeValue(raw json.RawMessage) any {
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.UseNumber()
-	var value any
-	_ = decoder.Decode(&value)
+	value, _ := pyjson.DecodeKeepingSurrogates(raw)
 	return value
+}
+
+// Encodable is nil when Python could encode text, else its UnicodeEncodeError, which app.py and the tool surface both
+// answer as a ValueError: the whole message.
+func Encodable(text string) error {
+	if err := pyjson.Encodable(text); err != nil {
+		return Sentence(err.Error())
+	}
+	return nil
 }
 
 // With returns a copy in which key has the value: at its place if the body already had it, else appended. This is
@@ -106,11 +120,12 @@ func Int(raw json.RawMessage) (*big.Int, bool) {
 	return new(big.Int).SetString(strings.TrimSpace(string(raw)), 10)
 }
 
-// DecodeObjectBody reads the request body as FastAPI does for `body: dict = Body(...)`: an empty body or JSON null is a
-// missing body, JSON that is not an object is rejected with dict_type, bad JSON with json_invalid (the offset and the
-// parser's wording are approximations of Python's). A body that is not declared as JSON is not read as JSON at all: it
-// is bytes, hence not a dictionary. That is also what stops a page on another origin from writing, because the content
-// types a browser sends without a preflight are all refused here.
+// DecodeObjectBody reads the request body as FastAPI does for `body: dict = Body(...)`: no bytes at all or JSON null is
+// a missing body, JSON that is not an object is rejected with dict_type, bad JSON with json_invalid in Python's words
+// and at Python's character position. A UTF-8 byte order mark is dropped; bytes that are not UTF-8 cannot be parsed
+// (UTF-16 and UTF-32, which Python also reads, are not recognised). A body that is not declared as JSON is not read as
+// JSON at all: it is bytes, hence not a dictionary. That is also what stops a page on another origin from writing,
+// because the content types a browser sends without a preflight are all refused here.
 func DecodeObjectBody(r *http.Request) (Object, *Error) {
 	data, err := io.ReadAll(r.Body)
 	if err != nil {
@@ -120,7 +135,39 @@ func DecodeObjectBody(r *http.Request) (Object, *Error) {
 	if len(data) > 0 && !isJSONContentType(r.Header.Get("Content-Type")) {
 		return Object{}, Invalid(FieldError{Type: "dict_type", Loc: []any{"body"}, Msg: "Input should be a valid dictionary", Input: data})
 	}
-	return ParseObject(data)
+	if len(data) == 0 {
+		return Object{}, missingBody()
+	}
+	if !utf8.Valid(data) {
+		return Object{}, unparsableBody()
+	}
+	text, marked := bytes.CutPrefix(data, []byte("\ufeff"))
+	if marked && len(text) == 0 { // a mark and nothing else is a body, and not a JSON one
+		return Object{}, jsonInvalid(0, "Expecting value")
+	}
+	return ParseObject(text)
+}
+
+// DecodeOptionalObjectBody is `body: dict | None = Body(default=None)` for a route that ignores what it holds: no body
+// and JSON null are accepted, everything else is refused as DecodeObjectBody refuses it.
+func DecodeOptionalObjectBody(r *http.Request) *Error {
+	_, refused := DecodeObjectBody(r)
+	if refused != nil && len(refused.fields) == 1 && refused.fields[0].Type == "missing" {
+		return nil
+	}
+	return refused
+}
+
+func missingBody() *Error {
+	return Invalid(FieldError{Type: "missing", Loc: []any{"body"}, Msg: "Field required", Input: nil})
+}
+
+// unparsableBody is FastAPI's answer to a body it fails on other than with a JSONDecodeError.
+func unparsableBody() *Error { return Sentence("There was an error parsing the body") }
+
+func jsonInvalid(pos int, message string) *Error {
+	return Invalid(FieldError{Type: "json_invalid", Loc: []any{"body", pos}, Msg: "JSON decode error",
+		Input: Object{}, Ctx: map[string]string{"error": message}})
 }
 
 // isJSONContentType is FastAPI's test: application/json or application/<something>+json, parameters aside.
@@ -132,16 +179,19 @@ func isJSONContentType(value string) bool {
 
 // ParseObject is DecodeObjectBody over bytes.
 func ParseObject(data []byte) (Object, *Error) {
-	missing := Invalid(FieldError{Type: "missing", Loc: []any{"body"}, Msg: "Field required", Input: nil})
-	if len(bytes.TrimSpace(data)) == 0 {
-		return Object{}, missing
+	if len(data) == 0 {
+		return Object{}, missingBody()
 	}
+	if syntax := config.CheckJSON(string(data)); syntax != nil {
+		if syntax.TooDeep {
+			return Object{}, unparsableBody()
+		}
+		return Object{}, jsonInvalid(syntax.Pos, syntax.Msg)
+	}
+	// From here on Python would read the text; what fails below is only what the Go side refuses on purpose.
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.UseNumber()
-	invalid := func(offset int64, message string) *Error {
-		return Invalid(FieldError{Type: "json_invalid", Loc: []any{"body", int(offset)}, Msg: "JSON decode error",
-			Input: Object{}, Ctx: map[string]string{"error": message}})
-	}
+	invalid := func(offset int64, message string) *Error { return jsonInvalid(int(offset), message) }
 	first, err := decoder.Token()
 	if err != nil {
 		return Object{}, invalid(decoder.InputOffset(), "Expecting value")
@@ -155,7 +205,7 @@ func ParseObject(data []byte) (Object, *Error) {
 			return Object{}, invalid(decoder.InputOffset(), "Extra data")
 		}
 		if value == nil {
-			return Object{}, missing
+			return Object{}, missingBody()
 		}
 		return Object{}, Invalid(FieldError{Type: "dict_type", Loc: []any{"body"}, Msg: "Input should be a valid dictionary", Input: value})
 	}
@@ -167,7 +217,7 @@ func ParseObject(data []byte) (Object, *Error) {
 			return Object{}, invalid(decoder.InputOffset(), "Expecting property name enclosed in double quotes")
 		}
 		var raw json.RawMessage
-		if err := decoder.Decode(&raw); err != nil {
+		if err := decoder.Decode(&raw); err != nil || overflows(DecodeValue(raw)) {
 			return Object{}, invalid(decoder.InputOffset(), "Expecting value")
 		}
 		if _, seen := object.raw[key]; !seen {
@@ -182,6 +232,28 @@ func ParseObject(data []byte) (Object, *Error) {
 		return Object{}, invalid(decoder.InputOffset(), "Extra data")
 	}
 	return object, nil
+}
+
+// overflows reports a number Python would read as an infinite float. NaN and Infinity are not JSON to Go; a number like
+// 1e400 is, and is refused the same way (backend/README.md 已知差异). Integers of any size are fine.
+func overflows(value any) bool {
+	switch v := value.(type) {
+	case json.Number:
+		if !strings.ContainsAny(v.String(), ".eE") {
+			return false
+		}
+		f, _ := strconv.ParseFloat(v.String(), 64)
+		return math.IsInf(f, 0)
+	case []any:
+		return slices.ContainsFunc(v, overflows)
+	case map[string]any:
+		for _, item := range v {
+			if overflows(item) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // Param is one parameter of a host function, in signature order.

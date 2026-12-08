@@ -1,0 +1,45 @@
+{
+ "case": "deviation_tags.tags-28",
+ "fictional_account": true,
+ "input": {
+  "bars": [
+   {"close": "118.504551", "high": "121.414598", "low": "118.504551", "open": "116.749488", "price_date": "2026-10-16"},
+   {"close": "116.563315", "high": "118.984889", "low": "114.718972", "open": "116.480364", "price_date": "2026-10-15"},
+   {"close": "109.257458", "high": "113.847193", "low": "109.257458", "open": "110.870816", "price_date": "2026-10-06"},
+   {"close": "107.574945", "high": "113.725494", "low": "104.836368", "open": "111.001292", "price_date": "2026-10-05"},
+   {"close": "119.126818", "high": "122.497139", "low": "113.576426", "open": "119.041179", "price_date": "2026-10-14"},
+   {"close": "107.550226", "high": "106.668396", "low": "106.291338", "open": "103.423233", "price_date": "2026-10-02"},
+   {"close": "110.057971", "high": "113.195504", "low": "108.544992", "open": "111.561293", "price_date": "2026-10-09"},
+   {"close": "116.244937", "high": "117.405954", "low": "111.268405", "open": "116.091178", "price_date": "2026-10-13"},
+   {"close": "108.617668", "high": "108.870468", "low": "106.032976", "open": "108.920790", "price_date": "2026-10-07"},
+   {"close": "109.081845", "high": "112.528912", "low": "107.716863", "open": "110.829764", "price_date": "2026-10-12"},
+   {"close": "110.702629", "high": "111.962030", "low": "108.929589", "open": "112.334361", "price_date": "2026-10-08"}
+  ],
+  "events": [{"event": "deviation", "reason": "买入 30 股，多于计划的 10 股", "session": "2026-10-13"}, {"event": "deviation", "reason": "成交价 120 不在入场区间 99.00–101.00", "session": "2026-10-22"}],
+  "plan": {
+   "end_reason": null,
+   "ended_session": "2026-10-29",
+   "entry_high": "101.000000",
+   "entry_low": "99.000000",
+   "id": 28,
+   "initial_stop": "92.000000",
+   "kind": "planned",
+   "outcome": {},
+   "research_id": 3,
+   "session": "2026-10-01",
+   "shares": 100,
+   "signal_kinds": ["range_breakout", "weakening", "new_kind"],
+   "status": "cancelled",
+   "stop": "94.000000",
+   "target1": "106.000000",
+   "target2": "112.000000",
+   "target3": null,
+   "ticker": "MSFT",
+   "valid_from": "2026-10-02",
+   "valid_until": "2026-10-06"
+  },
+  "trades": []
+ },
+ "output": [{"code": "not_filled", "sessions": null, "text": "未买入：价格未进入场区间"}, {"code": "over_bought", "sessions": null, "text": "多买"}],
+ "source": "investment_assistant.execution.retrospect.deviation_tags"
+}

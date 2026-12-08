@@ -1,0 +1,86 @@
+{
+ "case": "plan_record.rec-66",
+ "fictional_account": true,
+ "input": {
+  "bars": [],
+  "candidate": {"industry": null, "trigger_rules": null},
+  "context": {},
+  "events": [
+   {"event": "stop_hit", "reason": "最低触及", "session": "2026-10-06"},
+   {"event": "deviation", "reason": "买入 30 股，多于计划的 10 股", "session": "2026-10-07"},
+   {"event": "sell_instruction", "reason": "收盘跌破 50 日线", "session": "2026-10-09"}
+  ],
+  "industry": "半导体",
+  "plan": {
+   "end_reason": null,
+   "ended_session": "2026-10-14",
+   "entry_high": "101.000000",
+   "entry_low": "96.000000",
+   "id": 66,
+   "initial_stop": "95.000000",
+   "kind": "planned",
+   "outcome": {},
+   "research_id": null,
+   "session": "2026-10-02",
+   "shares": null,
+   "signal_kinds": ["range_breakout", "weakening", "new_kind"],
+   "status": "invalidated",
+   "stop": "94.000000",
+   "target1": "109.000000",
+   "target2": "112.000000",
+   "target3": null,
+   "ticker": "AAPL",
+   "valid_from": "2026-10-05",
+   "valid_until": "2026-10-09"
+  },
+  "trades": [
+   {"executed_at": "2026-10-15T15:00:00+00:00", "fee": "0", "id": "1", "price": "102.935818", "quantity": "0.500000", "side": "buy", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-28T15:00:00+00:00", "fee": "0", "id": "2", "price": "106.437579", "quantity": "10.000000", "side": "sell", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-14T15:00:00+00:00", "fee": "0", "id": "3", "price": "104.524352", "quantity": "10.000000", "side": "buy", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-09T15:00:00+00:00", "fee": "0", "id": "4", "price": "104.538922", "quantity": "10.000000", "side": "sell", "ticker": "AAPL", "voided_at": null}
+  ]
+ },
+ "output": {
+  "actual": {"first_buy": {"price": "104.524352", "quantity": "10", "session": "2026-10-14"}, "last_sell": {"price": "106.437579", "session": "2026-10-28"}, "quantity": "10.500000"},
+  "end_reason": null,
+  "ended_session": "2026-10-14",
+  "followed": false,
+  "groups": {"industry": "半导体", "signal_kinds": ["整理突破", "形态走弱", "new_kind"]},
+  "hypothetical": {
+   "exit_price": null,
+   "exit_reason": null,
+   "exit_session": null,
+   "fill_price": null,
+   "fill_session": null,
+   "r_multiple": null,
+   "reason": "never_in_zone",
+   "sells": [],
+   "sessions_held": null,
+   "stage": 0,
+   "status": "not_filled",
+   "void_session": null
+  },
+  "kind": "planned",
+  "origin_kind": "signal",
+  "outcome": {},
+  "plan_id": 66,
+  "planned": {
+   "entry_high": "101.000000",
+   "entry_low": "96.000000",
+   "initial_stop": "95.000000",
+   "shares": null,
+   "target1": "109.000000",
+   "target2": "112.000000",
+   "target3": null,
+   "valid_from": "2026-10-05",
+   "valid_until": "2026-10-09"
+  },
+  "r_multiple": null,
+  "r_text": null,
+  "session": "2026-10-02",
+  "status": "invalidated",
+  "tags": [{"code": "over_bought", "sessions": null, "text": "多买"}, {"code": "stop_order_missing", "sessions": null, "text": "止损未挂"}, {"code": "late_sell_after_instruction", "sessions": 12, "text": "卖出指令后晚卖 12 个交易日"}],
+  "ticker": "AAPL"
+ },
+ "source": "investment_assistant.execution.retrospect.plan_record"
+}

@@ -159,3 +159,17 @@ type Bar struct {
 	Low       decimal.Decimal
 	Volume    int64
 }
+
+// HoldingReview is a row of v3_holding_reviews.
+type HoldingReview struct {
+	ID           int64           `json:"id"`
+	PlanID       int64           `json:"plan_id"`
+	Session      basis.Date      `json:"session"`
+	Verdict      string          `json:"verdict"`
+	Reasons      string          `json:"reasons"`
+	Counter      string          `json:"counter"`
+	Refs         json.RawMessage `json:"refs"`
+	AgentSession string          `json:"agent_session"`
+	CreatedAt    basis.Instant   `json:"created_at"`
+	UpdatedAt    basis.Instant   `json:"updated_at"`
+}

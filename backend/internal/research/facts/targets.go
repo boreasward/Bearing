@@ -9,7 +9,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/boreasward/Bearing/backend/internal/clients/marketdata"
-	"github.com/boreasward/Bearing/backend/internal/domain/backtest/execport"
+	ledgers "github.com/boreasward/Bearing/backend/internal/domain/account"
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
 	"github.com/boreasward/Bearing/backend/internal/research/repository"
 )
@@ -41,8 +41,8 @@ func CollectionTargets(conn *gorm.DB, cfg config.Assistant) (marketdata.TargetFa
 		return out, err
 	}
 	for ticker, rows := range byTicker(trades) {
-		book, err := execport.Build(execTrades(rows), nil)
-		var broken *execport.PositionError
+		book, err := ledgers.Build(execTrades(rows), nil)
+		var broken *ledgers.PositionError
 		if errors.As(err, &broken) {
 			continue
 		}

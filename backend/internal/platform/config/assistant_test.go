@@ -1,8 +1,10 @@
 package config
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"testing"
 )
@@ -145,5 +147,83 @@ func TestFilingDirectories(t *testing.T) {
 	}
 	if got, err := LoadAssistant(path); err != nil || got.FilingsDir != "/data/f" || got.SECMonitorStateDir != "/data/m" {
 		t.Errorf("configured: %q %q %v", got.FilingsDir, got.SECMonitorStateDir, err)
+	}
+}
+
+// The messages are str(json.JSONDecodeError) of the same file read with read_text(encoding="utf-8") and json.loads
+// (Python 3.11): the pages answer them as 400 {"error": <before the first colon>, "detail": <the rest>}.
+func TestLoadAssistantErrors(t *testing.T) {
+	clearAssistantEnv(t)
+	for _, c := range []struct{ content, message string }{
+		{"", "Expecting value: line 1 column 1 (char 0)"},
+		{"  ", "Expecting value: line 1 column 3 (char 2)"},
+		{"{", "Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"},
+		{"{ x", "Expecting property name enclosed in double quotes: line 1 column 3 (char 2)"},
+		{"{\"a\" 1}", "Expecting ':' delimiter: line 1 column 6 (char 5)"},
+		{"{\"a\": }", "Expecting value: line 1 column 7 (char 6)"},
+		{"{\"a\": 1 \"b\": 2}", "Expecting ',' delimiter: line 1 column 9 (char 8)"},
+		{"{\"a\": 1,}", "Expecting property name enclosed in double quotes: line 1 column 9 (char 8)"},
+		{"[1,]", "Expecting value: line 1 column 4 (char 3)"},
+		{"[1 2]", "Expecting ',' delimiter: line 1 column 4 (char 3)"},
+		{"{} {}", "Extra data: line 1 column 4 (char 3)"},
+		{"{\"a\": \"x", "Unterminated string starting at: line 1 column 7 (char 6)"},
+		{"{\"a\": \"x\ty\"}", "Invalid control character at: line 1 column 9 (char 8)"},
+		{"{\"a\": \"\\q\"}", "Invalid \\escape: line 1 column 8 (char 7)"},
+		{"{\"a\": \"\\u12", "Invalid \\uXXXX escape: line 1 column 9 (char 8)"},
+		{"{\"a\": \"\\u12g4\"}", "Invalid \\uXXXX escape: line 1 column 9 (char 8)"},
+		{"{\"a\": tru}", "Expecting value: line 1 column 7 (char 6)"},
+		{"{\n \"a\": 1,\n b: 2\n}", "Expecting property name enclosed in double quotes: line 3 column 2 (char 12)"},
+		{"{\r\n \"a\": ,\r\n}", "Expecting value: line 2 column 7 (char 8)"},
+		{"\ufeff{}", "Unexpected UTF-8 BOM (decode using utf-8-sig): line 1 column 1 (char 0)"},
+		{"{\"名\": 1,, }", "Expecting property name enclosed in double quotes: line 1 column 9 (char 8)"},
+		{"{\"a\": 01}", "Expecting ',' delimiter: line 1 column 8 (char 7)"},
+		{"{\"a\": -}", "Expecting value: line 1 column 7 (char 6)"},
+		{"{\"a\": 1.}", "Expecting ',' delimiter: line 1 column 8 (char 7)"},
+		{"{'a': 1}", "Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"},
+		{"{\"a\": \"\\", "Unterminated string starting at: line 1 column 7 (char 6)"},
+		{"[", "Expecting value: line 1 column 2 (char 1)"},
+		{"[}", "Expecting value: line 1 column 2 (char 1)"},
+		{"{\"a\"", "Expecting ':' delimiter: line 1 column 5 (char 4)"},
+		{"{\"a\":1", "Expecting ',' delimiter: line 1 column 7 (char 6)"},
+		{"\"abc", "Unterminated string starting at: line 1 column 1 (char 0)"},
+		{"// c\n{}", "Expecting value: line 1 column 1 (char 0)"},
+		{"{\"a\": \"\\u123", "Invalid \\uXXXX escape: line 1 column 9 (char 8)"},
+	} {
+		_, err := LoadAssistant(write(t, "c.json", c.content))
+		var syntax *DecodeError
+		if !errors.As(err, &syntax) || err.Error() != c.message {
+			t.Errorf("%q: %v, want %s", c.content, err, c.message)
+		}
+	}
+
+	// OSError and TypeError are not refusals: the pages answer 500
+	unreadable := write(t, "locked.json", "{}")
+	if err := os.Chmod(unreadable, 0); err != nil {
+		t.Fatal(err)
+	}
+	paths := map[string]string{
+		"directory": t.TempDir(), "null": write(t, "n.json", "null"), "number": write(t, "d.json", "5"),
+		"boolean": write(t, "b.json", "true"),
+	}
+	if os.Geteuid() != 0 {
+		paths["no permission"] = unreadable
+	}
+	for name, path := range paths {
+		_, err := LoadAssistant(path)
+		var fault *Fault
+		if !errors.As(err, &fault) {
+			t.Errorf("%s: %v, want a Fault", name, err)
+		}
+	}
+
+	// "section in data" is False for an empty array or a string: the defaults. A path below a file does not exist.
+	for name, path := range map[string]string{
+		"array": write(t, "a.json", "[]"), "full array": write(t, "f.json", `[1, {"v3": 2}]`), "string": write(t, "s.json", `"x"`),
+		"below a file": filepath.Join(write(t, "plain", ""), "c.json"),
+	} {
+		got, err := LoadAssistant(path)
+		if err != nil || !reflect.DeepEqual(got, DefaultAssistant()) {
+			t.Errorf("%s: %v %+v", name, err, got.Workbench)
+		}
 	}
 }

@@ -6,12 +6,15 @@ import (
 	"cmp"
 	"errors"
 	"slices"
+	"time"
 
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
 
-	"github.com/boreasward/Bearing/backend/internal/domain/backtest/execport"
+	ledgers "github.com/boreasward/Bearing/backend/internal/domain/account"
+	"github.com/boreasward/Bearing/backend/internal/domain/basis"
 	"github.com/boreasward/Bearing/backend/internal/domain/indicators"
+	planrules "github.com/boreasward/Bearing/backend/internal/domain/plan"
 	"github.com/boreasward/Bearing/backend/internal/research/facts/brief"
 	"github.com/boreasward/Bearing/backend/internal/research/model"
 	"github.com/boreasward/Bearing/backend/internal/research/repository"
@@ -52,8 +55,8 @@ func planActions(conn *gorm.DB, asOf AsOf) ([]brief.Action, error) {
 		if err != nil {
 			return nil, err
 		}
-		book, err := execport.Build(execTrades(held[plan.Ticker]), splits)
-		var broken *execport.PositionError
+		book, err := ledgers.Build(execTrades(held[plan.Ticker]), splits)
+		var broken *ledgers.PositionError
 		if errors.As(err, &broken) {
 			continue // a holding that cannot be computed has no operation
 		}
@@ -68,19 +71,19 @@ func planActions(conn *gorm.DB, asOf AsOf) ([]brief.Action, error) {
 			return nil, err
 		}
 		unchecked := len(bars) == 0 || !bars[len(bars)-1].Date.Equal(asOf.Session)
-		action := execport.Action{Kind: "unchecked", Text: noStopText}
+		action := planrules.Action{Kind: "unchecked", Text: noStopText}
 		if plan.Stop != nil {
 			// the stop shown is to the cent: a stored 98.000000 reads 98.00
 			shown := execPlan(plan)
-			stop := execport.Cent(*plan.Stop)
+			stop := basis.Cent(*plan.Stop)
 			shown.Stop = &stop
 			if plan.ConfirmedStopOrder != nil {
-				confirmed := execport.Cent(*plan.ConfirmedStopOrder)
+				confirmed := basis.Cent(*plan.ConfirmedStopOrder)
 				shown.ConfirmedStopOrder = &confirmed
 			}
-			action = execport.NextAction(shown, book.Position, unchecked)
+			action = planrules.NextAction(shown, &book.Position.Quantity, unchecked)
 		}
-		row := brief.Action{PlanID: plan.ID, Ticker: plan.Ticker, Kind: action.Kind, Text: action.Text, Stop: action.Stop,
+		row := brief.Action{PlanID: plan.ID, Ticker: plan.Ticker, Kind: action.Kind, Text: action.Text, Stop: decimalOf(action.Stop),
 			Quantity: book.Position.Quantity, Reason: action.Reason, StaleQuantity: plan.StopQuantityStale}
 		if action.Kind == "target_sell" {
 			row.SellQuantity = plan.SellQuantity
@@ -138,8 +141,8 @@ func holdingRows(in ledgerInputs, plans map[string]model.Plan,
 	held := byTicker(in.trades)
 	rows := []brief.Holding{}
 	for _, ticker := range in.tickers {
-		book, err := execport.Build(execTrades(held[ticker]), in.splits[ticker])
-		var broken *execport.PositionError
+		book, err := ledgers.Build(execTrades(held[ticker]), in.splits[ticker])
+		var broken *ledgers.PositionError
 		if errors.As(err, &broken) {
 			rows = append(rows, brief.Holding{Ticker: ticker, Error: "position_invalid"})
 			continue
@@ -174,6 +177,14 @@ func holdingRows(in ledgerInputs, plans map[string]model.Plan,
 	return rows, nil
 }
 
+func decimalOf(d *basis.Dec) *decimal.Decimal {
+	if d == nil {
+		return nil
+	}
+	v := d.Decimal()
+	return &v
+}
+
 // sum is the total of the values that are there.
 func sum(values []*decimal.Decimal) decimal.Decimal {
 	total := indicators.Zero
@@ -183,4 +194,26 @@ func sum(values []*decimal.Decimal) decimal.Decimal {
 		}
 	}
 	return total
+}
+
+// Holds reports whether the ledger shows an open position in the stock. A ledger that cannot be computed shows none, as
+// watchlist_remove reads it.
+func Holds(conn *gorm.DB, ticker string, cutoff time.Time) (bool, error) {
+	trades, err := repository.Trades(conn, ticker)
+	if err != nil {
+		return false, err
+	}
+	splits, err := splitsOf(conn, ticker, cutoff)
+	if err != nil {
+		return false, err
+	}
+	book, err := ledgers.Build(execTrades(trades), splits)
+	var broken *ledgers.PositionError
+	if errors.As(err, &broken) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return book.Position != nil, nil
 }

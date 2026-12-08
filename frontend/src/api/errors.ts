@@ -22,6 +22,12 @@ export function loadErrorText(cause: unknown): string {
   return '服务暂时不可用，请稍后重试'
 }
 
+/** For the reading of one plan: a plan that does not exist is said in Chinese, other answers are shown as they are. */
+export function planErrorText(cause: unknown): string {
+  const text = errorText(cause)
+  return text === 'unknown_plan' ? WRITE_CODES.unknown_plan : text
+}
+
 const WRITE_CODES: Record<string, string> = {
   unknown_plan: '找不到这份计划',
   unknown_target: '找不到这条记录',

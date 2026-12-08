@@ -1,0 +1,1 @@
+{"case": "add_trading_days.add-10", "fictional_account": true, "input": {"day": "2020-12-01", "n": -23}, "output": "2020-10-28", "source": "investment_assistant.data.calendar.add_trading_days"}

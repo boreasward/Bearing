@@ -1,0 +1,6 @@
+{
+ "case": "brief.split.crlf",
+ "input": "# 简报\r\n\r\n## 今日操作\r\n- AAPL：持有\r\n\r\n数据截至 2026-11-05 08:30（收盘价）。金额单位美元。\r\n",
+ "output": {"footer": "数据截至 2026-11-05 08:30（收盘价）。金额单位美元。", "lead": null, "sections": [{"key": "actions", "markdown": "- AAPL：持有", "title": "今日操作"}]},
+ "source": "investment_assistant.facts.brief.split_brief"
+}

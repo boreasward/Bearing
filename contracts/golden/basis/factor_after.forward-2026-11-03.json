@@ -1,0 +1,7 @@
+{
+ "case": "factor_after.forward-2026-11-03",
+ "fictional_account": true,
+ "input": {"day": "2026-11-03", "splits": [{"day": "2026-11-03", "factor": "2"}]},
+ "output": "1",
+ "source": "investment_assistant.execution.basis.factor_after"
+}

@@ -1,0 +1,38 @@
+{
+  "body": {
+    "error": "invalid request: 1 validation error:\n  {'type': 'json_invalid', 'loc': ('body', 4), 'msg': 'JSON decode error', 'input': {}, 'ctx': {'error': \"Expecting ':' delimiter\"}}"
+  },
+  "request": {
+    "method": "PUT",
+    "path": "/api/settings",
+    "query": {},
+    "raw": "{\"a\""
+  },
+  "rows": {
+    "v3_chats": [
+      {
+        "chat_id": "<uuid>",
+        "model": "example-model",
+        "provider": "example",
+        "read_only": false,
+        "runtime": "fake",
+        "title": "示例对话"
+      }
+    ],
+    "v3_settings": [
+      {
+        "key": "model",
+        "value": "example-model"
+      },
+      {
+        "key": "provider",
+        "value": "example"
+      },
+      {
+        "key": "runtime",
+        "value": "fake"
+      }
+    ]
+  },
+  "status": 400
+}

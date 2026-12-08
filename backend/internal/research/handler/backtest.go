@@ -4,14 +4,14 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
 	portfolioclient "github.com/boreasward/Bearing/backend/internal/clients/portfolio"
 	"github.com/boreasward/Bearing/backend/internal/domain/basis"
-	"github.com/boreasward/Bearing/backend/internal/domain/plan"
+	"github.com/boreasward/Bearing/backend/internal/domain/calendar"
+	"github.com/boreasward/Bearing/backend/internal/domain/identity"
 	"github.com/boreasward/Bearing/backend/internal/platform/pyapi"
 	"github.com/boreasward/Bearing/backend/internal/research/view"
 )
@@ -29,14 +29,14 @@ func (h *Handler) backtestEnv(c *gin.Context) (view.Env, error) {
 		return view.Env{}, err
 	}
 	now := h.Clock.Now().UTC()
-	return view.Env{Session: basis.DateOf(plan.LastCompletedTradingDay(now)), CutoffAt: now, Cfg: cfg}, nil
+	return view.Env{Session: basis.DateOf(calendar.LastCompletedTradingDay(now)), CutoffAt: now, Cfg: cfg}, nil
 }
 
 var tickerShape = regexp.MustCompile(`^[A-Z][A-Z0-9.\-]{0,9}$`)
 
 // normalizeTicker is toolsurface.validation.normalize_ticker.
 func normalizeTicker(value string) (string, error) {
-	text := strings.ToUpper(strings.TrimSpace(value))
+	text := identity.NormalizeTicker(value)
 	if !tickerShape.MatchString(text) {
 		return "", pyapi.New("invalid_ticker")
 	}
@@ -81,18 +81,20 @@ func (h *Handler) BacktestReference(c *gin.Context) {
 	var signalKinds []string
 	if byPlan {
 		row, err = h.Portfolio.Plan(c.Request.Context(), planID)
-		switch {
-		case errors.Is(err, portfolioclient.ErrNotFound):
-			answer(c, nil, pyapi.New("unknown_plan"))
-			return
-		case err != nil:
+		if err != nil {
 			answer(c, nil, upstream(c, err))
 			return
 		}
 		if len(row.SignalKinds) > 0 {
-			if err := json.Unmarshal(row.SignalKinds, &signalKinds); err != nil {
+			var listed []any
+			if err := json.Unmarshal(row.SignalKinds, &listed); err != nil {
 				answer(c, nil, err)
 				return
+			}
+			for _, item := range listed { // anything but a name of a kind is left out
+				if name, ok := item.(string); ok {
+					signalKinds = append(signalKinds, name)
+				}
 			}
 		}
 	} else if withTicker {

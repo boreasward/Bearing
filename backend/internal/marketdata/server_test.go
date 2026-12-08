@@ -14,7 +14,9 @@ import (
 func serve(t *testing.T, cfg config.Config) func(method, path, body string) (int, string) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	service, closeSources, err := NewService(cfg, config.Assistant{}, config.Credentials{})
+	service, closeSources, err := NewService(cfg, func() (config.Assistant, config.Credentials, error) {
+		return config.Assistant{}, config.Credentials{}, nil
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

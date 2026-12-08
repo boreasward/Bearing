@@ -4,6 +4,7 @@ package view
 
 import (
 	"encoding/json"
+	"errors"
 	"time"
 
 	"gorm.io/gorm"
@@ -27,10 +28,15 @@ type Clock struct {
 	Assistant func() (config.Assistant, error)
 }
 
-// Config reads the configuration of one request; a bad file is a 400, as load_config's ValueError is.
+// Config reads the configuration of one request; a bad file is a 400, as load_config's ValueError is, and one that
+// cannot be read at all is a 500.
 func (c Clock) Config() (config.Assistant, error) {
 	cfg, err := c.Assistant()
 	if err != nil {
+		var fault *config.Fault
+		if errors.As(err, &fault) {
+			return config.Assistant{}, err
+		}
 		return config.Assistant{}, pyapi.New(err.Error())
 	}
 	return cfg, nil

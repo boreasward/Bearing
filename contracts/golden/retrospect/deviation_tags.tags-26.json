@@ -1,0 +1,42 @@
+{
+ "case": "deviation_tags.tags-26",
+ "fictional_account": true,
+ "input": {
+  "bars": [
+   {"close": "100.926936", "high": "105.382718", "low": "100.926936", "open": "101.113883", "price_date": "2026-10-05"},
+   {"close": "94.105143", "high": "99.839641", "low": "92.662204", "open": "97.053005", "price_date": "2026-10-01"},
+   {"close": "97.983360", "high": "104.923708", "low": "96.004653", "open": "100.140570", "price_date": "2026-10-02"},
+   {"close": "105.640399", "high": "110.556758", "low": "105.640399", "open": "105.204051", "price_date": "2026-10-06"},
+   {"close": "99.821136", "high": "102.843126", "low": "98.531151", "open": "101.940445", "price_date": "2026-09-30"}
+  ],
+  "events": [{"event": "created", "reason": "", "session": "2026-10-05"}],
+  "plan": {
+   "end_reason": "5 个交易日未买入",
+   "ended_session": "2026-10-27",
+   "entry_high": "101.000000",
+   "entry_low": "96.000000",
+   "id": 26,
+   "initial_stop": "92.000000",
+   "kind": "adopted",
+   "outcome": {},
+   "research_id": 3,
+   "session": "2026-10-01",
+   "shares": 2,
+   "signal_kinds": ["range_breakout", "weakening", "new_kind"],
+   "status": "invalidated",
+   "stop": "94.000000",
+   "target1": "109.000000",
+   "target2": null,
+   "target3": "116.000000",
+   "ticker": "MSFT",
+   "valid_from": "2026-10-02",
+   "valid_until": "2026-10-08"
+  },
+  "trades": [
+   {"executed_at": "2026-10-12T15:00:00+00:00", "fee": "0", "id": "1", "price": "100.425731", "quantity": "0.500000", "side": "buy", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-16T03:00:00+00:00", "fee": "0", "id": "2", "price": "95.302496", "quantity": "0.500000", "side": "sell", "ticker": "AAPL", "voided_at": null}
+  ]
+ },
+ "output": [],
+ "source": "investment_assistant.execution.retrospect.deviation_tags"
+}

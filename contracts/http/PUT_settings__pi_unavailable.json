@@ -1,0 +1,42 @@
+{
+  "body": {
+    "error": "提供方 missing 未登录也未定义（pi auth check 不是 ready）"
+  },
+  "request": {
+    "body": {
+      "model": "m",
+      "provider": "missing",
+      "runtime": "pi"
+    },
+    "method": "PUT",
+    "path": "/api/settings",
+    "query": {}
+  },
+  "rows": {
+    "v3_chats": [
+      {
+        "chat_id": "<uuid>",
+        "model": "example-model",
+        "provider": "example",
+        "read_only": false,
+        "runtime": "fake",
+        "title": "示例对话"
+      }
+    ],
+    "v3_settings": [
+      {
+        "key": "model",
+        "value": "example-model"
+      },
+      {
+        "key": "provider",
+        "value": "example"
+      },
+      {
+        "key": "runtime",
+        "value": "fake"
+      }
+    ]
+  },
+  "status": 400
+}

@@ -1,0 +1,50 @@
+{
+ "case": "hypothetical.hyp-96",
+ "fictional_account": true,
+ "input": {
+  "bars": [
+   {"close": "96.713380", "high": "98.065192", "low": "94.605536", "open": "98.506383", "price_date": "2026-10-09"},
+   {"close": "94.828873", "high": "96.853502", "low": "90.112242", "open": "92.906839", "price_date": "2026-10-12"},
+   {"close": "94.332244", "high": "96.761683", "low": "93.329206", "open": "94.139299", "price_date": "2026-10-07"},
+   {"close": "97.315553", "high": "99.163995", "low": "94.183076", "open": "97.157583", "price_date": "2026-10-08"}
+  ],
+  "context": {"2026-10-08": {"trend_break": "收盘跌破 50 日线"}, "2026-10-09": {"trend_break": "收盘跌破 50 日线"}},
+  "plan": {
+   "end_reason": "5 个交易日未买入",
+   "ended_session": "2026-10-20",
+   "entry_high": "104.000000",
+   "entry_low": "96.000000",
+   "id": 96,
+   "initial_stop": "95.000000",
+   "kind": "planned",
+   "outcome": {"entry_in_zone": true, "exit_reason": "initial_stop", "r_multiple": "-0.00", "r_text": null, "realized_pct": "0.01", "realized_pnl": "12.500000", "stop_delay_sessions": 0},
+   "research_id": 3,
+   "session": "2026-10-08",
+   "shares": 0,
+   "signal_kinds": [],
+   "status": "closed",
+   "stop": "94.000000",
+   "target1": "106.000000",
+   "target2": "112.000000",
+   "target3": "116.000000",
+   "ticker": "MSFT",
+   "valid_from": "2026-10-09",
+   "valid_until": "2026-10-13"
+  }
+ },
+ "output": {
+  "exit_price": "92.906839",
+  "exit_reason": "initial_stop",
+  "exit_session": "2026-10-12",
+  "fill_price": "98.506383",
+  "fill_session": "2026-10-09",
+  "r_multiple": "-1.60",
+  "reason": null,
+  "sells": [{"price": "92.906839", "reason": "initial_stop", "session": "2026-10-12", "shares": 3}],
+  "sessions_held": 1,
+  "stage": 0,
+  "status": "exited",
+  "void_session": null
+ },
+ "source": "investment_assistant.execution.retrospect.hypothetical"
+}

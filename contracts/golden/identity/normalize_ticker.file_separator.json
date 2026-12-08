@@ -1,0 +1,1 @@
+{"case": "normalize_ticker.file_separator", "input": " aapl\u001c", "output": "AAPL", "source": "investment_assistant.toolsurface.validation.normalize_ticker (str.strip().upper())"}

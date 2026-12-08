@@ -1,0 +1,1 @@
+{"case": "held_sessions.hs-13", "fictional_account": true, "input": {"session": "2026-11-19", "start_session": "2026-11-22"}, "output": 0, "source": "investment_assistant.execution.plan_line.held_sessions"}

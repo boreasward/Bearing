@@ -1,0 +1,6 @@
+{
+ "case": "parse.italic_closed_by_center",
+ "input": "<html><body><i>x<center>y</center></i></body></html>",
+ "output": [["/html", "xy"], ["/html/body", "xy"], ["/html/body/i", "x"], ["/html/body/center", "y"]],
+ "source": "investment_assistant.data.sec.extraction (lxml.html.fromstring with an HTMLParser)"
+}

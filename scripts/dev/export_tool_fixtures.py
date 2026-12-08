@@ -168,12 +168,18 @@ def offline_deps(directory: Path) -> AdapterDeps:
     )
 
 
-def export(conn, output: Path, directory: Path) -> int:
-    ids = seed(conn)
+def seed_everything(conn) -> None:
+    """The rows the 32 tools are captured on."""
+    seed(conn)
     conn.commit()
     # A finished backtest run of the read-side tests' seed, for get_backtest_reference (pullback_end in 进攻 × 电子).
     _test_module("backtest_view_support").seed_run(conn)
     conn.commit()
+
+
+def capture_all(conn, directory: Path) -> dict:
+    """Call each of the 32 chat tools once, successfully, over the rows of ``seed_everything``; tool name → data."""
+    ids = {name: plan_repo.active_plan(conn, ticker)["id"] for name, ticker in (("holding", "AAPL"), ("pending", "NVDA"))}
     cfg = AssistantConfig(v3=V3Config(collect_workers=1, sec_workers=1))
     env = make_env(session=SESSION, now=NOW, cfg=cfg, mode="chat", agent_session="fixture-export")
     payloads = {}
@@ -262,10 +268,16 @@ def export(conn, output: Path, directory: Path) -> int:
     # Last, so no earlier call's persisted number shifts.
     capture("get_backtest_reference", kind="pullback_end", regime="risk_on", industry="电子")
     assert set(payloads) == {tool.name for tool in tool_defs("chat")}
+    return {name: core_tx._jsonable(data) for name, data in payloads.items()}
+
+
+def export(conn, output: Path, directory: Path) -> int:
+    seed_everything(conn)
+    payloads = capture_all(conn, directory)
     output.mkdir(parents=True, exist_ok=True)
     for name, data in payloads.items():
         with (output / f"{name}.json").open("w", encoding="utf-8") as stream:
-            json.dump(core_tx._jsonable(data), stream, ensure_ascii=False, indent=2, sort_keys=True)
+            json.dump(data, stream, ensure_ascii=False, indent=2, sort_keys=True)
             stream.write("\n")
     return len(payloads)
 

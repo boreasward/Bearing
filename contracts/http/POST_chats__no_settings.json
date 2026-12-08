@@ -1,0 +1,26 @@
+{
+  "body": {
+    "error": "no_runtime_selected"
+  },
+  "request": {
+    "method": "POST",
+    "path": "/api/chats",
+    "query": {}
+  },
+  "rows": {
+    "v3_chats": [
+      {
+        "chat_id": "<uuid>",
+        "model": "example-model",
+        "provider": "example",
+        "read_only": false,
+        "runtime": "fake",
+        "title": "示例对话"
+      }
+    ]
+  },
+  "setup": [
+    "DELETE FROM v3_settings"
+  ],
+  "status": 400
+}

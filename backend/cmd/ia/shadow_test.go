@@ -17,7 +17,7 @@ import (
 // seedDump makes a small day's input and returns it as a pg_dump archive.
 func seedDump(t *testing.T, server disposableServer) string {
 	t.Helper()
-	url, drop, err := server.Create(context.Background(), "p3_shadow_seed")
+	url, drop, err := server.Create(context.Background(), server.Own("shadow_seed"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func shadowTestPlan(t *testing.T) shadowPlan {
 
 func noShadowLeftovers(t *testing.T, server disposableServer) {
 	t.Helper()
-	for _, name := range []string{"p3_shadow_py", "p3_shadow_go"} {
+	for _, name := range []string{server.Own("shadow_py"), server.Own("shadow_go")} {
 		if databaseExists(t, server, name) {
 			t.Errorf("%s left behind", name)
 		}
@@ -134,7 +134,7 @@ func TestShadowRunCleansUpAfterAFailureAndKeepsOnRequest(t *testing.T) {
 	if _, err := runShadow(context.Background(), plan, goShadow, goShadow); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"p3_shadow_py", "p3_shadow_go"} {
+	for _, name := range []string{plan.server.Own("shadow_py"), plan.server.Own("shadow_go")} {
 		if !databaseExists(t, plan.server, name) {
 			t.Errorf("%s not kept", name)
 		}

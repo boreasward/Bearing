@@ -1,0 +1,33 @@
+{
+ "case": "close_outcome.o-60",
+ "fictional_account": true,
+ "input": {
+  "closed_lots": [],
+  "plan": {
+   "atr": "2.000000",
+   "confirmed_stop_order": "92.000000",
+   "entry_high": "102.000000",
+   "entry_low": null,
+   "initial_stop": "92.000000",
+   "kind": "planned",
+   "sell_instruction": "thesis_broken",
+   "sell_quantity": "40.000000",
+   "shares": 2,
+   "stage": 2,
+   "start_session": "2026-10-06",
+   "stop": "100.000000",
+   "stop_hit_session": "2026-10-09",
+   "stop_quantity_stale": true,
+   "target1": "108.000000",
+   "target2": "115.000000",
+   "target3": null,
+   "tranche_shares": 1,
+   "valid_from": "2026-10-05",
+   "valid_until": "2026-10-09"
+  },
+  "sessions_since_stop_hit": 0,
+  "trades": [{"executed_at": "2026-10-05T21:57:00+00:00", "fee": "0.000000", "id": "1", "price": "135.43", "quantity": "223", "side": "buy", "ticker": "NVDA", "voided_at": null}]
+ },
+ "output": {"entry_in_zone": null, "exit_reason": "trailing_stop", "r_multiple": null, "r_text": null, "realized_pct": null, "realized_pnl": "0", "stop_delay_sessions": 0},
+ "source": "investment_assistant.execution.plan_line.close_outcome"
+}

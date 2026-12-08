@@ -1,0 +1,45 @@
+{
+ "case": "ledger.random-17",
+ "fictional_account": true,
+ "input": {
+  "cash_flows": [{"amount": "1681.202032", "effective_at": "2026-10-21T15:00:00+00:00", "id": 2, "kind": "adjustment", "note": "", "voided_at": "2026-11-10T15:00:00+00:00"}],
+  "closes": {"AMD": "400.527114", "MSFT": "222.958045"},
+  "splits": {"MSFT": [{"day": "2026-10-13", "factor": "2.000000"}]},
+  "trades": [
+   {"executed_at": "2026-10-04T19:50:00+00:00", "fee": "0", "id": "2", "price": "255.07", "quantity": "116.515885", "side": "buy", "ticker": "MSFT", "voided_at": null},
+   {"executed_at": "2026-10-01T19:21:00+00:00", "fee": "3.346140", "id": "1", "price": "391.448579", "quantity": "268", "side": "buy", "ticker": "MSFT", "voided_at": "2026-11-10T15:00:00+00:00"},
+   {"executed_at": "2026-10-08T04:05:00+00:00", "fee": "0", "id": "3", "price": "282.78", "quantity": "62", "side": "buy", "ticker": "MSFT", "voided_at": null},
+   {"executed_at": "2026-10-04T18:39:00+00:00", "fee": "11.060204", "id": "4", "price": "487.41", "quantity": "172", "side": "buy", "ticker": "AMD", "voided_at": null}
+  ]
+ },
+ "output": {
+  "cash": null,
+  "cash_negative": false,
+  "equity": null,
+  "market_value": "148493.769050089650000000",
+  "notes": [],
+  "opening": null,
+  "positions": [
+   {
+    "avg_cost": "487.4743035116279069767441860",
+    "last_close": "400.527114",
+    "market_value": "68890.663608",
+    "quantity": "172",
+    "ticker": "AMD",
+    "unrealized_pct": "-0.1783626108807885565383307559",
+    "unrealized_pnl": "-14954.91659599999999999999999"
+   },
+   {
+    "avg_cost": "132.3469527290246467422212875",
+    "last_close": "222.958045",
+    "market_value": "79603.105442089650000000",
+    "quantity": "357.031770000000",
+    "ticker": "MSFT",
+    "unrealized_pct": "0.684648119224158634175876306",
+    "unrealized_pnl": "32351.03865513964999999999999"
+   }
+  ],
+  "realized_pnl": "0"
+ },
+ "source": "investment_assistant.execution.account.ledger"
+}

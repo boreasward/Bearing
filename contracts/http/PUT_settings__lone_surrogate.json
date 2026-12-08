@@ -1,0 +1,38 @@
+{
+  "body": {
+    "error": "'utf-8' codec can't encode character '\\ud800' in position 1: surrogates not allowed"
+  },
+  "request": {
+    "method": "PUT",
+    "path": "/api/settings",
+    "query": {},
+    "raw": "{\"runtime\": \"fake\", \"provider\": \"x\\ud800\", \"model\": \"m\"}"
+  },
+  "rows": {
+    "v3_chats": [
+      {
+        "chat_id": "<uuid>",
+        "model": "example-model",
+        "provider": "example",
+        "read_only": false,
+        "runtime": "fake",
+        "title": "示例对话"
+      }
+    ],
+    "v3_settings": [
+      {
+        "key": "model",
+        "value": "example-model"
+      },
+      {
+        "key": "provider",
+        "value": "example"
+      },
+      {
+        "key": "runtime",
+        "value": "fake"
+      }
+    ]
+  },
+  "status": 400
+}

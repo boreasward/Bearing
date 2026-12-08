@@ -1,0 +1,1 @@
+{"case": "decode.never_a_lead", "input": "f5feff", "output": "���", "source": "investment_assistant.data.sec.extraction.analyze_files (bytes.decode(\"utf-8\", errors=\"replace\"))"}

@@ -1,0 +1,512 @@
+[
+  {
+    "id": "T1",
+    "title": "开工基线：改任何代码前，用主检出 .venv 解释器在 worktree 根目录跑 Python 离线全量、一次性库（workbench_test_p4）全量 pytest 与 pytest scripts/contracts，把命令、通过/失败/跳过/error 数、退出码与基线提交 b8f9a84 记进运行目录 python-baseline.md（不改代码）",
+    "files": ["docs/team/20261208-2258-go-react-4/python-baseline.md"],
+    "ac": ["AC-80"]
+  },
+  {
+    "id": "T2",
+    "title": "执行侧去重：把 internal/domain/backtest/execport 的每个导出符号换成 domain/{plan,account,basis,targets,retrospect} 的对应函数，先把 execport 单测搬进归属包跑出差异、以 Python 结果为准修正并逐条记进 dedup-notes.md，调用方（domain/backtest、research/facts 八个文件）改用归属包，删除 execport 与 OWNERSHIP「临时副本」第 1 行",
+    "files": [
+      "backend/internal/domain/backtest/execport/",
+      "backend/internal/domain/backtest/backtest.go",
+      "backend/internal/domain/plan/",
+      "backend/internal/domain/account/",
+      "backend/internal/domain/basis/",
+      "backend/internal/domain/targets/",
+      "backend/internal/domain/retrospect/",
+      "backend/internal/research/facts/targets.go",
+      "backend/internal/research/facts/ledger.go",
+      "backend/internal/research/facts/review.go",
+      "backend/internal/research/facts/job.go",
+      "backend/internal/research/facts/exposure.go",
+      "backend/internal/research/facts/checkups.go",
+      "backend/internal/research/facts/holdings.go",
+      "backend/internal/research/facts/account.go",
+      "backend/OWNERSHIP.md",
+      "docs/team/20261208-2258-go-react-4/dedup-notes.md"
+    ],
+    "ac": ["AC-1", "AC-3"]
+  },
+  {
+    "id": "T3",
+    "title": "分析侧去重与配置合一：domain/plan/calendar.go→domain/calendar，信号文字表与 plancard.signalText→domain/signals，portfolio/analysis/*→domain/{signals,checkup,swings,indicators}，research/view/texts.go 与 backtest_stats.go→domain/{signals,checkup,backtest}，读助手配置只留 platform/config；删副本与 OWNERSHIP「临时副本」整节，差异以金样为准记进 dedup-notes.md，并写检索重复实现的命令与逐条判定",
+    "files": [
+      "backend/internal/domain/plan/calendar.go",
+      "backend/internal/domain/plan/calendar_test.go",
+      "backend/internal/portfolio/analysis/",
+      "backend/internal/research/view/texts.go",
+      "backend/internal/research/view/backtest_stats.go",
+      "backend/internal/research/view/backtest.go",
+      "backend/internal/research/view/session.go",
+      "backend/internal/research/view/watchlist.go",
+      "backend/internal/research/view/signals.go",
+      "backend/internal/research/handler/backtest.go",
+      "backend/internal/domain/calendar/",
+      "backend/internal/domain/signals/",
+      "backend/internal/domain/checkup/",
+      "backend/internal/domain/swings/",
+      "backend/internal/domain/indicators/",
+      "backend/internal/domain/backtest/",
+      "backend/internal/domain/retrospect/",
+      "backend/internal/portfolio/service/plancard.go",
+      "backend/internal/portfolio/service/trade.go",
+      "backend/internal/portfolio/service/retrospect.go",
+      "backend/internal/portfolio/service/env.go",
+      "backend/OWNERSHIP.md",
+      "docs/team/20261208-2258-go-react-4/dedup-notes.md"
+    ],
+    "ac": ["AC-1", "AC-2", "AC-3"]
+  },
+  {
+    "id": "T4",
+    "title": "关注列表与个股页在当天没有存好的体检时由 research 调 research/facts.CheckupFor（domain/checkup）现算返回 200，删除 research 转发 Python 的代码与上游配置；新增 Python 导出的现算体检场景做对照，README 删掉转发说明",
+    "files": [
+      "backend/internal/research/view/watchlist.go",
+      "backend/internal/research/handler/watchlist.go",
+      "backend/internal/research/handler/watchlist_test.go",
+      "backend/internal/research/server.go",
+      "backend/cmd/research/main.go",
+      "scripts/contracts/export_scenario_cases.py",
+      "contracts/scenarios/",
+      "backend/README.md"
+    ],
+    "ac": ["AC-4"]
+  },
+  {
+    "id": "T5",
+    "title": "金样统一：contracts/golden 全部改成一用例一文件 {source,case,fictional_account?,input,output|error}，export_golden.py 自动发现 golden_cases/ 下模块作为唯一导出入口（执行侧、adapters、collect 并入，删旧导出脚本），Go 只经 platform/golden 的 Cases/One 读取，新写 TestEveryGoldenFileIsRead 覆盖全部目录，账户数据检查按 fictional_account 声明重写并带反例，contracts/README.md 合成一节",
+    "files": [
+      "scripts/contracts/export_golden.py",
+      "scripts/contracts/golden_cases/",
+      "scripts/contracts/common.py",
+      "scripts/contracts/test_export_golden.py",
+      "scripts/contracts/export_golden_execution.py",
+      "scripts/contracts/golden_execution.py",
+      "scripts/contracts/test_export_golden_execution.py",
+      "scripts/contracts/export_adapter_cases.py",
+      "scripts/contracts/test_export_adapter_cases.py",
+      "contracts/golden/",
+      "backend/internal/platform/golden/golden.go",
+      "backend/internal/platform/golden/readers_test.go",
+      "backend/internal/platform/contracttest/golden.go",
+      "backend/internal/platform/contracttest/golden_readers_test.go",
+      "backend/internal/domain/",
+      "backend/internal/marketdata/collect/",
+      "backend/internal/research/facts/",
+      "contracts/README.md"
+    ],
+    "ac": ["AC-5", "AC-6"]
+  },
+  {
+    "id": "T6",
+    "title": "审查遗留 B2/B5/B6/B9：助手配置 JSON 语法错 400（error/detail 同 Python JSONDecodeError）、无权限或目录 500、顶层数组用默认、null 500；.env 重复键按行顺序展开；dev.sh 只认进程环境里的本机 55433 一次性库地址否则在 build 前非零退出；NaN/Infinity/1e400 保持 400 加测试并写进 README 已知差异",
+    "files": [
+      "backend/internal/platform/config/assistant.go",
+      "backend/internal/platform/config/assistant_test.go",
+      "backend/internal/platform/config/dotenv.go",
+      "backend/internal/platform/config/dotenv_test.go",
+      "backend/internal/portfolio/service/env.go",
+      "backend/internal/research/view/session.go",
+      "backend/internal/platform/pyapi/body_test.go",
+      "backend/scripts/dev.sh",
+      "backend/scripts/devscript_test.go",
+      "backend/README.md"
+    ],
+    "ac": ["AC-8", "AC-11", "AC-12", "AC-15"]
+  },
+  {
+    "id": "T7",
+    "title": "审查遗留 B1/B3/B4/B7/B8：db.Open 读会话 TimeZone 经 basis.UseZone 让所有 *_at 按会话时区输出（Asia/Shanghai 下与 Python 原值逐字相同）、连接池上限 8；成交 plan_id 超 int64 先查重放再报不存在；domain/identity.NormalizeTicker 复现 Python strip/upper 并被成交、回测、关注、pyapi 共用（另加 Scope/InScope）；内部接口 4xx 原样透传、仅不可达或 5xx 为 502",
+    "files": [
+      "backend/internal/platform/db/db.go",
+      "backend/internal/platform/db/db_test.go",
+      "backend/internal/platform/db/dbtest/dbtest.go",
+      "backend/internal/domain/basis/sql.go",
+      "backend/internal/domain/basis/basis_test.go",
+      "backend/internal/domain/identity/identity.go",
+      "backend/internal/domain/identity/identity_test.go",
+      "backend/internal/portfolio/service/trade.go",
+      "backend/internal/research/handler/backtest.go",
+      "backend/internal/research/handler/watchlist.go",
+      "backend/internal/platform/pyapi/pyapi.go",
+      "backend/internal/portfolio/handler/today.go",
+      "backend/internal/clients/portfolio/client.go",
+      "backend/internal/clients/research/client.go",
+      "backend/internal/clients/marketdata/client.go",
+      "scripts/contracts/golden_cases/identity.py",
+      "contracts/golden/identity/",
+      "scripts/contracts/export_scenario_cases.py",
+      "contracts/scenarios/",
+      "backend/README.md"
+    ],
+    "ac": ["AC-7", "AC-9", "AC-10", "AC-13", "AC-14"]
+  },
+  {
+    "id": "T8",
+    "title": "审查遗留 M1/M2/M3/M8/M9：collect-parity 不含 universe 时不多采纳指 100；fundamentals 结构异常整只失败不入库；Ready 复用 MissingWorkbenchTables 检查 filings.accepted_at；marketdata 每次运行重读配置与凭据、相对 output_dir 按工作目录解析并写进运维文档；companyfacts 快照哈希不一致报错",
+    "files": [
+      "backend/internal/marketdata/collect/daily.go",
+      "backend/internal/marketdata/collect/adapter_fundamentals.go",
+      "backend/internal/marketdata/collect/deps.go",
+      "backend/internal/marketdata/collect/collect_test.go",
+      "backend/cmd/ia/collect_parity.go",
+      "backend/internal/marketdata/service.go",
+      "backend/internal/marketdata/server_test.go",
+      "backend/internal/marketdata/datasource/sec/fundamentals.go",
+      "backend/internal/marketdata/datasource/sec/sec_test.go",
+      "docs/operations/go-yfinance-parity.md"
+    ],
+    "ac": ["AC-16", "AC-17", "AC-18", "AC-23", "AC-24"]
+  },
+  {
+    "id": "T9",
+    "title": "审查遗留 M5/M6/M7/M10：非法 UTF-8 每个非法序列一个 U+FFFD（金样）；htmltree 内联标签遇 p/center 先关闭、</body> 之后内容放法同 libxml2（lxml 生成金样）；FRED 密钥经 Credentials 显式传给脱敏；context.Canceled 不重试、退避等待响应 ctx.Done()",
+    "files": [
+      "backend/internal/marketdata/filinganalysis/analysis.go",
+      "backend/internal/marketdata/filinganalysis/analysis_test.go",
+      "backend/internal/platform/htmltree/htmltree.go",
+      "backend/internal/platform/htmltree/htmltree_test.go",
+      "backend/internal/platform/httpx/redact.go",
+      "backend/internal/platform/httpx/policy.go",
+      "backend/internal/platform/httpx/fetch.go",
+      "backend/internal/platform/httpx/httpx_test.go",
+      "backend/internal/marketdata/datasource/fred/fred.go",
+      "scripts/contracts/golden_cases/htmltree.py",
+      "scripts/contracts/golden_cases/utf8_replace.py",
+      "contracts/golden/htmltree/",
+      "contracts/golden/utf8_replace/"
+    ],
+    "ac": ["AC-20", "AC-21", "AC-22", "AC-25"]
+  },
+  {
+    "id": "T10",
+    "title": "审查遗留 M4/M11/M12：计划复查 Unchecked 保留重复项；单行财报观测解不开只跳过该行、PE 背景用其余行算；待入场计划 signal_kinds 只保留字符串元素、草稿照常生成；各带修复前失败的测试",
+    "files": [
+      "backend/internal/research/facts/review.go",
+      "backend/internal/research/facts/review_test.go",
+      "backend/internal/research/facts/observations.go",
+      "backend/internal/research/facts/observations_test.go",
+      "backend/internal/research/facts/view.go",
+      "backend/internal/research/facts/view_test.go"
+    ],
+    "ac": ["AC-19", "AC-26", "AC-27"]
+  },
+  {
+    "id": "T11",
+    "title": "前端审查遗留 F1–F9：取消计划失效 retrospect、session 变化清掉手动选择、设置下拉显示当前值并清掉不在新列表的模型、今日页下拉显示当前期次、路由内容与每张结果卡外加带重试的 ErrorBoundary、无 randomUUID 时用 getRandomValues、复盘切周占位数据显示加载态、保存设置只失效对话列表与当前对话、unknown_plan 显示中文",
+    "files": [
+      "frontend/src/api/queries.ts",
+      "frontend/src/api/mutations.ts",
+      "frontend/src/api/errors.ts",
+      "frontend/src/api/api.test.tsx",
+      "frontend/src/features/today/TodayPage.tsx",
+      "frontend/src/features/today/today.test.tsx",
+      "frontend/src/features/settings/SettingsView.tsx",
+      "frontend/src/features/settings/SettingsSheet.test.tsx",
+      "frontend/src/App.tsx",
+      "frontend/src/App.test.tsx",
+      "frontend/src/components/domain/ErrorBoundary.tsx",
+      "frontend/src/routes/UiGallery.tsx",
+      "frontend/src/features/chat/ResultCards.tsx",
+      "frontend/src/features/retrospect/RetrospectPage.tsx",
+      "frontend/src/features/retrospect/retrospect.test.tsx",
+      "frontend/src/features/plans/PlansPage.tsx",
+      "frontend/src/features/plans/PlanDetail.tsx",
+      "frontend/src/features/plans/plans.test.tsx"
+    ],
+    "ac": ["AC-28", "AC-29", "AC-30", "AC-31", "AC-32", "AC-33", "AC-34", "AC-35", "AC-36"]
+  },
+  {
+    "id": "T12",
+    "title": "Python 对照材料导出：fake_runtime.py 注入器（不改 Python 源码）与 fake 脚本；export_http 补 POST /api/chats、PUT /api/settings、cancel 与 messages SSE（成功与各错误分支，含事件序列与落库行）快照；export_mcp_cases 导出 mcp/seed.sql、get_concept 新结果（A1）、jsonrpc 用例、拒绝路径、v3_tool_calls 行（含截断）、两种模式的写序列与预期；contracts/README 加一节",
+    "files": [
+      "scripts/contracts/fake_runtime.py",
+      "scripts/contracts/export_mcp_cases.py",
+      "scripts/contracts/test_export_mcp_cases.py",
+      "scripts/contracts/export_http.py",
+      "scripts/contracts/test_export_http.py",
+      "contracts/agent/fake_scripts/",
+      "contracts/http/",
+      "contracts/mcp/seed.sql",
+      "contracts/mcp/results/get_concept.json",
+      "contracts/mcp/jsonrpc.json",
+      "contracts/mcp/refusals.json",
+      "contracts/mcp/tool_calls.json",
+      "contracts/mcp/writes/sequence.json",
+      "contracts/mcp/writes/expected.json",
+      "contracts/README.md"
+    ],
+    "ac": ["AC-39", "AC-58", "AC-59", "AC-60", "AC-62"]
+  },
+  {
+    "id": "T13",
+    "title": "agent 骨架与页面读接口：cmd/agent（127.0.0.1:8794、IA_AGENT_ADDR、非回环拒绝、缺库行为同 portfolio）、internal/agent 的 model/repository（5 张表 + v3_runs 只读）、briefs/chats/calls/settings/options 的 GET handler 对 contracts/http 快照与空库行为通过，clients/agent，OWNERSHIP 与 README 登记",
+    "files": [
+      "backend/cmd/agent/main.go",
+      "backend/cmd/agent/main_test.go",
+      "backend/internal/agent/server.go",
+      "backend/internal/agent/model/model.go",
+      "backend/internal/agent/repository/",
+      "backend/internal/agent/handler/handler.go",
+      "backend/internal/agent/handler/briefs.go",
+      "backend/internal/agent/handler/chats.go",
+      "backend/internal/agent/handler/settings.go",
+      "backend/internal/agent/handler/read_test.go",
+      "backend/internal/agent/service/briefs.go",
+      "backend/internal/agent/service/settings.go",
+      "backend/internal/clients/agent/client.go",
+      "backend/internal/clients/agent/types.go",
+      "backend/internal/platform/config/config.go",
+      "backend/OWNERSHIP.md",
+      "backend/README.md"
+    ],
+    "ac": ["AC-37", "AC-38"]
+  },
+  {
+    "id": "T14",
+    "title": "agent 运行时：与 Python 互通的 pi.lock（同路径非阻塞 flock、holder 读内容、残留文件视为空闲）、Pi 子进程（argv、环境白名单、事件解析、超时取消、进程组收尸）、fake 运行时（脚本注入仅 build tag fakescript）、设置 options/check/build、写 .pi/mcp.json 与 0600 私有 env 文件；假 Pi 回放 pi_events 夹具与跨语言锁测试",
+    "files": [
+      "backend/internal/agent/runtime/runtime.go",
+      "backend/internal/agent/runtime/lock.go",
+      "backend/internal/agent/runtime/pi.go",
+      "backend/internal/agent/runtime/fake.go",
+      "backend/internal/agent/runtime/fake_script.go",
+      "backend/internal/agent/runtime/settings.go",
+      "backend/internal/agent/runtime/mcpconfig.go",
+      "backend/internal/agent/runtime/runtime_test.go",
+      "backend/internal/agent/runtime/lock_test.go",
+      "backend/internal/agent/runtime/pi_test.go",
+      "backend/internal/agent/runtime/testdata/fakepi/main.go",
+      "contracts/agent/pi_events_expected.json",
+      "scripts/contracts/export_mcp_cases.py"
+    ],
+    "ac": ["AC-47", "AC-48", "AC-49", "AC-50", "AC-51", "AC-52"]
+  },
+  {
+    "id": "T15",
+    "title": "对话轮次与写接口：POST /api/chats、PUT /api/settings（校验文字同 Python、同事务置只读）、POST messages SSE（前置检查顺序、拿锁后写用户行、首轮标题、助手行 status/usage/tool_refs）、cancel 与客户端断开、超时、SIGTERM 杀进程组；对 T12 快照通过，含并发发送无孤儿行与轮次中改设置的测试",
+    "files": [
+      "backend/internal/agent/service/chats.go",
+      "backend/internal/agent/service/chats_test.go",
+      "backend/internal/agent/service/settings.go",
+      "backend/internal/agent/handler/chats.go",
+      "backend/internal/agent/handler/settings.go",
+      "backend/internal/agent/handler/sse.go",
+      "backend/internal/agent/handler/chats_write_test.go",
+      "backend/internal/agent/handler/settings_write_test.go",
+      "backend/internal/agent/server.go",
+      "backend/cmd/agent/main.go",
+      "backend/cmd/agent/shutdown_test.go"
+    ],
+    "ac": ["AC-39", "AC-40", "AC-41", "AC-43", "AC-44", "AC-45", "AC-46", "AC-47"]
+  },
+  {
+    "id": "T16",
+    "title": "portfolio 工具接口：新建 platform/toolapi（Ctx/Request/Result、Call、Answer）；portfolio 开 POST /internal/tools/{name}，承载 get_plans、get_account、compute_plan_levels（SignalPlan）、7 个账本与计划写工具（Env 带 origin/agent_session）、save_holding_review、save_plan（单事务写计划、事件与信号 outcome，被拒按 _settle_refused 另起事务）；clients/portfolio.Tool；OWNERSHIP 登记 v3_holding_reviews、v3_signals.outcome 临时例外与 earnings_dates 直读",
+    "files": [
+      "backend/internal/platform/toolapi/toolapi.go",
+      "backend/internal/platform/toolapi/toolapi_test.go",
+      "backend/internal/portfolio/handler/tools.go",
+      "backend/internal/portfolio/service/tools.go",
+      "backend/internal/portfolio/service/signalplan.go",
+      "backend/internal/portfolio/service/toolwrites.go",
+      "backend/internal/portfolio/service/tools_test.go",
+      "backend/internal/portfolio/service/env.go",
+      "backend/internal/portfolio/service/trade.go",
+      "backend/internal/portfolio/service/ledgerwrite.go",
+      "backend/internal/portfolio/service/planwrite.go",
+      "backend/internal/portfolio/repository/holding_reviews.go",
+      "backend/internal/portfolio/repository/signals_outcome.go",
+      "backend/internal/portfolio/repository/earnings.go",
+      "backend/internal/portfolio/server.go",
+      "backend/internal/clients/portfolio/client.go",
+      "backend/internal/clients/portfolio/types.go",
+      "backend/OWNERSHIP.md"
+    ],
+    "ac": ["AC-58", "AC-59", "AC-61", "AC-63", "AC-65"]
+  },
+  {
+    "id": "T17",
+    "title": "research 读工具：research 开 POST /internal/tools/{name}，承载 14 个读工具（market、watchlist、checkup、signal_stats、coverage、price_bars、indicators、news、filings、earnings、fundamentals、positions、agenda、backtest_reference）与 ensure_data（经 clients/marketdata 采集），结果对 tests/fixtures/tool_results 等价；新增 read_news 直读并登记；clients/research.Tool",
+    "files": [
+      "backend/internal/research/tools/env.go",
+      "backend/internal/research/tools/registry.go",
+      "backend/internal/research/tools/reads.go",
+      "backend/internal/research/tools/ensure.go",
+      "backend/internal/research/tools/reads_test.go",
+      "backend/internal/research/handler/tools.go",
+      "backend/internal/research/repository/news.go",
+      "backend/internal/research/server.go",
+      "backend/cmd/research/main.go",
+      "backend/internal/clients/research/client.go",
+      "backend/internal/clients/research/types.go",
+      "backend/OWNERSHIP.md"
+    ],
+    "ac": ["AC-58", "AC-59"]
+  },
+  {
+    "id": "T18",
+    "title": "research 写工具：save_verdict（v3_verdicts、信号 outcome、veto 作废待入场计划）、watchlist_add、watchlist_remove（作废计划并删关注项）各在一个事务里写完，拒绝路径与 Python 一致，故障注入验证整体回滚，预览与重放不写；OWNERSHIP 登记 v3_verdicts 并补 research 写计划表临时例外的两种用途",
+    "files": [
+      "backend/internal/research/tools/writes.go",
+      "backend/internal/research/tools/writes_test.go",
+      "backend/internal/research/tools/registry.go",
+      "backend/internal/research/repository/verdicts.go",
+      "backend/internal/research/repository/plans_write.go",
+      "backend/OWNERSHIP.md"
+    ],
+    "ac": ["AC-59", "AC-61", "AC-65"]
+  },
+  {
+    "id": "T19",
+    "title": "MCP 工具面：internal/agent/mcp 的 32 个工具定义（与 tool_defs.json 逐字节相等）、参数检查顺序、路由到 portfolio/research/本地、v3_tool_calls 记录（call:N、call:0、pyjson 哈希、按 UTF-8 字节截断）、JSON-RPC、本地 get_concept 与 save_summary；agent mcp 子命令（参数、退出码、只读进程环境与 --env-file）；cmd/agent 集成测试覆盖 32 份结果、全部拒绝、归属服务不可达与只写自己 5 张表",
+    "files": [
+      "backend/internal/agent/mcp/defs.go",
+      "backend/internal/agent/mcp/dispatch.go",
+      "backend/internal/agent/mcp/record.go",
+      "backend/internal/agent/mcp/jsonrpc.go",
+      "backend/internal/agent/mcp/local.go",
+      "backend/internal/agent/mcp/knowledge.go",
+      "backend/internal/agent/mcp/mcp_test.go",
+      "backend/internal/agent/server.go",
+      "backend/cmd/agent/mcp.go",
+      "backend/cmd/agent/mcp_test.go",
+      "backend/cmd/agent/tools_test.go",
+      "backend/cmd/agent/main.go"
+    ],
+    "ac": ["AC-55", "AC-56", "AC-57", "AC-58", "AC-59", "AC-60", "AC-63", "AC-64"]
+  },
+  {
+    "id": "T20",
+    "title": "工具写入对照与原子性：按 contracts/mcp/writes 序列两种模式逐步对照信封与业务表；13 个写工具的预览不写、重放不重复写；save_verdict/save_plan/watchlist_remove 经 dispatcher 故障注入整体回滚、重做与 Python 相同；假 Pi 起 agent mcp 验证工具只落在 agent 显式连的库；OWNERSHIP 最终核对",
+    "files": [
+      "backend/cmd/agent/writes_test.go",
+      "backend/cmd/agent/samedb_test.go",
+      "backend/OWNERSHIP.md"
+    ],
+    "ac": ["AC-52", "AC-61", "AC-62", "AC-63", "AC-65"]
+  },
+  {
+    "id": "T21",
+    "title": "简报会话：移植 daily/session.py（议程经 research get_agenda、逐次尝试 brief-{session}-{n}、总预算、指数退避 0.5s 起封顶 30s、运行时起不来即停、失败不覆盖已存结论、全程持 brief 锁），暴露 POST /internal/brief/run 与 agent brief run --session（一行 JSON、退出码 0/1/2）",
+    "files": [
+      "backend/internal/agent/service/brief_session.go",
+      "backend/internal/agent/service/brief_session_test.go",
+      "backend/internal/agent/handler/internal.go",
+      "backend/internal/agent/server.go",
+      "backend/cmd/agent/brief.go",
+      "backend/cmd/agent/brief_test.go",
+      "backend/internal/clients/agent/client.go"
+    ],
+    "ac": ["AC-53", "AC-54"]
+  },
+  {
+    "id": "T22",
+    "title": "网关与 dev.sh：路由表新增 TargetAgent（IA_AGENT_ADDR），简报/对话/设置 13 条精确规则指向 agent，除 /api/ 兜底外无规则指 Python，SSE 逐帧转发与 agent 不可达 502 的测试；dev.sh 起含 agent 的全部服务并自检；README 列出仍落到兜底的情形",
+    "files": [
+      "backend/internal/gateway/routes.go",
+      "backend/internal/gateway/routes_test.go",
+      "backend/internal/gateway/gateway.go",
+      "backend/internal/gateway/gateway_test.go",
+      "backend/cmd/gateway/main.go",
+      "backend/scripts/dev.sh",
+      "backend/scripts/devscript_test.go",
+      "backend/README.md"
+    ],
+    "ac": ["AC-42", "AC-43", "AC-72", "AC-77"]
+  },
+  {
+    "id": "T23",
+    "title": "前端对话数据层：chats 的查询与新建、经 sse.ts 的流式发送、取消、App 级 ChatStoreProvider 让切页后进行中的回答仍在、409/no_run 的中文提示映射、写工具成功后按工具名失效相关页面查询",
+    "files": [
+      "frontend/src/api/types.ts",
+      "frontend/src/api/queries.ts",
+      "frontend/src/api/mutations.ts",
+      "frontend/src/api/client.ts",
+      "frontend/src/features/chat/store.ts",
+      "frontend/src/features/chat/useChatTurn.ts",
+      "frontend/src/features/chat/invalidations.ts",
+      "frontend/src/features/chat/store.test.ts",
+      "frontend/src/App.tsx"
+    ],
+    "ac": ["AC-43", "AC-69", "AC-70", "AC-71"]
+  },
+  {
+    "id": "T24",
+    "title": "前端对话面板组件：三种新开入口与未选运行时提示、五个快捷提问、流式文字、call:N 定位高亮、工具卡六种状态与写工具标记及展开、可视区才请求历史结果、取消与结果未确认、409 保留输入与上下文标签、只读对话，按 design-system 写并通过设计守护",
+    "files": [
+      "frontend/src/features/chat/ChatPanel.tsx",
+      "frontend/src/features/chat/ChatComposer.tsx",
+      "frontend/src/features/chat/QuickPrompts.tsx",
+      "frontend/src/features/chat/ContextChips.tsx",
+      "frontend/src/features/chat/ChatEmpty.tsx",
+      "frontend/src/features/chat/ToolCard.tsx",
+      "frontend/src/features/chat/ChatPage.tsx",
+      "frontend/src/features/chat/ChatTurns.tsx",
+      "frontend/src/features/chat/ToolCalls.tsx",
+      "frontend/src/features/chat/CallFrame.tsx",
+      "frontend/src/features/chat/ResultCards.tsx",
+      "frontend/src/features/chat/labels.ts",
+      "frontend/src/features/chat/context.ts",
+      "frontend/src/features/chat/chat.test.tsx",
+      "frontend/src/routes/UiGallery.tsx"
+    ],
+    "ac": ["AC-66", "AC-67", "AC-68", "AC-69", "AC-70", "AC-72"]
+  },
+  {
+    "id": "T25",
+    "title": "前端壳层接入：左栏新开对话、Cmd/Ctrl+K、仪表与行情侧栏「带进对话」、页面写操作后对话内反馈、设置保存经 /api/settings 到 agent；frontend/README 更新现状与和 web/ 的差异",
+    "files": [
+      "frontend/src/shell/LeftRail.tsx",
+      "frontend/src/shell/ChatList.tsx",
+      "frontend/src/shell/Shell.tsx",
+      "frontend/src/shell/DashboardPane.tsx",
+      "frontend/src/shell/MarketPane.tsx",
+      "frontend/src/shell/TopBar.tsx",
+      "frontend/src/shell/shell.test.tsx",
+      "frontend/src/shell/panes.test.tsx",
+      "frontend/src/features/writes/",
+      "frontend/README.md"
+    ],
+    "ac": ["AC-66", "AC-71", "AC-72"]
+  },
+  {
+    "id": "T26",
+    "title": "端到端与页面对照：scripts/contracts/agent_parity.py chat|brief 一条命令建两个 p4_ 库、Python 8798（注入 fake 脚本）与 Go 8790（fakescript 构建）双跑「新建→发消息→流式→工具落库→取消」与「手动简报会话」，比对 SSE 与落库行、有差异非零退出；page-parity.mjs 加对话面板；结果写 agent-parity.md 与 chat-page-parity.md",
+    "files": [
+      "scripts/contracts/agent_parity.py",
+      "scripts/contracts/test_agent_parity.py",
+      "frontend/scripts/page-parity.mjs",
+      "docs/team/20261208-2258-go-react-4/agent-parity.md",
+      "docs/team/20261208-2258-go-react-4/chat-page-parity.md"
+    ],
+    "ac": ["AC-73", "AC-74", "AC-75"]
+  },
+  {
+    "id": "T27",
+    "title": "真实 Pi 冒烟脚本（只交付不执行，非本机 55433 拒绝、工具面与服务连同一库）与文档：新增 docs/operations/go-agent.md（运行、锁与运行时目录、Pi 目录、agent mcp、简报命令、第 5 期切换要改的地方），更新 backend/README、OWNERSHIP、frontend/README、contracts/README、getting-started、roadmap 第 12 步",
+    "files": [
+      "backend/scripts/pi-smoke.sh",
+      "backend/scripts/devscript_test.go",
+      "docs/operations/go-agent.md",
+      "backend/README.md",
+      "backend/OWNERSHIP.md",
+      "frontend/README.md",
+      "contracts/README.md",
+      "docs/getting-started.md",
+      "docs/roadmap.md"
+    ],
+    "ac": ["AC-76", "AC-78"]
+  },
+  {
+    "id": "T28",
+    "title": "收尾验证：设一次性库与 IA_TEST_PYTHON 跑 go vet 与 go test ./...（含 fakescript 标签，SKIP 为 0）、npm test 与 build、pytest scripts/contracts、Python 两套全量对比 T1 基线；重跑去重检索；核对未改 Python/tests/web/migrations、运行目录只有文档、p4_* 库已删；全量 code review 并写 final-verification.md",
+    "files": [
+      "docs/team/20261208-2258-go-react-4/final-verification.md",
+      "docs/team/20261208-2258-go-react-4/dedup-notes.md"
+    ],
+    "ac": ["AC-2", "AC-79", "AC-80", "AC-81"]
+  }
+]

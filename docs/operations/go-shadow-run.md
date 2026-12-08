@@ -35,7 +35,7 @@ cd backend && go build -o ../.local/ia ./cmd/ia && cd ..
 | `--with-backtest` | 另外两边各跑一次 `backtest-run`，比汇总与逐笔 |
 | `--self-check` | 比对前人为把 Go 一侧的一个字段改掉（优先改一条信号的收盘价），确认工具报得出来；此时退出码是 1 |
 | `--keep` | 保留 `p3_shadow_py`、`p3_shadow_go` 供查看（查完要自己删，下一次运行遇到同名库会拒绝） |
-| `--server` | 一次性库服务器，默认 `postgresql://test@127.0.0.1:55433/workbench_test_p3` |
+| `--server` | 一次性库服务器，默认 `postgresql://test@127.0.0.1:55433/workbench_test_p3`。库名只接受 `workbench_test_p<期号>` 或 `p<期号>_*`，命令自建的库沿用这个期号（默认值对应 `p3_*`） |
 | `--out` | 报告目录，默认 `.local/shadow`；每次运行建一个新子目录 |
 
 退出码：`0` 零差异；`1` 有差异；`2` 跑不起来（参数或地址不对、还原失败、某一侧出错、自检没报出改动）。

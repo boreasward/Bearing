@@ -1,0 +1,6 @@
+{
+ "case": "parse.span_holds_a_paragraph",
+ "input": "<html><body><div><span>a<p>b</p>c</span>d</div></body></html>",
+ "output": [["/html", "abcd"], ["/html/body", "abcd"], ["/html/body/div", "abcd"], ["/html/body/div/span", "abc"], ["/html/body/div/span/p", "b"]],
+ "source": "investment_assistant.data.sec.extraction (lxml.html.fromstring with an HTMLParser)"
+}

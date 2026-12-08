@@ -1,0 +1,1 @@
+{"case": "brief.split.only_title", "input": "# 简报 · 2026-11-04", "output": {"footer": null, "lead": null, "sections": []}, "source": "investment_assistant.facts.brief.split_brief"}

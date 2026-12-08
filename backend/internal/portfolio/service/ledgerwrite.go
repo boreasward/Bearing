@@ -6,12 +6,15 @@ package service
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"gorm.io/gorm"
 
 	"github.com/boreasward/Bearing/backend/internal/domain/account"
 	"github.com/boreasward/Bearing/backend/internal/domain/basis"
+	"github.com/boreasward/Bearing/backend/internal/domain/calendar"
 	"github.com/boreasward/Bearing/backend/internal/domain/plan"
+	"github.com/boreasward/Bearing/backend/internal/domain/pyjson"
 	"github.com/boreasward/Bearing/backend/internal/platform/pyapi"
 	"github.com/boreasward/Bearing/backend/internal/portfolio/model"
 	"github.com/boreasward/Bearing/backend/internal/portfolio/repository"
@@ -165,9 +168,14 @@ func VoidRecord(db *gorm.DB, env Env, body pyapi.Object) (any, error) {
 		return preview("将作废" + kindText + "记录 " + target.String() + why + "。确认后写入。")
 	}
 	return write(db, func(tx *gorm.DB) (any, error) {
-		replayed, err := repository.VoidByRequest(tx, requestID)
-		if err != nil {
-			return nil, err
+		// Python compares request ids in memory. No stored one holds a NUL or a lone surrogate, so such an id is not
+		// asked of the database, which would refuse the question itself
+		var replayed *model.Void
+		if !strings.ContainsRune(requestID, 0) && pyjson.Encodable(requestID) == nil {
+			var err error
+			if replayed, err = repository.VoidByRequest(tx, requestID); err != nil {
+				return nil, err
+			}
 		}
 		if replayed != nil {
 			out := Voided{Void: *replayed, Replay: true}
@@ -278,7 +286,7 @@ func voidTrade(tx *gorm.DB, env Env, targetID int64, requestID, reason string) (
 func closeOutcome(row model.Plan, closed []account.Closed, trades []account.Trade, env Env) (plan.Outcome, string, error) {
 	var sinceStop *int // trading days from the day after the stop was hit to the session
 	if row.StopHitSession != nil {
-		days := len(plan.TradingDaysBetween(row.StopHitSession.Time().AddDate(0, 0, 1), env.Session.Time()))
+		days := len(calendar.TradingDaysBetween(row.StopHitSession.Time().AddDate(0, 0, 1), env.Session.Time()))
 		sinceStop = &days
 	}
 	out := plan.CloseOutcome(DomainPlan(row), closed, trades, sinceStop)

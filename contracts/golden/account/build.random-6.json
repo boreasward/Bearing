@@ -1,0 +1,27 @@
+{
+ "case": "build.random-6",
+ "fictional_account": true,
+ "input": {
+  "splits": [],
+  "trades": [
+   {"executed_at": "2026-10-12T12:30:00+00:00", "fee": "0.000000", "id": "4", "price": "327.243784", "quantity": "121", "side": "buy", "ticker": "NVDA", "voided_at": "2026-11-10T15:00:00+00:00"},
+   {"executed_at": "2026-10-05T19:15:00+00:00", "fee": "6.717673", "id": "1", "price": "330.12", "quantity": "118", "side": "buy", "ticker": "NVDA", "voided_at": null},
+   {"executed_at": "2026-10-16T22:35:00+00:00", "fee": "15.504719", "id": "6", "price": "342.90", "quantity": "62", "side": "buy", "ticker": "NVDA", "voided_at": null},
+   {"executed_at": "2026-10-09T22:40:00+00:00", "fee": "16.329741", "id": "2", "price": "478.016299", "quantity": "114", "side": "buy", "ticker": "NVDA", "voided_at": null},
+   {"executed_at": "2026-10-12T05:49:00+00:00", "fee": "0.062889", "id": "3", "price": "344.78", "quantity": "129", "side": "buy", "ticker": "NVDA", "voided_at": null},
+   {"executed_at": "2026-10-15T14:16:00+00:00", "fee": "0", "id": "5", "price": "373.591403", "quantity": "217", "side": "buy", "ticker": "NVDA", "voided_at": null}
+  ]
+ },
+ "output": {
+  "closed": [],
+  "open": [
+   {"buy_trade_id": "1", "cost_per_share": "330.1769294322033898305084746", "opened_at": "2026-10-05T19:15:00+00:00", "quantity": "118"},
+   {"buy_trade_id": "2", "cost_per_share": "478.1595423421052631578947368", "opened_at": "2026-10-09T22:40:00+00:00", "quantity": "114"},
+   {"buy_trade_id": "3", "cost_per_share": "344.7804875116279069767441860", "opened_at": "2026-10-12T05:49:00+00:00", "quantity": "129"},
+   {"buy_trade_id": "5", "cost_per_share": "373.591403", "opened_at": "2026-10-15T14:16:00+00:00", "quantity": "217"},
+   {"buy_trade_id": "6", "cost_per_share": "343.1500761129032258064516129", "opened_at": "2026-10-16T22:35:00+00:00", "quantity": "62"}
+  ],
+  "position": {"avg_cost": "375.4568555609375000000000", "opened_at": "2026-10-05T19:15:00+00:00", "quantity": "640"}
+ },
+ "source": "investment_assistant.execution.positions.build"
+}

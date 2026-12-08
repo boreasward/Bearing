@@ -58,7 +58,7 @@ func ReadStoredBars(transaction func(context.Context, func(*gorm.DB) error) erro
 
 // history is fetch_history + normalize_history: no bars at all is the final "empty".
 func history(ctx context.Context, source BarSource, ticker string, start, end time.Time) (BarRows, error) {
-	rows, err := withDeadline(func() (BarRows, error) {
+	rows, err := withDeadline(ctx, func() (BarRows, error) {
 		found, skipped, err := source.DailyBars(ctx, ticker, start, end)
 		out := BarRows{Skipped: skipped}
 		for _, bar := range found {

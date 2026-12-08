@@ -29,7 +29,7 @@ func params(t *testing.T, raw json.RawMessage) signals.Params {
 }
 
 func TestGoldenSignalsOn(t *testing.T) {
-	for _, c := range golden.Prefixed(t, golden.Load(t, module), "signals.on.") {
+	for _, c := range golden.Cases(t, "signals", "signals.on.") {
 		var in struct {
 			Bars        []indicators.Bar
 			Overrides   json.RawMessage
@@ -49,7 +49,7 @@ func TestGoldenSignalsOn(t *testing.T) {
 }
 
 func TestGoldenEverySession(t *testing.T) {
-	for _, c := range golden.Prefixed(t, golden.Load(t, module), "signals.every_session.") {
+	for _, c := range golden.Cases(t, "signals", "signals.every_session.") {
 		var in struct {
 			Bars  []indicators.Bar
 			First int
@@ -73,7 +73,7 @@ func TestGoldenEverySession(t *testing.T) {
 }
 
 func TestGoldenConstants(t *testing.T) {
-	c := golden.Named(t, golden.Load(t, module), "signals.constants")
+	c := golden.One(t, "signals", "signals.constants")
 	c.Check(t, map[string]any{"params": signals.Default(), "buy": signals.BuyKinds, "hold": signals.HoldKinds,
 		"text": signals.Text})
 }
@@ -96,7 +96,7 @@ func TestOverridesAreChecked(t *testing.T) {
 }
 
 func TestKindsLimit(t *testing.T) {
-	c := golden.Named(t, golden.Load(t, module), "signals.on.range_breakout")
+	c := golden.One(t, "signals", "signals.on.range_breakout")
 	var in struct{ Bars []indicators.Bar }
 	c.Decode(t, &in)
 	series := signals.NewSeries(in.Bars, signals.Default())

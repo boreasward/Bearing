@@ -1,0 +1,57 @@
+{
+ "case": "plan_record.rec-10",
+ "fictional_account": true,
+ "input": {
+  "bars": [
+   {"close": "104.100163", "high": "108.121680", "low": "101.932832", "open": "103.800269", "price_date": "2026-10-02"},
+   {"close": "108.411725", "high": "109.557092", "low": "103.250924", "open": "107.313567", "price_date": "2026-10-01"}
+  ],
+  "candidate": null,
+  "context": {},
+  "events": [{"event": "deviation", "reason": "买入 30 股，多于计划的 10 股", "session": "2026-10-12"}, {"event": "sell_instruction", "reason": "收盘跌破 50 日线", "session": "2026-10-15"}],
+  "industry": "软件",
+  "plan": {
+   "end_reason": null,
+   "ended_session": "2026-10-09",
+   "entry_high": "104.000000",
+   "entry_low": "96.000000",
+   "id": 10,
+   "initial_stop": "95.000000",
+   "kind": "planned",
+   "outcome": {"entry_in_zone": false, "exit_reason": "trend_broken", "r_multiple": null, "r_text": null, "realized_pct": "0.01", "realized_pnl": "12.500000", "stop_delay_sessions": 0},
+   "research_id": null,
+   "session": "2026-10-02",
+   "shares": 0,
+   "signal_kinds": null,
+   "status": "closed",
+   "stop": "94.000000",
+   "target1": "109.000000",
+   "target2": "112.000000",
+   "target3": null,
+   "ticker": "MSFT",
+   "valid_from": "2026-10-05",
+   "valid_until": "2026-10-09"
+  },
+  "trades": []
+ },
+ "output": {
+  "actual": {"first_buy": null, "last_sell": null, "quantity": "0"},
+  "end_reason": null,
+  "ended_session": "2026-10-09",
+  "followed": false,
+  "groups": {"industry": null, "signal_kinds": []},
+  "hypothetical": null,
+  "kind": "planned",
+  "origin_kind": "rule",
+  "outcome": {"entry_in_zone": false, "exit_reason": "trend_broken", "r_multiple": null, "r_text": null, "realized_pct": "0.01", "realized_pnl": "12.500000", "stop_delay_sessions": 0},
+  "plan_id": 10,
+  "planned": {"entry_high": "104.000000", "entry_low": "96.000000", "initial_stop": "95.000000", "shares": 0, "target1": "109.000000", "target2": "112.000000", "target3": null, "valid_from": "2026-10-05", "valid_until": "2026-10-09"},
+  "r_multiple": null,
+  "r_text": null,
+  "session": "2026-10-02",
+  "status": "closed",
+  "tags": [{"code": "over_bought", "sessions": null, "text": "多买"}],
+  "ticker": "MSFT"
+ },
+ "source": "investment_assistant.execution.retrospect.plan_record"
+}

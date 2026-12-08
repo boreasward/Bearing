@@ -1,0 +1,6 @@
+{
+ "case": "parse.div_end_tag_inside_a_cell",
+ "input": "<html><body><div><table><tr><td>a</div>b</td></tr></table>c</div></body></html>",
+ "output": [["/html", "abc"], ["/html/body", "abc"], ["/html/body/div", "abc"], ["/html/body/div/table", "ab"], ["/html/body/div/table/tr", "ab"], ["/html/body/div/table/tr/td", "ab"]],
+ "source": "investment_assistant.data.sec.extraction (lxml.html.fromstring with an HTMLParser)"
+}

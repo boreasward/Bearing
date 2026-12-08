@@ -1,0 +1,1 @@
+{"case": "normalize_ticker.plain", "input": " nvda ", "output": "NVDA", "source": "investment_assistant.toolsurface.validation.normalize_ticker (str.strip().upper())"}

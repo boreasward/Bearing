@@ -1,14 +1,13 @@
-"""Export the golden files of the Go domain packages from the Python functions that are live today.
+"""Export the golden files of the Go packages from the Python functions that are live today.
 
-    .venv/bin/python -m scripts.contracts.export_golden [--module <go package>]
+    .venv/bin/python -m scripts.contracts.export_golden [--module <directory>]
 
-Without ``--module`` both sides are exported: the analysis packages below, and the execution packages
-(``account``, ``basis``, ``plan``, ``retrospect``, ``targets``) through ``export_golden_execution``, which keeps the
-one-file-per-function layout of phases 1+2 until the two layouts are unified.
-
-Each ``golden_cases/<package>.py`` returns ``[{"source", "case", "input", "output"}]``; a case becomes
-``contracts/golden/<package>/<case>.json``. Decimals are written as strings (compared verbatim in Go), floats as JSON
-numbers (compared to a relative 1e-9). Pure functions only: no database, no network, no account data.
+Every module of ``golden_cases/`` (names starting with ``_`` are helpers) is a directory of ``contracts/golden``. Its
+``cases()`` returns ``[{"source", "case", "input", "output"}]``; a case Python refuses has ``"error"`` instead of
+``"output"``, one with made-up account data says ``"fictional_account": true``, and ``"directory"`` puts it somewhere
+below the module's own (``adapters/<family>``). A case becomes ``<directory>/<case>.json``. Decimals are written as
+strings (compared verbatim in Go), floats as JSON numbers (compared to a relative 1e-9). Pure functions only: no
+database, no network, no real account data.
 
 Cases named after a key of ``tests/fixtures/numbers_snapshot.json`` are also compared with the frozen value; a
 difference is listed on standard output (the snapshot is not changed).
@@ -27,13 +26,11 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-from scripts.contracts import export_golden_execution, golden_cases
+from scripts.contracts import golden_cases
 from scripts.contracts.common import CONTRACTS, ROOT
 
 GOLDEN = CONTRACTS / 'golden'
 SNAPSHOT = ROOT / 'tests' / 'fixtures' / 'numbers_snapshot.json'
-# the execution packages, exported by export_golden_execution in their own layout
-EXECUTION = frozenset(('account', 'basis', 'plan', 'retrospect', 'targets'))
 WIDTH = 220  # an object or list that fits in this many characters stays on one line
 
 
@@ -74,13 +71,13 @@ def dumps(value: Any) -> str:
 
 
 def modules() -> list[str]:
-    return sorted(m.name for m in pkgutil.iter_modules(golden_cases.__path__))
+    return sorted(m.name for m in pkgutil.iter_modules(golden_cases.__path__) if not m.name.startswith('_'))
 
 
 def cases(module: str) -> list[dict[str, Any]]:
     produced = importlib.import_module(f'scripts.contracts.golden_cases.{module}').cases()
-    names = [case['case'] for case in produced]
-    if len(names) != len(set(names)):
+    names = [(case.get('directory', module), case['case']) for case in produced]
+    if len(names) != len({(directory, name.lower()) for directory, name in names}):
         raise SystemExit(f'{module}: duplicate case names')
     return [normalize(case) for case in produced]
 
@@ -93,31 +90,28 @@ def export(target: Path = GOLDEN, only: list[str] | None = None) -> list[str]:
     frozen = json.loads(SNAPSHOT.read_text(encoding='utf-8'))
     differences = []
     for module in only or modules():
-        directory = target / module
-        directory.mkdir(parents=True, exist_ok=True)
         written = set()
         for case in cases(module):
-            name = f"{case['case']}.json"
-            (directory / name).write_text(dumps(case), encoding='utf-8')
-            written.add(name)
-            if case['case'] in frozen and frozen[case['case']] != case['output']:
+            path = target / case.pop('directory', module) / f"{case['case']}.json"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(dumps(case), encoding='utf-8')
+            written.add(path)
+            if case['case'] in frozen and frozen[case['case']] != case.get('output'):
                 differences.append(case['case'])
-        for stale in directory.glob('*.json'):  # a renamed or removed case leaves no file behind
-            if stale.name not in written:
+        for stale in (target / module).rglob('*.json'):  # a renamed or removed case leaves no file behind
+            if stale not in written:
                 stale.unlink()
     return differences
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description='Export the golden files of the Go analysis packages.')
-    parser.add_argument('--module', action='append', choices=modules(), help='only this Go package (repeatable)')
+    parser = argparse.ArgumentParser(description='Export the golden files of the Go packages.')
+    parser.add_argument('--module', action='append', choices=modules(), help='only this directory (repeatable)')
     args = parser.parse_args(argv)
     differences = export(only=args.module)
-    if not args.module:
-        export_golden_execution.main(['--output', str(GOLDEN)])
     for key in differences:
         print(f'differs from numbers_snapshot.json: {key}')
-    print(f'exported {", ".join(args.module or modules() + sorted(EXECUTION))}; {len(differences)} differences from the snapshot')
+    print(f'exported {", ".join(args.module or modules())}; {len(differences)} differences from the snapshot')
     return 0
 
 

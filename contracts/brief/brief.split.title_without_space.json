@@ -1,0 +1,1 @@
+{"case": "brief.split.title_without_space", "input": "#简报\n正文", "output": {"footer": null, "lead": "#简报\n正文", "sections": []}, "source": "investment_assistant.facts.brief.split_brief"}

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/boreasward/Bearing/backend/internal/domain/indicators"
+	"github.com/boreasward/Bearing/backend/internal/domain/signals"
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
 	"github.com/boreasward/Bearing/backend/internal/platform/db/dbtest"
 	"github.com/boreasward/Bearing/backend/internal/platform/golden"
@@ -80,7 +82,7 @@ func sameJSON(t *testing.T, label string, want, got json.RawMessage) {
 }
 
 func TestBriefViewMatchesPython(t *testing.T) {
-	for _, c := range golden.Prefixed(t, golden.LoadContract(t, "scenarios"), "view.") {
+	for _, c := range golden.ContractCases(t, "scenarios", "view.") {
 		t.Run(c.Name, func(t *testing.T) {
 			var in struct {
 				Calls []viewCall `json:"calls"`
@@ -147,5 +149,52 @@ func TestHoldingsViewMarksABrokenLedger(t *testing.T) {
 	}
 	if _, err := facts.BriefView(conn, asOf, facts.RunFacts{}); err == nil {
 		t.Error("a ledger that does not add up has no account view")
+	}
+}
+
+// A stored plan may carry something that is not a signal kind: it is left out and the draft is still written.
+func TestPendingPlanSignalKindsKeepsStrings(t *testing.T) {
+	c := golden.ContractOne(t, "scenarios", "view.view_holds_pending_plans_and_account")
+	var in struct {
+		Calls []viewCall `json:"calls"`
+	}
+	c.Decode(t, &in)
+	call := in.Calls[0]
+	conn := emptySchema(t)
+	dbtest.LoadRows(t, conn, call.Tables)
+	changed := conn.Exec(`UPDATE v3_plans SET signal_kinds = '["pullback_end", 3, null, {"a": 1}]' WHERE status = 'pending'`)
+	if changed.Error != nil || changed.RowsAffected == 0 {
+		t.Fatalf("%d %v", changed.RowsAffected, changed.Error)
+	}
+	view, err := facts.BriefView(conn, facts.AsOf{Session: call.Session.T(), Cutoff: call.Cutoff,
+		Config: configOf(t, call.Config)}, call.Run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(view.PendingPlans) == 0 || !slices.Equal(view.PendingPlans[0].SignalKinds, []string{signals.NameOf("pullback_end")}) {
+		t.Fatalf("%+v", view.PendingPlans)
+	}
+	if !strings.Contains(brief.Render(view, false), signals.NameOf("pullback_end")) {
+		t.Error("the draft is without the signal")
+	}
+}
+
+// One holding can be unchecked for two reasons on one pass, and both stay (facts/review.py).
+func TestReviewUncheckedKeepsDuplicates(t *testing.T) {
+	c := golden.ContractOne(t, "scenarios", "review.unchecked_keeps_one_entry_per_reason")
+	var in struct {
+		Calls []struct {
+			Session indicators.Date     `json:"session"`
+			Cutoff  time.Time           `json:"cutoff"`
+			Tables  map[string][]string `json:"tables"`
+		} `json:"calls"`
+	}
+	c.Decode(t, &in)
+	conn := emptySchema(t)
+	dbtest.LoadRows(t, conn, in.Calls[0].Tables)
+	result, err := facts.ReviewPlans(conn, facts.AsOf{Session: in.Calls[0].Session.T(), Cutoff: in.Calls[0].Cutoff,
+		Config: defaultConfig(t)})
+	if err != nil || !slices.Equal(result.Unchecked, []string{"AAA", "AAA"}) {
+		t.Errorf("%v %v", result.Unchecked, err)
 	}
 }

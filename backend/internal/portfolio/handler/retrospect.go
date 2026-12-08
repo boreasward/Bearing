@@ -8,7 +8,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/boreasward/Bearing/backend/internal/domain/basis"
-	"github.com/boreasward/Bearing/backend/internal/domain/plan"
+	"github.com/boreasward/Bearing/backend/internal/domain/calendar"
 	"github.com/boreasward/Bearing/backend/internal/platform/pyapi"
 	"github.com/boreasward/Bearing/backend/internal/portfolio/service"
 )
@@ -39,7 +39,7 @@ func (h *Handler) Retrospect(c *gin.Context) {
 	env, err := h.env(c)
 	var refused *pyapi.Error
 	if errors.As(err, &refused) && refused.Code == "no_run" {
-		env, err = h.Clock.NewEnv(basis.DateOf(plan.LastCompletedTradingDay(h.Clock.Now())))
+		env, err = h.Clock.NewEnv(basis.DateOf(calendar.LastCompletedTradingDay(h.Clock.Now())))
 	}
 	if err != nil {
 		answer(c, nil, err)

@@ -1,0 +1,31 @@
+{
+ "case": "signal_levels.random-34",
+ "fictional_account": true,
+ "input": {
+  "atr": "26.517030",
+  "close": "787.585218",
+  "level_text": {"gap_top": "缺口上沿", "ma20": "20 日线", "swing_high": "波段高点"},
+  "levels": [
+   {"kind": "ma20", "price": "930.00"},
+   {"kind": "ma200", "price": "818.2686"},
+   {"kind": "swing_high", "price": "741.678021"},
+   {"kind": "swing_high", "price": "783.7911"},
+   {"kind": "ma20", "price": "845.2944"},
+   {"kind": "swing_high", "price": "781.7518"}
+  ],
+  "signal_stop": "751.6224"
+ },
+ "output": {
+  "entry_high": "800.84",
+  "entry_low": "774.33",
+  "near_resistance": "818.27",
+  "risk": "35.97",
+  "stop": "751.62",
+  "target1": "845.29",
+  "target2": "930.00",
+  "target3": "967.44",
+  "target_sources": ["20 日线", "20 日线", "风险的 5 倍"],
+  "warnings": []
+ },
+ "source": "investment_assistant.execution.targets.signal_levels"
+}

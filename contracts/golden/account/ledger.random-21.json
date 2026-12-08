@@ -1,0 +1,62 @@
+{
+ "case": "ledger.random-21",
+ "fictional_account": true,
+ "input": {
+  "cash_flows": [{"amount": "47862.128248", "effective_at": "2026-10-02T15:00:00+00:00", "id": 1, "kind": "opening", "note": "", "voided_at": null}],
+  "closes": {"AAPL": "580.299266", "MSFT": "500.247531", "NVDA": "60.506607"},
+  "splits": {"AMD": [{"day": "2026-10-03", "factor": "0.500000"}], "MSFT": [{"day": "2026-10-20", "factor": "3.000000"}]},
+  "trades": [
+   {"executed_at": "2026-10-16T04:35:00+00:00", "fee": "0.000000", "id": "15", "price": "166.75", "quantity": "124.891914", "side": "sell", "ticker": "AMD", "voided_at": null},
+   {"executed_at": "2026-10-04T00:15:00+00:00", "fee": "0.000000", "id": "10", "price": "426.66", "quantity": "21", "side": "buy", "ticker": "AMD", "voided_at": null},
+   {"executed_at": "2026-10-11T04:13:00+00:00", "fee": "0", "id": "18", "price": "589.73", "quantity": "143.000000", "side": "sell", "ticker": "NVDA", "voided_at": null},
+   {"executed_at": "2026-11-01T05:37:00+00:00", "fee": "1.649567", "id": "8", "price": "199.67", "quantity": "116.145710", "side": "sell", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-04T23:39:00+00:00", "fee": "0", "id": "16", "price": "431.31", "quantity": "237", "side": "buy", "ticker": "NVDA", "voided_at": null},
+   {"executed_at": "2026-10-12T04:02:00+00:00", "fee": "0.000000", "id": "3", "price": "263.233822", "quantity": "16.000000", "side": "sell", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-09T09:43:00+00:00", "fee": "0.000000", "id": "11", "price": "430.246711", "quantity": "153.304358", "side": "buy", "ticker": "AMD", "voided_at": null},
+   {"executed_at": "2026-10-15T00:51:00+00:00", "fee": "0", "id": "14", "price": "452.771232", "quantity": "148", "side": "buy", "ticker": "AMD", "voided_at": null},
+   {"executed_at": "2026-10-25T14:03:00+00:00", "fee": "0", "id": "6", "price": "549.46", "quantity": "7.145710", "side": "buy", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-12T10:52:00+00:00", "fee": "0", "id": "12", "price": "32.083054", "quantity": "70.601453", "side": "sell", "ticker": "AMD", "voided_at": null},
+   {"executed_at": "2026-10-21T13:10:00+00:00", "fee": "0.000000", "id": "5", "price": "243.84", "quantity": "77", "side": "buy", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-06T21:08:00+00:00", "fee": "12.974747", "id": "1", "price": "357.714074", "quantity": "91.017501", "side": "buy", "ticker": "MSFT", "voided_at": null},
+   {"executed_at": "2026-10-20T15:34:00+00:00", "fee": "0.000000", "id": "20", "price": "382.716462", "quantity": "229.279709", "side": "buy", "ticker": "NVDA", "voided_at": null},
+   {"executed_at": "2026-10-09T01:22:00+00:00", "fee": "0.000000", "id": "17", "price": "82.72", "quantity": "192", "side": "buy", "ticker": "NVDA", "voided_at": null},
+   {"executed_at": "2026-10-12T15:18:00+00:00", "fee": "0", "id": "13", "price": "264.243819", "quantity": "85.472836", "side": "buy", "ticker": "AMD", "voided_at": null},
+   {"executed_at": "2026-10-27T22:12:00+00:00", "fee": "12.930404", "id": "7", "price": "157.299595", "quantity": "267", "side": "buy", "ticker": "AAPL", "voided_at": "2026-11-10T15:00:00+00:00"},
+   {"executed_at": "2026-10-01T16:17:00+00:00", "fee": "2.688464", "id": "9", "price": "448.620842", "quantity": "75", "side": "buy", "ticker": "AMD", "voided_at": null},
+   {"executed_at": "2026-10-16T04:03:00+00:00", "fee": "1.072876", "id": "4", "price": "157.931339", "quantity": "290", "side": "buy", "ticker": "AAPL", "voided_at": "2026-11-10T15:00:00+00:00"},
+   {"executed_at": "2026-10-06T23:11:00+00:00", "fee": "0.000000", "id": "2", "price": "75.79", "quantity": "48", "side": "buy", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-15T06:22:00+00:00", "fee": "0.000000", "id": "19", "price": "115.729164", "quantity": "230", "side": "buy", "ticker": "NVDA", "voided_at": "2026-11-10T15:00:00+00:00"}
+  ]
+ },
+ "output": {
+  "cash": "-246592.032804068392",
+  "cash_negative": true,
+  "equity": "-78820.365497410936000000",
+  "market_value": "167771.667306657456000000",
+  "notes": ["现金为负，可能漏记入金"],
+  "opening": {"amount": "47862.128248", "effective_at": "2026-10-02T15:00:00+00:00", "id": 1, "kind": "opening", "note": "", "voided_at": null},
+  "positions": [
+   {"avg_cost": "386.7886977818675386056920331", "last_close": null, "market_value": null, "quantity": "249.783827", "ticker": "AMD", "unrealized_pct": null, "unrealized_pnl": null},
+   {
+    "avg_cost": "119.2855420739691003674850034",
+    "last_close": "500.247531",
+    "market_value": "136593.840459120093000000",
+    "quantity": "273.052503000000",
+    "ticker": "MSFT",
+    "unrealized_pct": "3.193697931051828031490296860",
+    "unrealized_pnl": "104022.6246241110190000000000"
+   },
+   {
+    "avg_cost": "279.7985182002762658756275613",
+    "last_close": "60.506607",
+    "market_value": "31177.826847537363",
+    "quantity": "515.279709",
+    "ticker": "NVDA",
+    "unrealized_pct": "-0.7837493658322731698827251419",
+    "unrealized_pnl": "-112996.6721893321950000000000"
+   }
+  ],
+  "realized_pnl": "-54744.13662188847500000000000"
+ },
+ "source": "investment_assistant.execution.account.ledger"
+}

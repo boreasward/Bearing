@@ -19,9 +19,6 @@ const NoEquityText = "未提供账户资金，未算股数"
 // ControlAllText names the control group that is not split by market or industry.
 const ControlAllText = "全部股票"
 
-// RegimeLabelText names the market labels.
-var RegimeLabelText = map[string]string{"risk_on": "进攻", "neutral": "中性", "risk_off": "防守", "insufficient": "样本不足"}
-
 // PriceText is price_text of a value: to the cent, half up.
 func PriceText(d decimal.Decimal) string { return indicators.PriceText(&d) }
 

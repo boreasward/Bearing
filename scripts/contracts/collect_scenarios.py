@@ -30,7 +30,7 @@ from investment_assistant.data.adapters.universe import Universe
 from investment_assistant.data.calendar import add_trading_days
 from investment_assistant.data.sources import edgar, nasdaq
 from investment_assistant.facts import collect as facts_collect
-from scripts.contracts import export_adapter_cases as adapters
+from scripts.contracts.golden_cases import adapters
 
 NY = ZoneInfo('America/New_York')
 S1, S2 = date(2026, 12, 1), date(2026, 12, 4)

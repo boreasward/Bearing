@@ -1,0 +1,1 @@
+{"case": "decode.lone_continuation", "input": "6180bf62", "output": "a��b", "source": "investment_assistant.data.sec.extraction.analyze_files (bytes.decode(\"utf-8\", errors=\"replace\"))"}

@@ -1,0 +1,48 @@
+{
+ "case": "deviation_tags.tags-29",
+ "fictional_account": true,
+ "input": {
+  "bars": [
+   {"close": "126.038154", "high": "129.074027", "low": "124.080945", "open": "127.926542", "price_date": "2026-10-21"},
+   {"close": "123.879935", "high": "126.068926", "low": "121.075628", "open": "121.748625", "price_date": "2026-10-15"},
+   {"close": "112.671336", "high": "114.562422", "low": "110.579217", "open": "110.692028", "price_date": "2026-10-08"},
+   {"close": "106.320283", "high": "110.256008", "low": "101.983638", "open": "101.805205", "price_date": "2026-10-06"},
+   {"close": "130.074695", "high": "135.161808", "low": "125.449335", "open": "130.020891", "price_date": "2026-10-23"},
+   {"close": "110.441889", "high": "114.774514", "low": "106.101871", "open": "107.697473", "price_date": "2026-10-07"},
+   {"close": "124.648820", "high": "128.880102", "low": "122.268255", "open": "126.031666", "price_date": "2026-10-16"},
+   {"close": "128.110291", "high": "134.445552", "low": "126.011387", "open": "128.201152", "price_date": "2026-10-20"},
+   {"close": "124.808291", "high": "129.920674", "low": "122.800839", "open": "124.074961", "price_date": "2026-10-22"},
+   {"close": "121.425787", "high": "124.238049", "low": "117.433063", "open": "121.744145", "price_date": "2026-10-14"},
+   {"close": "118.690854", "high": "118.540487", "low": "117.009195", "open": "115.274730", "price_date": "2026-10-13"},
+   {"close": "116.245545", "high": "119.023011", "low": "112.168948", "open": "116.365862", "price_date": "2026-10-09"},
+   {"close": "129.174791", "high": "132.704601", "low": "126.585342", "open": "128.390990", "price_date": "2026-10-19"},
+   {"close": "114.312809", "high": "116.263362", "low": "108.781332", "open": "113.129930", "price_date": "2026-10-12"}
+  ],
+  "events": [],
+  "plan": {
+   "end_reason": "5 个交易日未买入",
+   "ended_session": "2026-10-19",
+   "entry_high": "104.000000",
+   "entry_low": "96.000000",
+   "id": 29,
+   "initial_stop": "92.000000",
+   "kind": "planned",
+   "outcome": {},
+   "research_id": 3,
+   "session": "2026-10-05",
+   "shares": 2,
+   "signal_kinds": ["range_breakout", "weakening", "new_kind"],
+   "status": "invalidated",
+   "stop": "94.000000",
+   "target1": "106.000000",
+   "target2": "112.000000",
+   "target3": "116.000000",
+   "ticker": "MSFT",
+   "valid_from": "2026-10-06",
+   "valid_until": "2026-10-08"
+  },
+  "trades": []
+ },
+ "output": [],
+ "source": "investment_assistant.execution.retrospect.deviation_tags"
+}

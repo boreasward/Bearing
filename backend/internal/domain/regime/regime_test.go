@@ -13,7 +13,7 @@ import (
 const module = "regime"
 
 func TestGoldenLabel(t *testing.T) {
-	c := golden.Named(t, golden.Load(t, module), "regime.label")
+	c := golden.One(t, "regime", "regime.label")
 	var in []struct {
 		Eligible200 int     `json:"eligible_200"`
 		Pct200      float64 `json:"pct_200"`
@@ -45,7 +45,7 @@ func (p *pair[T]) UnmarshalJSON(data []byte) error {
 }
 
 func TestGoldenSnapshot(t *testing.T) {
-	for _, c := range golden.Prefixed(t, golden.Load(t, module), "regime.snapshot.") {
+	for _, c := range golden.Cases(t, "regime", "regime.snapshot.") {
 		var in struct {
 			Session string
 			Shapes  [][]indicators.Bar

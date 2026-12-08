@@ -1,0 +1,15 @@
+{
+ "case": "parse.only_the_innermost_is_asked",
+ "input": "<html><body><table><tr><td><b>a<tr><td>b</table></body></html>",
+ "output": [
+  ["/html", "ab"],
+  ["/html/body", "ab"],
+  ["/html/body/table", "ab"],
+  ["/html/body/table/tr", "ab"],
+  ["/html/body/table/tr/td", "ab"],
+  ["/html/body/table/tr/td/b", "ab"],
+  ["/html/body/table/tr/td/b/tr", "b"],
+  ["/html/body/table/tr/td/b/tr/td", "b"]
+ ],
+ "source": "investment_assistant.data.sec.extraction (lxml.html.fromstring with an HTMLParser)"
+}

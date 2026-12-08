@@ -1,0 +1,10 @@
+{"delay_seconds": 0, "items": [
+  {"kind": "text", "text": "看一下市场。"},
+  {"call": "get_market", "args": {}},
+  {"call": "get_checkup", "args": {"ticker": "!!"}},
+  {"kind": "text", "text": "账户如下。"},
+  {"call": "get_account", "args": {}},
+  {"kind": "usage", "usage": {"input": 10, "output": 5, "total": 15}},
+  {"kind": "usage", "usage": {"input": 1, "output": 2, "total": 3}},
+  {"kind": "done"}
+]}

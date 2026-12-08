@@ -33,6 +33,9 @@ const props = () => ({
   currentChatId: 'today',
   route: { kind: 'view', view: 'account', id: null } as const,
   onOpenSettings: vi.fn(),
+  onNewChat: vi.fn(),
+  onOpenChat: vi.fn(),
+  onBring: vi.fn(),
   drawerPane: (pane: string) => <p>侧览 {pane}</p>,
   children: <div>中间区域</div>,
 })
@@ -62,7 +65,7 @@ describe('workbench shell', () => {
     expect(screen.getByText('还没有运行记录')).toBeInTheDocument()
   })
 
-  it('groups the chats by Beijing dates and has no way to start or send one', async () => {
+  it('groups the chats by Beijing dates', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-11-10T04:00:00Z'))
     render(<Shell {...props()} />)
@@ -72,8 +75,30 @@ describe('workbench shell', () => {
     expect(within(screen.getByRole('region', { name: '本周' })).getByRole('link', { name: '本周的对话' })).toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: '更早' })).getByRole('link', { name: /新对话/ })).toHaveAttribute('href', '#chat/old')
     expect(screen.getByText('只读')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '新开对话' })).not.toBeInTheDocument()
     expect(localStorage.getItem('ws.nav.segment')).toBe('chats')
+  })
+
+  it('starts a chat from the left rail, also when it is collapsed', async () => {
+    const given = props()
+    render(<Shell {...given} />)
+    await userEvent.click(screen.getByRole('button', { name: '对话' }))
+    await userEvent.click(screen.getByRole('button', { name: '新开对话' }))
+    await userEvent.click(screen.getByRole('button', { name: '折叠左栏' }))
+    await userEvent.click(screen.getByRole('button', { name: '新开对话' }))
+    expect(given.onNewChat).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    ['Cmd', { metaKey: true }],
+    ['Ctrl', { ctrlKey: true }],
+  ])('opens the chat on %s+K', (_, modifier) => {
+    const given = props()
+    render(<Shell {...given} />)
+    act(() => toggleDrawer('dash'))
+    const event = new KeyboardEvent('keydown', { key: 'k', cancelable: true, ...modifier })
+    act(() => void window.dispatchEvent(event))
+    expect(given.onOpenChat).toHaveBeenCalledTimes(1)
+    expect(event.defaultPrevented).toBe(true)
   })
 
   it('collapses to labelled icons and dots, and remembers it', async () => {

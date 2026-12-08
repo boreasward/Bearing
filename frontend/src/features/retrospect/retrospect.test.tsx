@@ -117,6 +117,19 @@ describe('retrospect', () => {
     expect(screen.getByRole('combobox', { name: '选择周' })).toHaveTextContent(/^2026-10-30$/)
   })
 
+  it('F7 换周后新数据未到时显示加载态，不显示上一周的数字', async () => {
+    mockApi({
+      'GET /api/retrospect?limit=20': { status: 200, body: filled() },
+      'GET /api/retrospect?limit=20&week=2026-10-30': () => new Promise<never>(() => {}),
+    })
+    renderWithClient(<RetrospectPage />)
+    await userEvent.click(await screen.findByRole('combobox', { name: '选择周' }))
+    await userEvent.click(screen.getByRole('option', { name: '2026-10-26–2026-10-30' }))
+    expect(await screen.findByRole('status', { name: '加载中' })).toBeInTheDocument()
+    expect(screen.queryByText('已结束 2 份')).not.toBeInTheDocument()
+    expect(screen.queryByText('MU')).not.toBeInTheDocument()
+  })
+
   it('pages the records 20 → 50 and shows a failure', async () => {
     const many = { ...filled(), records: Array.from({ length: 20 }, (_, i) => ({ ...record, plan_id: i + 1 })) }
     const api = mockApi({

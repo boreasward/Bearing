@@ -1,0 +1,17 @@
+{
+ "case": "bars_as_of.forward-decimal",
+ "fictional_account": true,
+ "input": {
+  "day": "2026-11-02",
+  "decimal_bars": [
+   {"close": "54.000000", "high": "54.500000", "low": "52.5", "open": "54", "price_date": "2026-11-02", "volume": 100},
+   {"close": "0.000003", "high": null, "low": null, "open": null, "price_date": "2026-11-03", "volume": null}
+  ],
+  "splits": [{"day": "2026-11-03", "factor": "2"}]
+ },
+ "output": [
+  {"close": "108.000000", "high": "109.000000", "low": "105.0", "open": "108", "price_date": "2026-11-02", "volume": 50},
+  {"close": "0.000006", "high": null, "low": null, "open": null, "price_date": "2026-11-03", "volume": null}
+ ],
+ "source": "investment_assistant.execution.basis.bars_as_of"
+}

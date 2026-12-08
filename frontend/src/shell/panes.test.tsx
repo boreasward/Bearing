@@ -40,7 +40,7 @@ describe('仪表', () => {
     await waitFor(() => expect(market).toHaveTextContent('中性'))
     expect(market).toHaveTextContent('广度 50.00%')
     expect(market).toHaveTextContent('SPY 20 日 1.00%')
-    expect(screen.queryByRole('button', { name: '带进对话' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '带进对话' })).toBeNull() // without a chat to bring it into
   })
 
   it('orders the actions and offers to record the target sale with its own quantity', async () => {
@@ -91,6 +91,37 @@ describe('行情', () => {
     expect(within(card).getByRole('table', { name: '关注的标的' })).toHaveTextContent('NVDA')
     expect(card).not.toHaveTextContent('宏观')
     expect(screen.getByRole('link', { name: '打开完整行情 ›' })).toHaveAttribute('href', '#market')
+  })
+})
+
+describe('带进对话', () => {
+  it('brings the plan of an action, a plan or a signal, and the ticker of a signal without one', async () => {
+    const today = fixture<TodayData>('GET_today')
+    today.signals = [{ ...today.signals[0], ticker: 'ZZZ', plan_id: null }]
+    mockApi({ 'GET /api/today': { status: 200, body: today } })
+    const bring = vi.fn()
+    renderWithClient(<>{drawerPane('dash', bring)}</>)
+    const section = async (name: RegExp) => within(await screen.findByRole('region', { name }))
+    const first = async (name: RegExp) => (await (await section(name)).findAllByRole('button', { name: '带进对话' }))[0]
+    await userEvent.click(await first(/^今日操作/))
+    expect(bring).toHaveBeenLastCalledWith({ ticker: expect.any(String), id: expect.any(Number) })
+    await userEvent.click(await first(/^持仓与计划/))
+    expect(bring).toHaveBeenLastCalledWith({ ticker: expect.any(String), id: expect.any(Number) })
+    await userEvent.click(await first(/^今日信号/))
+    expect(bring).toHaveBeenLastCalledWith({ ticker: 'ZZZ', id: null })
+  })
+
+  it('brings an ETF or a watched stock from the market panel', async () => {
+    const market = fixture<MarketData>('GET_market')
+    mockApi()
+    const bring = vi.fn()
+    renderWithClient(<>{drawerPane('market', bring)}</>)
+    const etfs = await screen.findByRole('table', { name: '板块 ETF' })
+    await userEvent.click(within(etfs).getAllByRole('button', { name: '带进对话' })[0])
+    expect(bring).toHaveBeenLastCalledWith({ ticker: expect.any(String), id: null })
+    const row = market.watch![0]
+    await userEvent.click(within(screen.getByRole('table', { name: '关注的标的' })).getAllByRole('button', { name: '带进对话' })[0])
+    expect(bring).toHaveBeenLastCalledWith({ ticker: row.ticker, id: row.plan_id })
   })
 })
 

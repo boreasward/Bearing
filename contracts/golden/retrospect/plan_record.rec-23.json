@@ -1,0 +1,57 @@
+{
+ "case": "plan_record.rec-23",
+ "fictional_account": true,
+ "input": {
+  "bars": [
+   {"close": "96.664235", "high": "99.462500", "low": "95.080996", "open": "98.197150", "price_date": "2026-10-06"},
+   {"close": "99.884742", "high": "102.627659", "low": "96.669861", "open": "101.343858", "price_date": "2026-10-05"}
+  ],
+  "candidate": null,
+  "context": {"2026-10-06": {"atr": "2.500000", "swing_low": "99.364311", "swing_low_after_third": "112.910831"}},
+  "events": [{"event": "stop_order_confirmed", "reason": "", "session": "2026-10-21"}],
+  "industry": null,
+  "plan": {
+   "end_reason": null,
+   "ended_session": "2026-10-15",
+   "entry_high": "101.000000",
+   "entry_low": "96.000000",
+   "id": 23,
+   "initial_stop": "95.000000",
+   "kind": "planned",
+   "outcome": {"entry_in_zone": null, "exit_reason": "trend_broken", "r_multiple": "-1.00", "r_text": null, "realized_pct": "0.01", "realized_pnl": "12.500000", "stop_delay_sessions": null},
+   "research_id": null,
+   "session": "2026-10-02",
+   "shares": null,
+   "signal_kinds": ["range_breakout", "weakening", "new_kind"],
+   "status": "closed",
+   "stop": "94.000000",
+   "target1": "106.000000",
+   "target2": null,
+   "target3": null,
+   "ticker": "AAPL",
+   "valid_from": "2026-10-05",
+   "valid_until": "2026-10-09"
+  },
+  "trades": []
+ },
+ "output": {
+  "actual": {"first_buy": null, "last_sell": null, "quantity": "0"},
+  "end_reason": null,
+  "ended_session": "2026-10-15",
+  "followed": false,
+  "groups": {"industry": null, "signal_kinds": ["整理突破", "形态走弱", "new_kind"]},
+  "hypothetical": null,
+  "kind": "planned",
+  "origin_kind": "signal",
+  "outcome": {"entry_in_zone": null, "exit_reason": "trend_broken", "r_multiple": "-1.00", "r_text": null, "realized_pct": "0.01", "realized_pnl": "12.500000", "stop_delay_sessions": null},
+  "plan_id": 23,
+  "planned": {"entry_high": "101.000000", "entry_low": "96.000000", "initial_stop": "95.000000", "shares": null, "target1": "106.000000", "target2": null, "target3": null, "valid_from": "2026-10-05", "valid_until": "2026-10-09"},
+  "r_multiple": "-1.00",
+  "r_text": null,
+  "session": "2026-10-02",
+  "status": "closed",
+  "tags": [],
+  "ticker": "AAPL"
+ },
+ "source": "investment_assistant.execution.retrospect.plan_record"
+}

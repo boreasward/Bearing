@@ -321,3 +321,23 @@ func TestDecodeObjectBodyNeedsAJSONContentType(t *testing.T) {
 		t.Errorf("empty body: %v", refused)
 	}
 }
+
+func TestStrAndTruthyOfDecodedValues(t *testing.T) {
+	for _, c := range []struct {
+		raw    string
+		str    string
+		truthy bool
+	}{
+		{`"a"`, "a", true}, {`""`, "", false}, {`null`, "None", false}, {`true`, "True", true},
+		{`false`, "False", false}, {`0`, "0", false}, {`0.0`, "0.0", false}, {`5`, "5", true}, {`1.50`, "1.5", true},
+		{`[]`, "[]", false}, {`["a"]`, "['a']", true}, {`{}`, "{}", false},
+	} {
+		value := DecodeValue(json.RawMessage(c.raw))
+		if got := Str(value); got != c.str {
+			t.Errorf("Str(%s) = %q", c.raw, got)
+		}
+		if got := Truthy(value); got != c.truthy {
+			t.Errorf("Truthy(%s) = %v", c.raw, got)
+		}
+	}
+}

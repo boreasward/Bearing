@@ -1,0 +1,8 @@
+{
+  "status": "done",
+  "summary": "第 4 期 28 个任务全部完成并提交（29 个提交，T28 为 7f5ffb84）。Go 全量、前端 433 项与构建、scripts/contracts 67 项通过；Python 离线 1093 passed、一次性库 1652 passed / 37 errors，两套都与改代码前的基线相同；对话与简报端到端对照 0 差异。需确认的偏离：默认与 fakescript 构建各有 1 项互斥测试 SKIP（AC-79）；含运行时刻的工具结果不比对 sha256（AC-73）；AC-17 的一处按 Python 实际行为实现；今日、账户、计划等页面本身仍无「带进对话」。真实 Pi 冒烟脚本按要求未执行。过程中有一次把临时文件写到了 worktree 外的会话临时目录，详见 03-coding-1.md。",
+  "outputs": [
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261208-2258-go-react-4/docs/team/20261208-2258-go-react-4/03-coding-1.md",
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261208-2258-go-react-4/docs/team/20261208-2258-go-react-4/final-verification.md"
+  ]
+}

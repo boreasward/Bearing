@@ -3,7 +3,6 @@
 package config
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,9 +13,13 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
+
+	"github.com/boreasward/Bearing/backend/internal/platform/httpx"
 )
 
+// defaultAssistantPath is investment_assistant/runtime_paths.DEFAULT_CONFIG_PATH.
 const defaultAssistantPath = "/opt/hermes-investment-assistant/config/investment-assistant.json"
 
 // Workbench is the position sizing of a trade plan.
@@ -98,6 +101,35 @@ func environment(envFile string) (func(string) string, error) {
 	}, nil
 }
 
+// ReadEnvFile is the variables a dotenv file defines, read like python-dotenv (${VAR} looks at the process first).
+func ReadEnvFile(path string) (map[string]string, error) {
+	content, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return parseDotenv(string(content), os.LookupEnv), nil
+}
+
+// AdoptEnvFile puts the wanted variables of a dotenv file into the process environment, as load_dotenv does: one that
+// is already set, even to nothing, is kept. A missing file is not an error.
+func AdoptEnvFile(path string, wanted func(key string) bool) error {
+	values, err := ReadEnvFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for key, value := range values {
+		if _, set := os.LookupEnv(key); !set && wanted(key) {
+			if err := os.Setenv(key, value); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // Credentials are the source secrets; both are empty when not configured, and neither has a default.
 type Credentials struct{ FREDAPIKey, SECUserAgent string }
 
@@ -107,7 +139,9 @@ func LoadCredentials(envFile string) (Credentials, error) {
 	if err != nil {
 		return Credentials{}, err
 	}
-	return Credentials{FREDAPIKey: get("FRED_API_KEY"), SECUserAgent: get("SEC_USER_AGENT")}, nil
+	credentials := Credentials{FREDAPIKey: get("FRED_API_KEY"), SECUserAgent: get("SEC_USER_AGENT")}
+	httpx.Secret(credentials.FREDAPIKey) // whatever is stored or logged from here on
+	return credentials, nil
 }
 
 // BriefsDir is where the daily brief lands: v3.briefs_dir, else $INVESTMENT_ASSISTANT_RUNTIME_BASE/briefs, else
@@ -149,17 +183,15 @@ func LoadAssistant(path string) (Assistant, error) {
 		}
 	}
 	raw, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) { // Path.exists() is False
 		return out, nil
 	}
 	if err != nil {
-		return out, err
+		return out, &Fault{err}
 	}
-	var file map[string]any
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.UseNumber()
-	if err := decoder.Decode(&file); err != nil {
-		return out, fmt.Errorf("%s: %w", path, err)
+	file, err := document(string(raw))
+	if err != nil {
+		return out, err
 	}
 	for _, apply := range []func(map[string]any, *Assistant) error{applyWorkbench, applyV3, applyBacktest, applyDirectories} {
 		if err := apply(file, &out); err != nil {
@@ -167,6 +199,32 @@ func LoadAssistant(path string) (Assistant, error) {
 		}
 	}
 	return out, nil
+}
+
+// document is json.loads of the file as Python reads it (universal newlines), narrowed to what _config_from_dict then
+// does with it: "section in data" finds nothing in an array or a string, and raises on a number, a boolean or null.
+func document(text string) (map[string]any, error) {
+	text = strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n")
+	if err := syntaxError(text); err != nil {
+		if err.TooDeep {
+			return nil, &Fault{err}
+		}
+		return nil, err
+	}
+	var data any
+	decoder := json.NewDecoder(strings.NewReader(text))
+	decoder.UseNumber()
+	if err := decoder.Decode(&data); err != nil { // NaN and Infinity, which Python takes
+		return nil, &DecodeError{Message: err.Error()}
+	}
+	switch value := data.(type) {
+	case map[string]any:
+		return value, nil
+	case []any, string:
+		return nil, nil
+	default:
+		return nil, &Fault{fmt.Errorf("the configuration is %v, not an object", value)}
+	}
 }
 
 // section reads one object of the file, casting each known key like Python's _dataclass_from_dict.

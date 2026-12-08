@@ -7,6 +7,16 @@ import { writeErrorText } from './errors'
 import { invalidateAfter, type WriteKind } from './queries'
 import type { WritePreview } from './types'
 
+/** A version 4 UUID. crypto.randomUUID exists only in a secure context; getRandomValues also over plain http. */
+function newRequestId(): string {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  bytes[6] = (bytes[6] & 0x0f) | 0x40
+  bytes[8] = (bytes[8] & 0x3f) | 0x80
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+}
+
 type Pending = { path: string; body: Record<string, unknown>; input: string; requestId: string }
 
 /** `onError` is for the writes that have no form to show the reason in. */
@@ -43,7 +53,7 @@ export function useTwoStepWrite(kind: WriteKind, onError?: (message: string) => 
   const submit = (path: string, body: Record<string, unknown>) =>
     send('previewing', async () => {
       const input = JSON.stringify([path, body])
-      const requestId = pending.current?.input === input ? pending.current.requestId : crypto.randomUUID()
+      const requestId = pending.current?.input === input ? pending.current.requestId : newRequestId()
       pending.current = { path, body, input, requestId }
       const first = await post<WritePreview>(path, { ...body, request_id: requestId, confirmed: false })
       setPreview(first.preview ?? '')
@@ -67,3 +77,16 @@ export function useTwoStepWrite(kind: WriteKind, onError?: (message: string) => 
 
   return { preview, error, busy: phase !== 'idle', previewing: phase === 'previewing', writing: phase === 'writing', submit, confirm, cancel }
 }
+
+export const createChat = () => post<{ chat_id: string }>('/api/chats', {})
+
+/** The answer comes back as a stream of events (see sse.ts); a refusal is JSON with a status. */
+export const sendMessage = (chatId: string, text: string, signal: AbortSignal) =>
+  fetch(`/api/chats/${encodeURIComponent(chatId)}/messages`, {
+    method: 'POST',
+    headers: { Accept: 'text/event-stream', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text }),
+    signal,
+  })
+
+export const cancelTurn = (chatId: string) => post<{ cancelled: boolean }>(`/api/chats/${encodeURIComponent(chatId)}/cancel`, {})

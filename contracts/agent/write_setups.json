@@ -1,0 +1,9 @@
+{
+ "first_turn": [
+  "DELETE FROM v3_chat_messages",
+  "DELETE FROM v3_tool_calls"
+ ],
+ "no_run": [
+  "UPDATE v3_runs SET status = 'error', error = 'seeded failure'"
+ ]
+}

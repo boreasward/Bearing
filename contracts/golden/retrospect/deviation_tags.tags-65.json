@@ -1,0 +1,38 @@
+{
+ "case": "deviation_tags.tags-65",
+ "fictional_account": true,
+ "input": {
+  "bars": [
+   {"close": "99.052766", "high": "104.676286", "low": "99.052766", "open": "98.805623", "price_date": "2026-10-02"},
+   {"close": "101.620656", "high": "104.614877", "low": "100.766061", "open": "101.360728", "price_date": "2026-10-05"},
+   {"close": "98.837542", "high": "101.688025", "low": "97.344487", "open": "97.790119", "price_date": "2026-09-30"},
+   {"close": "99.469592", "high": "101.133869", "low": "95.551946", "open": "96.213236", "price_date": "2026-10-01"}
+  ],
+  "events": [{"event": "stop_order_confirmed", "reason": "", "session": "2026-10-09"}],
+  "plan": {
+   "end_reason": "5 个交易日未买入",
+   "ended_session": "2026-10-27",
+   "entry_high": "101.000000",
+   "entry_low": "96.000000",
+   "id": 65,
+   "initial_stop": "92.000000",
+   "kind": "planned",
+   "outcome": {"entry_in_zone": true, "exit_reason": "trend_broken", "r_multiple": "0.00", "r_text": null, "realized_pct": "0.01", "realized_pnl": "12.500000", "stop_delay_sessions": 2},
+   "research_id": null,
+   "session": "2026-10-01",
+   "shares": null,
+   "signal_kinds": ["range_breakout", "weakening", "new_kind"],
+   "status": "closed",
+   "stop": "94.000000",
+   "target1": "106.000000",
+   "target2": "112.000000",
+   "target3": "116.000000",
+   "ticker": "AAPL",
+   "valid_from": "2026-10-02",
+   "valid_until": "2026-10-06"
+  },
+  "trades": [{"executed_at": "2026-11-02T15:00:00+00:00", "fee": "0", "id": "1", "price": "108.960530", "quantity": "33.333333", "side": "buy", "ticker": "AAPL", "voided_at": null}]
+ },
+ "output": [{"code": "late_sell_after_stop", "sessions": 2, "text": "止损触及后晚卖 2 个交易日"}],
+ "source": "investment_assistant.execution.retrospect.deviation_tags"
+}

@@ -34,26 +34,12 @@ var doubleEscapes = map[byte]string{
 }
 
 // parseDotenv returns the variables src defines. lookup reads the process environment; it may be nil. A malformed
-// line is skipped, as python-dotenv does. A key written without "=" defines nothing.
+// line is skipped, as python-dotenv does. The lines are resolved in order, so a reference to a repeated key sees the
+// value it had at that line; a key last written without "=" defines nothing.
 func parseDotenv(src string, lookup func(string) (string, bool)) map[string]string {
-	raw := map[string]string{}
-	var order []string
-	rest := src
-	for rest != "" {
-		var key, value string
-		var hasKey, hasValue bool
-		key, value, hasKey, hasValue, rest, _ = parseBinding(rest)
-		if hasKey && hasValue {
-			if _, seen := raw[key]; !seen {
-				order = append(order, key)
-			}
-			raw[key] = value
-		}
-	}
-
-	resolved := map[string]string{}
-	for _, key := range order {
-		resolved[key] = reVariable.ReplaceAllStringFunc(raw[key], func(match string) string {
+	values := map[string]*string{} // nil: written without "="
+	expand := func(raw string) string {
+		return reVariable.ReplaceAllStringFunc(raw, func(match string) string {
 			parts := reVariable.FindStringSubmatch(match)
 			name, fallback := parts[1], parts[2]
 			if lookup != nil {
@@ -61,11 +47,35 @@ func parseDotenv(src string, lookup func(string) (string, bool)) map[string]stri
 					return v
 				}
 			}
-			if v, found := resolved[name]; found {
-				return v
+			if v, found := values[name]; found {
+				if v == nil {
+					return ""
+				}
+				return *v
 			}
 			return fallback
 		})
+	}
+	rest := src
+	for rest != "" {
+		var key, value string
+		var hasKey, hasValue bool
+		key, value, hasKey, hasValue, rest, _ = parseBinding(rest)
+		switch {
+		case !hasKey:
+		case hasValue:
+			expanded := expand(value)
+			values[key] = &expanded
+		default:
+			values[key] = nil
+		}
+	}
+
+	resolved := map[string]string{}
+	for key, value := range values {
+		if value != nil {
+			resolved[key] = *value
+		}
 	}
 	return resolved
 }

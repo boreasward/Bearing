@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"os"
 	"os/signal"
 	"syscall"
@@ -14,6 +13,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/boreasward/Bearing/backend/internal/clients/marketdata"
 	portfolioclient "github.com/boreasward/Bearing/backend/internal/clients/portfolio"
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
 	"github.com/boreasward/Bearing/backend/internal/platform/db"
@@ -42,20 +42,17 @@ func run(ctx context.Context, cfg config.Config) error {
 	if cfg.DatabaseURL == "" {
 		return errors.New("INVESTMENT_ASSISTANT_DATABASE_URL is not set: the research service needs a database")
 	}
-	python, err := url.Parse(cfg.PythonUpstream)
-	if err != nil {
-		return fmt.Errorf("IA_PYTHON_UPSTREAM: %w", err)
-	}
 	conn, err := db.Open(cfg.DatabaseURL)
 	if err != nil {
 		return fmt.Errorf("open the database: %w", err)
 	}
 	engine := research.New(research.Deps{
-		DB:             conn,
-		Now:            time.Now,
-		Assistant:      func() (config.Assistant, error) { return config.LoadAssistant(cfg.AssistantConfigPath) },
-		Portfolio:      portfolioclient.New("http://"+cfg.PortfolioAddr, nil),
-		PythonUpstream: python,
+		DB:        conn,
+		Now:       time.Now,
+		Assistant: func() (config.Assistant, error) { return config.LoadAssistant(cfg.AssistantConfigPath) },
+		Portfolio: portfolioclient.New("http://"+cfg.PortfolioAddr, nil),
+		// a collection takes minutes: no deadline but the request's
+		Marketdata: marketdata.New("http://"+cfg.MarketdataAddr, nil),
 	})
 	srv := &http.Server{Addr: cfg.ResearchAddr, Handler: engine, ReadHeaderTimeout: 10 * time.Second}
 	fmt.Fprintf(os.Stderr, "research listening on http://%s\n", cfg.ResearchAddr)

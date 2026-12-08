@@ -53,8 +53,7 @@ type input struct {
 }
 
 func TestGoldenPrecondition(t *testing.T) {
-	cases := golden.Load(t, module)
-	for _, c := range append(golden.Prefixed(t, cases, "rules.precondition."), golden.Named(t, cases, "rules.empty_bars")) {
+	for _, c := range append(golden.Cases(t, "rules", "rules.precondition."), golden.One(t, "rules", "rules.empty_bars")) {
 		var in input
 		c.Decode(t, &in)
 		var got any
@@ -67,7 +66,7 @@ func TestGoldenPrecondition(t *testing.T) {
 
 func TestGoldenEvaluate(t *testing.T) {
 	count := 0
-	for _, c := range golden.Load(t, module) {
+	for _, c := range golden.Cases(t, "rules", "") {
 		if c.Source != "investment_assistant.analysis.rules.evaluate" {
 			continue
 		}
@@ -94,8 +93,7 @@ func TestGoldenEvaluate(t *testing.T) {
 }
 
 func TestGoldenSessions(t *testing.T) {
-	cases := golden.Load(t, module)
-	c := golden.Named(t, cases, "rules.earnings_session")
+	c := golden.One(t, "rules", "rules.earnings_session")
 	var moments []time.Time
 	c.Decode(t, &moments)
 	var got []any
@@ -108,7 +106,7 @@ func TestGoldenSessions(t *testing.T) {
 	}
 	c.Check(t, got)
 
-	c = golden.Named(t, cases, "rules.filing_session")
+	c = golden.One(t, "rules", "rules.filing_session")
 	var filings []filingInput
 	c.Decode(t, &filings)
 	var sessions []string

@@ -1,0 +1,88 @@
+{
+ "case": "plan_record.rec-4",
+ "fictional_account": true,
+ "input": {
+  "bars": [
+   {"close": "100.164522", "high": "101.981562", "low": "98.651174", "open": "101.031588", "price_date": "2026-10-05"},
+   {"close": "111.003816", "high": "111.164998", "low": "109.719311", "open": "108.464118", "price_date": "2026-10-08"},
+   {"close": "105.366511", "high": "107.505654", "low": "100.045561", "open": "102.323639", "price_date": "2026-10-02"},
+   {"close": "104.984838", "high": "110.854858", "low": "104.128556", "open": "104.512173", "price_date": "2026-10-07"},
+   {"close": "103.402839", "high": "105.369820", "low": "101.595417", "open": "107.255739", "price_date": "2026-10-06"}
+  ],
+  "candidate": {"industry": null, "trigger_rules": null},
+  "context": {
+   "2026-10-02": {"atr": "2.500000", "swing_low": "104.840267", "swing_low_after_third": "108.196543"},
+   "2026-10-05": {"atr": "2.500000", "swing_low": "105.878095", "swing_low_after_third": "111.624020"},
+   "2026-10-06": {"atr": "2.500000", "swing_low": "100.697180", "swing_low_after_third": "111.384820"},
+   "2026-10-08": {"atr": "2.500000", "swing_low": "100.559419", "swing_low_after_third": "108.235629"}
+  },
+  "events": [{"event": "deviation", "reason": "买入 30 股，多于计划的 10 股", "session": "2026-10-05"}],
+  "industry": "半导体",
+  "plan": {
+   "end_reason": "5 个交易日未买入",
+   "ended_session": "2026-10-08",
+   "entry_high": "104.000000",
+   "entry_low": "99.000000",
+   "id": 4,
+   "initial_stop": "95.000000",
+   "kind": "planned",
+   "outcome": {},
+   "research_id": null,
+   "session": "2026-10-05",
+   "shares": 2,
+   "signal_kinds": ["range_breakout", "weakening", "new_kind"],
+   "status": "invalidated",
+   "stop": "94.000000",
+   "target1": "106.000000",
+   "target2": "112.000000",
+   "target3": "116.000000",
+   "ticker": "MSFT",
+   "valid_from": "2026-10-06",
+   "valid_until": "2026-10-12"
+  },
+  "trades": []
+ },
+ "output": {
+  "actual": {"first_buy": null, "last_sell": null, "quantity": "0"},
+  "end_reason": "5 个交易日未买入",
+  "ended_session": "2026-10-08",
+  "followed": false,
+  "groups": {"industry": "半导体", "signal_kinds": ["整理突破", "形态走弱", "new_kind"]},
+  "hypothetical": {
+   "exit_price": "111.003816",
+   "exit_reason": null,
+   "exit_session": "2026-10-08",
+   "fill_price": "104.000000",
+   "fill_session": "2026-10-06",
+   "r_multiple": "0.64",
+   "reason": null,
+   "sells": [{"price": "108.464118", "reason": "target1", "session": "2026-10-08", "shares": 1}, {"price": "111.003816", "reason": null, "session": "2026-10-08", "shares": 1}],
+   "sessions_held": 2,
+   "stage": 1,
+   "status": "unfinished",
+   "void_session": null
+  },
+  "kind": "planned",
+  "origin_kind": "signal",
+  "outcome": {},
+  "plan_id": 4,
+  "planned": {
+   "entry_high": "104.000000",
+   "entry_low": "99.000000",
+   "initial_stop": "95.000000",
+   "shares": 2,
+   "target1": "106.000000",
+   "target2": "112.000000",
+   "target3": "116.000000",
+   "valid_from": "2026-10-06",
+   "valid_until": "2026-10-12"
+  },
+  "r_multiple": null,
+  "r_text": null,
+  "session": "2026-10-05",
+  "status": "invalidated",
+  "tags": [{"code": "over_bought", "sessions": null, "text": "多买"}],
+  "ticker": "MSFT"
+ },
+ "source": "investment_assistant.execution.retrospect.plan_record"
+}

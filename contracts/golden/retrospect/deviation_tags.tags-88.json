@@ -1,0 +1,47 @@
+{
+ "case": "deviation_tags.tags-88",
+ "fictional_account": true,
+ "input": {
+  "bars": [
+   {"close": "112.535406", "high": "113.296217", "low": "108.315334", "open": "110.396621", "price_date": "2026-10-08"},
+   {"close": "99.946144", "high": "104.860690", "low": "97.496761", "open": "100.571349", "price_date": "2026-10-20"},
+   {"close": "101.560723", "high": "104.771016", "low": "101.560723", "open": "101.401441", "price_date": "2026-10-13"},
+   {"close": "105.431989", "high": "110.135757", "low": "103.405551", "open": "105.016184", "price_date": "2026-10-07"},
+   {"close": "100.485741", "high": "99.924021", "low": "98.550409", "open": "102.228492", "price_date": "2026-10-14"},
+   {"close": "112.270405", "high": "116.263698", "low": "106.942976", "open": "113.300649", "price_date": "2026-10-06"},
+   {"close": "96.645502", "high": "96.265446", "low": "94.943054", "open": "98.037289", "price_date": "2026-10-16"},
+   {"close": "106.372093", "high": "110.433146", "low": "105.620646", "open": "106.281718", "price_date": "2026-10-12"},
+   {"close": "106.763459", "high": "112.729513", "low": "105.565850", "open": "109.312599", "price_date": "2026-10-05"},
+   {"close": "95.595464", "high": "94.515188", "low": "90.093051", "open": "93.051269", "price_date": "2026-10-19"},
+   {"close": "104.513512", "high": "105.790789", "low": "100.708015", "open": "107.276686", "price_date": "2026-10-02"},
+   {"close": "99.721030", "high": "104.781945", "low": "98.752046", "open": "97.428395", "price_date": "2026-10-15"},
+   {"close": "105.587735", "high": "112.571152", "low": "105.012335", "open": "105.760211", "price_date": "2026-10-09"}
+  ],
+  "events": [],
+  "plan": {
+   "end_reason": null,
+   "ended_session": "2026-10-21",
+   "entry_high": "101.000000",
+   "entry_low": "96.000000",
+   "id": 88,
+   "initial_stop": "95.000000",
+   "kind": "adopted",
+   "outcome": {},
+   "research_id": 3,
+   "session": "2026-10-05",
+   "shares": null,
+   "signal_kinds": [],
+   "status": "invalidated",
+   "stop": "94.000000",
+   "target1": "109.000000",
+   "target2": null,
+   "target3": "116.000000",
+   "ticker": "AAPL",
+   "valid_from": "2026-10-06",
+   "valid_until": "2026-10-08"
+  },
+  "trades": []
+ },
+ "output": [],
+ "source": "investment_assistant.execution.retrospect.deviation_tags"
+}

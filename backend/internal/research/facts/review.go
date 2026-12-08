@@ -16,12 +16,15 @@ import (
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
 
-	"github.com/boreasward/Bearing/backend/internal/domain/backtest/execport"
+	ledgers "github.com/boreasward/Bearing/backend/internal/domain/account"
+	"github.com/boreasward/Bearing/backend/internal/domain/basis"
 	"github.com/boreasward/Bearing/backend/internal/domain/calendar"
 	"github.com/boreasward/Bearing/backend/internal/domain/checkup"
 	"github.com/boreasward/Bearing/backend/internal/domain/indicators"
+	planrules "github.com/boreasward/Bearing/backend/internal/domain/plan"
 	"github.com/boreasward/Bearing/backend/internal/domain/signals"
 	"github.com/boreasward/Bearing/backend/internal/domain/swings"
+	"github.com/boreasward/Bearing/backend/internal/domain/targets"
 	"github.com/boreasward/Bearing/backend/internal/research/model"
 	"github.com/boreasward/Bearing/backend/internal/research/repository"
 )
@@ -52,7 +55,7 @@ func ReviewPlans(conn *gorm.DB, asOf AsOf) (Review, error) {
 		return out, err
 	}
 	for _, plan := range plans {
-		one := reviewer{asOf: asOf, plan: plan}
+		one := reviewer{asOf: asOf, plan: plan, unchecked: slices.Clone(out.Unchecked)}
 		err := guarded(conn, func(tx *gorm.DB) error {
 			one.conn = tx
 			return one.run()
@@ -65,9 +68,7 @@ func ReviewPlans(conn *gorm.DB, asOf AsOf) (Review, error) {
 			continue
 		}
 		out.Changes = append(out.Changes, one.changes...)
-		if one.unchecked && !slices.Contains(out.Unchecked, plan.Ticker) {
-			out.Unchecked = append(out.Unchecked, plan.Ticker)
-		}
+		out.Unchecked = one.unchecked
 	}
 	return out, nil
 }
@@ -79,7 +80,7 @@ type reviewer struct {
 	plan      model.Plan
 	params    signals.Params
 	changes   []model.PlanEvent
-	unchecked bool
+	unchecked []string // the pass's list so far; the plan's own entries are kept only when it succeeds
 }
 
 func (r *reviewer) emit(day time.Time, event, reason string, before, after map[string]any) error {
@@ -110,19 +111,19 @@ func startAnchor(p model.Plan) time.Time {
 	return p.ValidFrom
 }
 
-func tradeDay(t execport.Trade) time.Time { return calendar.Day(t.ExecutedAt.In(calendar.NewYork())) }
+func tradeDay(t ledgers.Trade) time.Time { return calendar.Day(t.ExecutedAt.In(calendar.NewYork())) }
 
 // holdingOn is the average cost and the shares held at the end of day; zeros when nothing is held or the records do
 // not add up. A back-filled review must not see later buys and sells.
-func holdingOn(trades []execport.Trade, splits []execport.Split, day time.Time) (cost, quantity decimal.Decimal, err error) {
-	var upto []execport.Trade
+func holdingOn(trades []ledgers.Trade, splits []basis.Split, day time.Time) (cost, quantity decimal.Decimal, err error) {
+	var upto []ledgers.Trade
 	for _, t := range trades {
 		if !tradeDay(t).After(day) {
 			upto = append(upto, t)
 		}
 	}
-	book, err := execport.Build(upto, splits)
-	var broken *execport.PositionError
+	book, err := ledgers.Build(upto, splits)
+	var broken *ledgers.PositionError
 	switch {
 	case errors.As(err, &broken):
 		return indicators.Zero, indicators.Zero, nil
@@ -135,45 +136,46 @@ func holdingOn(trades []execport.Trade, splits []execport.Split, day time.Time) 
 }
 
 // shares is int(quantity / factor_after(splits, day)).
-func shares(quantity decimal.Decimal, splits []execport.Split, day time.Time) int {
-	return int(indicators.Div(quantity, execport.FactorAfter(splits, day)).Truncate(0).IntPart())
+func shares(quantity decimal.Decimal, splits []basis.Split, day time.Time) int64 {
+	return indicators.Div(quantity, basis.FactorAfter(splits, day)).Truncate(0).IntPart()
 }
 
 // trancheBase is the shares held at the open of day plus that day's buys: the base of a staged-exit tranche. Unknown
 // when the records do not add up, so the tranche stays empty rather than becoming zero.
-func trancheBase(trades []execport.Trade, splits []execport.Split, day time.Time) (*execport.Base, error) {
-	var seen []execport.Trade
+func trancheBase(trades []ledgers.Trade, splits []basis.Split, day time.Time) (base *int64, unknown bool, err error) {
+	var seen []ledgers.Trade
 	for _, t := range trades {
 		if at := tradeDay(t); at.Before(day) || (at.Equal(day) && t.Side == "buy") {
 			seen = append(seen, t)
 		}
 	}
-	book, err := execport.Build(seen, splits)
-	var broken *execport.PositionError
+	book, err := ledgers.Build(seen, splits)
+	var broken *ledgers.PositionError
 	switch {
 	case errors.As(err, &broken):
-		return &execport.Base{Unknown: true}, nil
+		return nil, true, nil
 	case err != nil:
-		return nil, err
+		return nil, false, err
 	case book.Position == nil:
-		return &execport.Base{}, nil
+		return new(int64), false, nil
 	}
-	return &execport.Base{Shares: shares(book.Position.Quantity, splits, day)}, nil
+	held := shares(book.Position.Quantity, splits, day)
+	return &held, false, nil
 }
 
 // soldSince is the shares sold on or after day, in the share basis of day.
-func soldSince(trades []execport.Trade, splits []execport.Split, day time.Time) int {
+func soldSince(trades []ledgers.Trade, splits []basis.Split, day time.Time) int64 {
 	total := indicators.Zero
 	for _, t := range trades {
 		at := tradeDay(t)
 		if t.Side != "sell" || t.VoidedAt != nil || at.Before(day) {
 			continue
 		}
-		moved := indicators.Div(indicators.Mul(t.Quantity, execport.FactorAfter(splits, at)),
-			execport.FactorAfter(splits, day))
+		moved := indicators.Div(indicators.Mul(t.Quantity, basis.FactorAfter(splits, at)),
+			basis.FactorAfter(splits, day))
 		total = indicators.Add(total, moved)
 	}
-	return int(total.Truncate(0).IntPart())
+	return total.Truncate(0).IntPart()
 }
 
 func barOn(bars []indicators.Bar, day time.Time) *indicators.Bar {
@@ -210,7 +212,7 @@ func (r *reviewer) run() error {
 		return err
 	}
 	anchor := startAnchor(r.plan)
-	var pending []execport.Split
+	var pending []basis.Split
 	for _, split := range splits {
 		if !split.Day.Before(anchor) {
 			pending = append(pending, split)
@@ -230,19 +232,24 @@ func (r *reviewer) run() error {
 		if err := splitUpTo(day); err != nil {
 			return err
 		}
-		dayBars := execport.BarsAsOf(bars, splits, day)
+		dayBars := barsAsOf(bars, splits, day)
 		cost, quantity, err := holdingOn(trades, splits, day) // the holding at that day's close, not today's
 		if err != nil {
 			return err
 		}
 		bar := barOn(dayBars, day)
 		if r.plan.Kind == "adopted" && r.plan.Stop == nil && bar != nil {
-			if err := r.fillAdoptedLevels(day, dayBars, execport.PriceAsOf(cost, splits, day)); err != nil {
+			if err := r.fillAdoptedLevels(day, dayBars, basis.PriceAsOf(cost, splits, day)); err != nil {
 				return err
 			}
 		}
 		if r.plan.Status == "pending" {
-			if hit := execport.PendingCheck(execPlan(r.plan), bar, execEarnings(earnings), day); hit != nil {
+			day0 := ohlc(bar)
+			if day0 != nil { // the day's bar is handed over as read: its close compares as the stored float
+				stored := indicators.Float(bar.Close)
+				day0.FloatClose = &stored
+			}
+			if hit := planrules.PendingCheck(execPlan(r.plan), day0, execEarnings(earnings), day); hit != nil {
 				if err := r.emit(day, hit.Event, hit.Reason, nil, nil); err != nil {
 					return err
 				}
@@ -258,16 +265,17 @@ func (r *reviewer) run() error {
 		}
 		if bar == nil {
 			if day.Equal(r.asOf.Session) {
-				r.unchecked = true
+				r.unchecked = append(r.unchecked, r.plan.Ticker)
 			}
 			continue
 		}
-		base, err := trancheBase(trades, splits, day)
+		base, unknown, err := trancheBase(trades, splits, day)
 		if err != nil {
 			return err
 		}
-		in := execport.HoldingInput{Session: day, Bar: bar, AvgCost: execport.PriceAsOf(cost, splits, day),
-			Quantity: shares(quantity, splits, day), Base: base, SoldSince: soldSince(trades, splits, day)}
+		in := planrules.HoldingInput{Session: day, Bar: ohlc(bar), AvgCost: basis.PriceAsOf(cost, splits, day),
+			Quantity: shares(quantity, splits, day), BaseQuantity: base, BaseUnknown: unknown,
+			SoldSince: soldSince(trades, splits, day)}
 		if err := r.holdingDay(in, dayBars); err != nil {
 			return err
 		}
@@ -295,7 +303,7 @@ func (r *reviewer) swingLowAfterTarget3(history []indicators.Bar) (*decimal.Deci
 	return swings.LowSince(history, reached, r.params.SwingK), nil
 }
 
-func (r *reviewer) holdingDay(in execport.HoldingInput, bars []indicators.Bar) error {
+func (r *reviewer) holdingDay(in planrules.HoldingInput, bars []indicators.Bar) error {
 	day := in.Session
 	history := indicators.UpTo(bars, day)
 	// the trend break's no-repeat counts only from the buy on: a break before it does not swallow the holding's first
@@ -312,9 +320,12 @@ func (r *reviewer) holdingDay(in execport.HoldingInput, bars []indicators.Bar) e
 		return err
 	}
 	in.Plan, in.ATR = execPlan(r.plan), indicators.ATR14(history)
-	result := execport.HoldingCheck(in)
+	result := planrules.HoldingCheck(in)
 	if result.TrancheUnknown {
-		r.unchecked = true // the ledger does not add up: the tranche is left empty and the result says so
+		// the ledger does not add up: the tranche is left empty and the result says so, once
+		if !slices.Contains(r.unchecked, r.plan.Ticker) {
+			r.unchecked = append(r.unchecked, r.plan.Ticker)
+		}
 	}
 	fields := map[string]any{"reviewed_through": day, "stop": result.Stop, "stage": result.Stage,
 		"tranche_shares": result.TrancheShares, "sell_instruction": result.SellInstruction,
@@ -336,18 +347,18 @@ func (r *reviewer) holdingDay(in execport.HoldingInput, bars []indicators.Bar) e
 		return err
 	}
 	if signal, ok := found["weakening"]; ok && !stopHit {
-		events = append(events, execport.Event{Event: "weakening", Reason: checkup.SignalReason(signal)})
+		events = append(events, planrules.Event{Event: "weakening", Reason: checkup.SignalReason(signal)})
 	}
 	for _, e := range events {
-		if err := r.emit(day, e.Event, e.Reason, e.Before, e.After); err != nil {
+		if err := r.emit(day, e.Event, e.Reason, plainValues(e.Before), plainValues(e.After)); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (r *reviewer) applySplit(split execport.Split) error {
-	before, after := execport.SplitAdjust(execPlan(r.plan), split.Factor)
+func (r *reviewer) applySplit(split basis.Split) error {
+	before, after := splitValues(planrules.SplitAdjust(execPlan(r.plan), split.Factor))
 	if len(before) == 0 {
 		return nil
 	}
@@ -374,23 +385,23 @@ func (r *reviewer) fillAdoptedLevels(day time.Time, bars []indicators.Bar, cost 
 		return nil // not enough history: the next day tries again
 	}
 	close := history[len(history)-1].Close
-	levels := execport.RuleLevels(close, *atr)
+	levels := planrules.RuleLevels(close, *atr)
 	if cost.Sign() <= 0 {
 		cost = close
 	}
-	var keys []execport.Level
+	var keys []targets.Level
 	for _, level := range checkup.Run(history, r.params).Levels {
-		keys = append(keys, execport.Level{Price: level.Price.D(), Kind: level.Kind})
+		keys = append(keys, targets.Level{Price: level.Price.D(), Kind: level.Kind})
 	}
-	targets := execport.AdoptedTargets(cost, close, levels.Stop, *atr, keys, checkup.LevelText)
+	adopted := targets.AdoptedTargets(cost, close, levels.Stop, *atr, keys, checkup.LevelText)
 	// the table wants the entry band under the first target, which a cost far below the close can press down to it
-	entryHigh := decimal.Min(levels.EntryHigh, execport.Cent(indicators.Sub(targets.Target1.D(), decimal.New(1, -2))))
+	entryHigh := decimal.Min(levels.EntryHigh, basis.Cent(indicators.Sub(adopted.Target1, decimal.New(1, -2))))
 	entryLow := decimal.Min(levels.EntryLow, entryHigh)
 	reason := fmt.Sprintf("补录价位：最新收盘 %s，止损 %s（2 倍 ATR %s）", indicators.PriceText(&close),
 		indicators.PriceText(&levels.Stop), indicators.PriceText(atr))
 	after := map[string]any{"entry_low": entryLow, "entry_high": entryHigh, "stop": levels.Stop, "atr": *atr,
-		"target1": targets.Target1.D(), "target2": targets.Target2.D(), "target3": targets.Target3.D(),
-		"target_sources": targets.TargetSources}
+		"target1": adopted.Target1, "target2": adopted.Target2, "target3": adopted.Target3,
+		"target_sources": adopted.TargetSources}
 	if err := r.emit(day, "stop_set", reason, nil, after); err != nil {
 		return err
 	}

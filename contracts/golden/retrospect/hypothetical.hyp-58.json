@@ -1,0 +1,45 @@
+{
+ "case": "hypothetical.hyp-58",
+ "fictional_account": true,
+ "input": {
+  "bars": [{"close": "104.092703", "high": "106.964657", "low": "103.826140", "open": "106.693929", "price_date": "2026-10-07"}],
+  "context": {},
+  "plan": {
+   "end_reason": null,
+   "ended_session": "2026-10-23",
+   "entry_high": "104.000000",
+   "entry_low": "96.000000",
+   "id": 58,
+   "initial_stop": "95.000000",
+   "kind": "planned",
+   "outcome": {"entry_in_zone": true, "exit_reason": "trailing_stop", "r_multiple": "-1.00", "r_text": null, "realized_pct": "0.01", "realized_pnl": "12.500000", "stop_delay_sessions": 2},
+   "research_id": null,
+   "session": "2026-10-08",
+   "shares": null,
+   "signal_kinds": ["range_breakout", "weakening", "new_kind"],
+   "status": "closed",
+   "stop": "94.000000",
+   "target1": "106.000000",
+   "target2": null,
+   "target3": null,
+   "ticker": "MSFT",
+   "valid_from": "2026-10-09",
+   "valid_until": "2026-10-13"
+  }
+ },
+ "output": {
+  "exit_price": null,
+  "exit_reason": null,
+  "exit_session": null,
+  "fill_price": null,
+  "fill_session": null,
+  "r_multiple": null,
+  "reason": "never_in_zone",
+  "sells": [],
+  "sessions_held": null,
+  "stage": 0,
+  "status": "not_filled",
+  "void_session": null
+ },
+ "source": "investment_assistant.execution.retrospect.hypothetical"
+}

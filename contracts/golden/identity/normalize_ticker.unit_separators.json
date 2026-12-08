@@ -1,0 +1,1 @@
+{"case": "normalize_ticker.unit_separators", "input": "\u001d\u001e\u001fmsft\u001f", "output": "MSFT", "source": "investment_assistant.toolsurface.validation.normalize_ticker (str.strip().upper())"}

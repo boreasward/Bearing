@@ -19,6 +19,7 @@
 | `v3_voids` | portfolio | 作废记录；同上 |
 | `v3_plans` | portfolio | 交易计划；迁移期 Python（每日事实任务、聊天工具）仍写 |
 | `v3_plan_events` | portfolio | 计划事件；同上 |
+| `v3_holding_reviews` | portfolio | 持仓复查，每个 (计划, 交易日) 一行；同上 |
 | `price_bars` | marketdata | 只追加新 revision（值没变不写） |
 | `news_items` | marketdata | 首次见到的 (source, url) 为准 |
 | `news_item_tickers` | marketdata | 随 news_items 一起写 |
@@ -31,11 +32,17 @@
 | `data_fetch_runs` | marketdata | 只追加 |
 | `v3_runs` | research | 事实任务每次运行一行，只追加 |
 | `v3_checkups` | research | 每个 (run_id, 股票) 一行，只追加 |
-| `v3_signals` | research | 每个 (股票, 交易日, 种类) 插一次，之后只补空着的后续涨跌 |
+| `v3_signals` | research | 每个 (股票, 交易日, 种类) 插一次，之后只补空着的后续涨跌；工具 `save_verdict` 给当天还没结果的买入信号记 `vetoed` / `unknown` |
+| `v3_verdicts` | research | 每个 (交易日, 股票) 一行复核结论；迁移期 Python 工具面仍写 |
 | `v3_backtest_bars` | research | 回测自己的日线，按股票整段替换 |
 | `v3_backtest_runs` | research | 只有 `done` 的运行对外可见 |
 | `v3_backtest_trades` | research | 随运行写入 |
 | `watchlist_items` | research | 关注名单 |
+| `v3_chats` | agent | 对话；迁移期 Python 页面服务仍写 |
+| `v3_chat_messages` | agent | 对话消息；同上 |
+| `v3_tool_calls` | agent | 每次工具调用一行，只追加；迁移期 Python 工具面仍写 |
+| `v3_briefs` | agent | 每个交易日一行简报；迁移期 Python 每日任务仍写 |
+| `v3_settings` | agent | 运行时设置三个键；迁移期 Python 页面与命令行仍写 |
 
 ### 临时例外
 
@@ -43,9 +50,11 @@
 
 | 表 | 写入方 | 归属服务 | 写什么 | 何时改掉 |
 | --- | --- | --- | --- | --- |
-| `v3_plans` | research（事实任务的计划复查） | portfolio | 只更新复查得出的列 | 第 5 期改为调 `portfolio` 接口 |
-| `v3_plan_events` | research（事实任务的计划复查） | portfolio | 只追加 `source = 'host'` 的记录 | 第 5 期改为调 `portfolio` 接口 |
-| `v3_signals` | 目前还有 Python 的对话与简报流程在改 `outcome` | research | — | 那些写入迁到 Go 时（第 4、5 期）改为调 `research` 接口 |
+| `v3_plans` | research（事实任务的计划复查；工具 `save_verdict` veto 作废待入场计划、`watchlist_remove` 作废待入场计划） | portfolio | 复查只更新复查得出的列；两个工具只把 `pending` 计划改成 `invalidated`（带结束交易日与原因），和自己的写入同一个库事务 | 第 5 期改为调 `portfolio` 接口（两个工具的单事务要一起重议） |
+| `v3_plan_events` | research（同上） | portfolio | 复查追加 `source = 'host'`；`save_verdict` 追加 `agent`、`watchlist_remove` 追加 `user` 的作废记录（带引用） | 同上 |
+| `v3_signals` | portfolio（工具 `save_plan`） | research | 存成计划时记 `outcome = planned`（带 `plan_id`），被拒时记 `unknown`（原因是拒绝文字）；与计划同一个库事务（拒绝是另一个事务） | 第 5 期之后视 research 接口再议 |
+
+Go 侧对话与简报对 `v3_signals.outcome` 的写入经 research 的工具接口（`save_verdict`），上表里 portfolio 的 `save_plan` 是唯一例外；迁移期 Python 仍直接写这张表。
 
 ## 跨领域直读
 
@@ -56,9 +65,11 @@
 | `price_bars` | research | marketdata | 市场页观察行的最近两根收盘；marketdata 还没有读接口 |
 | `v3_briefs` | research | 简报任务（仍在 Python） | 任务记录页按交易日连简报结果，只读 |
 | `sector_classifications` | research | marketdata | 回测历史参照按股票行业分组；marketdata 还没有读接口 |
-| `v3_signals` | portfolio | research | 周复盘的信号计数与结果 |
+| `v3_signals` | portfolio | research | 周复盘的信号计数与结果；`compute_plan_levels` / `save_plan` 认当天记录在案的买入信号 |
 | `v3_candidates` | portfolio | research | 没有信号类型的旧计划按保存当天的筛选行分组 |
 | `watchlist_items` | portfolio | research | 复盘按行业分组 |
+| `v3_verdicts` | portfolio | research | `save_plan` 要当天的 `confirm` 结论 |
+| `earnings_dates` | portfolio | marketdata | 计划有效期内有没有财报；marketdata 还没有读接口 |
 | `price_bars` | research | marketdata | 事实任务要按 `cutoff_at` 读历史修订、一次读几百只股票，经接口代价过大；Python 本来就直读，SQL 一致 |
 | `sector_classifications` | research | marketdata | 事实任务要按 `cutoff_at` 读历史修订、一次读几百只股票，经接口代价过大；Python 本来就直读，SQL 一致 |
 | `macro_observations` | research | marketdata | 事实任务要按 `cutoff_at` 读历史修订、一次读几百只股票，经接口代价过大；Python 本来就直读，SQL 一致 |
@@ -74,6 +85,9 @@
 | `v3_holding_reviews` | research | portfolio | 事实任务与简报要读账户和计划；第 5 期改为调 `portfolio` 接口 |
 | `v3_briefs` | research | agent | 简报里要引用当天已存的议程与状态 |
 | `schema_migrations` | research | `ia migrate` | 事实任务先确认迁移 040 已执行 |
+| `news_items` | research | marketdata | 工具 `get_news` 按 `cutoff_at` 读，SQL 与 Python 一致 |
+| `news_item_tickers` | research | marketdata | 同上 |
+| `v3_runs` | agent | research | 定对话的交易日（最新一次成功运行）与简报页的市场块，只读 `run_id`、`session`、`status`、`market` |
 
 ## 页面接口归属
 
@@ -81,17 +95,6 @@
 
 页面的写接口（成交、出入金、对账、作废、挂单确认、上调止损、取消计划）都在 portfolio，只写自己的六张表，每个请求一个事务。
 
-## 临时副本
+## 工具内部接口归属
 
-两个迁移分期并行时，后一期需要、但归另一期移植的代码，先在自己目录里写副本，在这里登记；合并时换回归属包。
-
-| 副本 | 归属包 | 内容 | 合并时的处理 |
-| --- | --- | --- | --- |
-| `internal/domain/backtest/execport`（第 3 期） | 第 1+2 期的 `internal/domain/{plan,account,basis,targets,retrospect}` | `execution/` 里事实任务与回测调用到的纯函数 | 换成归属包；换之前用本包单测与影子运行确认两边一致 |
-| `internal/domain/plan/calendar.go`（第 1+2 期） | `internal/domain/calendar` | 交易日历 | 换成归属包 |
-| `internal/domain/retrospect` 的信号类型文字表、`internal/portfolio/service/plancard.go` 的 `signalText`（第 1+2 期） | `internal/domain/signals` | 信号类型的中文名 | 换成归属包 |
-| `internal/portfolio/analysis/{signals,swings,atr,levels}.go`（第 1+2 期） | `internal/domain/{signals,checkup,swings,indicators}` | 页面算计划价位用到的分析侧函数 | 换成归属包 |
-| `internal/research/view/texts.go`（第 1+2 期） | `internal/domain/{signals,checkup}` | 页面文字表 | 换成归属包 |
-| `internal/research/view/backtest_stats.go` 与 `backtest.go` 里的环境文字（第 1+2 期） | `internal/domain/{backtest,signals}` | 历史参照的取样、对照、市场环境、信号参数默认值 | 换成归属包 |
-
-两期在 2026-12-08 合并进 `go-react-migration` 时只解决了冲突，上面的副本还没换掉，排在第 4 期最先做。
+`POST /internal/tools/{name}`（协议见 `internal/platform/toolapi`）由 agent 调用。`get_concept`（读仓库里的概念卡）与 `save_summary`（写 `v3_briefs`）在 agent 本地做，不经接口；agent 直接写的只有它自己的五张表。归 portfolio 的工具：`get_plans`、`get_account`、`compute_plan_levels`、`save_plan`、`save_holding_review`、`record_trade`、`record_cash_flow`、`record_equity`、`confirm_stop_order`、`raise_stop`、`cancel_plan`、`void_record`。归 research 的工具：`get_market`、`get_watchlist`、`get_checkup`、`get_signal_stats`、`get_backtest_reference`、`get_coverage`、`get_price_bars`、`get_indicators`、`get_news`、`get_filings`、`get_earnings`、`get_fundamentals`、`get_positions`、`get_agenda`，`ensure_data`（经 marketdata 的 `POST /internal/collect` 采集，research 不写数据），以及写工具 `save_verdict`、`watchlist_add`、`watchlist_remove`。一次工具调用一个库事务；`save_plan` 被拒时给信号记结果是第二个事务（与 Python 一致）。

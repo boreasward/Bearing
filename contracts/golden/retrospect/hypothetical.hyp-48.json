@@ -1,0 +1,53 @@
+{
+ "case": "hypothetical.hyp-48",
+ "fictional_account": true,
+ "input": {
+  "bars": [
+   {"close": "94.720449", "high": "99.327736", "low": "94.720449", "open": "98.151780", "price_date": "2026-10-06"},
+   {"close": "94.856037", "high": "94.317023", "low": "89.653465", "open": "93.636252", "price_date": "2026-10-09"},
+   {"close": "98.371398", "high": "102.053096", "low": "94.627573", "open": "98.842085", "price_date": "2026-10-14"},
+   {"close": "99.113973", "high": "101.317933", "low": "96.555704", "open": "99.155808", "price_date": "2026-10-08"},
+   {"close": "100.554965", "high": "101.859477", "low": "96.520472", "open": "102.863634", "price_date": "2026-10-07"},
+   {"close": "94.014097", "high": "100.614765", "low": "91.521004", "open": "95.059614", "price_date": "2026-10-13"},
+   {"close": "93.768688", "high": "99.701038", "low": "91.875020", "open": "95.199103", "price_date": "2026-10-12"}
+  ],
+  "context": {"2026-10-07": {"atr": "2.500000", "swing_low": "96.840212", "swing_low_after_third": "110.640342"}, "2026-10-08": {"atr": "2.500000", "swing_low": "99.304220", "swing_low_after_third": "105.448434"}},
+  "plan": {
+   "end_reason": null,
+   "ended_session": "2026-10-09",
+   "entry_high": "101.000000",
+   "entry_low": "96.000000",
+   "id": 48,
+   "initial_stop": "92.000000",
+   "kind": "planned",
+   "outcome": {"entry_in_zone": false, "exit_reason": "manual", "r_multiple": "0.00", "r_text": null, "realized_pct": "0.01", "realized_pnl": "12.500000", "stop_delay_sessions": 2},
+   "research_id": null,
+   "session": "2026-10-05",
+   "shares": 0,
+   "signal_kinds": [],
+   "status": "closed",
+   "stop": "94.000000",
+   "target1": "106.000000",
+   "target2": null,
+   "target3": null,
+   "ticker": "AAPL",
+   "valid_from": "2026-10-06",
+   "valid_until": "2026-10-08"
+  }
+ },
+ "output": {
+  "exit_price": "92.000000",
+  "exit_reason": "initial_stop",
+  "exit_session": "2026-10-09",
+  "fill_price": "98.151780",
+  "fill_session": "2026-10-06",
+  "r_multiple": "-1.00",
+  "reason": null,
+  "sells": [{"price": "92.000000", "reason": "initial_stop", "session": "2026-10-09", "shares": 3}],
+  "sessions_held": 3,
+  "stage": 0,
+  "status": "exited",
+  "void_session": null
+ },
+ "source": "investment_assistant.execution.retrospect.hypothetical"
+}

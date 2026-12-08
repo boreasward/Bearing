@@ -32,7 +32,7 @@ type TodayCounts struct {
 // Today is the body of GET /api/today. Session is nil before the first run.
 type Today struct {
 	Session  *basis.Date       `json:"session"`
-	CutoffAt basis.Instant     `json:"cutoff_at"`
+	CutoffAt string            `json:"cutoff_at"` // the process clock, always +00:00 (never the database session's zone)
 	Actions  []TodayAction     `json:"actions"`
 	Signals  []json.RawMessage `json:"signals"`
 	Counts   TodayCounts       `json:"counts"`
@@ -76,7 +76,7 @@ func accountStrip(tx *gorm.DB, env Env) (AccountStrip, error) {
 // ReadToday assembles the page from the current state. withRun false is the page before any run: nothing to do, and the
 // account without closes (env.Session is the zero date, before every bar). signals are the research service's.
 func ReadToday(tx *gorm.DB, env Env, withRun bool, signals []json.RawMessage) (Today, error) {
-	out := Today{CutoffAt: basis.InstantOf(env.CutoffAt), Actions: []TodayAction{}, Signals: signals}
+	out := Today{CutoffAt: basis.Isoformat(env.CutoffAt.UTC()), Actions: []TodayAction{}, Signals: signals}
 	if out.Signals == nil {
 		out.Signals = []json.RawMessage{}
 	}

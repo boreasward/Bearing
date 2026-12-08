@@ -33,7 +33,7 @@ import (
 )
 
 const (
-	defaultServer = "postgresql://test@127.0.0.1:" + disposablePort + "/" + testDatabase
+	defaultServer = "postgresql://test@127.0.0.1:" + disposablePort + "/workbench_test_p3"
 	paritySample  = "NVDA,AAPL,KO,ARM"
 	parityTrigger = "manual_batch"
 )
@@ -65,7 +65,7 @@ type parityResult struct {
 }
 
 func parityDatabase(ctx context.Context, plan parityPlan, root string, side *paritySide) (func() error, error) {
-	url, drop, err := plan.server.Create(ctx, "p3_cmp_"+side.name)
+	url, drop, err := plan.server.Create(ctx, plan.server.Own("cmp_"+side.name))
 	if err != nil {
 		return nil, err
 	}
@@ -129,7 +129,7 @@ func runParity(ctx context.Context, plan parityPlan, python, golang collectOnce)
 		}
 		drop, err := parityDatabase(ctx, plan, root, &side)
 		if drop != nil {
-			defer dropOwn(&failure, "p3_cmp_"+side.name, drop)
+			defer dropOwn(&failure, plan.server.Own("cmp_"+side.name), drop)
 		}
 		if err != nil {
 			return result, err
@@ -204,8 +204,8 @@ func goParity(ctx context.Context, plan parityPlan, side paritySide) (collectpar
 	if err != nil {
 		return out, err
 	}
-	service, closeSources, err := marketdata.NewService(config.Config{DatabaseURL: side.url}, assistant,
-		plan.credentials)
+	service, closeSources, err := marketdata.NewService(config.Config{DatabaseURL: side.url},
+		func() (config.Assistant, config.Credentials, error) { return assistant, plan.credentials, nil })
 	if err != nil {
 		return out, err
 	}

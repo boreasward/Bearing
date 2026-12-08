@@ -1,0 +1,13 @@
+{
+  "body": {
+    "model": null,
+    "provider": null,
+    "runtime": null
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/settings",
+    "query": {}
+  },
+  "status": 200
+}

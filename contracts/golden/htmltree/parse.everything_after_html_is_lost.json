@@ -1,0 +1,6 @@
+{
+ "case": "parse.everything_after_html_is_lost",
+ "input": "<html><body><div>a</div></body>  \n</html>trailing<p>tail</p>",
+ "output": [["/html", "a  \n"], ["/html/body", "a"], ["/html/body/div", "a"]],
+ "source": "investment_assistant.data.sec.extraction (lxml.html.fromstring with an HTMLParser)"
+}

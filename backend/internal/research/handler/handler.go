@@ -11,17 +11,20 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
+	"github.com/boreasward/Bearing/backend/internal/clients"
+	"github.com/boreasward/Bearing/backend/internal/clients/marketdata"
 	portfolioclient "github.com/boreasward/Bearing/backend/internal/clients/portfolio"
 	"github.com/boreasward/Bearing/backend/internal/platform/pyapi"
 	"github.com/boreasward/Bearing/backend/internal/research/view"
 )
 
-// Handler holds what the routes share. Python is the proxy to the Python service, or nil.
+// Handler holds what the routes share.
 type Handler struct {
 	DB        *gorm.DB
 	Clock     view.Clock
 	Portfolio portfolioclient.Client
-	Python    http.Handler
+	// Marketdata is asked by the ensure_data tool to fetch a stock's data.
+	Marketdata marketdata.Client
 }
 
 // unavailable is the answer when the portfolio service cannot be asked.
@@ -49,21 +52,13 @@ func answer(c *gin.Context, body any, err error) {
 	pyapi.OK(c, body)
 }
 
-// upstream logs why the portfolio service did not answer and gives the 502.
+// upstream is the answer to a failed call of the portfolio service: its own refusal (4xx) as it is, else the 502 and
+// one log line saying why.
 func upstream(c *gin.Context, err error) error {
+	var answered *clients.StatusError
+	if errors.As(err, &answered) && answered.Refused() {
+		return pyapi.Passthrough(answered.Status, answered.ContentType, answered.Body)
+	}
 	fmt.Fprintf(os.Stderr, "research: %s %s: %v\n", c.Request.Method, c.Request.URL.Path, err)
 	return unavailable
-}
-
-// forward hands the whole request to Python (view.ErrNeedsCheckup).
-func (h *Handler) forward(c *gin.Context) {
-	if h.Python == nil {
-		answer(c, nil, errors.New("no Python upstream for a check-up computed on the fly"))
-		return
-	}
-	// gin's writer claims http.CloseNotifier whatever it wraps; hide it from the proxy, which uses the request context
-	h.Python.ServeHTTP(struct {
-		http.ResponseWriter
-		http.Flusher
-	}{c.Writer, c.Writer}, c.Request)
 }

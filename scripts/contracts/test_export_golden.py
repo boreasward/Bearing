@@ -6,6 +6,7 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 
 from scripts.contracts import export_golden
+from scripts.contracts.common import golden_account_violations
 
 GOLDEN = export_golden.GOLDEN
 
@@ -29,11 +30,23 @@ def test_dumps_is_valid_json_and_keeps_short_objects_on_one_line():
 def test_export_writes_the_committed_files(tmp_path):
     export_golden.export(tmp_path)
     produced = sorted(str(p.relative_to(tmp_path)) for p in tmp_path.rglob('*.json'))
-    committed = sorted(str(p.relative_to(GOLDEN)) for p in GOLDEN.rglob('*.json')
-                       if p.relative_to(GOLDEN).parts[0] not in {'adapters', *export_golden.EXECUTION})
+    committed = sorted(str(p.relative_to(GOLDEN)) for p in GOLDEN.rglob('*.json'))
     assert produced == committed
     changed = [name for name in produced if (tmp_path / name).read_text() != (GOLDEN / name).read_text()]
     assert changed == []
+
+
+def test_file_names_differ_by_more_than_case():
+    names = [str(p.relative_to(GOLDEN)) for p in GOLDEN.rglob('*.json')]
+    assert len(names) == len({name.lower() for name in names})
+
+
+def test_the_split_eve_case_refetches_the_older_range():
+    from scripts.contracts.golden_cases import adapters
+
+    case = next(c for c in adapters.bars_cases() if c['case'] == 'bars.split_eve_rebases_older_bars')
+    assert [bar['date'].isoformat() for bar in case['output']['bars']] == [
+        '2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19', '2026-11-20']
 
 
 # The 24 numbers_snapshot.json keys whose Python function still exists and belongs to the analysis side
@@ -58,21 +71,37 @@ def test_every_listed_case_has_a_golden_file():
         assert len(list((GOLDEN / module).glob('*.json'))) >= 3, module
 
 
-def analysis_files():
-    """The analysis packages' files. The execution packages (export_golden_execution) are about the account by nature;
-    their inputs are made-up fixtures, which test_export_golden_execution covers."""
-    return [p for p in GOLDEN.rglob('*.json') if p.relative_to(GOLDEN).parts[0] not in export_golden.EXECUTION]
-
-
 def test_golden_files_carry_no_account_data():
-    """No cash, equity or trade records anywhere. The only holding is the made-up one of the rule tests (10 shares at
-    100), which rules.evaluate takes as an argument."""
-    words = ('"cash_flow', '"equity"', '"positions"', '"executed_at"', '"realized_pnl"', '"account"')
-    found = [(p.name, word) for p in analysis_files() for word in words if word in p.read_text()]
-    assert found == []
-    for path in analysis_files():
-        position = json.loads(path.read_text()).get('input')
-        position = position.get('position') if isinstance(position, dict) else None
-        if '"avg_cost"' in path.read_text():
-            assert path.parent.name == 'rules'
-            assert (position['quantity'], position['avg_cost']) == ('10', '100'), path.name
+    """Cash, equity and trade records only in files that say their account is made up. The only other holding is the
+    one of the rule tests (10 shares at 100), which rules.evaluate takes as an argument."""
+    assert golden_account_violations(GOLDEN) == []
+    for path in GOLDEN.rglob('*.json'):
+        data = json.loads(path.read_text())
+        if data.get('fictional_account') or '"avg_cost"' not in path.read_text():
+            continue
+        assert path.parent.name == 'rules', path
+        position = data['input']['position']
+        assert (position['quantity'], position['avg_cost']) == ('10', '100'), path.name
+
+
+def test_account_check_rejects_undeclared(tmp_path):
+    (tmp_path / 'a').mkdir()
+    (tmp_path / 'a' / 'x.json').write_text('{"case": "x", "input": {"positions": []}, "output": null}')
+    assert golden_account_violations(tmp_path) != []
+    (tmp_path / 'a' / 'x.json').write_text(
+        '{"case": "x", "fictional_account": true, "input": {"positions": []}, "output": null}')
+    assert golden_account_violations(tmp_path) == []
+
+
+def test_only_the_execution_packages_declare_a_made_up_account():
+    declared = {p.relative_to(GOLDEN).parts[0] for p in GOLDEN.rglob('*.json')
+                if json.loads(p.read_text()).get('fictional_account')}
+    assert declared == {'account', 'basis', 'plan', 'retrospect', 'targets'}
+
+
+def test_execution_cases_are_one_file_each():
+    for module in ('account', 'basis', 'plan', 'retrospect', 'targets'):
+        for path in (GOLDEN / module).glob('*.json'):
+            data = json.loads(path.read_text())
+            assert data['case'] == path.stem and data['source'].startswith('investment_assistant.'), path
+            assert ('output' in data) != ('error' in data), path

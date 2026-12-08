@@ -10,19 +10,20 @@ import (
 	"github.com/shopspring/decimal"
 
 	"github.com/boreasward/Bearing/backend/internal/domain/basis"
-	"github.com/boreasward/Bearing/backend/internal/domain/plan"
+	"github.com/boreasward/Bearing/backend/internal/domain/calendar"
+	"github.com/boreasward/Bearing/backend/internal/domain/signals"
 )
 
 // IsWeekEnd reports whether the next session falls in another ISO week.
 func IsWeekEnd(session time.Time) bool {
-	nextYear, nextWeek := plan.AddTradingDays(session, 1).ISOWeek()
-	year, week := plan.Day(session).ISOWeek()
+	nextYear, nextWeek := calendar.AddTradingDays(session, 1).ISOWeek()
+	year, week := calendar.Day(session).ISOWeek()
 	return nextYear != year || nextWeek != week
 }
 
 // WeekBounds is the Monday of session's week and session itself.
 func WeekBounds(session time.Time) (time.Time, time.Time) {
-	day := plan.Day(session)
+	day := calendar.Day(session)
 	return day.AddDate(0, 0, -((int(day.Weekday()) + 6) % 7)), day
 }
 
@@ -122,7 +123,7 @@ type WeekInput struct {
 
 // WeeklySummary counts only records whose ended session falls in the week; tag_counts counts deviation tags only.
 func WeeklySummary(in WeekInput) Summary {
-	start, end := plan.Day(in.WeekStart), plan.Day(in.WeekEnd)
+	start, end := calendar.Day(in.WeekStart), calendar.Day(in.WeekEnd)
 	out := Summary{
 		WeekStart: basis.DateOf(start), WeekEnd: basis.DateOf(end), TagCounts: TagCounts{}, Closed: []Closed{},
 		NotBought: []NotBought{}, EquityStart: opt(in.EquityStart), EquityEnd: opt(in.EquityEnd),
@@ -167,10 +168,10 @@ func WeeklySummary(in WeekInput) Summary {
 		}
 	}
 	out.TotalR = basis.D(total)
-	for _, kind := range signalKinds {
-		count := KindCount{Kind: kind.Kind, Text: kind.Text}
+	for _, kind := range signals.Kinds() {
+		count := KindCount{Kind: kind, Text: signals.NameOf(kind)}
 		for _, row := range in.Signals {
-			if row.Kind != kind.Kind {
+			if row.Kind != kind {
 				continue
 			}
 			count.Count++

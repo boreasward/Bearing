@@ -1,0 +1,43 @@
+{
+ "case": "deviation_tags.tags-2",
+ "fictional_account": true,
+ "input": {
+  "bars": [
+   {"close": "105.694076", "high": "109.888097", "low": "102.572500", "open": "105.211248", "price_date": "2026-10-09"},
+   {"close": "105.956351", "high": "107.491936", "low": "102.099502", "open": "105.654452", "price_date": "2026-10-07"},
+   {"close": "103.966070", "high": "107.819375", "low": "100.583452", "open": "100.535647", "price_date": "2026-10-06"},
+   {"close": "104.604389", "high": "105.868581", "low": "102.503928", "open": "103.050594", "price_date": "2026-10-08"}
+  ],
+  "events": [],
+  "plan": {
+   "end_reason": "5 个交易日未买入",
+   "ended_session": "2026-10-08",
+   "entry_high": "101.000000",
+   "entry_low": "99.000000",
+   "id": 2,
+   "initial_stop": "92.000000",
+   "kind": "planned",
+   "outcome": {"entry_in_zone": null, "exit_reason": "manual", "r_multiple": "1.50", "r_text": null, "realized_pct": "0.01", "realized_pnl": "12.500000", "stop_delay_sessions": null},
+   "research_id": null,
+   "session": "2026-10-05",
+   "shares": 10,
+   "signal_kinds": ["range_breakout", "weakening", "new_kind"],
+   "status": "closed",
+   "stop": "94.000000",
+   "target1": "106.000000",
+   "target2": null,
+   "target3": "116.000000",
+   "ticker": "AAPL",
+   "valid_from": "2026-10-06",
+   "valid_until": "2026-10-12"
+  },
+  "trades": [
+   {"executed_at": "2026-10-08T03:00:00+00:00", "fee": "0", "id": "1", "price": "107.352411", "quantity": "33.333333", "side": "buy", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-20T15:00:00+00:00", "fee": "0", "id": "2", "price": "106.961009", "quantity": "10.000000", "side": "sell", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-29T03:00:00+00:00", "fee": "0", "id": "3", "price": "98.595483", "quantity": "10.000000", "side": "buy", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-27T15:00:00+00:00", "fee": "0", "id": "4", "price": "105.713161", "quantity": "10.000000", "side": "sell", "ticker": "AAPL", "voided_at": null}
+  ]
+ },
+ "output": [{"code": "stop_order_missing", "sessions": null, "text": "止损未挂"}, {"code": "early_sell", "sessions": null, "text": "早卖"}],
+ "source": "investment_assistant.execution.retrospect.deviation_tags"
+}

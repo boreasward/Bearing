@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"net/url"
@@ -170,7 +171,7 @@ func (e *Edgar) Get(ctx context.Context, trace *Trace, address string) ([]byte, 
 	if err != nil || parsed.Scheme != "https" || parsed.Host != "www.sec.gov" && parsed.Host != "data.sec.gov" {
 		return nil, Invalid("拒绝非 SEC 来源 URL")
 	}
-	fetched, err := httpx.Fetch(targetLabel(address), func() ([]byte, error) {
+	fetched, err := httpx.Fetch(ctx, targetLabel(address), func() ([]byte, error) {
 		e.wait() // before every attempt, retries included
 		request, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 		if err != nil {
@@ -222,6 +223,23 @@ func (e *Edgar) wait() {
 	e.last = time.Now().Add(wait)
 	e.throttle.Unlock()
 	time.Sleep(wait)
+}
+
+// archive is data.research_rows.archive_snapshot: the snapshot of content is named after its hash, and one already
+// there has to still hold it.
+func (e *Edgar) archive(hash string, content []byte) (string, error) {
+	path := filepath.Join(e.options.EvidenceDir, hash+".raw")
+	kept, err := os.ReadFile(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return path, WriteFile(path, content)
+	case err != nil:
+		return "", err
+	}
+	if digest := sha256.Sum256(kept); hex.EncodeToString(digest[:]) != hash {
+		return "", errors.New("已存来源快照摘要不匹配")
+	}
+	return path, nil
 }
 
 // keep writes content under name in the evidence directory unless it is already there, and returns the path.

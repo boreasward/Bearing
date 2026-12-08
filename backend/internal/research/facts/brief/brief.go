@@ -14,6 +14,7 @@ import (
 	"github.com/shopspring/decimal"
 
 	"github.com/boreasward/Bearing/backend/internal/domain/indicators"
+	"github.com/boreasward/Bearing/backend/internal/domain/regime"
 )
 
 var (
@@ -83,15 +84,15 @@ func etfRows(table []ETFRow) []string {
 
 func marketLines(m Market) []string {
 	label, tier := or(m.Label, "未知"), or(m.RegimeTier, "insufficient")
-	labelText, tierWord := textOf(RegimeLabelText, label), textOf(tierText, tier)
+	labelText, tierWord := regime.Text(label), textOf(tierText, tier)
 	// the tier of a neutral market is also 中性: the same word is not written twice
-	regime := "- 区制：" + labelText
+	line := "- 区制：" + labelText
 	if labelText != tierWord {
-		regime += "（" + tierWord + "）"
+		line += "（" + tierWord + "）"
 	}
 	b := m.Breadth
 	lines := []string{
-		regime,
+		line,
 		fmt.Sprintf("- 广度：站上 50 日线 %s；站上 200 日线 %s", share(b.Pct50, b.Above50, b.Eligible50),
 			share(b.Pct200, b.Above200, b.Eligible200)),
 		fmt.Sprintf("- 52 周新高 %d 只、新低 %d 只", b.NewHighs, b.NewLows),

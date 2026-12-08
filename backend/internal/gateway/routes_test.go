@@ -1,12 +1,16 @@
 package gateway
 
 import (
+	"bufio"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
 )
@@ -31,14 +35,15 @@ func hostOf(t *testing.T, server *httptest.Server) string {
 	return u.Host
 }
 
-// threeUpstreams starts a gateway in front of a fake Python, portfolio and research.
-func threeUpstreams(t *testing.T) *httptest.Server {
+// allUpstreams starts a gateway in front of a fake Python, portfolio, research and agent.
+func allUpstreams(t *testing.T) *httptest.Server {
 	t.Helper()
-	python, portfolio, research := tagged(t, "python"), tagged(t, "portfolio"), tagged(t, "research")
+	python, portfolio, research, agent := tagged(t, "python"), tagged(t, "portfolio"), tagged(t, "research"), tagged(t, "agent")
 	engine, err := New(config.Config{
 		PythonUpstream: python.URL,
 		PortfolioAddr:  hostOf(t, portfolio),
 		ResearchAddr:   hostOf(t, research),
+		AgentAddr:      hostOf(t, agent),
 		StaticDir:      t.TempDir(),
 		Server:         config.ServerConfig{Host: "127.0.0.1", User: "jianjustin"},
 	})
@@ -53,7 +58,7 @@ func threeUpstreams(t *testing.T) *httptest.Server {
 func from(t *testing.T, gateway *httptest.Server, method, path string) string {
 	t.Helper()
 	got := send(t, method, gateway.URL+path, "", "")
-	for _, name := range []string{"python", "portfolio", "research"} {
+	for _, name := range []string{"python", "portfolio", "research", "agent"} {
 		if strings.Contains(got.body, `"from":"`+name+`"`) {
 			return name
 		}
@@ -64,7 +69,7 @@ func from(t *testing.T, gateway *httptest.Server, method, path string) string {
 
 // AC-9, AC-10, AC-11, AC-12: every migrated route reaches the Go service and not Python.
 func TestMigratedRoutesReachTheGoServices(t *testing.T) {
-	gateway := threeUpstreams(t)
+	gateway := allUpstreams(t)
 	for _, c := range []struct{ method, path, want string }{
 		{"GET", "/api/today", "portfolio"},
 		{"GET", "/api/plans", "portfolio"},
@@ -96,21 +101,34 @@ func TestMigratedRoutesReachTheGoServices(t *testing.T) {
 	}
 }
 
-// AC-12, AC-42: briefs, chats, settings and anything not registered keep going to Python.
-func TestUnmigratedRoutesStayOnPython(t *testing.T) {
-	gateway := threeUpstreams(t)
+// AC-42: the briefs, chats and settings interfaces reach agent.
+func TestAgentRoutes(t *testing.T) {
+	gateway := allUpstreams(t)
+	const chat = "00000000-0000-4000-8000-000000000001"
 	for _, c := range []struct{ method, path string }{
-		{"GET", "/api/briefs"},
+		{"GET", "/api/briefs?limit=5"},
 		{"GET", "/api/briefs/latest"},
 		{"GET", "/api/briefs/2026-11-04"},
 		{"GET", "/api/chats"},
-		{"GET", "/api/chats/00000000-0000-4000-8000-000000000001"},
-		{"GET", "/api/chats/00000000-0000-4000-8000-000000000001/calls"},
 		{"POST", "/api/chats"},
-		{"POST", "/api/chats/1/messages"},
+		{"GET", "/api/chats/" + chat},
+		{"GET", "/api/chats/" + chat + "/calls?agent_session=a&ref=call:1"},
+		{"POST", "/api/chats/" + chat + "/messages"},
+		{"POST", "/api/chats/" + chat + "/cancel"},
 		{"GET", "/api/settings"},
 		{"GET", "/api/settings/options"},
 		{"PUT", "/api/settings"},
+	} {
+		if got := from(t, gateway, c.method, c.path); got != "agent" {
+			t.Errorf("%s %s reached %s, want agent", c.method, c.path, got)
+		}
+	}
+	for _, c := range []struct{ method, path string }{
+		{"GET", "/api/briefs/"},
+		{"POST", "/api/briefs"},
+		{"DELETE", "/api/chats/x"},
+		{"GET", "/api/chats/x/messages"},
+		{"POST", "/api/settings"},
 		{"GET", "/api/something-new"},
 		{"POST", "/api/something-new"},
 	} {
@@ -118,12 +136,75 @@ func TestUnmigratedRoutesStayOnPython(t *testing.T) {
 			t.Errorf("%s %s reached %s, want python", c.method, c.path, got)
 		}
 	}
+	if target, _ := Resolve("HEAD", "/api/briefs"); target != TargetPython {
+		t.Errorf("HEAD /api/briefs -> %q, want python", target)
+	}
+	// no business interface is left on Python: only the fallback names it
+	for _, route := range Routes {
+		if route.Target == TargetPython && route != (Route{Prefix: "/api/", Target: TargetPython}) {
+			t.Errorf("a rule still sends an interface to Python: %+v", route)
+		}
+	}
+}
+
+// AC-42: the answer of a chat arrives frame by frame, and an agent that is down is a 502, never Python.
+func TestGatewayStreamsAgentSSE(t *testing.T) {
+	var finished atomic.Bool
+	agent := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer finished.Store(true)
+		w.Header().Set("Content-Type", "text/event-stream")
+		for i := 0; i < 5; i++ {
+			fmt.Fprintf(w, "event: text\ndata: {\"n\": %d}\n\n", i)
+			w.(http.Flusher).Flush()
+			time.Sleep(100 * time.Millisecond)
+		}
+	}))
+	t.Cleanup(agent.Close)
+	python := tagged(t, "python")
+	front := func(addr string) *httptest.Server {
+		engine, err := New(config.Config{PythonUpstream: python.URL, PortfolioAddr: "127.0.0.1:1",
+			ResearchAddr: "127.0.0.1:1", AgentAddr: addr, StaticDir: t.TempDir(),
+			Server: config.ServerConfig{Host: "127.0.0.1", User: "jianjustin"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		gateway := httptest.NewServer(engine)
+		t.Cleanup(gateway.Close)
+		return gateway
+	}
+	response, err := client.Post(front(hostOf(t, agent)).URL+"/api/chats/1/messages", "application/json", strings.NewReader("{}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	reader, frames := bufio.NewReader(response.Body), 0
+	for frames < 2 {
+		line, err := reader.ReadString('\n')
+		if err != nil {
+			t.Fatal(err)
+		}
+		if line == "\n" {
+			frames++
+		}
+	}
+	if finished.Load() {
+		t.Error("the second frame only arrived once the upstream had finished")
+	}
+	down := front(strings.TrimPrefix(closedUpstream(t), "http://"))
+	for _, c := range []struct{ method, path string }{
+		{"GET", "/api/briefs"}, {"POST", "/api/chats/1/messages"}, {"PUT", "/api/settings"},
+	} {
+		got := send(t, c.method, down.URL+c.path, "", "")
+		if got.status != 502 || got.body != `{"error":"upstream_unavailable"}` {
+			t.Errorf("%s %s: %d %q, want 502 upstream_unavailable", c.method, c.path, got.status, got.body)
+		}
+	}
 }
 
 // AC-13: the same path can go to different services for different methods; whatever a rule does not name exactly
 // (other methods, trailing slash, HEAD, extra segments) stays on Python.
 func TestSamePathDifferentMethodDifferentTarget(t *testing.T) {
-	gateway := threeUpstreams(t)
+	gateway := allUpstreams(t)
 	for _, c := range []struct{ method, path, want string }{
 		{"GET", "/api/plans/7", "portfolio"},
 		{"DELETE", "/api/plans/7", "python"},
@@ -141,8 +222,8 @@ func TestSamePathDifferentMethodDifferentTarget(t *testing.T) {
 		{"GET", "/api/watchlist/", "python"},
 		{"GET", "/api/watchlist/MSFT/extra", "python"},
 		{"GET", "/api/backtest/other", "python"},
-		{"GET", "/api/settings", "python"},
-		{"PUT", "/api/settings", "python"},
+		{"GET", "/api/settings", "agent"},
+		{"DELETE", "/api/settings", "python"},
 	} {
 		if got := from(t, gateway, c.method, c.path); got != c.want {
 			t.Errorf("%s %s reached %s, want %s", c.method, c.path, got, c.want)
@@ -163,6 +244,7 @@ func TestGoServiceDownIs502AndDoesNotFallBackToPython(t *testing.T) {
 		PythonUpstream: python.URL,
 		PortfolioAddr:  strings.TrimPrefix(closedUpstream(t), "http://"),
 		ResearchAddr:   strings.TrimPrefix(closedUpstream(t), "http://"),
+		AgentAddr:      strings.TrimPrefix(closedUpstream(t), "http://"),
 		StaticDir:      t.TempDir(),
 		Server:         config.ServerConfig{Host: "127.0.0.1", User: "jianjustin"},
 	})
@@ -179,7 +261,7 @@ func TestGoServiceDownIs502AndDoesNotFallBackToPython(t *testing.T) {
 			t.Errorf("%s %s: %d %q, want 502 upstream_unavailable", c.method, c.path, got.status, got.body)
 		}
 	}
-	expect(t, send(t, "GET", gateway.URL+"/api/briefs", "", ""), 200, `{"from":"python","method":"GET","path":"/api/briefs"}`)
+	expect(t, send(t, "GET", gateway.URL+"/api/unlisted", "", ""), 200, `{"from":"python","method":"GET","path":"/api/unlisted"}`)
 }
 
 func TestResolveExactBeatsPrefix(t *testing.T) {
@@ -223,13 +305,15 @@ func TestMatchPattern(t *testing.T) {
 }
 
 func TestNewRejectsBadServiceAddresses(t *testing.T) {
-	base := config.Config{PythonUpstream: "http://127.0.0.1:1", PortfolioAddr: "127.0.0.1:2", ResearchAddr: "127.0.0.1:3"}
+	base := config.Config{PythonUpstream: "http://127.0.0.1:1", PortfolioAddr: "127.0.0.1:2", ResearchAddr: "127.0.0.1:3",
+		AgentAddr: "127.0.0.1:4"}
 	if _, err := New(base); err != nil {
 		t.Fatal(err)
 	}
 	for _, mutate := range []func(*config.Config){
 		func(c *config.Config) { c.PortfolioAddr = "" },
 		func(c *config.Config) { c.ResearchAddr = "" },
+		func(c *config.Config) { c.AgentAddr = "" },
 	} {
 		cfg := base
 		mutate(&cfg)

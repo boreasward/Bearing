@@ -1,0 +1,40 @@
+{
+ "case": "ledger.random-15",
+ "fictional_account": true,
+ "input": {
+  "cash_flows": [
+   {"amount": "340018.277137", "effective_at": "2026-10-04T15:00:00+00:00", "id": 1, "kind": "opening", "note": "", "voided_at": null},
+   {"amount": "1253.899002", "effective_at": "2026-10-03T15:00:00+00:00", "id": 2, "kind": "deposit", "note": "", "voided_at": null},
+   {"amount": "7799.217587", "effective_at": "2026-10-16T15:00:00+00:00", "id": 3, "kind": "adjustment", "note": "", "voided_at": "2026-11-10T15:00:00+00:00"},
+   {"amount": "8486.933060", "effective_at": "2026-10-02T15:00:00+00:00", "id": 4, "kind": "adjustment", "note": "", "voided_at": null}
+  ],
+  "closes": {"NVDA": "167.521334"},
+  "splits": {"NVDA": [{"day": "2026-10-20", "factor": "1.500000"}]},
+  "trades": [
+   {"executed_at": "2026-10-12T22:08:00+00:00", "fee": "0", "id": "3", "price": "106.27", "quantity": "147", "side": "buy", "ticker": "NVDA", "voided_at": null},
+   {"executed_at": "2026-10-04T18:25:00+00:00", "fee": "0.000000", "id": "1", "price": "582.155812", "quantity": "169.647273", "side": "buy", "ticker": "NVDA", "voided_at": "2026-11-10T15:00:00+00:00"},
+   {"executed_at": "2026-10-09T18:27:00+00:00", "fee": "0.000000", "id": "2", "price": "480.81", "quantity": "242.683643", "side": "buy", "ticker": "NVDA", "voided_at": null}
+  ]
+ },
+ "output": {
+  "cash": "207711.86474617",
+  "cash_negative": false,
+  "equity": "305632.350316179643000000",
+  "market_value": "97920.485570009643000000",
+  "notes": [],
+  "opening": {"amount": "340018.277137", "effective_at": "2026-10-04T15:00:00+00:00", "id": 1, "kind": "opening", "note": "", "voided_at": null},
+  "positions": [
+   {
+    "avg_cost": "226.3484149557183235427718479",
+    "last_close": "167.521334",
+    "market_value": "97920.485570009643000000",
+    "quantity": "584.525464500000",
+    "ticker": "NVDA",
+    "unrealized_pct": "-0.2598961471288719235891831615",
+    "unrealized_pnl": "-34385.92682082035700000000001"
+   }
+  ],
+  "realized_pnl": "0"
+ },
+ "source": "investment_assistant.execution.account.ledger"
+}

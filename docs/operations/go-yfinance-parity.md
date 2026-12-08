@@ -269,7 +269,7 @@ go run ./cmd/ia collect-parity --session 2026-12-04 --tickers NVDA,KO --families
 ```
 
 - 差异为 0 退出 0；有差异退出 1；跑不起来（地址不在范围、不是已收盘交易日、某一侧采集出错）退出 2。
-- 只接受本机 55433 端口的一次性库服务器（`--server`）；自建 `p3_cmp_py`、`p3_cmp_go`，结束时删掉；不读 `INVESTMENT_ASSISTANT_DATABASE_URL`。
+- 只接受本机 55433 端口的一次性库服务器（`--server`）；自建 `p3_cmp_py`、`p3_cmp_go`（前缀随 `--server` 库名里的期号），结束时删掉；不读 `INVESTMENT_ASSISTANT_DATABASE_URL`。
 - 设了 `SEC_USER_AGENT` / `FRED_API_KEY`（环境变量或仓库根的 `.env`）时自动把对应数据族纳入联网对照；没设时报告里标「只做了离线验证」。
 
 比对规则：除下面几项外逐位相等。

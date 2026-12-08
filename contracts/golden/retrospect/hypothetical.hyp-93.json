@@ -1,0 +1,61 @@
+{
+ "case": "hypothetical.hyp-93",
+ "fictional_account": true,
+ "input": {
+  "bars": [
+   {"close": "100.477123", "high": "101.401950", "low": "98.452807", "open": "103.023840", "price_date": "2026-10-06"},
+   {"close": "101.102766", "high": "103.623319", "low": "96.687329", "open": "100.857163", "price_date": "2026-10-01"},
+   {"close": "97.141345", "high": "98.013130", "low": "95.616444", "open": "95.218796", "price_date": "2026-10-08"},
+   {"close": "100.398576", "high": "104.108345", "low": "99.268611", "open": "102.676424", "price_date": "2026-10-09"},
+   {"close": "100.228494", "high": "101.999942", "low": "98.189180", "open": "101.686875", "price_date": "2026-10-07"},
+   {"close": "104.486772", "high": "107.702375", "low": "102.455111", "open": "103.197856", "price_date": "2026-10-02"},
+   {"close": "99.968561", "high": "100.513057", "low": "96.895375", "open": "100.977907", "price_date": "2026-10-05"},
+   {"close": "98.467559", "high": "100.905313", "low": "97.866016", "open": "98.832899", "price_date": "2026-10-12"}
+  ],
+  "context": {
+   "2026-10-01": {"atr": "2.500000", "swing_low": "99.463902", "swing_low_after_third": "112.892118"},
+   "2026-10-02": {"atr": "2.500000", "swing_low": "98.068553", "swing_low_after_third": "110.254321"},
+   "2026-10-06": {"atr": "2.500000", "swing_low": "104.953059", "swing_low_after_third": "112.573997", "trend_break": "收盘跌破 50 日线"},
+   "2026-10-07": {"atr": "2.500000", "swing_low": "104.588706", "swing_low_after_third": "110.088910"},
+   "2026-10-09": {"atr": "2.500000", "swing_low": "107.109912", "swing_low_after_third": "111.926768"},
+   "2026-10-12": {"atr": "2.500000", "swing_low": "104.832534", "swing_low_after_third": "108.216719"}
+  },
+  "plan": {
+   "end_reason": null,
+   "ended_session": "2026-10-27",
+   "entry_high": "101.000000",
+   "entry_low": "96.000000",
+   "id": 93,
+   "initial_stop": "95.000000",
+   "kind": "planned",
+   "outcome": {},
+   "research_id": null,
+   "session": "2026-10-02",
+   "shares": 1,
+   "signal_kinds": null,
+   "status": "cancelled",
+   "stop": "94.000000",
+   "target1": "109.000000",
+   "target2": null,
+   "target3": null,
+   "ticker": "AAPL",
+   "valid_from": "2026-10-05",
+   "valid_until": "2026-10-07"
+  }
+ },
+ "output": {
+  "exit_price": "101.686875",
+  "exit_reason": "trend_broken",
+  "exit_session": "2026-10-07",
+  "fill_price": "100.977907",
+  "fill_session": "2026-10-05",
+  "r_multiple": "0.12",
+  "reason": null,
+  "sells": [{"price": "101.686875", "reason": "trend_broken", "session": "2026-10-07", "shares": 1}],
+  "sessions_held": 2,
+  "stage": 0,
+  "status": "exited",
+  "void_session": null
+ },
+ "source": "investment_assistant.execution.retrospect.hypothetical"
+}

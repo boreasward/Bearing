@@ -1,0 +1,59 @@
+{
+ "case": "ledger.random-3",
+ "fictional_account": true,
+ "input": {
+  "cash_flows": [{"amount": "7202.192065", "effective_at": "2026-10-24T15:00:00+00:00", "id": 2, "kind": "withdrawal", "note": "", "voided_at": null}],
+  "closes": {"AAPL": "656.265519", "AMD": "106.204329", "MSFT": "212.149751", "NVDA": "489.394606"},
+  "splits": {"AAPL": [{"day": "2026-10-04", "factor": "1.500000"}]},
+  "trades": [
+   {"executed_at": "2026-10-06T19:28:00+00:00", "fee": "0.000000", "id": "3", "price": "81.25", "quantity": "171", "side": "buy", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-11T08:10:00+00:00", "fee": "2.444821", "id": "11", "price": "62.77", "quantity": "185.405610", "side": "sell", "ticker": "MSFT", "voided_at": null},
+   {"executed_at": "2026-10-07T02:46:00+00:00", "fee": "0", "id": "4", "price": "377.207506", "quantity": "229", "side": "buy", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-08T02:25:00+00:00", "fee": "15.500396", "id": "9", "price": "391.54", "quantity": "163.000000", "side": "sell", "ticker": "MSFT", "voided_at": null},
+   {"executed_at": "2026-10-04T23:26:00+00:00", "fee": "0.000000", "id": "1", "price": "95.50", "quantity": "237", "side": "buy", "ticker": "AMD", "voided_at": null},
+   {"executed_at": "2026-10-06T00:00:00+00:00", "fee": "0.000000", "id": "2", "price": "413.919083", "quantity": "79.000000", "side": "sell", "ticker": "AMD", "voided_at": null},
+   {"executed_at": "2026-10-05T21:01:00+00:00", "fee": "2.641681", "id": "15", "price": "304.62", "quantity": "164.671868", "side": "buy", "ticker": "NVDA", "voided_at": null},
+   {"executed_at": "2026-10-12T18:47:00+00:00", "fee": "0.000000", "id": "13", "price": "399.06", "quantity": "157.603740", "side": "sell", "ticker": "MSFT", "voided_at": null},
+   {"executed_at": "2026-10-08T04:53:00+00:00", "fee": "0", "id": "5", "price": "11.379960", "quantity": "400", "side": "sell", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-09T04:53:00+00:00", "fee": "1.083849", "id": "10", "price": "367.766053", "quantity": "230.216830", "side": "buy", "ticker": "MSFT", "voided_at": null},
+   {"executed_at": "2026-10-12T08:57:00+00:00", "fee": "0.000000", "id": "6", "price": "129.241147", "quantity": "194", "side": "buy", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-12T11:30:00+00:00", "fee": "0.000000", "id": "12", "price": "59.230980", "quantity": "102", "side": "buy", "ticker": "MSFT", "voided_at": null},
+   {"executed_at": "2026-10-08T02:07:00+00:00", "fee": "18.046971", "id": "8", "price": "221.57", "quantity": "191", "side": "buy", "ticker": "MSFT", "voided_at": null},
+   {"executed_at": "2026-10-06T18:25:00+00:00", "fee": "0.000000", "id": "7", "price": "334.285589", "quantity": "298", "side": "buy", "ticker": "MSFT", "voided_at": null},
+   {"executed_at": "2026-10-05T16:34:00+00:00", "fee": "0", "id": "14", "price": "78.267167", "quantity": "242", "side": "buy", "ticker": "NVDA", "voided_at": null},
+   {"executed_at": "2026-10-10T04:52:00+00:00", "fee": "5.206273", "id": "16", "price": "501.992254", "quantity": "104.562973", "side": "buy", "ticker": "NVDA", "voided_at": null}
+  ]
+ },
+ "output": {
+  "cash": null,
+  "cash_negative": false,
+  "equity": null,
+  "market_value": "461162.556648005126",
+  "notes": [],
+  "opening": null,
+  "positions": [
+   {"avg_cost": "129.241147", "last_close": "656.265519", "market_value": "127315.510686", "quantity": "194", "ticker": "AAPL", "unrealized_pct": "4.077837316005869245341810530", "unrealized_pnl": "102242.728168"},
+   {"avg_cost": "95.50", "last_close": "106.204329", "market_value": "16780.283982000000", "quantity": "158.000000", "ticker": "AMD", "unrealized_pct": "0.112087214659685863874345550", "unrealized_pnl": "1691.283982000000"},
+   {
+    "avg_cost": "267.9284042356199952047605724",
+    "last_close": "212.149751",
+    "market_value": "66871.188395337480",
+    "quantity": "315.207480",
+    "ticker": "MSFT",
+    "unrealized_pct": "-0.2081849193808039311074763234",
+    "unrealized_pnl": "-17581.84872419362492610466403"
+   },
+   {
+    "avg_cost": "237.8567334368573326558547288",
+    "last_close": "489.394606",
+    "market_value": "250195.573584667646",
+    "quantity": "511.234841",
+    "ticker": "NVDA",
+    "unrealized_pct": "1.057518401638678856191088581",
+    "unrealized_pnl": "128594.9242852965040000000000"
+   }
+  ],
+  "realized_pnl": "-80443.40799564088507389533598"
+ },
+ "source": "investment_assistant.execution.account.ledger"
+}

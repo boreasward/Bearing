@@ -40,3 +40,13 @@ func TestParseDotenv(t *testing.T) {
 		})
 	}
 }
+
+// What `env -i python -c 'from dotenv import dotenv_values; print(dict(dotenv_values(f)))'` gives for the same file:
+// python-dotenv resolves the lines in order, so a reference sees the value the key had at that line.
+func TestDotenvDuplicateKeyExpandsInOrder(t *testing.T) {
+	got := parseDotenv("A=1\nB=${A}\nA=2\nC=${A}\nD=1\nD\nE=${D:-x}\n", nil)
+	// D is last written without "=", which defines nothing, and a reference to it is empty rather than the fallback
+	if want := (map[string]string{"A": "2", "B": "1", "C": "2", "E": ""}); !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %#v\nwant %#v", got, want)
+	}
+}

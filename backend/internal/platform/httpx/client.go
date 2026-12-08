@@ -77,7 +77,7 @@ func GetJSON(ctx context.Context, address string, out any, opts Request) ([]Atte
 	if target == "" {
 		target = address
 	}
-	fetched, err := Fetch(target, func() (struct{}, error) {
+	fetched, err := Fetch(ctx, target, func() (struct{}, error) {
 		body, err := Read(ctx, client, full, opts.Headers)
 		if err != nil {
 			if failure, ok := err.(*Error); ok && opts.Redact != nil {

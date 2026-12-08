@@ -60,8 +60,13 @@ export const useWatch = (ticker: string | null) =>
   useGet<WatchDetail>(['watchlist', ticker], ticker === null ? null : `/api/watchlist/${encodeURIComponent(ticker.toUpperCase())}`)
 export const useSignalStats = () => useGet<SignalStatsData>(['signals', 'stats'], '/api/signals/stats')
 
+/** Asking for more records keeps what is shown; another week does not: its numbers would be read as the new one's. */
 export const useRetrospect = (week: string | null, limit: number) =>
-  useGet<RetrospectData>(['retrospect', week, limit], `/api/retrospect?limit=${limit}${week ? `&week=${week}` : ''}`, true)
+  useQuery({
+    queryKey: ['retrospect', week, limit],
+    queryFn: () => read<RetrospectData>(`/api/retrospect?limit=${limit}${week ? `&week=${week}` : ''}`),
+    placeholderData: (previous: RetrospectData | undefined, query) => (query?.queryKey[1] === week ? previous : undefined),
+  })
 
 export const useBacktest = () => useGet<BacktestPage>(['backtest'], '/api/backtest')
 
@@ -81,17 +86,20 @@ export const useBrief = (session: string | null) =>
   useGet<Brief>(['briefs', session ?? 'latest'], `/api/briefs/${encodeURIComponent(session ?? 'latest')}`)
 
 export const useChats = () => useGet<ChatsData>(['chats'], '/api/chats')
-export const useChat = (id: string | null) =>
-  useGet<{ chat: ChatRow; messages: (ChatMessage & { agent_session: string | null })[] }>(
-    ['chats', id],
-    id === null ? null : `/api/chats/${encodeURIComponent(id)}`,
-  )
+export type ChatDetail = { chat: ChatRow; messages: (ChatMessage & { agent_session: string | null })[] }
+export const chatQuery = (id: string) => ({
+  queryKey: ['chats', id] as const,
+  queryFn: () => read<ChatDetail>(`/api/chats/${encodeURIComponent(id)}`),
+})
+export const useChat = (id: string | null) => useGet<ChatDetail>(['chats', id], id === null ? null : `/api/chats/${encodeURIComponent(id)}`)
+
+export const toolCallQuery = (id: string, agentSession: string, ref: string) => ({
+  queryKey: ['chats', id, 'calls', agentSession, ref] as const,
+  queryFn: () => read<CallData>(`/api/chats/${encodeURIComponent(id)}/calls?${query({ agent_session: agentSession, ref })}`),
+})
 /** The stored result of one tool call; without an agent session there is nothing to ask for. */
-export const useChatCall = (id: string, agentSession: string | null, ref: string) =>
-  useGet<CallData>(
-    ['chats', id, 'calls', agentSession, ref],
-    agentSession === null ? null : `/api/chats/${encodeURIComponent(id)}/calls?${query({ agent_session: agentSession, ref })}`,
-  )
+export const useToolCall = (id: string, agentSession: string | null, ref: string, enabled = true) =>
+  useQuery({ ...toolCallQuery(id, agentSession ?? '', ref), enabled: enabled && agentSession !== null })
 
 export const useSettings = () => useGet<Settings>(['settings'], '/api/settings')
 export const useSettingsOptions = () => useGet<SettingsOptions>(['settings', 'options'], '/api/settings/options')
@@ -107,10 +115,15 @@ export const INVALIDATES: Record<WriteKind, readonly (readonly string[])[]> = {
   void: LEDGER_CHANGED,
   cash: CASH_CHANGED,
   reconcile: CASH_CHANGED,
-  planAction: [['plans'], ['today'], ['watchlist'], ['market']],
+  planAction: [['plans'], ['today'], ['watchlist'], ['market'], ['retrospect']],
   settings: [['settings'], ['chats']],
 }
 
-export function invalidateAfter(client: QueryClient, kind: WriteKind): void {
-  for (const queryKey of INVALIDATES[kind]) void client.invalidateQueries({ queryKey })
+/** `chatId` is the conversation on screen: new settings make it read-only, so it is read again. */
+export function invalidateAfter(client: QueryClient, kind: WriteKind, chatId?: string | null): void {
+  for (const queryKey of INVALIDATES[kind]) {
+    // the list alone: under ['chats'] there are also the conversations and the results of their calls
+    void client.invalidateQueries({ queryKey, exact: queryKey[0] === 'chats' })
+  }
+  if (kind === 'settings' && chatId) void client.invalidateQueries({ queryKey: ['chats', chatId], exact: true })
 }

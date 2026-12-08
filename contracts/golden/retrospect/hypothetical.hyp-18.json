@@ -1,0 +1,57 @@
+{
+ "case": "hypothetical.hyp-18",
+ "fictional_account": true,
+ "input": {
+  "bars": [
+   {"close": "84.858151", "high": "90.536292", "low": "83.931016", "open": "89.354829", "price_date": "2026-10-12"},
+   {"close": "95.783652", "high": "96.489331", "low": "91.410286", "open": "92.611927", "price_date": "2026-10-06"},
+   {"close": "84.999353", "high": "86.579894", "low": "84.999353", "open": "82.612500", "price_date": "2026-10-08"},
+   {"close": "95.948346", "high": "102.892674", "low": "94.204643", "open": "97.122238", "price_date": "2026-10-05"},
+   {"close": "91.211762", "high": "94.262780", "low": "88.858917", "open": "87.818227", "price_date": "2026-10-07"},
+   {"close": "85.800272", "high": "85.687883", "low": "84.710301", "open": "82.997719", "price_date": "2026-10-09"}
+  ],
+  "context": {
+   "2026-10-06": {"atr": "2.500000", "swing_low": "99.997205", "swing_low_after_third": "112.702960"},
+   "2026-10-08": {"atr": "2.500000", "swing_low": "104.743088", "swing_low_after_third": "103.220242"},
+   "2026-10-12": {"atr": "2.500000", "swing_low": "107.574088", "swing_low_after_third": "114.002614"}
+  },
+  "plan": {
+   "end_reason": null,
+   "ended_session": "2026-10-20",
+   "entry_high": "101.000000",
+   "entry_low": "96.000000",
+   "id": 18,
+   "initial_stop": "95.000000",
+   "kind": "planned",
+   "outcome": {"entry_in_zone": true, "exit_reason": "trailing_stop", "r_multiple": "1.50", "r_text": null, "realized_pct": "0.01", "realized_pnl": "12.500000", "stop_delay_sessions": 0},
+   "research_id": 3,
+   "session": "2026-10-06",
+   "shares": 0,
+   "signal_kinds": ["pullback_end"],
+   "status": "closed",
+   "stop": "94.000000",
+   "target1": "106.000000",
+   "target2": null,
+   "target3": "116.000000",
+   "ticker": "MSFT",
+   "valid_from": "2026-10-07",
+   "valid_until": "2026-10-13"
+  },
+  "zone_fill": true
+ },
+ "output": {
+  "exit_price": null,
+  "exit_reason": null,
+  "exit_session": null,
+  "fill_price": null,
+  "fill_session": null,
+  "r_multiple": null,
+  "reason": "close_below_stop",
+  "sells": [],
+  "sessions_held": null,
+  "stage": 0,
+  "status": "not_filled",
+  "void_session": "2026-10-07"
+ },
+ "source": "investment_assistant.execution.retrospect.hypothetical"
+}

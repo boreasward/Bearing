@@ -1,0 +1,28 @@
+{
+ "case": "ledger.random-9",
+ "fictional_account": true,
+ "input": {
+  "cash_flows": [
+   {"amount": "247173.545666", "effective_at": "2026-10-02T15:00:00+00:00", "id": 1, "kind": "opening", "note": "", "voided_at": null},
+   {"amount": "8729.688560", "effective_at": "2026-10-15T15:00:00+00:00", "id": 2, "kind": "adjustment", "note": "", "voided_at": null},
+   {"amount": "3292.362411", "effective_at": "2026-10-21T15:00:00+00:00", "id": 3, "kind": "deposit", "note": "", "voided_at": null}
+  ],
+  "closes": {},
+  "splits": {},
+  "trades": [
+   {"executed_at": "2026-10-03T15:59:00+00:00", "fee": "0.000000", "id": "1", "price": "495.67", "quantity": "26", "side": "buy", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-08T01:37:00+00:00", "fee": "13.488975", "id": "2", "price": "544.77", "quantity": "26", "side": "sell", "ticker": "AAPL", "voided_at": null}
+  ]
+ },
+ "output": {
+  "cash": "260458.707662",
+  "cash_negative": false,
+  "equity": "260458.707662",
+  "market_value": "0",
+  "notes": [],
+  "opening": {"amount": "247173.545666", "effective_at": "2026-10-02T15:00:00+00:00", "id": 1, "kind": "opening", "note": "", "voided_at": null},
+  "positions": [],
+  "realized_pnl": "1263.111025"
+ },
+ "source": "investment_assistant.execution.account.ledger"
+}

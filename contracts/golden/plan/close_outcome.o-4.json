@@ -1,0 +1,50 @@
+{
+ "case": "close_outcome.o-4",
+ "fictional_account": true,
+ "input": {
+  "closed_lots": [
+   {
+    "buy_trade_id": "1",
+    "closed_at": "2026-10-10T12:17:00+00:00",
+    "entry_cost_per_share": "162.3999299299719887955182073",
+    "exit_price": "97.824567",
+    "opened_at": "2026-10-02T00:56:00+00:00",
+    "quantity": "149.666667",
+    "realized_pnl": "-9675.42447304426196638655462",
+    "sell_trade_id": "5"
+   }
+  ],
+  "plan": {
+   "atr": "2.000000",
+   "confirmed_stop_order": "92.000000",
+   "entry_high": "102.000000",
+   "entry_low": null,
+   "initial_stop": null,
+   "kind": "planned",
+   "sell_instruction": null,
+   "sell_quantity": null,
+   "shares": 100,
+   "stage": 1,
+   "start_session": "2026-10-05",
+   "stop": "95.123456",
+   "stop_hit_session": "2026-10-09",
+   "stop_quantity_stale": true,
+   "target1": "110.500000",
+   "target2": "112.345678",
+   "target3": null,
+   "tranche_shares": 1,
+   "valid_from": "2026-10-05",
+   "valid_until": "2026-10-09"
+  },
+  "sessions_since_stop_hit": 0,
+  "trades": [
+   {"executed_at": "2026-10-02T00:56:00+00:00", "fee": "8.498717", "id": "1", "price": "487.128372", "quantity": "119", "side": "buy", "ticker": "NVDA", "voided_at": null},
+   {"executed_at": "2026-10-04T02:26:00+00:00", "fee": "0.000000", "id": "2", "price": "282.648303", "quantity": "117", "side": "buy", "ticker": "NVDA", "voided_at": "2026-11-10T15:00:00+00:00"},
+   {"executed_at": "2026-10-10T12:17:00+00:00", "fee": "10.645133", "id": "5", "price": "97.824567", "quantity": "149.666667", "side": "sell", "ticker": "NVDA", "voided_at": null},
+   {"executed_at": "2026-10-04T05:43:00+00:00", "fee": "0", "id": "3", "price": "463.579263", "quantity": "22", "side": "buy", "ticker": "NVDA", "voided_at": null},
+   {"executed_at": "2026-10-08T09:22:00+00:00", "fee": "14.539259", "id": "4", "price": "410.30", "quantity": "26", "side": "buy", "ticker": "NVDA", "voided_at": null}
+  ]
+ },
+ "output": {"entry_in_zone": null, "exit_reason": "trailing_stop", "r_multiple": null, "r_text": null, "realized_pct": "-0.3980696824680564635252478349", "realized_pnl": "-9675.42447304426196638655462", "stop_delay_sessions": 0},
+ "source": "investment_assistant.execution.plan_line.close_outcome"
+}

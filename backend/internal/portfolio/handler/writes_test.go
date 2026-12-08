@@ -20,6 +20,7 @@ type app struct {
 	t    *testing.T
 	conn *gorm.DB
 	http http.Handler
+	last []byte // the body of the latest post
 }
 
 func newApp(t *testing.T, conn *gorm.DB) *app {
@@ -37,6 +38,7 @@ func (a *app) post(path, body string) (int, map[string]any) {
 	request := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
 	request.Header.Set("Content-Type", "application/json")
 	a.http.ServeHTTP(recorder, request)
+	a.last = recorder.Body.Bytes()
 	var out map[string]any
 	_ = json.Unmarshal(recorder.Body.Bytes(), &out)
 	return recorder.Code, out
@@ -357,4 +359,81 @@ func TestWritesRefuseBodiesThatAreNotDeclaredJSON(t *testing.T) {
 		}
 	}
 	a.unchanged(before)
+}
+
+// Python fails on such an instant outside any refusal, so the page gets a 500; nothing is booked.
+func TestPageWritesRefuseInstantsOutOfRange(t *testing.T) {
+	a := newApp(t, contracttest.MCPSeededDB(t))
+	before := a.dump()
+	for _, at := range []string{"0001-01-01T00:00:00+14:00", "9999-12-31T23:59:59-12:00"} {
+		for path, body := range map[string]string{
+			"/api/cash-flows": `{"kind":"deposit","amount":5,"effective_at":"` + at + `","request_id":"far","confirmed":true}`,
+			"/api/trades":     `{"ticker":"AAPL","side":"buy","quantity":1,"price":100,"executed_at":"` + at + `","request_id":"far","confirmed":true}`,
+		} {
+			if status, out := a.post(path, body); status != http.StatusInternalServerError {
+				t.Errorf("%s %s: %d %v", path, at, status, out)
+			}
+		}
+	}
+	if a.dump() != before {
+		t.Error("rows were written")
+	}
+}
+
+// What psycopg can read back depends on the zone of the database session, not on the zone the instant was written in.
+func TestInstantRangeFollowsTheSessionTimeZone(t *testing.T) {
+	a := newApp(t, contracttest.SeededDBIn(t, "Asia/Shanghai"))
+	ctx := toolCtx("chat")
+	flow := func(id, at string) string {
+		return a.tool("record_cash_flow", ctx, `{"kind":"deposit","amount":5,"effective_at":"`+at+`","request_id":"`+id+`","confirmed":true}`).Error
+	}
+	const late = "invalid_argument: timestamp too large (after year 10K): '10000-01-01 04:00:00+08'"
+	if got := flow("late", "9999-12-31T20:00:00+00:00"); got != late {
+		t.Errorf("late flow: %q", got)
+	}
+	trade := a.tool("record_trade", ctx, `{"ticker":"KO","side":"buy","quantity":1,"price":60,`+
+		`"executed_at":"9999-12-31T20:00:00+00:00","request_id":"late","confirmed":true}`)
+	if trade.Error != late {
+		t.Errorf("late trade: %q", trade.Error)
+	}
+	if got := flow("bc", "0000-12-31T00:00:00+00:00"); got != "invalid_argument: effective_at 必须是 ISO 时间" {
+		t.Errorf("year 0: %q", got)
+	}
+	if got := flow("early", "0001-01-01T00:00:00+01:00"); got != "" { // still year 1 in Shanghai
+		t.Errorf("early flow: %q", got)
+	}
+}
+
+// On a page write the UnicodeEncodeError reaches app.py's ValueError handler: 400 with the whole text.
+func TestPageWritesRefuseLoneSurrogates(t *testing.T) {
+	a := newApp(t, contracttest.MCPSeededDB(t))
+	before := a.dump()
+	const message = "'utf-8' codec can't encode character '\\ud800' in position 1: surrogates not allowed"
+	a.refused("/api/cash-flows", `{"kind":"deposit","amount":5,"note":"x\ud800","request_id":"s","confirmed":true}`,
+		http.StatusBadRequest, message, "")
+	a.refused("/api/trades", `{"ticker":"AAPL","side":"buy","quantity":1,"price":100,"executed_at":"2026-11-04T15:00:00+00:00",`+
+		`"request_id":"x\ud800","confirmed":true}`, http.StatusBadRequest, message, "")
+	// a preview that quotes one cannot be written either; the position is in the indented answer
+	for path, tc := range map[string]struct{ body, at string }{
+		"/api/voids":          {`{"kind":"trade","target_id":1,"reason":"x\ud800","request_id":"p","confirmed":false}`, "48"},
+		"/api/plans/1/cancel": {`{"reason":"x\ud800","request_id":"p","confirmed":false}`, "46"},
+	} {
+		a.refused(path, tc.body, http.StatusBadRequest,
+			"'utf-8' codec can't encode character '\\ud800' in position "+tc.at+": surrogates not allowed", "")
+	}
+	if a.dump() != before {
+		t.Error("rows were written")
+	}
+}
+
+// FastAPI fails on a body it cannot parse before it validates anything, the path included.
+func TestPlanWritesWithAnUnparsableBody(t *testing.T) {
+	a := newApp(t, contracttest.MCPSeededDB(t))
+	before := a.dump()
+	for _, path := range []string{"/api/plans/1/stop-order", "/api/plans/1/raise-stop", "/api/plans/2/cancel", "/api/plans/x/cancel"} {
+		a.refused(path, "{\"request_id\":\"\xff\"}", http.StatusBadRequest, "There was an error parsing the body", "")
+	}
+	if a.dump() != before {
+		t.Error("rows were written")
+	}
 }

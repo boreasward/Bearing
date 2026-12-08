@@ -47,7 +47,7 @@ type jobWant struct {
 
 func jobCases(t *testing.T, name string) ([]jobCall, []jobWant) {
 	t.Helper()
-	c := golden.Named(t, golden.LoadContract(t, "scenarios"), name)
+	c := golden.ContractOne(t, "scenarios", name)
 	var in struct {
 		Calls []jobCall `json:"calls"`
 	}

@@ -1,0 +1,6 @@
+{
+ "case": "brief.split.wide_space_around",
+ "input": "　引言　\n\n## 一句话\n　总结　",
+ "output": {"footer": null, "lead": "引言", "sections": [{"key": "summary", "markdown": "总结", "title": "一句话"}]},
+ "source": "investment_assistant.facts.brief.split_brief"
+}

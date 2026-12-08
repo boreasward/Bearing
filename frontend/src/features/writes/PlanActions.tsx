@@ -1,6 +1,7 @@
 // The writes on one plan: confirm the stop order, raise the stop, cancel the plan.
 import { useState } from 'react'
 import { useTwoStepWrite } from '@/api/mutations'
+import { reportAction } from '@/features/chat/actions'
 import { ConfirmDialog } from '@/components/domain/ConfirmDialog'
 import { Button } from '@/components/ui/button'
 import { notify } from '@/components/ui/sonner'
@@ -20,7 +21,9 @@ type ActionProps = {
 function ConfirmedAction({ label, path, body, done, destructive }: ActionProps) {
   const write = useTwoStepWrite('planAction', notify.error)
   const confirm = async () => {
-    if (await write.confirm()) notify.success(done)
+    if (!(await write.confirm())) return
+    notify.success(done)
+    reportAction(done)
   }
   return (
     <>

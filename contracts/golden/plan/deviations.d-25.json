@@ -1,0 +1,32 @@
+{
+ "case": "deviations.d-25",
+ "fictional_account": true,
+ "input": {
+  "plan": {
+   "atr": "3.333333",
+   "confirmed_stop_order": "92.000000",
+   "entry_high": "102.000000",
+   "entry_low": "96.000000",
+   "initial_stop": "95.123456",
+   "kind": "planned",
+   "sell_instruction": "target",
+   "sell_quantity": "1.000000",
+   "shares": 2,
+   "stage": 3,
+   "start_session": "2026-10-02",
+   "stop": "92.000000",
+   "stop_hit_session": null,
+   "stop_quantity_stale": true,
+   "target1": "108.000000",
+   "target2": "112.345678",
+   "target3": null,
+   "tranche_shares": null,
+   "valid_from": "2026-10-05",
+   "valid_until": "2026-10-09"
+  },
+  "price": "120.5",
+  "quantity": "50.000000"
+ },
+ "output": ["成交价 120.5 不在入场区间 96.000000–102.000000", "买入 50.000000 股，多于计划的 2 股"],
+ "source": "investment_assistant.execution.plan_line.deviations"
+}

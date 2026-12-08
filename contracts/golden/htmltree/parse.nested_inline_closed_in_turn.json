@@ -1,0 +1,6 @@
+{
+ "case": "parse.nested_inline_closed_in_turn",
+ "input": "<html><body><div><b><i><font><p>x</p></font></i></b></div></body></html>",
+ "output": [["/html", "x"], ["/html/body", "x"], ["/html/body/div", "x"], ["/html/body/div/b", "x"], ["/html/body/div/b/i", "x"], ["/html/body/div/b/i/font", "x"], ["/html/body/div/b/i/font/p", "x"]],
+ "source": "investment_assistant.data.sec.extraction (lxml.html.fromstring with an HTMLParser)"
+}

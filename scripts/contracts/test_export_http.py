@@ -16,22 +16,36 @@ from scripts.contracts.test_common import REAL_ENV, contract_schemas, db_url  # 
 EXPECTED = {
     "GET_account", "GET_backtest", "GET_backtest_history", "GET_backtest_history__ticker_missing",
     "GET_backtest_reference", "GET_backtest_reference__no_params", "GET_backtest_reference__plan_id",
-    "GET_backtest_reference__plan_id_unknown", "GET_briefs", "GET_briefs_2026-11-04", "GET_briefs_latest",
-    "GET_chats", "GET_chats_00000000-0000-4000-8000-000000000001",
-    "GET_chats_00000000-0000-4000-8000-000000000001_calls", "GET_ledger", "GET_ledger__limit_05",
-    "GET_ledger__limit_1_5", "GET_ledger__limit_5_0", "GET_ledger__limit_abc", "GET_ledger__limit_empty",
-    "GET_ledger__limit_over", "GET_ledger__limit_plus_5", "GET_ledger__limit_space_5", "GET_ledger__limit_zero",
-    "GET_market", "GET_nope", "GET_plans", "GET_plans_1", "GET_plans_999999", "GET_plans__group_ended",
-    "GET_plans__group_holdings", "GET_plans__group_invalid", "GET_plans__group_pending", "GET_plans__limit_abc",
-    "GET_plans__limit_over", "GET_plans__limit_zero", "GET_plans_abc", "GET_retrospect", "GET_retrospect__limit_zero",
-    "GET_retrospect__week", "GET_retrospect__week_compact", "GET_retrospect__week_invalid", "GET_runs",
-    "GET_runs__limit_zero", "GET_settings", "GET_settings_options", "GET_signals_stats", "GET_today", "GET_watchlist",
-    "GET_watchlist_MSFT", "GET_watchlist_NOPE",
+    "GET_backtest_reference__plan_id_unknown", "GET_briefs", "GET_briefs_2026-01-02", "GET_briefs_2026-02-30",
+    "GET_briefs_2026-11-03", "GET_briefs_2026-11-04", "GET_briefs_2026-13-01", "GET_briefs_20261104",
+    "GET_briefs__limit_abc", "GET_briefs__limit_one", "GET_briefs__limit_over", "GET_briefs__limit_zero",
+    "GET_briefs_abc", "GET_briefs_latest", "GET_chats", "GET_chats_00000000-0000-4000-8000-000000000001",
+    "GET_chats_00000000-0000-4000-8000-000000000001_calls",
+    "GET_chats_00000000-0000-4000-8000-000000000001_calls__ref_bigint_max",
+    "GET_chats_00000000-0000-4000-8000-000000000001_calls__ref_over_int4",
+    "GET_chats_00000000-0000-4000-8000-000000000001_calls__no_params",
+    "GET_chats_00000000-0000-4000-8000-000000000001_calls__other_chat",
+    "GET_chats_00000000-0000-4000-8000-000000000001_calls__ref_fullwidth",
+    "GET_chats_00000000-0000-4000-8000-000000000001_calls__ref_huge",
+    "GET_chats_00000000-0000-4000-8000-000000000001_calls__ref_leading_zeros",
+    "GET_chats_00000000-0000-4000-8000-000000000001_calls__ref_not_a_number",
+    "GET_chats_00000000-0000-4000-8000-000000000001_calls__ref_unknown",
+    "GET_chats_00000000-0000-4000-8000-000000000099", "GET_chats__limit_abc", "GET_chats__limit_one",
+    "GET_chats__limit_over", "GET_chats__limit_zero", "GET_ledger", "GET_ledger__limit_05", "GET_ledger__limit_1_5",
+    "GET_ledger__limit_5_0", "GET_ledger__limit_abc", "GET_ledger__limit_empty", "GET_ledger__limit_over",
+    "GET_ledger__limit_plus_5", "GET_ledger__limit_space_5", "GET_ledger__limit_zero", "GET_market", "GET_nope",
+    "GET_plans", "GET_plans_1", "GET_plans_999999", "GET_plans__group_ended", "GET_plans__group_holdings",
+    "GET_plans__group_invalid", "GET_plans__group_pending", "GET_plans__limit_abc", "GET_plans__limit_over",
+    "GET_plans__limit_zero", "GET_plans_abc", "GET_retrospect", "GET_retrospect__limit_zero", "GET_retrospect__week",
+    "GET_retrospect__week_compact", "GET_retrospect__week_invalid", "GET_runs", "GET_runs__limit_zero",
+    "GET_settings", "GET_settings_options", "GET_signals_stats", "GET_today", "GET_watchlist", "GET_watchlist_MSFT",
+    "GET_watchlist_NOPE",
 }  # fmt: skip
 EMPTY = {
-    "GET_account", "GET_backtest", "GET_backtest_history", "GET_backtest_reference", "GET_ledger", "GET_market",
-    "GET_plans", "GET_plans_1", "GET_retrospect", "GET_runs", "GET_signals_stats", "GET_today", "GET_watchlist",
-    "GET_watchlist_MSFT",
+    "GET_account", "GET_backtest", "GET_backtest_history", "GET_backtest_reference", "GET_briefs",
+    "GET_briefs_latest", "GET_chats", "GET_chats_00000000-0000-4000-8000-000000000001", "GET_ledger", "GET_market",
+    "GET_plans", "GET_plans_1", "GET_retrospect", "GET_runs", "GET_settings", "GET_signals_stats", "GET_today",
+    "GET_watchlist", "GET_watchlist_MSFT",
 }  # fmt: skip
 
 
@@ -113,14 +127,15 @@ def test_export_writes_stable_snapshots_a_seed_script_and_the_empty_set(db_url, 
     assert tree() == first  # two exports are byte for byte the same
     assert contract_schemas(db_url) == before
     assert "GET_removed.json" not in first
-    files = {name: content for name, content in first.items() if "/" not in name and name.endswith(".json")}
+    files = {name: content for name, content in first.items() if name.startswith("GET_") and name.endswith(".json")}
     assert {name.removesuffix(".json") for name in files} == EXPECTED
     assert {name.removeprefix("empty/").removesuffix(".json") for name in first if name.startswith("empty/")} == EMPTY
     assert first["seed.sql"].startswith(b"-- Seed rows of the HTTP snapshots")
     assert b"schema_migrations" not in first["seed.sql"]
     snapshots = {name.removesuffix(".json"): json.loads(content) for name, content in files.items()}
     statuses = {name: s["status"] for name, s in snapshots.items()}
-    assert {name: code for name, code in statuses.items() if code != 200} == {
+    agent_pages = ("GET_briefs", "GET_chats")  # their refusals are asserted by the Go service's comparison
+    assert {name: code for name, code in statuses.items() if code != 200 and not name.startswith(agent_pages)} == {
         "GET_plans_999999": 404, "GET_nope": 404, "GET_watchlist_NOPE": 404,
         "GET_backtest_reference__plan_id_unknown": 404,
         "GET_backtest_reference__no_params": 400, "GET_backtest_history__ticker_missing": 400,

@@ -9,7 +9,8 @@ import (
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
 
-	"github.com/boreasward/Bearing/backend/internal/domain/backtest/execport"
+	ledgers "github.com/boreasward/Bearing/backend/internal/domain/account"
+	"github.com/boreasward/Bearing/backend/internal/domain/basis"
 	"github.com/boreasward/Bearing/backend/internal/domain/indicators"
 	"github.com/boreasward/Bearing/backend/internal/research/model"
 	"github.com/boreasward/Bearing/backend/internal/research/repository"
@@ -23,11 +24,11 @@ type ledgerInputs struct {
 	trades  []model.Trade
 	tickers []string // traded stocks, sorted
 	closes  map[string]decimal.Decimal
-	splits  map[string][]execport.Split
+	splits  map[string][]basis.Split
 }
 
 func readLedgerInputs(conn *gorm.DB, asOf AsOf) (ledgerInputs, error) {
-	in := ledgerInputs{closes: map[string]decimal.Decimal{}, splits: map[string][]execport.Split{}}
+	in := ledgerInputs{closes: map[string]decimal.Decimal{}, splits: map[string][]basis.Split{}}
 	var err error
 	if in.trades, err = repository.Trades(conn, ""); err != nil {
 		return in, err
@@ -53,8 +54,8 @@ func readLedgerInputs(conn *gorm.DB, asOf AsOf) (ledgerInputs, error) {
 }
 
 type accountView struct {
-	ledger   execport.Ledger
-	snapshot *execport.Snapshot
+	ledger   ledgers.LedgerView
+	snapshot *ledgers.Sizing
 }
 
 // account is account_view as far as the brief uses it. A ledger that sells more than it holds is an error.
@@ -64,23 +65,23 @@ func account(conn *gorm.DB, asOf AsOf, in ledgerInputs) (accountView, error) {
 	if err != nil {
 		return out, err
 	}
-	var flows []execport.CashFlow
+	var flows []ledgers.CashFlow
 	for _, f := range rows {
-		flows = append(flows, execport.CashFlow{ID: f.ID, Kind: f.Kind, Amount: f.Amount, Note: f.Note,
+		flows = append(flows, ledgers.CashFlow{ID: f.ID, Kind: f.Kind, Amount: f.Amount, Note: f.Note,
 			EffectiveAt: f.EffectiveAt, VoidedAt: f.VoidedAt})
 	}
-	if out.ledger, err = execport.BuildLedger(flows, execTrades(in.trades), in.closes, in.splits); err != nil {
+	if out.ledger, err = ledgers.Ledger(flows, execTrades(in.trades), in.closes, in.splits); err != nil {
 		return out, err
 	}
 	latest, err := repository.LatestEquity(conn)
 	if err != nil {
 		return out, err
 	}
-	var record *execport.EquityRecord
+	var record *ledgers.Equity
 	if latest != nil {
-		record = &execport.EquityRecord{ID: latest.ID, AsOf: latest.AsOf, Equity: latest.Equity}
+		record = &ledgers.Equity{ID: latest.ID, AsOf: latest.AsOf, Equity: latest.Equity}
 	}
-	out.snapshot = execport.SizingSnapshot(out.ledger, record, asOf.Session)
+	out.snapshot = ledgers.SizingSnapshot(out.ledger, record, asOf.Session)
 	return out, nil
 }
 
@@ -89,6 +90,6 @@ func exposureOf(view accountView, asOf AsOf) (equity *decimal.Decimal, limit dec
 	if view.snapshot != nil {
 		equity = &view.snapshot.Equity
 	}
-	missing = slices.ContainsFunc(view.ledger.Positions, func(p execport.PositionRow) bool { return p.MarketValue == nil })
+	missing = slices.ContainsFunc(view.ledger.Positions, func(p ledgers.LedgerPosition) bool { return p.MarketValue == nil })
 	return equity, indicators.FromFloat(asOf.Config.Workbench.TotalCap), missing
 }

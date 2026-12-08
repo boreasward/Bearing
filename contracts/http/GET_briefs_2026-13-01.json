@@ -1,0 +1,11 @@
+{
+  "body": {
+    "error": "invalid request: 1 validation error:\n  {'type': 'date_from_datetime_parsing', 'loc': ('path', 'session'), 'msg': 'Input should be a valid date or datetime, month value is outside expected range of 1-12', 'input': '2026-13-01', 'ctx': {'error': 'month value is outside expected range of 1-12'}}"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/briefs/2026-13-01",
+    "query": {}
+  },
+  "status": 400
+}

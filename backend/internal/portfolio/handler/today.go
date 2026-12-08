@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
+	"github.com/boreasward/Bearing/backend/internal/clients"
 	"github.com/boreasward/Bearing/backend/internal/domain/basis"
 	"github.com/boreasward/Bearing/backend/internal/platform/pyapi"
 	"github.com/boreasward/Bearing/backend/internal/portfolio/service"
@@ -29,6 +30,10 @@ func (h *Handler) signals(c *gin.Context, session basis.Date) ([]json.RawMessage
 		err = json.Unmarshal(raw, &out)
 	}
 	if err != nil {
+		var answered *clients.StatusError
+		if errors.As(err, &answered) && answered.Refused() { // research's own refusal, as it worded it
+			return nil, pyapi.Passthrough(answered.Status, answered.ContentType, answered.Body)
+		}
 		fmt.Fprintf(os.Stderr, "portfolio: %s %s: %v\n", c.Request.Method, c.Request.URL.Path, err)
 		return nil, unavailable
 	}
@@ -43,6 +48,12 @@ func (h *Handler) Today(c *gin.Context) {
 	if errors.As(err, &refused) && refused.Code == "no_run" {
 		withRun = false
 		env, err = h.Clock.NewEnv(basis.Date{})
+	}
+	// get_today swallows the ValueError of web_env and loads the configuration again outside any handler of its own, so
+	// what load_config refuses is answered by app.py: the whole message, no detail.
+	if errors.As(err, &refused) {
+		message, _, _ := refused.Refusal()
+		err = pyapi.Sentence(message)
 	}
 	var signals []json.RawMessage
 	if err == nil && withRun {

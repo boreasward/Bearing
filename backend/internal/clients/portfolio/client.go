@@ -3,7 +3,6 @@ package portfolio
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,18 +11,21 @@ import (
 	"strings"
 	"time"
 
+	"github.com/boreasward/Bearing/backend/internal/clients"
 	"github.com/boreasward/Bearing/backend/internal/domain/basis"
+	"github.com/boreasward/Bearing/backend/internal/platform/toolapi"
 )
 
-// ErrNotFound is a 404 of the service: the plan does not exist.
-var ErrNotFound = errors.New("portfolio: not found")
-
-// Client reads the portfolio service. An error other than ErrNotFound means the service could not answer.
+// Client reads the portfolio service. An answer other than 200 is a *clients.StatusError.
 type Client interface {
 	PlanContext(ctx context.Context, session basis.Date, cutoff time.Time) (PlanContext, error)
+	// ActivePlans are the pending and open plans, newest first; asking for them needs no configuration.
+	ActivePlans(ctx context.Context) ([]PlanRef, error)
 	// PlanCard is the card of GET /api/plans, as JSON so it can be embedded exactly as the service wrote it.
 	PlanCard(ctx context.Context, id int64, session basis.Date, cutoff time.Time) (json.RawMessage, error)
 	Plan(ctx context.Context, id int64) (Plan, error)
+	// Tool runs a tool of the service (POST /internal/tools/{name}); a call without an answer is toolapi.ErrUnavailable.
+	Tool(ctx context.Context, name string, req toolapi.Request) (toolapi.Result, error)
 }
 
 type client struct {
@@ -37,6 +39,11 @@ func New(base string, hc *http.Client) Client {
 		hc = &http.Client{Timeout: 30 * time.Second}
 	}
 	return &client{base: strings.TrimRight(base, "/"), http: hc}
+}
+
+// Tool asks the service to run the tool.
+func (c *client) Tool(ctx context.Context, name string, req toolapi.Request) (toolapi.Result, error) {
+	return toolapi.Call(ctx, c.http, c.base, name, req)
 }
 
 func at(session basis.Date, cutoff time.Time) string {
@@ -57,11 +64,9 @@ func (c *client) get(ctx context.Context, path string, into any) error {
 	if err != nil {
 		return fmt.Errorf("portfolio: %w", err)
 	}
-	switch {
-	case response.StatusCode == http.StatusNotFound:
-		return ErrNotFound
-	case response.StatusCode != http.StatusOK:
-		return fmt.Errorf("portfolio: GET %s answered %d: %.200s", path, response.StatusCode, body)
+	if response.StatusCode != http.StatusOK {
+		return fmt.Errorf("portfolio: GET %s %w", path,
+			&clients.StatusError{Status: response.StatusCode, ContentType: response.Header.Get("Content-Type"), Body: body})
 	}
 	if err := json.Unmarshal(body, into); err != nil {
 		return fmt.Errorf("portfolio: GET %s: %w", path, err)
@@ -73,6 +78,14 @@ func (c *client) PlanContext(ctx context.Context, session basis.Date, cutoff tim
 	var out PlanContext
 	err := c.get(ctx, "/internal/plan-context?"+at(session, cutoff), &out)
 	return out, err
+}
+
+func (c *client) ActivePlans(ctx context.Context) ([]PlanRef, error) {
+	var out struct {
+		Plans []PlanRef `json:"plans"`
+	}
+	err := c.get(ctx, "/internal/active-plans", &out)
+	return out.Plans, err
 }
 
 func (c *client) PlanCard(ctx context.Context, id int64, session basis.Date, cutoff time.Time) (json.RawMessage, error) {

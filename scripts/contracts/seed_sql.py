@@ -138,14 +138,14 @@ def _literal(conn: psycopg.Connection, kind: str, value: Any, mapping: dict[date
     return f"{sql.Literal(value).as_string(conn)}::{kind}"
 
 
-def dump(conn: psycopg.Connection, moment: datetime) -> str:
+def dump(conn: psycopg.Connection, moment: datetime, header: str = HEADER) -> str:
     """The seed script for the rows now in the current schema. ``moment`` is the seed's clock (tz-aware)."""
     tables = [table for table in _tables(conn)]
     for table in tables:
         _read_rows(conn, table)
     tables = _in_foreign_key_order([table for table in tables if table.rows], _foreign_keys(conn))
     mapping = _clock_values(tables, moment.astimezone(UTC))
-    out = [HEADER]
+    out = [header]
     for table in tables:
         names = ", ".join(sql.Identifier(column).as_string(conn) for column, _ in table.columns)
         for row in table.rows:

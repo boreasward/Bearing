@@ -1,0 +1,27 @@
+{
+ "case": "ledger.hand",
+ "fictional_account": true,
+ "input": {
+  "cash_flows": [
+   {"amount": "10000", "effective_at": "2026-10-01T15:00:00+00:00", "id": 1, "kind": "opening", "note": "", "voided_at": null},
+   {"amount": "2000", "effective_at": "2026-10-05T15:00:00+00:00", "id": 2, "kind": "deposit", "note": "", "voided_at": null}
+  ],
+  "closes": {"AAPL": "55"},
+  "splits": {},
+  "trades": [
+   {"executed_at": "2026-10-10T15:00:00+00:00", "fee": "1", "id": "3", "price": "50", "quantity": "100", "side": "buy", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-15T15:00:00+00:00", "fee": "1", "id": "4", "price": "60", "quantity": "40", "side": "sell", "ticker": "AAPL", "voided_at": null}
+  ]
+ },
+ "output": {
+  "cash": "9398",
+  "cash_negative": false,
+  "equity": "12698",
+  "market_value": "3300",
+  "notes": [],
+  "opening": {"amount": "10000", "effective_at": "2026-10-01T15:00:00+00:00", "id": 1, "kind": "opening", "note": "", "voided_at": null},
+  "positions": [{"avg_cost": "50.01", "last_close": "55", "market_value": "3300", "quantity": "60", "ticker": "AAPL", "unrealized_pct": "0.099780043991201759648070386", "unrealized_pnl": "299.40"}],
+  "realized_pnl": "398.60"
+ },
+ "source": "investment_assistant.execution.account.ledger"
+}

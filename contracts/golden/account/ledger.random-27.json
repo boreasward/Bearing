@@ -1,0 +1,40 @@
+{
+ "case": "ledger.random-27",
+ "fictional_account": true,
+ "input": {
+  "cash_flows": [
+   {"amount": "410709.641761", "effective_at": "2026-10-03T15:00:00+00:00", "id": 1, "kind": "opening", "note": "", "voided_at": null},
+   {"amount": "29.232617", "effective_at": "2026-10-12T15:00:00+00:00", "id": 2, "kind": "withdrawal", "note": "", "voided_at": null},
+   {"amount": "8165.175185", "effective_at": "2026-10-06T15:00:00+00:00", "id": 3, "kind": "deposit", "note": "", "voided_at": null},
+   {"amount": "5457.377540", "effective_at": "2026-10-09T15:00:00+00:00", "id": 4, "kind": "deposit", "note": "", "voided_at": null},
+   {"amount": "6274.671803", "effective_at": "2026-10-14T15:00:00+00:00", "id": 5, "kind": "deposit", "note": "", "voided_at": null}
+  ],
+  "closes": {"AMD": "281.120915"},
+  "splits": {"AMD": [{"day": "2026-10-05", "factor": "1.500000"}]},
+  "trades": [
+   {"executed_at": "2026-10-06T16:11:00+00:00", "fee": "0", "id": "1", "price": "361.834387", "quantity": "7", "side": "buy", "ticker": "AMD", "voided_at": null},
+   {"executed_at": "2026-10-07T16:57:00+00:00", "fee": "0", "id": "2", "price": "431.11", "quantity": "183", "side": "buy", "ticker": "AMD", "voided_at": null}
+  ]
+ },
+ "output": {
+  "cash": "349151.662963",
+  "cash_negative": false,
+  "equity": "402564.636813",
+  "market_value": "53412.973850",
+  "notes": [],
+  "opening": {"amount": "410709.641761", "effective_at": "2026-10-03T15:00:00+00:00", "id": 1, "kind": "opening", "note": "", "voided_at": null},
+  "positions": [
+   {
+    "avg_cost": "428.5577405736842105263157895",
+    "last_close": "281.120915",
+    "market_value": "53412.973850",
+    "quantity": "190",
+    "ticker": "AMD",
+    "unrealized_pct": "-0.3440302475375184906719488895",
+    "unrealized_pnl": "-28012.99685900000000000000000"
+   }
+  ],
+  "realized_pnl": "0"
+ },
+ "source": "investment_assistant.execution.account.ledger"
+}

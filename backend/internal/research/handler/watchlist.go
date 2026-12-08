@@ -2,12 +2,12 @@ package handler
 
 import (
 	"errors"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
 	portfolioclient "github.com/boreasward/Bearing/backend/internal/clients/portfolio"
+	"github.com/boreasward/Bearing/backend/internal/domain/identity"
 	"github.com/boreasward/Bearing/backend/internal/platform/pyapi"
 	"github.com/boreasward/Bearing/backend/internal/research/view"
 )
@@ -37,10 +37,6 @@ func (h *Handler) Watchlist(c *gin.Context) {
 		out, err = view.ReadOverview(tx, env, plans)
 		return err
 	})
-	if errors.Is(err, view.ErrNeedsCheckup) {
-		h.forward(c)
-		return
-	}
 	answer(c, out, err)
 }
 
@@ -51,17 +47,13 @@ func (h *Handler) WatchlistDetail(c *gin.Context) {
 		answer(c, nil, err)
 		return
 	}
-	ticker := strings.ToUpper(strings.TrimSpace(c.Param("ticker")))
+	ticker := identity.NormalizeTicker(c.Param("ticker"))
 	var out view.Detail
 	err = h.read(c, func(tx *gorm.DB) (err error) {
 		out, err = view.ReadDetail(tx, env, plans, ticker)
 		return err
 	})
-	switch {
-	case errors.Is(err, view.ErrNeedsCheckup):
-		h.forward(c)
-		return
-	case errors.Is(err, view.ErrUnknownTicker):
+	if errors.Is(err, view.ErrUnknownTicker) {
 		err = pyapi.New("unknown_ticker")
 	}
 	if err == nil && out.Item.PlanID != nil {

@@ -8,6 +8,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/boreasward/Bearing/backend/internal/domain/basis"
+	"github.com/boreasward/Bearing/backend/internal/domain/pyjson"
 	"github.com/boreasward/Bearing/backend/internal/platform/pyapi"
 	"github.com/boreasward/Bearing/backend/internal/portfolio/model"
 	"github.com/boreasward/Bearing/backend/internal/portfolio/repository"
@@ -41,6 +42,12 @@ func planText(d decimal.Decimal) string {
 
 // planJSON is the JSON text of a value whose decimals are already planText and whose dates are strings.
 func planJSON(value any) (string, error) {
+	// encoding/json would write U+FFFD for a surrogate Python fails to encode, so it is looked for first
+	if text, err := pyjson.Dumps(value); err == nil {
+		if err := pyapi.Encodable(text); err != nil {
+			return "", err
+		}
+	}
 	data, err := json.Marshal(value)
 	return string(data), err
 }

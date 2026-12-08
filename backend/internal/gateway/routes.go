@@ -6,12 +6,14 @@ import "strings"
 type Target string
 
 const (
-	// TargetPython is the Python service that still answers every interface that has not been migrated.
+	// TargetPython is the Python service: what it answers now is only what no rule names.
 	TargetPython Target = "python"
 	// TargetPortfolio is the portfolio service: plans, account, ledger, retrospect, today and the write interfaces.
 	TargetPortfolio Target = "portfolio"
 	// TargetResearch is the research service: watchlist, signal statistics, market, backtest and run records.
 	TargetResearch Target = "research"
+	// TargetAgent is the agent service: briefs, chats and the runtime settings.
+	TargetAgent Target = "agent"
 )
 
 // Route sends a request to Target. A route is either an exact pattern or a prefix, never both.
@@ -53,7 +55,20 @@ var Routes = []Route{
 	{Method: "GET", Pattern: "/api/backtest/reference", Target: TargetResearch},
 	{Method: "GET", Pattern: "/api/backtest/history", Target: TargetResearch},
 	{Method: "GET", Pattern: "/api/runs", Target: TargetResearch},
-	// everything else under /api/ (briefs, chats, settings, anything unknown) stays on Python
+	// agent
+	{Method: "GET", Pattern: "/api/briefs", Target: TargetAgent},
+	{Method: "GET", Pattern: "/api/briefs/latest", Target: TargetAgent},
+	{Method: "GET", Pattern: "/api/briefs/{}", Target: TargetAgent},
+	{Method: "GET", Pattern: "/api/chats", Target: TargetAgent},
+	{Method: "GET", Pattern: "/api/chats/{}", Target: TargetAgent},
+	{Method: "GET", Pattern: "/api/chats/{}/calls", Target: TargetAgent},
+	{Method: "GET", Pattern: "/api/settings", Target: TargetAgent},
+	{Method: "GET", Pattern: "/api/settings/options", Target: TargetAgent},
+	{Method: "POST", Pattern: "/api/chats", Target: TargetAgent},
+	{Method: "POST", Pattern: "/api/chats/{}/messages", Target: TargetAgent},
+	{Method: "POST", Pattern: "/api/chats/{}/cancel", Target: TargetAgent},
+	{Method: "PUT", Pattern: "/api/settings", Target: TargetAgent},
+	// whatever no rule names exactly (a trailing slash, HEAD, an unlisted method or path) stays on Python
 	{Prefix: "/api/", Target: TargetPython},
 }
 

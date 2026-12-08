@@ -47,6 +47,17 @@ func (h *Handler) PlanContext(c *gin.Context) {
 	answer(c, out, err)
 }
 
+// ActivePlans is GET /internal/active-plans: the pending and open plans, newest first. Unlike the plan context it reads
+// no configuration, because the page that asks for it (GET /api/market) reads none.
+func (h *Handler) ActivePlans(c *gin.Context) {
+	var plans []service.ContextPlan
+	err := h.read(c, func(tx *gorm.DB) (err error) {
+		plans, err = service.ReadActivePlans(tx)
+		return err
+	})
+	answer(c, gin.H{"plans": plans}, err)
+}
+
 // PlanCard is GET /internal/plans/{plan_id}/card.
 func (h *Handler) PlanCard(c *gin.Context) {
 	id, ok := planID(c)

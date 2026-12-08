@@ -11,7 +11,7 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/domain/basis"
 	"github.com/boreasward/Bearing/backend/internal/domain/plan"
 	"github.com/boreasward/Bearing/backend/internal/domain/retrospect"
-	"github.com/boreasward/Bearing/backend/internal/platform/contracttest"
+	"github.com/boreasward/Bearing/backend/internal/platform/golden"
 )
 
 func day(t testing.TB, text string) time.Time {
@@ -143,19 +143,19 @@ func stub(table map[string]reading) retrospect.ContextFunc {
 }
 
 func TestGoldenValidityWindow(t *testing.T) {
-	for _, c := range contracttest.Cases(t, "retrospect", "validity_window") {
+	for _, c := range golden.Cases(t, "retrospect", "validity_window.") {
 		var args struct {
 			Session    string
 			ValidUntil string `json:"valid_until"`
 		}
 		c.Decode(t, &args)
 		start, end := retrospect.ValidityWindow(day(t, args.Session), day(t, args.ValidUntil))
-		c.Check(t, []basis.Date{basis.DateOf(start), basis.DateOf(end)})
+		c.CheckExact(t, []basis.Date{basis.DateOf(start), basis.DateOf(end)})
 	}
 }
 
 func TestGoldenDeviationTags(t *testing.T) {
-	for _, c := range contracttest.Cases(t, "retrospect", "deviation_tags") {
+	for _, c := range golden.Cases(t, "retrospect", "deviation_tags.") {
 		var args struct {
 			Plan   planArg
 			Events []eventArg
@@ -167,12 +167,12 @@ func TestGoldenDeviationTags(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", c.Name, err)
 		}
-		c.Check(t, got)
+		c.CheckExact(t, got)
 	}
 }
 
 func TestGoldenHypothetical(t *testing.T) {
-	for _, c := range contracttest.Cases(t, "retrospect", "hypothetical") {
+	for _, c := range golden.Cases(t, "retrospect", "hypothetical.") {
 		var args struct {
 			Plan        planArg
 			Bars        []barArg
@@ -184,17 +184,17 @@ func TestGoldenHypothetical(t *testing.T) {
 		got, err := retrospect.Hypothetical(args.Plan.plan(t), bars(t, args.Bars), stub(args.Context),
 			retrospect.Options{MaxSessions: args.MaxSessions, ZoneFill: args.ZoneFill})
 		if err != nil {
-			if c.Error == nil {
+			if c.Error == "" {
 				t.Errorf("%s: %v", c.Name, err)
 			}
 			continue
 		}
-		c.Check(t, got)
+		c.CheckExact(t, got)
 	}
 }
 
 func TestGoldenPlanRecord(t *testing.T) {
-	for _, c := range contracttest.Cases(t, "retrospect", "plan_record") {
+	for _, c := range golden.Cases(t, "retrospect", "plan_record.") {
 		var args struct {
 			Plan      planArg
 			Events    []eventArg
@@ -219,26 +219,26 @@ func TestGoldenPlanRecord(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", c.Name, err)
 		}
-		c.Check(t, got)
+		c.CheckExact(t, got)
 	}
 }
 
 func TestGoldenWeek(t *testing.T) {
-	for _, c := range contracttest.Cases(t, "retrospect", "is_week_end") {
+	for _, c := range golden.Cases(t, "retrospect", "is_week_end.") {
 		var args struct{ Session string }
 		c.Decode(t, &args)
-		c.Check(t, retrospect.IsWeekEnd(day(t, args.Session)))
+		c.CheckExact(t, retrospect.IsWeekEnd(day(t, args.Session)))
 	}
-	for _, c := range contracttest.Cases(t, "retrospect", "week_bounds") {
+	for _, c := range golden.Cases(t, "retrospect", "week_bounds.") {
 		var args struct{ Session string }
 		c.Decode(t, &args)
 		start, end := retrospect.WeekBounds(day(t, args.Session))
-		c.Check(t, []basis.Date{basis.DateOf(start), basis.DateOf(end)})
+		c.CheckExact(t, []basis.Date{basis.DateOf(start), basis.DateOf(end)})
 	}
 }
 
 func TestGoldenWeeklySummary(t *testing.T) {
-	for _, c := range contracttest.Cases(t, "retrospect", "weekly_summary") {
+	for _, c := range golden.Cases(t, "retrospect", "weekly_summary.") {
 		var args struct {
 			Records     []retrospect.Record
 			WeekStart   string  `json:"week_start"`
@@ -263,12 +263,12 @@ func TestGoldenWeeklySummary(t *testing.T) {
 			}
 			in.Signals = append(in.Signals, row)
 		}
-		c.Check(t, retrospect.WeeklySummary(in))
+		c.CheckExact(t, retrospect.WeeklySummary(in))
 	}
 }
 
 func TestGoldenRuleStats(t *testing.T) {
-	for _, c := range contracttest.Cases(t, "retrospect", "rule_stats") {
+	for _, c := range golden.Cases(t, "retrospect", "rule_stats.") {
 		var args struct {
 			Records   []retrospect.Record
 			Key       string
@@ -276,7 +276,7 @@ func TestGoldenRuleStats(t *testing.T) {
 			MinSample int `json:"min_sample"`
 		}
 		c.Decode(t, &args)
-		c.Check(t, retrospect.RuleStats(args.Records, args.Key, args.Realized, args.MinSample))
+		c.CheckExact(t, retrospect.RuleStats(args.Records, args.Key, args.Realized, args.MinSample))
 	}
 }
 

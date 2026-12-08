@@ -11,6 +11,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/boreasward/Bearing/backend/internal/domain/identity"
 	"github.com/boreasward/Bearing/backend/internal/research/model"
 )
 
@@ -71,7 +72,7 @@ func CountActiveWatch(conn *gorm.DB) (int, error) {
 }
 
 func watchTicker(ticker string) (string, error) {
-	normalized := strings.ToUpper(strings.TrimSpace(ticker))
+	normalized := identity.NormalizeTicker(ticker)
 	if normalized == "" {
 		return "", errors.New("ticker is required")
 	}

@@ -1,0 +1,33 @@
+{
+ "case": "pending_check.p-1",
+ "fictional_account": true,
+ "input": {
+  "bar": {"close": "107.210285", "high": "111.351085", "low": "103.353476", "open": "104.786014"},
+  "earnings": null,
+  "plan": {
+   "atr": "3.333333",
+   "confirmed_stop_order": "130.000000",
+   "entry_high": "102.000000",
+   "entry_low": "98.500000",
+   "initial_stop": "95.123456",
+   "kind": "planned",
+   "sell_instruction": "max_hold",
+   "sell_quantity": "40.000000",
+   "shares": null,
+   "stage": 0,
+   "start_session": "2026-10-05",
+   "stop": null,
+   "stop_hit_session": null,
+   "stop_quantity_stale": true,
+   "target1": "110.500000",
+   "target2": null,
+   "target3": null,
+   "tranche_shares": null,
+   "valid_from": "2026-10-05",
+   "valid_until": "2026-10-09"
+  },
+  "session": "2026-10-06"
+ },
+ "output": null,
+ "source": "investment_assistant.execution.plan_line.pending_check"
+}

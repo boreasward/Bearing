@@ -10,7 +10,7 @@ import (
 )
 
 func TestGoldenPoints(t *testing.T) {
-	for _, c := range golden.Prefixed(t, golden.Load(t, "swings"), "swings.points.") {
+	for _, c := range golden.Cases(t, "swings", "swings.points.") {
 		var in struct {
 			Bars []indicators.Bar
 			K    int
@@ -21,7 +21,7 @@ func TestGoldenPoints(t *testing.T) {
 }
 
 func TestGoldenLowSince(t *testing.T) {
-	c := golden.Named(t, golden.Load(t, "swings"), "swings.low_since")
+	c := golden.One(t, "swings", "swings.low_since")
 	var in struct {
 		Bars  []indicators.Bar
 		Asked []struct {

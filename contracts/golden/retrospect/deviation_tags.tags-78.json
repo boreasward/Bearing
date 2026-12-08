@@ -1,0 +1,47 @@
+{
+ "case": "deviation_tags.tags-78",
+ "fictional_account": true,
+ "input": {
+  "bars": [
+   {"close": "129.070319", "high": "134.362360", "low": "128.975780", "open": "128.881544", "price_date": "2026-10-15"},
+   {"close": "102.508372", "high": "107.727686", "low": "101.550066", "open": "103.132081", "price_date": "2026-10-02"},
+   {"close": "107.904907", "high": "108.089182", "low": "103.794382", "open": "108.897198", "price_date": "2026-10-07"},
+   {"close": "109.755397", "high": "114.416605", "low": "108.913476", "open": "107.884228", "price_date": "2026-10-08"},
+   {"close": "112.327018", "high": "116.352231", "low": "109.077442", "open": "113.704091", "price_date": "2026-10-06"},
+   {"close": "124.813758", "high": "130.404984", "low": "124.295521", "open": "125.756465", "price_date": "2026-10-13"},
+   {"close": "121.904913", "high": "122.672927", "low": "118.644625", "open": "122.357427", "price_date": "2026-10-12"},
+   {"close": "115.910277", "high": "117.646604", "low": "114.762700", "open": "116.070349", "price_date": "2026-10-09"},
+   {"close": "128.459961", "high": "134.848109", "low": "126.681808", "open": "127.849429", "price_date": "2026-10-14"},
+   {"close": "107.007942", "high": "108.732838", "low": "104.360922", "open": "108.145692", "price_date": "2026-10-05"}
+  ],
+  "events": [],
+  "plan": {
+   "end_reason": "5 个交易日未买入",
+   "ended_session": "2026-10-15",
+   "entry_high": "101.000000",
+   "entry_low": "99.000000",
+   "id": 78,
+   "initial_stop": "95.000000",
+   "kind": "adopted",
+   "outcome": {"entry_in_zone": true, "exit_reason": "trend_broken", "r_multiple": null, "r_text": "补录，不计", "realized_pct": "0.01", "realized_pnl": "12.500000", "stop_delay_sessions": null},
+   "research_id": null,
+   "session": "2026-10-05",
+   "shares": 0,
+   "signal_kinds": null,
+   "status": "closed",
+   "stop": "94.000000",
+   "target1": "106.000000",
+   "target2": "112.000000",
+   "target3": "116.000000",
+   "ticker": "MSFT",
+   "valid_from": "2026-10-06",
+   "valid_until": "2026-10-08"
+  },
+  "trades": [
+   {"executed_at": "2026-10-27T03:00:00+00:00", "fee": "0", "id": "1", "price": "99.120463", "quantity": "0.500000", "side": "buy", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-27T15:00:00+00:00", "fee": "0", "id": "2", "price": "104.008302", "quantity": "10.000000", "side": "sell", "ticker": "AAPL", "voided_at": null}
+  ]
+ },
+ "output": [],
+ "source": "investment_assistant.execution.retrospect.deviation_tags"
+}

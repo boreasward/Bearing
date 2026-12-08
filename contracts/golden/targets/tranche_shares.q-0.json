@@ -1,0 +1,1 @@
+{"case": "tranche_shares.q-0", "fictional_account": true, "input": {"quantity": 0}, "output": 0, "source": "investment_assistant.execution.targets.tranche_shares"}

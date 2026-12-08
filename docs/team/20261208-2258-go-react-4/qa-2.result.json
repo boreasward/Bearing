@@ -1,0 +1,7 @@
+{
+  "status": "fail",
+  "summary": "81 条验收标准 79 条通过，失败 AC-8、AC-60。第 1 轮的复现场景都已修好；剩下的是配置语法错误时发消息接口的错误体，以及几类极端输入下工具结果与 Python 不同（超范围时刻、孤立代理项会让 Go 写入 Python 拒绝的数据）。",
+  "outputs": [
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261208-2258-go-react-4/docs/team/20261208-2258-go-react-4/04-qa-2.md"
+  ]
+}

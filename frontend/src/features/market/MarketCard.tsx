@@ -5,7 +5,9 @@ import { DataTable, type Column } from '@/components/domain/DataTable'
 import { MetricValue } from '@/components/domain/MetricValue'
 import { Section } from '@/components/domain/Section'
 import { StatusPill } from '@/components/domain/StatusPill'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import type { ContextChip } from '@/features/chat/context'
 import { num } from '@/lib/data'
 
 type ETF = MarketData['etf_table'][number]
@@ -64,6 +66,39 @@ const WATCH_COLUMNS: Column<WatchRow>[] = [
   },
 ]
 
+type Bring = (chip: ContextChip) => void
+
+const bringButton = (chip: ContextChip, onBring: Bring) => (
+  <Button size="sm" variant="ghost" onClick={() => onBring(chip)}>
+    带进对话
+  </Button>
+)
+
+/** The side panel's columns with 「带进对话」: beside the ETF's code, and as one more link of a watched stock. */
+function bringable(onBring: Bring): [Column<ETF>[], Column<WatchRow>[]] {
+  const [etf, ...restEtf] = ETF_COLUMNS
+  const watch = WATCH_COLUMNS.map((column) =>
+    column.key === 'links'
+      ? {
+          ...column,
+          cell: (row: WatchRow) => (
+            <span className="flex flex-wrap items-center gap-2">
+              {column.cell?.(row)}
+              {bringButton({ ticker: row.ticker, id: row.plan_id }, onBring)}
+            </span>
+          ),
+        }
+      : column,
+  )
+  const cell = (row: ETF) => (
+    <span className="flex flex-wrap items-center gap-1">
+      {row.etf}
+      {bringButton({ ticker: row.etf, id: null }, onBring)}
+    </span>
+  )
+  return [[{ ...etf, cell }, ...restEtf], watch]
+}
+
 type Data = BriefMarket & { watch?: WatchRow[] }
 
 type Mode = 'brief' | 'full' | 'pane'
@@ -71,7 +106,8 @@ type Mode = 'brief' | 'full' | 'pane'
 const byStrength = (rows: ETF[]) => [...rows].sort((a, b) => (b.rs20 ?? -Infinity) - (a.rs20 ?? -Infinity))
 
 /** The figures themselves; `tool` is the form inside a chat result. */
-export function MarketBody({ data, mode }: { data: Data; mode: Mode | 'tool' }) {
+export function MarketBody({ data, mode, onBring }: { data: Data; mode: Mode | 'tool'; onBring?: Bring }) {
+  const [etfColumns, watchColumns] = onBring ? bringable(onBring) : [ETF_COLUMNS, WATCH_COLUMNS]
   const brief = mode === 'brief'
   const breadth = data.breadth ?? ({} as Partial<MarketData['breadth']>)
   const all = data.etf_table ?? []
@@ -146,7 +182,7 @@ export function MarketBody({ data, mode }: { data: Data; mode: Mode | 'tool' }) 
         )}
         <Section title="板块 ETF" level={4}>
           <div className={brief ? COMPACT : 'contents'} data-density={brief ? 'compact' : undefined}>
-            <DataTable ariaLabel="板块 ETF" columns={ETF_COLUMNS} rows={etfs} rowKey={(row) => row.etf} pageSize={0} />
+            <DataTable ariaLabel="板块 ETF" columns={etfColumns} rows={etfs} rowKey={(row) => row.etf} pageSize={0} />
           </div>
           {etfs.length === 0 && <p className="text-sm text-muted-foreground">没有 ETF 数据</p>}
         </Section>
@@ -163,7 +199,7 @@ export function MarketBody({ data, mode }: { data: Data; mode: Mode | 'tool' }) 
         )}
         {(mode === 'full' || mode === 'pane') && (
             <Section title="关注的标的" level={4}>
-              <DataTable ariaLabel="关注的标的" columns={WATCH_COLUMNS} rows={data.watch ?? []} rowKey={(row) => row.ticker} pageSize={0} />
+              <DataTable ariaLabel="关注的标的" columns={watchColumns} rows={data.watch ?? []} rowKey={(row) => row.ticker} pageSize={0} />
               {!data.watch?.length && <p className="text-sm text-muted-foreground">没有关注的标的</p>}
             </Section>
         )}
@@ -176,7 +212,7 @@ export function MarketBody({ data, mode }: { data: Data; mode: Mode | 'tool' }) 
   )
 }
 
-export function MarketCard({ data, mode }: { data: Data; mode: Mode }) {
+export function MarketCard({ data, mode, onBring }: { data: Data; mode: Mode; onBring?: Bring }) {
   const brief = mode === 'brief'
   return (
     <Card role="region" aria-label={brief ? '行情' : '市场温度'}>
@@ -190,7 +226,7 @@ export function MarketCard({ data, mode }: { data: Data; mode: Mode }) {
         </div>
       </CardHeader>
       <CardContent className="grid gap-3">
-        <MarketBody data={data} mode={mode} />
+        <MarketBody data={data} mode={mode} onBring={onBring} />
       </CardContent>
     </Card>
   )

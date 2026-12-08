@@ -1,0 +1,454 @@
+[
+ {
+  "mode": "chat",
+  "tool": "record_cash_flow",
+  "args": {
+   "kind": "deposit",
+   "amount": 5,
+   "request_id": "s-flow",
+   "confirmed": true,
+   "note": "x\ud800"
+  },
+  "envelope": {
+   "ref": "call:0",
+   "error": "'utf-8' codec can't encode character '\\ud800' in position 1: surrogates not allowed"
+  },
+  "changed": []
+ },
+ {
+  "mode": "chat",
+  "tool": "record_cash_flow",
+  "args": {
+   "kind": "deposit",
+   "amount": 5,
+   "request_id": "\u957fx\ud800",
+   "confirmed": true
+  },
+  "envelope": {
+   "ref": "call:0",
+   "error": "'utf-8' codec can't encode character '\\ud800' in position 2: surrogates not allowed"
+  },
+  "changed": []
+ },
+ {
+  "mode": "chat",
+  "tool": "record_cash_flow",
+  "args": {
+   "kind": "deposit",
+   "amount": 5,
+   "request_id": "s-flow",
+   "confirmed": true,
+   "note": "\ud800\udbff\ud800x"
+  },
+  "envelope": {
+   "ref": "call:0",
+   "error": "'utf-8' codec can't encode characters in position 0-2: surrogates not allowed"
+  },
+  "changed": []
+ },
+ {
+  "mode": "chat",
+  "tool": "record_cash_flow",
+  "args": {
+   "kind": "deposit",
+   "amount": 5,
+   "request_id": "s-flow",
+   "confirmed": false,
+   "note": "x\ud800"
+  },
+  "envelope": {
+   "ref": "call:0",
+   "data": {
+    "write": false,
+    "preview": "\u5c06\u8bb0\u5f55\u5165\u91d1 5\uff08\u751f\u6548 2026-11-05T03:30:00+00:00\uff09\u3002\u786e\u8ba4\u540e\u5199\u5165\u3002"
+   }
+  },
+  "changed": []
+ },
+ {
+  "mode": "chat",
+  "tool": "record_equity",
+  "args": {
+   "equity": 5,
+   "request_id": "s-equity",
+   "confirmed": true,
+   "note": "x\ud800"
+  },
+  "envelope": {
+   "ref": "call:0",
+   "error": "'utf-8' codec can't encode character '\\ud800' in position 1: surrogates not allowed"
+  },
+  "changed": []
+ },
+ {
+  "mode": "chat",
+  "tool": "record_trade",
+  "args": {
+   "ticker": "AAPL",
+   "side": "buy",
+   "quantity": 1,
+   "price": 100,
+   "request_id": "s-trade",
+   "executed_at": "2026-11-04T15:00:00+00:00",
+   "confirmed": true,
+   "note": "x\ud800"
+  },
+  "envelope": {
+   "ref": "call:0",
+   "error": "'utf-8' codec can't encode character '\\ud800' in position 1: surrogates not allowed"
+  },
+  "changed": []
+ },
+ {
+  "mode": "chat",
+  "tool": "confirm_stop_order",
+  "args": {
+   "plan_id": 1,
+   "price": 96,
+   "request_id": "x\ud800",
+   "confirmed": true
+  },
+  "envelope": {
+   "ref": "call:0",
+   "error": "'utf-8' codec can't encode character '\\ud800' in position 3: surrogates not allowed"
+  },
+  "changed": []
+ },
+ {
+  "mode": "chat",
+  "tool": "raise_stop",
+  "args": {
+   "plan_id": 1,
+   "stop": 97,
+   "request_id": "x\ud800",
+   "confirmed": true
+  },
+  "envelope": {
+   "ref": "call:0",
+   "error": "'utf-8' codec can't encode character '\\ud800' in position 3: surrogates not allowed"
+  },
+  "changed": []
+ },
+ {
+  "mode": "chat",
+  "tool": "cancel_plan",
+  "args": {
+   "plan_id": 2,
+   "request_id": "x\ud800",
+   "confirmed": true
+  },
+  "envelope": {
+   "ref": "call:0",
+   "error": "'utf-8' codec can't encode character '\\ud800' in position 3: surrogates not allowed"
+  },
+  "changed": []
+ },
+ {
+  "mode": "chat",
+  "tool": "cancel_plan",
+  "args": {
+   "plan_id": 2,
+   "request_id": "s-cancel",
+   "confirmed": true,
+   "reason": "x\ud800"
+  },
+  "envelope": {
+   "ref": "call:0",
+   "error": "'utf-8' codec can't encode character '\\ud800' in position 1: surrogates not allowed"
+  },
+  "changed": []
+ },
+ {
+  "mode": "chat",
+  "tool": "cancel_plan",
+  "args": {
+   "plan_id": 2,
+   "request_id": "s-cancel",
+   "confirmed": false,
+   "reason": "x\ud800"
+  },
+  "envelope": {
+   "ref": "call:0",
+   "error": "'utf-8' codec can't encode character '\\ud800' in position 25: surrogates not allowed"
+  },
+  "changed": []
+ },
+ {
+  "mode": "chat",
+  "tool": "void_record",
+  "args": {
+   "kind": "cash_flow",
+   "target_id": 999,
+   "request_id": "x\ud800",
+   "confirmed": true
+  },
+  "envelope": {
+   "ref": "call:0",
+   "error": "unknown_target"
+  },
+  "changed": []
+ },
+ {
+  "mode": "chat",
+  "tool": "void_record",
+  "args": {
+   "kind": "trade",
+   "target_id": 1,
+   "request_id": "s-void",
+   "confirmed": true,
+   "reason": "x\ud800"
+  },
+  "envelope": {
+   "ref": "call:0",
+   "error": "'utf-8' codec can't encode character '\\ud800' in position 1: surrogates not allowed"
+  },
+  "changed": []
+ },
+ {
+  "mode": "chat",
+  "tool": "void_record",
+  "args": {
+   "kind": "trade",
+   "target_id": 1,
+   "request_id": "s-void",
+   "confirmed": false,
+   "reason": "x\ud800"
+  },
+  "envelope": {
+   "ref": "call:0",
+   "error": "'utf-8' codec can't encode character '\\ud800' in position 27: surrogates not allowed"
+  },
+  "changed": []
+ },
+ {
+  "mode": "chat",
+  "tool": "watchlist_add",
+  "args": {
+   "ticker": "TSLA",
+   "request_id": "s-watch",
+   "confirmed": true,
+   "thesis": "x\ud800"
+  },
+  "envelope": {
+   "ref": "call:0",
+   "error": "'utf-8' codec can't encode character '\\ud800' in position 1: surrogates not allowed"
+  },
+  "changed": []
+ },
+ {
+  "mode": "chat",
+  "tool": "watchlist_add",
+  "args": {
+   "ticker": "TSLA",
+   "request_id": "s-watch",
+   "confirmed": false,
+   "industry": "x\ud800"
+  },
+  "envelope": {
+   "ref": "call:0",
+   "error": "'utf-8' codec can't encode character '\\ud800' in position 32: surrogates not allowed"
+  },
+  "changed": []
+ },
+ {
+  "mode": "chat",
+  "tool": "watchlist_add",
+  "args": {
+   "ticker": "TSLA",
+   "request_id": "s-watch",
+   "confirmed": false,
+   "chain_note": "x\ud800"
+  },
+  "envelope": {
+   "ref": "call:0",
+   "error": "'utf-8' codec can't encode character '\\ud800' in position 34: surrogates not allowed"
+  },
+  "changed": []
+ },
+ {
+  "mode": "chat",
+  "tool": "watchlist_remove",
+  "args": {
+   "ticker": "NVDA",
+   "request_id": "x\ud800",
+   "confirmed": true
+  },
+  "envelope": {
+   "ref": "call:0",
+   "error": "'utf-8' codec can't encode character '\\ud800' in position 3: surrogates not allowed"
+  },
+  "changed": []
+ },
+ {
+  "mode": "chat",
+  "tool": "get_backtest_reference",
+  "args": {
+   "kind": "pullback_end",
+   "industry": "x\ud800"
+  },
+  "envelope": {
+   "ref": "call:0",
+   "data": {
+    "status": "ok",
+    "note": null,
+    "run": {
+     "id": 1,
+     "through": "2026-11-19",
+     "stale": false
+    },
+    "kind": "pullback_end",
+    "kind_text": "\u56de\u8c03\u7ed3\u675f",
+    "level": "kind",
+    "level_text": "\u56de\u8c03\u7ed3\u675f",
+    "optimistic": false,
+    "stats": {
+     "ret": {
+      "5": "0.010",
+      "10": "0.020",
+      "20": "0.030"
+     },
+     "q1_r": "-1.00",
+     "q3_r": "1.00",
+     "avg_r": "0.30",
+     "exits": {
+      "cap": "0.00",
+      "initial_stop": "0.00",
+      "trend_broken": "0.00",
+      "trailing_stop": "1.00"
+     },
+     "filled": 40,
+     "months": 13,
+     "payoff": "1.00",
+     "hold_q1": 5,
+     "hold_q3": 5,
+     "signals": 40,
+     "targets": {
+      "t1": "1.00",
+      "t2": "0.00",
+      "t3": "0.00"
+     },
+     "tickers": 7,
+     "median_r": "1.00",
+     "win_rate": "0.650",
+     "fill_rate": "1.000",
+     "hold_median": 5,
+     "max_losing_streak": 1
+    },
+    "control": {
+     "level_text": "\u5168\u90e8\u80a1\u7968",
+     "filled": 40,
+     "avg_r": "-0.13",
+     "ret20": "0.010",
+     "edge_r": "0.43",
+     "edge_ret20": "0.020"
+    },
+    "others": []
+   }
+  },
+  "changed": []
+ },
+ {
+  "mode": "chat",
+  "tool": "get_checkup",
+  "args": {
+   "ticker": "x\ud800"
+  },
+  "envelope": {
+   "ref": "call:0",
+   "error": "invalid_ticker"
+  },
+  "changed": []
+ },
+ {
+  "mode": "chat",
+  "tool": "no_such\ud800",
+  "args": {},
+  "envelope": {
+   "ref": "call:0",
+   "error": "unknown_tool"
+  },
+  "changed": []
+ },
+ {
+  "mode": "brief",
+  "tool": "save_summary",
+  "args": {
+   "text": "x\ud800"
+  },
+  "envelope": {
+   "ref": "call:0",
+   "error": "'utf-8' codec can't encode character '\\ud800' in position 1: surrogates not allowed"
+  },
+  "changed": []
+ },
+ {
+  "mode": "brief",
+  "tool": "save_summary",
+  "args": {
+   "text": "\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\u957f\ud800"
+  },
+  "envelope": {
+   "ref": "call:0",
+   "error": "'utf-8' codec can't encode character '\\ud800' in position 299: surrogates not allowed"
+  },
+  "changed": []
+ },
+ {
+  "mode": "brief",
+  "tool": "save_holding_review",
+  "args": {
+   "plan_id": 1,
+   "verdict": "holds",
+   "reasons": "x\ud800"
+  },
+  "envelope": {
+   "ref": "call:0",
+   "error": "'utf-8' codec can't encode character '\\ud800' in position 1: surrogates not allowed"
+  },
+  "changed": []
+ },
+ {
+  "mode": "brief",
+  "tool": "save_holding_review",
+  "args": {
+   "plan_id": 1,
+   "verdict": "holds",
+   "reasons": "r",
+   "counter": "x\ud800"
+  },
+  "envelope": {
+   "ref": "call:0",
+   "error": "'utf-8' codec can't encode character '\\ud800' in position 1: surrogates not allowed"
+  },
+  "changed": []
+ },
+ {
+  "mode": "brief",
+  "tool": "save_verdict",
+  "args": {
+   "ticker": "MSFT",
+   "verdict": "unknown",
+   "reasons": "x\ud800"
+  },
+  "envelope": {
+   "ref": "call:0",
+   "error": "'utf-8' codec can't encode character '\\ud800' in position 1: surrogates not allowed"
+  },
+  "changed": []
+ },
+ {
+  "mode": "brief",
+  "tool": "save_verdict",
+  "args": {
+   "ticker": "MSFT",
+   "verdict": "unknown",
+   "reasons": "r",
+   "counter": "x\ud800"
+  },
+  "envelope": {
+   "ref": "call:0",
+   "error": "'utf-8' codec can't encode character '\\ud800' in position 1: surrogates not allowed"
+  },
+  "changed": []
+ }
+]

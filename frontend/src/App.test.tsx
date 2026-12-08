@@ -1,6 +1,7 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { fixture, mockApi } from '@/test/fixtures'
+import { reportAction } from '@/features/chat/actions'
 import { resetLayout } from '@/shell/layout'
 import { App } from './App'
 
@@ -79,5 +80,38 @@ describe('App', () => {
     expect(localStorage.getItem('theme')).toBe('dark')
     await userEvent.click(await screen.findByRole('button', { name: '切换到浅色' }))
     expect(document.documentElement.getAttribute('data-theme')).toBe('light')
+  })
+})
+
+describe('chat in the shell', () => {
+  const box = () => screen.findByRole('textbox', { name: '提问' })
+  const ID = '00000000-0000-4000-8000-000000000001'
+  beforeEach(() => {
+    const chats = fixture<{ chats: Record<string, unknown>[] }>('GET_chats')
+    chats.chats[0].chat_id = ID
+    mockApi({ 'GET /api/chats': { status: 200, body: chats } })
+  })
+
+  it('brings a plan from the side panel into the question and puts the cursor there', async () => {
+    open('#account') // the dashboard panel is open by default
+    const buttons = await screen.findAllByRole('button', { name: '带进对话' })
+    await userEvent.click(buttons[0])
+    await waitFor(async () => expect(await box()).toHaveFocus())
+    expect(window.location.hash).toBe(`#chat/${ID}`)
+    expect(screen.getByRole('button', { name: /^移除 / })).toBeInTheDocument()
+  })
+
+  it('goes to the question on Cmd+K from any page', async () => {
+    open('#account')
+    await userEvent.keyboard('{Meta>}k{/Meta}')
+    await waitFor(async () => expect(await box()).toHaveFocus())
+  })
+
+  it('says in the conversation what was written on a page', async () => {
+    open('')
+    await box()
+    await waitFor(() => expect(screen.getByRole('article', { name: '助手回合' })).toBeInTheDocument())
+    act(() => reportAction('已记录出入金'))
+    expect(screen.getByText('已记录出入金', { selector: 'p' })).toBeInTheDocument()
   })
 })

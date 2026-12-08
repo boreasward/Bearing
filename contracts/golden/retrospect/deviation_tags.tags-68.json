@@ -1,0 +1,40 @@
+{
+ "case": "deviation_tags.tags-68",
+ "fictional_account": true,
+ "input": {
+  "bars": [
+   {"close": "94.438332", "high": "97.355193", "low": "93.966559", "open": "96.393988", "price_date": "2026-10-07"},
+   {"close": "104.169312", "high": "108.820449", "low": "100.649961", "open": "104.952174", "price_date": "2026-10-05"},
+   {"close": "98.799825", "high": "103.323519", "low": "95.964555", "open": "97.012960", "price_date": "2026-10-02"},
+   {"close": "94.445105", "high": "96.036697", "low": "90.173115", "open": "91.900319", "price_date": "2026-10-08"},
+   {"close": "89.909568", "high": "95.475288", "low": "89.909568", "open": "93.065147", "price_date": "2026-10-09"},
+   {"close": "100.515597", "high": "103.250748", "low": "97.878206", "open": "99.078066", "price_date": "2026-10-06"}
+  ],
+  "events": [{"event": "stop_order_confirmed", "reason": "", "session": "2026-10-06"}, {"event": "deviation", "reason": "买入后仓位占比 31% 高于上限 25%", "session": "2026-10-19"}],
+  "plan": {
+   "end_reason": "5 个交易日未买入",
+   "ended_session": "2026-10-23",
+   "entry_high": "101.000000",
+   "entry_low": "99.000000",
+   "id": 68,
+   "initial_stop": "95.000000",
+   "kind": "planned",
+   "outcome": {"entry_in_zone": true, "exit_reason": "trailing_stop", "r_multiple": "2.33", "r_text": null, "realized_pct": "0.01", "realized_pnl": "12.500000", "stop_delay_sessions": 2},
+   "research_id": 3,
+   "session": "2026-10-01",
+   "shares": 0,
+   "signal_kinds": ["range_breakout", "weakening", "new_kind"],
+   "status": "closed",
+   "stop": "94.000000",
+   "target1": "109.000000",
+   "target2": null,
+   "target3": null,
+   "ticker": "MSFT",
+   "valid_from": "2026-10-02",
+   "valid_until": "2026-10-08"
+  },
+  "trades": []
+ },
+ "output": [{"code": "over_cap", "sessions": null, "text": "买入后超出仓位上限"}, {"code": "late_sell_after_stop", "sessions": 2, "text": "止损触及后晚卖 2 个交易日"}],
+ "source": "investment_assistant.execution.retrospect.deviation_tags"
+}

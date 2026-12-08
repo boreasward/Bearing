@@ -19,11 +19,13 @@ import sys
 import tempfile
 from collections.abc import Callable
 from contextlib import contextmanager
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal as D
 from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import urlsplit
+
+from psycopg import sql
 
 from investment_assistant.analysis.signals import SignalParams, signals_on
 from investment_assistant.config import AssistantConfig, BacktestConfig, WorkbenchConfig
@@ -37,7 +39,7 @@ from investment_assistant.facts import repo as facts_repo
 from investment_assistant.facts import review as facts_review
 from investment_assistant.facts import view as facts_view
 from investment_assistant.facts.brief import render_brief
-from scripts.contracts import common
+from scripts.contracts import common, export_http
 from scripts.contracts.collect_scenarios import collect_scenarios
 from scripts.contracts.export_golden import dumps, normalize
 
@@ -248,6 +250,19 @@ def review_scenarios() -> dict[str, dict]:
     cases = {}
     tests = {name: fn for name, fn in inspect.getmembers(test_v3_review, inspect.isfunction)
              if name.startswith('test_') and list(inspect.signature(fn).parameters) == ['v3_tx']}
+
+    def test_unchecked_keeps_one_entry_per_reason(conn):
+        """One holding listed twice: its tranche could not be sized on the target day, and today has no bar."""
+        world = test_v3_review
+        data_repo.store_bars(conn, 'AAA', world.T1_DAY_BARS, now=world.NOW)
+        plan_repo.insert_plan(conn, world.plan_row('AAA', status='open', start_session=world.D0,
+                                                   reviewed_through=world.D0))
+        world.trade(conn, 'a-early-sell', 'sell', 5, datetime(2026, 10, 29, 15, tzinfo=UTC))
+        world.buy(conn, 'AAA', 'a-buy', quantity=30)
+        conn.commit()
+        assert world.review(conn)['unchecked'] == ['AAA', 'AAA']
+
+    tests[test_unchecked_keeps_one_entry_per_reason.__name__] = test_unchecked_keeps_one_entry_per_reason
     real = facts_review.review_plans
     for name, test in sorted(tests.items()):
         calls: list[tuple[dict, dict]] = []
@@ -593,9 +608,63 @@ def seed_full_day(conn) -> dict:
             'checkups': facts_checkups.build(conn, industry={}, **KW)}
 
 
+def seed_watch_live(conn) -> None:
+    """The check-up stocks on a day whose run stored only AAAA's check-up: the page computes the others."""
+    from investment_assistant.facts import checkup_repo
+
+    seed_checkups(conn)
+    conn.execute('UPDATE v3_plans SET created_at = %s', (SEEN,))  # the card shows it; the dumped rows carry SEEN
+    industry = {'semis': {'tier': 'favorable'}}
+    facts_repo.insert_run(conn, {
+        'run_id': 'live', 'session': SESSION, 'trigger': 'scheduled', 'status': 'ok', 'error': None,
+        'market': {'label': 'neutral'}, 'factors': {'industry': industry}, 'coverage': {}, 'holdings': [],
+        'dropped': [], 'draft_md': '', 'started_at': SEEN, 'finished_at': SEEN,
+    })
+    body = facts_checkups.checkup_for(conn, 'AAAA', 'watch', industry=industry, **KW)
+    checkup_repo.insert_checkups(conn, 'live', [
+        {'session': SESSION, 'ticker': 'AAAA', 'role': 'watch', 'status': body['status'], 'trend': body['trend'],
+         'body': body}
+    ])
+
+
+def run_watch_live(conn, args: dict) -> dict:
+    """What GET /api/watchlist and GET /api/watchlist/{ticker} answer."""
+    from investment_assistant.api.routes.plans import plan_card
+    from investment_assistant.facts import watchlist as watchlist_view
+
+    env = SimpleNamespace(session=SESSION, cutoff_at=NOW, cfg=CFG)
+    overview = watchlist_view.overview(conn, **KW)
+    details = {}
+    for item in overview['items']:
+        found = watchlist_view.detail(conn, item['ticker'], **KW)
+        plan = found['plan']
+        details[item['ticker']] = {**found, 'plan': None if plan is None else plan_card(conn, env, plan)}
+    return {'overview': overview, 'details': details}
+
+
 SCENARIOS: dict[str, tuple[Callable, Callable, dict]] = {
     'checkups.mixed': (seed_checkups, run_checkups, {'industry': {'semis': {'tier': 'favorable'}}}),
+    'watchlist.live_checkup': (seed_watch_live, run_watch_live, {}),
 }
+
+
+# the pages whose timestamps are compared raw, on a session that is not in UTC
+ZONED_REQUESTS = ('/api/plans/1', '/api/ledger', '/api/account')
+
+
+def timezone_scenarios() -> dict[str, dict]:
+    """``contracts/http/seed.sql`` read by the Python pages on an Asia/Shanghai session, nothing masked: psycopg hands
+    out timestamps in the session's zone, so Go has to write them the same way."""
+    url = os.environ.get('INVESTMENT_ASSISTANT_TEST_DATABASE_URL', '')
+    zone = 'Asia/Shanghai'
+    with export_http.isolated_environment(), common.temp_schema(url) as (conn, _schema):
+        export_http.migrate_everything(conn)
+        conn.execute((common.CONTRACTS / 'http' / 'seed.sql').read_text(encoding='utf-8'))
+        conn.execute(sql.SQL('SET TIME ZONE {}').format(sql.Literal(zone)))
+        conn.commit()
+        found = export_http.collect(conn, [(path, {}, 200, None) for path in ZONED_REQUESTS], mask=False)
+    bodies = {snapshot['request']['path']: snapshot['body'] for snapshot in found.values()}
+    return {'timezone.shanghai': {'input': {'zone': zone, 'requests': list(ZONED_REQUESTS)}, 'output': bodies}}
 
 
 def run_scenarios() -> dict[str, dict]:
@@ -615,7 +684,7 @@ def export(target: Path = TARGET) -> int:
     target.mkdir(parents=True, exist_ok=True)
     with common.deny_external_network():
         cases = {**run_scenarios(), **review_scenarios(), **view_scenarios(), **job_scenarios(),
-                 **backtest_scenarios(), **collect_scenarios(disposable_schema)}
+                 **backtest_scenarios(), **collect_scenarios(disposable_schema), **timezone_scenarios()}
     for name, case in cases.items():
         head = {'source': 'scripts/contracts/export_scenario_cases.py', 'case': name}
         (target / f'{name}.json').write_text(dumps(normalize({**head, **case})), encoding='utf-8')

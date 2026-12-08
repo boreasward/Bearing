@@ -1,0 +1,1 @@
+{"case": "normalize_ticker.no_break_and_ideographic_spaces", "input": " 　amd ", "output": "AMD", "source": "investment_assistant.toolsurface.validation.normalize_ticker (str.strip().upper())"}

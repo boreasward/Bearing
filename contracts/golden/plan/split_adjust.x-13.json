@@ -1,0 +1,58 @@
+{
+ "case": "split_adjust.x-13",
+ "fictional_account": true,
+ "input": {
+  "factor": "3.000000",
+  "plan": {
+   "atr": "2.000000",
+   "confirmed_stop_order": "92.000000",
+   "entry_high": "102.000000",
+   "entry_low": "98.500000",
+   "initial_stop": "92.000000",
+   "kind": "planned",
+   "sell_instruction": "target",
+   "sell_quantity": "40.000000",
+   "shares": 2,
+   "stage": 0,
+   "start_session": "2026-10-05",
+   "stop": "92.000000",
+   "stop_hit_session": null,
+   "stop_quantity_stale": false,
+   "target1": "110.500000",
+   "target2": "115.000000",
+   "target3": null,
+   "tranche_shares": 1,
+   "valid_from": "2026-10-05",
+   "valid_until": "2026-10-09"
+  }
+ },
+ "output": {
+  "after": {
+   "atr": "0.6666666666666666666666666667",
+   "confirmed_stop_order": "30.67",
+   "entry_high": "34.00",
+   "entry_low": "32.83",
+   "initial_stop": "30.67",
+   "sell_quantity": "120.000000000000",
+   "shares": "6.000000",
+   "stop": "30.67",
+   "target1": "36.83",
+   "target2": "38.33",
+   "tranche_shares": "3.000000"
+  },
+  "before": {
+   "atr": "2.000000",
+   "confirmed_stop_order": "92.000000",
+   "entry_high": "102.000000",
+   "entry_low": "98.500000",
+   "initial_stop": "92.000000",
+   "sell_quantity": "40.000000",
+   "shares": 2,
+   "stop": "92.000000",
+   "target1": "110.500000",
+   "target2": "115.000000",
+   "tranche_shares": 1
+  }
+ },
+ "source": "investment_assistant.execution.plan_line.split_adjust"
+}

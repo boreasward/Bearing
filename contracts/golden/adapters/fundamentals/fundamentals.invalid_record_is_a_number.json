@@ -1,0 +1,16 @@
+{
+ "case": "fundamentals.invalid_record_is_a_number",
+ "input": {
+  "responses": {
+   "https://data.sec.gov/api/xbrl/companyfacts/CIK0000002000.json": {
+    "body": "{\"cik\": 2000, \"entityName\": \"Sandisk\", \"facts\": {\"us-gaap\": {\"Revenues\": {\"units\": {\"USD\": [{\"val\": 2, \"end\": \"2026-09-30\", \"filed\": \"2026-11-05\", \"accn\": \"0000002000-26-000001\", \"form\": \"10-Q\", \"fy\": 2026, \"fp\": \"Q3\", \"start\": \"2026-07-01\"}]}}, \"GrossProfit\": {\"units\": {\"USD\": [3]}}}}}",
+    "status": 200
+   },
+   "https://www.sec.gov/files/company_tickers.json": {"body": "{\"0\": {\"cik_str\": 2000, \"ticker\": \"SNDK\", \"title\": \"Sandisk\"}, \"1\": {\"cik_str\": 3000, \"ticker\": \"TSLA\", \"title\": \"Tesla\"}}", "status": 200}
+  },
+  "ticker": "SNDK",
+  "user_agent": true
+ },
+ "output": {"attempts": 2, "error": "SEC company facts structure invalid", "kind": "other", "status": null, "target": null},
+ "source": "investment_assistant.data.adapters.fundamentals"
+}

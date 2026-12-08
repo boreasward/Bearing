@@ -1,0 +1,44 @@
+{
+ "case": "ledger.random-2",
+ "fictional_account": true,
+ "input": {
+  "cash_flows": [
+   {"amount": "224232.231129", "effective_at": "2026-10-02T15:00:00+00:00", "id": 1, "kind": "opening", "note": "", "voided_at": null},
+   {"amount": "8129.263804", "effective_at": "2026-10-02T15:00:00+00:00", "id": 2, "kind": "deposit", "note": "", "voided_at": null},
+   {"amount": "251.506034", "effective_at": "2026-10-10T15:00:00+00:00", "id": 3, "kind": "deposit", "note": "", "voided_at": null},
+   {"amount": "1193.898066", "effective_at": "2026-10-24T15:00:00+00:00", "id": 4, "kind": "adjustment", "note": "", "voided_at": "2026-11-10T15:00:00+00:00"}
+  ],
+  "closes": {"AAPL": "574.568217"},
+  "splits": {},
+  "trades": [
+   {"executed_at": "2026-10-17T14:34:00+00:00", "fee": "12.535790", "id": "6", "price": "352.56", "quantity": "295.601687", "side": "buy", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-03T19:45:00+00:00", "fee": "0.000000", "id": "1", "price": "256.131066", "quantity": "157", "side": "buy", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-14T09:05:00+00:00", "fee": "1.931478", "id": "5", "price": "148.007288", "quantity": "7", "side": "buy", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-08T19:53:00+00:00", "fee": "0.000000", "id": "2", "price": "48.70", "quantity": "128", "side": "buy", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-13T08:54:00+00:00", "fee": "0.000000", "id": "4", "price": "213.848960", "quantity": "158.775605", "side": "buy", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-10T02:26:00+00:00", "fee": "0.000000", "id": "3", "price": "420.903165", "quantity": "286", "side": "buy", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-22T17:48:00+00:00", "fee": "5.780208", "id": "7", "price": "131.88", "quantity": "280", "side": "buy", "ticker": "AAPL", "voided_at": null}
+  ]
+ },
+ "output": {
+  "cash": "-110365.508848340800",
+  "cash_negative": true,
+  "equity": "643684.771847387564",
+  "market_value": "754050.280695728364",
+  "notes": ["现金为负，可能漏记入金"],
+  "opening": {"amount": "224232.231129", "effective_at": "2026-10-02T15:00:00+00:00", "id": 1, "kind": "opening", "note": "", "voided_at": null},
+  "positions": [
+   {
+    "avg_cost": "261.3413931390553197715645936",
+    "last_close": "574.568217",
+    "market_value": "754050.280695728364",
+    "quantity": "1312.377292",
+    "ticker": "AAPL",
+    "unrealized_pct": "1.198535065948324547943149128",
+    "unrealized_pnl": "411071.7708803875640000000000"
+   }
+  ],
+  "realized_pnl": "0"
+ },
+ "source": "investment_assistant.execution.account.ledger"
+}

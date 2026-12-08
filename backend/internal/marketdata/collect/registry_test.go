@@ -207,6 +207,9 @@ func TestWorkersBookInInputOrderAndStopAtTheWholeCallFailure(t *testing.T) {
 			case "C":
 				return collect.Output{}, &httpx.Error{Message: "directory down", Kind: httpx.HTTP5xx, Status: 503,
 					Target: "sec:company_tickers", Attempts: []httpx.Attempt{{N: 1, Kind: httpx.HTTP5xx, Status: 503}}}
+			case "D", "E", "F", "G", "H":
+				// slower than C, or the other worker could be through all of them before C has returned at all
+				time.Sleep(50 * time.Millisecond)
 			}
 			return collect.Output{Rows: []string{r.Target}}, nil
 		}})

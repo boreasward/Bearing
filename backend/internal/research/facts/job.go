@@ -20,14 +20,15 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/boreasward/Bearing/backend/internal/clients/marketdata"
-	"github.com/boreasward/Bearing/backend/internal/domain/backtest/execport"
+	ledgers "github.com/boreasward/Bearing/backend/internal/domain/account"
+	"github.com/boreasward/Bearing/backend/internal/domain/basis"
 	"github.com/boreasward/Bearing/backend/internal/domain/calendar"
 	"github.com/boreasward/Bearing/backend/internal/domain/indicators"
-	"github.com/boreasward/Bearing/backend/internal/domain/pyjson"
 	"github.com/boreasward/Bearing/backend/internal/domain/regime"
 	"github.com/boreasward/Bearing/backend/internal/domain/rules"
 	"github.com/boreasward/Bearing/backend/internal/domain/signals"
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
+	platformdb "github.com/boreasward/Bearing/backend/internal/platform/db"
 	"github.com/boreasward/Bearing/backend/internal/platform/universe"
 	"github.com/boreasward/Bearing/backend/internal/research/facts/brief"
 	"github.com/boreasward/Bearing/backend/internal/research/model"
@@ -100,7 +101,7 @@ func reviewResult(review Review) ReviewResult {
 	for _, e := range review.Changes {
 		out.Changes = append(out.Changes, Change{ID: e.ID, PlanID: e.PlanID, Session: indicators.Date(e.Session),
 			Event: e.Event, Reason: e.Reason, Before: e.Before, After: e.After, Source: e.Source, Refs: e.Refs,
-			CreatedAt: pyjson.Isoformat(e.CreatedAt.UTC())})
+			CreatedAt: basis.InstantOf(e.CreatedAt).String()})
 	}
 	return out
 }
@@ -114,7 +115,7 @@ func (j Job) tx(ctx context.Context, readOnly bool, fn func(*gorm.DB) error) err
 // Transaction is core/tx.py's _tx and read_only_tx.
 func Transaction(ctx context.Context, db *gorm.DB, readOnly bool, fn func(*gorm.DB) error) error {
 	err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		missing, err := repository.MissingWorkbenchTables(tx)
+		missing, err := platformdb.MissingWorkbenchTables(tx)
 		if err != nil {
 			return err
 		}
@@ -138,6 +139,9 @@ func Transaction(ctx context.Context, db *gorm.DB, readOnly bool, fn func(*gorm.
 	}
 	return err
 }
+
+// NewRunID is facts.collect.new_run_id, for a collection asked outside the daily job.
+func NewRunID(now time.Time) (string, error) { return newRunID(now) }
 
 // newRunID is 'v3-YYYYMMDDHHMMSS-<8 hex>'; the tail keeps two runs of the same moment apart.
 func newRunID(now time.Time) (string, error) {
@@ -239,8 +243,8 @@ func hasHoldings(conn *gorm.DB, now time.Time) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		book, err := execport.Build(execTrades(rows), splits)
-		var broken *execport.PositionError
+		book, err := ledgers.Build(execTrades(rows), splits)
+		var broken *ledgers.PositionError
 		if errors.As(err, &broken) {
 			continue
 		}

@@ -83,6 +83,17 @@ func zeroIfZero(fee decimal.Decimal) decimal.Decimal {
 	return fee
 }
 
+// Datable reports whether Build can take the New York date of an instant as Python takes it: datetime has the years 1
+// to 9999, and astimezone fails when either the UTC or the New York value is outside them.
+func Datable(at time.Time) bool {
+	for _, value := range []time.Time{at.UTC(), at.In(newYork)} {
+		if year := value.Year(); year < 1 || year > 9999 {
+			return false
+		}
+	}
+	return true
+}
+
 func session(t Trade) time.Time { return t.ExecutedAt.In(newYork) }
 
 // Build is positions.build: FIFO positions from the recorded trades; voided trades never count. All open lots are carried

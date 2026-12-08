@@ -1,0 +1,6 @@
+{
+ "case": "parse.stray_end_tags",
+ "input": "<html><body><div>a</p>b</br>c</div></div></body></html>",
+ "output": [["/html", "abc"], ["/html/body", "abc"], ["/html/body/div", "abc"]],
+ "source": "investment_assistant.data.sec.extraction (lxml.html.fromstring with an HTMLParser)"
+}

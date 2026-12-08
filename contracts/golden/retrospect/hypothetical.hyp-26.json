@@ -1,0 +1,57 @@
+{
+ "case": "hypothetical.hyp-26",
+ "fictional_account": true,
+ "input": {
+  "bars": [
+   {"close": "100.926936", "high": "105.382718", "low": "100.926936", "open": "101.113883", "price_date": "2026-10-05"},
+   {"close": "94.105143", "high": "99.839641", "low": "92.662204", "open": "97.053005", "price_date": "2026-10-01"},
+   {"close": "97.983360", "high": "104.923708", "low": "96.004653", "open": "100.140570", "price_date": "2026-10-02"},
+   {"close": "105.640399", "high": "110.556758", "low": "105.640399", "open": "105.204051", "price_date": "2026-10-06"},
+   {"close": "99.821136", "high": "102.843126", "low": "98.531151", "open": "101.940445", "price_date": "2026-09-30"}
+  ],
+  "context": {
+   "2026-09-30": {"atr": "2.500000", "swing_low": "102.153732", "swing_low_after_third": "111.516057"},
+   "2026-10-05": {"atr": "2.500000", "swing_low": "107.021287", "swing_low_after_third": "100.674076"},
+   "2026-10-06": {"atr": "2.500000", "swing_low": "95.772886", "swing_low_after_third": "102.445740"}
+  },
+  "max_sessions": 8,
+  "plan": {
+   "end_reason": "5 个交易日未买入",
+   "ended_session": "2026-10-27",
+   "entry_high": "101.000000",
+   "entry_low": "96.000000",
+   "id": 26,
+   "initial_stop": "92.000000",
+   "kind": "adopted",
+   "outcome": {},
+   "research_id": 3,
+   "session": "2026-10-01",
+   "shares": 2,
+   "signal_kinds": ["range_breakout", "weakening", "new_kind"],
+   "status": "invalidated",
+   "stop": "94.000000",
+   "target1": "109.000000",
+   "target2": null,
+   "target3": "116.000000",
+   "ticker": "MSFT",
+   "valid_from": "2026-10-02",
+   "valid_until": "2026-10-08"
+  },
+  "zone_fill": true
+ },
+ "output": {
+  "exit_price": "105.640399",
+  "exit_reason": null,
+  "exit_session": "2026-10-06",
+  "fill_price": "100.140570",
+  "fill_session": "2026-10-02",
+  "r_multiple": "0.68",
+  "reason": null,
+  "sells": [{"price": "105.640399", "reason": null, "session": "2026-10-06", "shares": 2}],
+  "sessions_held": 2,
+  "stage": 1,
+  "status": "unfinished",
+  "void_session": null
+ },
+ "source": "investment_assistant.execution.retrospect.hypothetical"
+}

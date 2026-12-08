@@ -9,10 +9,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/boreasward/Bearing/backend/internal/clients"
 	client "github.com/boreasward/Bearing/backend/internal/clients/portfolio"
 	"github.com/boreasward/Bearing/backend/internal/domain/basis"
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
 	"github.com/boreasward/Bearing/backend/internal/platform/contracttest"
+	"github.com/boreasward/Bearing/backend/internal/platform/toolapi"
 	"github.com/boreasward/Bearing/backend/internal/portfolio"
 )
 
@@ -72,7 +74,10 @@ func TestPlanCardIsTheListItem(t *testing.T) {
 	if err := contracttest.Equivalent(want.Plans[1], card); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.PlanCard(context.Background(), 999999, session(t), contracttest.SeedNow); !errors.Is(err, client.ErrNotFound) {
+	_, err = c.PlanCard(context.Background(), 999999, session(t), contracttest.SeedNow)
+	var answered *clients.StatusError
+	if !errors.As(err, &answered) || answered.Status != http.StatusNotFound ||
+		contracttest.Equivalent([]byte(`{"error":"unknown_plan"}`), answered.Body) != nil {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -86,7 +91,7 @@ func TestPlanRow(t *testing.T) {
 	if got.ID != 1 || got.Ticker != "AAA" || got.Status != "open" || got.Session.String() == "0001-01-01" {
 		t.Fatalf("plan = %+v", got)
 	}
-	if _, err := c.Plan(context.Background(), 999999); !errors.Is(err, client.ErrNotFound) {
+	if _, err := c.Plan(context.Background(), 999999); !notFound(err) {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -100,8 +105,33 @@ func TestUnreachableAndFailingServices(t *testing.T) {
 	closed.Close()
 	for _, url := range []string{failing.URL, closed.URL} {
 		_, err := client.New(url, nil).Plan(context.Background(), 1)
-		if err == nil || errors.Is(err, client.ErrNotFound) {
+		if err == nil || notFound(err) {
 			t.Errorf("%s: err = %v", url, err)
 		}
+	}
+}
+
+func notFound(err error) bool {
+	var answered *clients.StatusError
+	return errors.As(err, &answered) && answered.Status == http.StatusNotFound
+}
+
+func TestTool(t *testing.T) {
+	got, err := serve(t).Tool(context.Background(), "get_plans", toolapi.Request{
+		Ctx: toolapi.Ctx{Session: "2026-11-04", CutoffAt: "2026-11-05T03:30:00Z", Mode: "chat", Origin: "chat", AgentSession: "a"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var data struct {
+		Plans []struct {
+			Ticker string `json:"ticker"`
+		} `json:"plans"`
+	}
+	if err := json.Unmarshal(got.Data, &data); err != nil || len(data.Plans) != 3 || got.Error != "" {
+		t.Fatalf("get_plans = %s %q (%v)", got.Data, got.Error, err)
+	}
+	if _, err := serve(t).Tool(context.Background(), "nope", toolapi.Request{}); !errors.Is(err, toolapi.ErrUnavailable) {
+		t.Fatalf("unknown tool: %v", err)
 	}
 }

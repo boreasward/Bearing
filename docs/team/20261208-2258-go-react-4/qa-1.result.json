@@ -1,0 +1,7 @@
+{
+  "status": "fail",
+  "summary": "81 条验收标准 76 条通过，失败 AC-7、AC-8、AC-38、AC-39、AC-60；现有测试套件全部通过。最主要的两处：超大 call:N 返回 500（AC-38），纯空白请求体的 POST /api/chats 会写入一条对话（AC-39）。",
+  "outputs": [
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261208-2258-go-react-4/docs/team/20261208-2258-go-react-4/04-qa-1.md"
+  ]
+}

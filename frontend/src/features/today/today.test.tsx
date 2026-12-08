@@ -80,6 +80,32 @@ describe('today', () => {
     expect(screen.getByRole('option', { name: '2026-11-03（草稿）' })).toBeInTheDocument()
   })
 
+  it('F2 手动选过简报后，地址里的 session 一变就显示那一天', async () => {
+    const day = (session: string) => ({ status: 200, body: brief({ session, lead: `这是 ${session} 的简报`, sections: [] }) })
+    mockApi({ ...BRIEFS, 'GET /api/briefs/2026-11-02': day('2026-11-02'), 'GET /api/briefs/2026-11-03': day('2026-11-03'), 'GET /api/briefs/2026-11-04': day('2026-11-04') })
+    const { rerender } = renderWithClient(<TodayPage session="2026-11-02" />)
+    await screen.findByText('这是 2026-11-02 的简报')
+    await userEvent.click(screen.getByRole('combobox', { name: '选择简报' }))
+    await userEvent.click(screen.getByRole('option', { name: '2026-11-04' }))
+    await screen.findByText('这是 2026-11-04 的简报')
+    rerender(<TodayPage session="2026-11-03" />)
+    expect(await screen.findByText('这是 2026-11-03 的简报')).toBeInTheDocument()
+    expect(screen.queryByText('这是 2026-11-04 的简报')).not.toBeInTheDocument()
+  })
+
+  it('F4 简报下拉框显示当前期次', async () => {
+    mockApi({ ...BRIEFS, 'GET /api/briefs/latest': { status: 200, body: brief({ session: '2026-11-04', status: 'final' }) } })
+    renderWithClient(<TodayPage session={null} />)
+    await waitFor(() => expect(screen.getByRole('combobox', { name: '选择简报' })).toHaveTextContent('2026-11-04'))
+  })
+
+  it('F4 请求的那一期没有简报时，下拉框仍写着它', async () => {
+    mockApi({ ...BRIEFS, 'GET /api/briefs/2026-11-01': { status: 404, body: { error: 'no_brief' } } })
+    renderWithClient(<TodayPage session="2026-11-01" />)
+    await screen.findByRole('region', { name: '简报' })
+    expect(screen.getByRole('combobox', { name: '选择简报' })).toHaveTextContent('2026-11-01')
+  })
+
   it('says when there is nothing to do, and shows the account warning', async () => {
     const today = fixture<TodayData>('GET_today')
     mockApi({

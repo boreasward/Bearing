@@ -31,7 +31,7 @@ func answer(date *time.Time, err error) map[string]any {
 }
 
 func TestEarningsDateMatchesPython(t *testing.T) {
-	for _, c := range golden.Prefixed(t, golden.Load(t, "adapters/earnings"), "nasdaq.") {
+	for _, c := range golden.Cases(t, "adapters/earnings", "nasdaq.") {
 		t.Run(c.Name, func(t *testing.T) {
 			var in struct {
 				Today  string `json:"today"`

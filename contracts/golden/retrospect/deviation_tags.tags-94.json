@@ -1,0 +1,44 @@
+{
+ "case": "deviation_tags.tags-94",
+ "fictional_account": true,
+ "input": {
+  "bars": [
+   {"close": "110.743095", "high": "114.963224", "low": "110.492421", "open": "113.203737", "price_date": "2026-10-09"},
+   {"close": "112.828255", "high": "113.770751", "low": "108.978148", "open": "114.398335", "price_date": "2026-10-12"},
+   {"close": "111.879979", "high": "114.498509", "low": "110.665685", "open": "111.363061", "price_date": "2026-10-13"},
+   {"close": "115.346189", "high": "120.100019", "low": "115.346189", "open": "115.342037", "price_date": "2026-10-08"},
+   {"close": "112.705818", "high": "116.956917", "low": "110.178896", "open": "110.473699", "price_date": "2026-10-07"}
+  ],
+  "events": [{"event": "deviation", "reason": "成交价 120 不在入场区间 99.00–101.00", "session": "2026-10-08"}, {"event": "sell_instruction", "reason": "收盘跌破 50 日线", "session": "2026-10-12"}],
+  "plan": {
+   "end_reason": "5 个交易日未买入",
+   "ended_session": "2026-10-26",
+   "entry_high": "104.000000",
+   "entry_low": "96.000000",
+   "id": 94,
+   "initial_stop": "92.000000",
+   "kind": "planned",
+   "outcome": {},
+   "research_id": null,
+   "session": "2026-10-08",
+   "shares": 0,
+   "signal_kinds": [],
+   "status": "replaced",
+   "stop": "94.000000",
+   "target1": "106.000000",
+   "target2": null,
+   "target3": "116.000000",
+   "ticker": "MSFT",
+   "valid_from": "2026-10-09",
+   "valid_until": "2026-10-13"
+  },
+  "trades": [
+   {"executed_at": "2026-10-15T03:00:00+00:00", "fee": "0", "id": "1", "price": "102.601030", "quantity": "10.000000", "side": "buy", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-13T03:00:00+00:00", "fee": "0", "id": "2", "price": "109.246637", "quantity": "33.333333", "side": "sell", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-05T03:00:00+00:00", "fee": "0", "id": "3", "price": "105.396303", "quantity": "10.000000", "side": "buy", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-26T03:00:00+00:00", "fee": "0", "id": "4", "price": "105.542011", "quantity": "10.000000", "side": "sell", "ticker": "AAPL", "voided_at": null}
+  ]
+ },
+ "output": [{"code": "entry_out_of_zone", "sessions": null, "text": "买价出区间"}, {"code": "stop_order_missing", "sessions": null, "text": "止损未挂"}, {"code": "late_sell_after_instruction", "sessions": 8, "text": "卖出指令后晚卖 8 个交易日"}],
+ "source": "investment_assistant.execution.retrospect.deviation_tags"
+}

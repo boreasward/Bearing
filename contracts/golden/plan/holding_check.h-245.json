@@ -1,0 +1,39 @@
+{
+ "case": "holding_check.h-245",
+ "fictional_account": true,
+ "input": {
+  "atr": null,
+  "avg_cost": "99.000000",
+  "bar": {"close": "112.413498", "high": "112.930637", "low": "110.461590", "open": "111.620115"},
+  "base_quantity": null,
+  "plan": {
+   "atr": "3.333333",
+   "confirmed_stop_order": "92.000000",
+   "entry_high": "102.000000",
+   "entry_low": "98.500000",
+   "initial_stop": "95.123456",
+   "kind": "adopted",
+   "sell_instruction": "target",
+   "sell_quantity": "1.000000",
+   "shares": 1,
+   "stage": 0,
+   "start_session": "2026-10-01",
+   "stop": "92.000000",
+   "stop_hit_session": null,
+   "stop_quantity_stale": false,
+   "target1": "108.000000",
+   "target2": "115.000000",
+   "target3": null,
+   "tranche_shares": 3,
+   "valid_from": "2026-10-05",
+   "valid_until": "2026-10-09"
+  },
+  "quantity": 1,
+  "session": "2026-10-01",
+  "sold_since": -3,
+  "swing_low": "104.000000",
+  "trend_break": null
+ },
+ "output": {"events": [], "sell_instruction": "target", "sell_quantity": "1.000000", "stage": 0, "stop": "92.000000", "tranche_shares": 3, "tranche_unknown": false, "unchecked": false},
+ "source": "investment_assistant.execution.plan_line.holding_check"
+}

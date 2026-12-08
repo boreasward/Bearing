@@ -1,0 +1,7 @@
+{
+ "case": "nyse_holidays.2032",
+ "fictional_account": true,
+ "input": {"year": 2032},
+ "output": ["2032-01-01", "2032-01-19", "2032-02-16", "2032-03-26", "2032-05-31", "2032-06-18", "2032-07-05", "2032-09-06", "2032-11-25", "2032-12-24"],
+ "source": "investment_assistant.data.calendar.nyse_holidays"
+}

@@ -1,0 +1,6 @@
+{
+ "case": "brief.split.blank_lines_with_spaces",
+ "input": "## 账户\n现金\n \t\n\n数据截至 2026-11-05 08:30（收盘价）。金额单位美元。",
+ "output": {"footer": "数据截至 2026-11-05 08:30（收盘价）。金额单位美元。", "lead": null, "sections": [{"key": "account", "markdown": "现金", "title": "账户"}]},
+ "source": "investment_assistant.facts.brief.split_brief"
+}

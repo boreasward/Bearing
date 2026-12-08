@@ -1,0 +1,32 @@
+{
+ "case": "next_action.a-2",
+ "fictional_account": true,
+ "input": {
+  "plan": {
+   "atr": "2.000000",
+   "confirmed_stop_order": "130.000000",
+   "entry_high": "102.000000",
+   "entry_low": "96.000000",
+   "initial_stop": "95.123456",
+   "kind": "planned",
+   "sell_instruction": "thesis_broken",
+   "sell_quantity": null,
+   "shares": 1,
+   "stage": 3,
+   "start_session": "2026-10-01",
+   "stop": "95.123456",
+   "stop_hit_session": null,
+   "stop_quantity_stale": true,
+   "target1": "108.000000",
+   "target2": null,
+   "target3": null,
+   "tranche_shares": null,
+   "valid_from": "2026-10-05",
+   "valid_until": "2026-10-09"
+  },
+  "position": {"quantity": "12.000000"},
+  "unchecked": false
+ },
+ "output": {"kind": "sell_next_open", "reason": "论点失效", "stop": null, "text": "下次开盘卖出"},
+ "source": "investment_assistant.execution.plan_line.next_action"
+}

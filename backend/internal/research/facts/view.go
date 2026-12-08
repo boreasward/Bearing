@@ -22,6 +22,7 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/domain/signals"
 	"github.com/boreasward/Bearing/backend/internal/research/facts/brief"
 	"github.com/boreasward/Bearing/backend/internal/research/model"
+	"github.com/boreasward/Bearing/backend/internal/research/reference"
 	"github.com/boreasward/Bearing/backend/internal/research/repository"
 )
 
@@ -390,7 +391,7 @@ func annotateHoldings(conn *gorm.DB, asOf AsOf, rows []brief.Holding, active []m
 
 // shortAmount is sizing["short_amount"] when it says something.
 func shortAmount(sizing json.RawMessage) (*decimal.Decimal, error) {
-	values, err := decodeObject(sizing)
+	values, err := reference.DecodeObject(sizing)
 	if err != nil {
 		return nil, err
 	}
@@ -439,8 +440,14 @@ func pendingPlans(conn *gorm.DB, asOf AsOf, active []model.Plan) ([]brief.Pendin
 		}
 		var kinds []string
 		if len(plan.SignalKinds) > 0 {
-			if err := json.Unmarshal(plan.SignalKinds, &kinds); err != nil {
+			var listed []any
+			if err := json.Unmarshal(plan.SignalKinds, &listed); err != nil {
 				return nil, fmt.Errorf("plan %d signal_kinds: %w", plan.ID, err)
+			}
+			for _, item := range listed { // anything but a name of a kind is left out
+				if kind, ok := item.(string); ok {
+					kinds = append(kinds, kind)
+				}
 			}
 		}
 		short, err := shortAmount(plan.Sizing)
@@ -451,14 +458,14 @@ func pendingPlans(conn *gorm.DB, asOf AsOf, active []model.Plan) ([]brief.Pendin
 			EntryLow: plan.EntryLow, EntryHigh: plan.EntryHigh, Stop: plan.Stop, Target1: plan.Target1,
 			Target2: plan.Target2, Target3: plan.Target3, Shares: plan.Shares, ValidUntil: indicators.Date(plan.ValidUntil),
 			MissingBar:  len(bars) == 0 || !bars[len(bars)-1].Date.Equal(asOf.Session),
-			SignalKinds: []string{}, ShortAmount: short, Reference: newReference("no_run", "", nil)}
+			SignalKinds: []string{}, ShortAmount: short, Reference: noReference()}
 		for _, kind := range kinds {
-			row.SignalKinds = append(row.SignalKinds, kindText(kind))
+			row.SignalKinds = append(row.SignalKinds, signals.NameOf(kind))
 		}
 		if err := guarded(conn, func(tx *gorm.DB) error {
-			reference, err := planReference(tx, plan, kinds, asOf, *run)
+			found, err := planReference(tx, plan, kinds, asOf, *run)
 			if err == nil {
-				row.Reference = reference
+				row.Reference = found
 			}
 			return err
 		}); err != nil {
@@ -473,7 +480,7 @@ func footerOf(saved *model.Brief) (brief.Footer, error) {
 	if saved == nil {
 		return brief.Footer{}, nil
 	}
-	usage, err := decodeObject(saved.Usage)
+	usage, err := reference.DecodeObject(saved.Usage)
 	if err != nil {
 		return brief.Footer{}, fmt.Errorf("v3_briefs.usage: %w", err)
 	}
@@ -489,14 +496,14 @@ func footerOf(saved *model.Brief) (brief.Footer, error) {
 
 func accountSection(view accountView, asOf AsOf) *brief.Account {
 	ledger := view.ledger
-	if ledger.Cash == nil && len(ledger.Positions) == 0 && ledger.RealizedPnL.IsZero() {
+	if ledger.Cash == nil && len(ledger.Positions) == 0 && ledger.RealizedPnl.IsZero() {
 		return nil
 	}
 	var unrealized []*decimal.Decimal
 	for _, p := range ledger.Positions {
-		unrealized = append(unrealized, p.UnrealizedPnL)
+		unrealized = append(unrealized, p.UnrealizedPnl)
 	}
-	total, realized := sum(unrealized), ledger.RealizedPnL
+	total, realized := sum(unrealized), ledger.RealizedPnl
 	equity, limit, missing := exposureOf(view, asOf)
 	exposure := Exposure(equity, ledger.MarketValue, limit, missing)
 	return &brief.Account{Cash: ledger.Cash, Equity: ledger.Equity, UnrealizedPnL: &total, RealizedPnL: &realized,
@@ -613,4 +620,12 @@ func BriefView(conn *gorm.DB, asOf AsOf, run RunFacts) (brief.View, error) {
 		view.Summary = saved.Summary
 	}
 	return view, nil
+}
+
+// text is nil for an empty string.
+func text(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }
