@@ -1,0 +1,1 @@
+{"case": "chunk.limit_of_one", "input": {"limit": 1, "text": "ab\nc"}, "output": ["a", "b", "c"], "source": "investment_assistant.notify.discord.chunk"}

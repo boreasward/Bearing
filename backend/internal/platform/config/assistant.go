@@ -58,6 +58,8 @@ type Assistant struct {
 	Backtest  Backtest
 	// FilingsDir is filings.output_dir, where owned originals live; SECMonitorStateDir is sec_monitor.state_dir.
 	FilingsDir, SECMonitorStateDir string
+	// Webhooks is notify.webhooks: the Discord addresses that win over the environment, by channel.
+	Webhooks map[string]string
 }
 
 // DefaultAssistant is the configuration of an absent or empty file.
@@ -230,7 +232,7 @@ func LoadAssistant(path string) (Assistant, error) {
 	if err != nil {
 		return out, err
 	}
-	for _, apply := range []func(map[string]any, *Assistant) error{applyWorkbench, applyV3, applyBacktest, applyDirectories} {
+	for _, apply := range []func(map[string]any, *Assistant) error{applyWorkbench, applyV3, applyBacktest, applyDirectories, applyNotify} {
 		if err := apply(file, &out); err != nil {
 			return out, err
 		}
@@ -521,6 +523,21 @@ func applyDirectories(file map[string]any, a *Assistant) error {
 		s.text(entry.key, entry.into)
 		if s.err != nil {
 			return s.err
+		}
+	}
+	return nil
+}
+
+// applyNotify takes notify.webhooks; a notify that is no object is ignored, as in Python.
+func applyNotify(file map[string]any, out *Assistant) error {
+	notify, _ := file["notify"].(map[string]any)
+	webhooks, _ := notify["webhooks"].(map[string]any)
+	for channel, value := range webhooks {
+		if address, ok := value.(string); ok {
+			if out.Webhooks == nil {
+				out.Webhooks = map[string]string{}
+			}
+			out.Webhooks[channel] = address
 		}
 	}
 	return nil

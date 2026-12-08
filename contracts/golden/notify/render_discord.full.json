@@ -1,0 +1,6 @@
+{
+ "case": "render_discord.full",
+ "input": {"color": 3066993, "fields": [{"inline": true, "name": "营收", "value": "+12%"}, {"inline": false, "name": "利润", "value": "—"}], "footer": "规则未经验证", "title": "财报 NVDA"},
+ "output": {"embeds": [{"color": 3066993, "fields": [{"inline": true, "name": "营收", "value": "+12%"}, {"inline": false, "name": "利润", "value": "—"}], "footer": {"text": "规则未经验证"}, "title": "财报 NVDA"}]},
+ "source": "investment_assistant.notify.discord.render_discord"
+}

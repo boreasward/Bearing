@@ -45,6 +45,9 @@ const (
 type Policy struct {
 	Connect, Total time.Duration
 	Backoff        []time.Duration
+	// UnsentOnly is for a request that may not be sent twice (retry_post=False): it is retried only when it provably
+	// never left (no connection, no name) or the server said 429.
+	UnsentOnly bool
 }
 
 // Default is connect 10 s, total 30 s, two retries after 2 s and 8 s.
@@ -106,4 +109,18 @@ func Classify(err error) (Kind, int) {
 		return Network, 0
 	}
 	return Other, 0
+}
+
+// neverSent reports whether the failure proves the request did not leave the machine: the dial itself failed, to the
+// server or to the proxy.
+func neverSent(err error) bool {
+	for current := err; current != nil; current = errors.Unwrap(current) {
+		if operation, ok := current.(*net.OpError); ok && operation.Op == "dial" {
+			return true
+		}
+		if _, ok := current.(*net.DNSError); ok {
+			return true
+		}
+	}
+	return false
 }
