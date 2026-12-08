@@ -1,0 +1,7 @@
+{
+  "status": "done",
+  "summary": "PRD 已写完（8 个用户故事、AC-1 – AC-81）。审批时请先看 5.1：get_concept 工具结果快照已过期；save_verdict / save_plan / watchlist_remove 跨服务写入无法保持单事务；另有两张表的归属与 fake 脚本注入方式需确认。",
+  "outputs": [
+    "/Users/chenjianrui/Library/CloudStorage/OneDrive-个人/笔记库/06-specs/go-react-migration/2026-12-08-Go+React 第 4 期 工具面与对话-design.md"
+  ]
+}

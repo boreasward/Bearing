@@ -1,0 +1,7 @@
+{
+  "status": "done",
+  "summary": "修复了 QA 第 1 轮的 5 个失败项（AC-7、AC-8、AC-38、AC-39、AC-60），各带先失败后通过的测试；Go 两种构建、前端、contracts 与端到端对照通过，Python 两套全量与基线一致（一次性库仍是基线里的 37 个 error）。",
+  "outputs": [
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261208-2258-go-react-4/docs/team/20261208-2258-go-react-4/03-coding-2.md"
+  ]
+}
