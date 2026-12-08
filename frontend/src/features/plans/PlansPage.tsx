@@ -1,7 +1,7 @@
 // Holdings, plans waiting to enter, and the ended ones (folded). An id in the address opens that plan.
 import { ChevronRight } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { errorText, loadErrorText } from '@/api/errors'
+import { loadErrorText, planErrorText } from '@/api/errors'
 import { usePlan, usePlans, type PlanGroup } from '@/api/queries'
 import { DataBlock, type BlockState } from '@/components/domain/DataBlock'
 import { PageHeader } from '@/components/domain/PageHeader'
@@ -51,7 +51,7 @@ export function PlansPage({ id }: { id: number | null }) {
       <Section title="计划与持仓" level={2}>
         <div className="grid gap-4">
           {id !== null && !found && (
-            <DataBlock state={lookup.isError ? 'error' : selected ? 'ready' : 'loading'} message={lookup.isError ? errorText(lookup.error) : undefined}>
+            <DataBlock state={lookup.isError ? 'error' : selected ? 'ready' : 'loading'} message={lookup.isError ? planErrorText(lookup.error) : undefined}>
               {selected && <PlanCard card={selected} expanded />}
             </DataBlock>
           )}

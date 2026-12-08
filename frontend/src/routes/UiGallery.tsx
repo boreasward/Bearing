@@ -6,6 +6,7 @@ import { CalcVersion } from '@/components/domain/CalcVersion'
 import { ConfirmDialog } from '@/components/domain/ConfirmDialog'
 import { CutoffTime } from '@/components/domain/CutoffTime'
 import { DataBlock } from '@/components/domain/DataBlock'
+import { ErrorBoundary } from '@/components/domain/ErrorBoundary'
 import { DataTable, type Column } from '@/components/domain/DataTable'
 import { Field } from '@/components/domain/Field'
 import { Icon } from '@/components/domain/Icon'
@@ -281,6 +282,12 @@ export function UiGallery() {
           <DataBlock state="not_computed" message="缺资金快照，未计算股数" />
           <DataBlock state="degraded">内容照常显示</DataBlock>
           <DataBlock state="error" onRetry={() => {}} />
+        </Block>
+
+        <Block title="错误边界" components="ErrorBoundary">
+          <ErrorBoundary>
+            <p className="text-sm">里面的内容渲染出错时，这里换成中文说明与「重试」，外面照常。</p>
+          </ErrorBoundary>
         </Block>
 
         <Block title="页头与分段" components="PageHeader Section">

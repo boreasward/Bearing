@@ -86,10 +86,11 @@ describe('plans', () => {
     expect(await screen.findByRole('article', { name: /^OLD / })).toHaveTextContent('已取消')
   })
 
-  it('names the reason when the plan does not exist', async () => {
+  it('F9 不存在的计划显示中文原因，页面上没有错误码', async () => {
     mockApi({ ...REFERENCES, 'GET /api/plans/999999': { status: 404, body: { error: 'unknown_plan' } } })
-    renderWithClient(<PlansPage id={999999} />)
-    expect(await screen.findByRole('alert')).toHaveTextContent('unknown_plan')
+    const { container } = renderWithClient(<PlansPage id={999999} />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('找不到这份计划')
+    expect(container).not.toHaveTextContent('unknown_plan')
   })
 
   it('shows the reference of a plan that came from a signal, and its error alone', async () => {

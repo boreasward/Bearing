@@ -2,6 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { HashRouter, Route, Routes, useLocation } from 'react-router'
 import { createQueryClient, useChats, useToday } from '@/api/queries'
+import { ErrorBoundary } from '@/components/domain/ErrorBoundary'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { AccountPage } from '@/features/account/AccountPage'
@@ -77,9 +78,11 @@ function Workbench({ route, session }: { route: Exclude<PageRoute, { kind: 'gall
         onOpenSettings={() => setSettingsOpen(true)}
         drawerPane={drawerPane}
       >
-        {route.kind === 'chat' ? <ChatPage chatId={chatId} /> : <View route={route} session={session} />}
+        <ErrorBoundary className="p-4" resetKey={route.kind === 'chat' ? `chat ${chatId}` : `${route.view} ${route.id} ${session}`}>
+          {route.kind === 'chat' ? <ChatPage chatId={chatId} /> : <View route={route} session={session} />}
+        </ErrorBoundary>
       </Shell>
-      <SettingsSheet open={settingsOpen} onOpenChange={setSettingsOpen} />
+      <SettingsSheet open={settingsOpen} onOpenChange={setSettingsOpen} chatId={chatId} />
     </>
   )
 }

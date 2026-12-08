@@ -19,7 +19,9 @@ const FIELDS = [
 ] as const
 type Key = (typeof FIELDS)[number][0]
 
-function SettingsForm({ current, options, onSaved }: { current: Settings; options: SettingsOptions; onSaved: () => void }) {
+type FormProps = { current: Settings; options: SettingsOptions; chatId: string | null; onSaved: () => void }
+
+function SettingsForm({ current, options, chatId, onSaved }: FormProps) {
   const client = useQueryClient()
   const [draft, setDraft] = useState<Record<Key, string>>({
     runtime: current.runtime ?? '',
@@ -36,6 +38,14 @@ function SettingsForm({ current, options, onSaved }: { current: Settings; option
   }
   const ready = FIELDS.every(([key]) => draft[key].trim() !== '')
 
+  /** Picking another provider drops a model it does not have. */
+  const pick = (key: Key, value: string) =>
+    setDraft((before) => {
+      const next = { ...before, [key]: value }
+      if (key === 'provider' && !(options.models[value] ?? []).includes(before.model)) next.model = ''
+      return next
+    })
+
   async function save() {
     if (inFlight.current) return
     inFlight.current = true
@@ -43,7 +53,7 @@ function SettingsForm({ current, options, onSaved }: { current: Settings; option
     try {
       await put('/api/settings', { ...draft })
       notify.success('设置已保存')
-      invalidateAfter(client, 'settings')
+      invalidateAfter(client, 'settings', chatId)
       onSaved()
     } catch (cause) {
       notify.error(writeErrorText(cause))
@@ -65,9 +75,10 @@ function SettingsForm({ current, options, onSaved }: { current: Settings; option
                 {typed[key] || items.length === 0 ? (
                   <Input id={field.id} className="w-full" value={draft[key]} onChange={(event) => set(event.target.value)} />
                 ) : (
-                  <Select value={draft[key]} onValueChange={set}>
+                  <Select value={draft[key]} onValueChange={(value) => pick(key, value)}>
                     <SelectTrigger id={field.id} className="w-full">
-                      <SelectValue placeholder={`选择${label}`} />
+                      {/* the saved value is written even when the list no longer has it */}
+                      <SelectValue placeholder={`选择${label}`}>{draft[key]}</SelectValue>
                     </SelectTrigger>
                     <SelectContent>
                       {items.map((item) => (
@@ -95,13 +106,13 @@ function SettingsForm({ current, options, onSaved }: { current: Settings; option
   )
 }
 
-export function SettingsView({ onSaved }: { onSaved: () => void }) {
+export function SettingsView({ chatId = null, onSaved }: { chatId?: string | null; onSaved: () => void }) {
   const settings = useSettings()
   const options = useSettingsOptions()
   const failed = settings.error ?? options.error
   // wait for a fresh read after a save: the form takes its values once, when it appears
   const current = settings.isFetching ? undefined : settings.data
-  if (!failed && current && options.data) return <SettingsForm current={current} options={options.data} onSaved={onSaved} />
+  if (!failed && current && options.data) return <SettingsForm current={current} options={options.data} chatId={chatId} onSaved={onSaved} />
   const retry = () => {
     void settings.refetch()
     void options.refetch()

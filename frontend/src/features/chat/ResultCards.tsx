@@ -3,6 +3,7 @@ import { useState } from 'react'
 import type { BriefMarket } from '@/api/types'
 import { DataBlock } from '@/components/domain/DataBlock'
 import { DataTable } from '@/components/domain/DataTable'
+import { ErrorBoundary } from '@/components/domain/ErrorBoundary'
 import { MetricValue } from '@/components/domain/MetricValue'
 import { PlanLevels } from '@/components/domain/PlanLevels'
 import { Section } from '@/components/domain/Section'
@@ -319,5 +320,9 @@ const CARDS: Record<string, (props: Props) => React.ReactNode> = {
 
 export function ResultCard(props: Props) {
   const Card = CARDS[props.meta.tool] ?? GenericResult
-  return <Card {...props} />
+  return (
+    <ErrorBoundary resetKey={props.meta.ref}>
+      <Card {...props} />
+    </ErrorBoundary>
+  )
 }

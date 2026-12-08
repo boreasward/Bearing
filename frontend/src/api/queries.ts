@@ -60,8 +60,13 @@ export const useWatch = (ticker: string | null) =>
   useGet<WatchDetail>(['watchlist', ticker], ticker === null ? null : `/api/watchlist/${encodeURIComponent(ticker.toUpperCase())}`)
 export const useSignalStats = () => useGet<SignalStatsData>(['signals', 'stats'], '/api/signals/stats')
 
+/** Asking for more records keeps what is shown; another week does not: its numbers would be read as the new one's. */
 export const useRetrospect = (week: string | null, limit: number) =>
-  useGet<RetrospectData>(['retrospect', week, limit], `/api/retrospect?limit=${limit}${week ? `&week=${week}` : ''}`, true)
+  useQuery({
+    queryKey: ['retrospect', week, limit],
+    queryFn: () => read<RetrospectData>(`/api/retrospect?limit=${limit}${week ? `&week=${week}` : ''}`),
+    placeholderData: (previous: RetrospectData | undefined, query) => (query?.queryKey[1] === week ? previous : undefined),
+  })
 
 export const useBacktest = () => useGet<BacktestPage>(['backtest'], '/api/backtest')
 
@@ -107,10 +112,15 @@ export const INVALIDATES: Record<WriteKind, readonly (readonly string[])[]> = {
   void: LEDGER_CHANGED,
   cash: CASH_CHANGED,
   reconcile: CASH_CHANGED,
-  planAction: [['plans'], ['today'], ['watchlist'], ['market']],
+  planAction: [['plans'], ['today'], ['watchlist'], ['market'], ['retrospect']],
   settings: [['settings'], ['chats']],
 }
 
-export function invalidateAfter(client: QueryClient, kind: WriteKind): void {
-  for (const queryKey of INVALIDATES[kind]) void client.invalidateQueries({ queryKey })
+/** `chatId` is the conversation on screen: new settings make it read-only, so it is read again. */
+export function invalidateAfter(client: QueryClient, kind: WriteKind, chatId?: string | null): void {
+  for (const queryKey of INVALIDATES[kind]) {
+    // the list alone: under ['chats'] there are also the conversations and the results of their calls
+    void client.invalidateQueries({ queryKey, exact: queryKey[0] === 'chats' })
+  }
+  if (kind === 'settings' && chatId) void client.invalidateQueries({ queryKey: ['chats', chatId], exact: true })
 }
