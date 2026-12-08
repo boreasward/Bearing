@@ -255,6 +255,25 @@ func TestBriefSessionStops(t *testing.T) {
 			t.Errorf("result %+v error %s, waited %v", result, text(result.Error), b.waited)
 		}
 	})
+	t.Run("cancelled between two attempts", func(t *testing.T) {
+		b := newBriefs(t)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		started := 0
+		b.deps.Runtime = attempt(func(_ context.Context, _ runtime.RunInput, out chan<- runtime.Event) error {
+			started++
+			out <- runtime.Event{Kind: "done"}
+			return nil
+		})
+		b.deps.Wait = func(context.Context, time.Duration) { cancel() } // the caller gives up during the pause
+		result, err := service.RunBriefSession(ctx, b.deps, briefDay)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if started != 1 || result.Attempts != 1 || text(result.Error) != "cancelled" {
+			t.Errorf("%d started, result %+v error %s", started, result, text(result.Error))
+		}
+	})
 	t.Run("cancelled", func(t *testing.T) {
 		b := newBriefs(t)
 		ctx, cancel := context.WithCancel(context.Background())

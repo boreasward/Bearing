@@ -177,6 +177,10 @@ func RunBriefSession(ctx context.Context, d BriefDeps, session basis.Date) (agen
 			backoff = backoffStart << doublings
 		}
 		d.Wait(ctx, min(backoff, max(0, d.Budget-d.Now().Sub(started))))
+		if ctx.Err() != nil { // given up during the pause: no runtime process is started only to be killed
+			failure("cancelled")
+			break
+		}
 	}
 	result.ElapsedSeconds = d.Now().Sub(started).Seconds()
 	return result, nil

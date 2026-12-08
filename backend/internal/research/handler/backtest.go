@@ -86,9 +86,15 @@ func (h *Handler) BacktestReference(c *gin.Context) {
 			return
 		}
 		if len(row.SignalKinds) > 0 {
-			if err := json.Unmarshal(row.SignalKinds, &signalKinds); err != nil {
+			var listed []any
+			if err := json.Unmarshal(row.SignalKinds, &listed); err != nil {
 				answer(c, nil, err)
 				return
+			}
+			for _, item := range listed { // anything but a name of a kind is left out
+				if name, ok := item.(string); ok {
+					signalKinds = append(signalKinds, name)
+				}
 			}
 		}
 	} else if withTicker {

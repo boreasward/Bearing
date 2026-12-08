@@ -29,7 +29,7 @@ func TestOnlyThrowawayDatabasesAreAccepted(t *testing.T) {
 		"postgresql://test@db.example.com:55433/p3_x",
 		"postgresql://test@127.0.0.1:55433,db.example.com:5432/p3_x",
 		"postgresql://test@127.0.0.1:55433/investment_assistant",
-		"postgresql://test@127.0.0.1:55433/workbench_test_p12",
+		"postgresql://test@127.0.0.1:55433/workbench_test",
 		"postgresql://test@127.0.0.1:55433/p3_X",
 		"postgresql://test@127.0.0.1:55433/p3_x/other",
 		"postgresql://test@127.0.0.1:55433/p3_x?host=db.example.com",
@@ -58,6 +58,32 @@ func TestChildEnvironmentDropsDatabaseSettings(t *testing.T) {
 		"INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://test@127.0.0.1:55433/p3_x"} {
 		if !slices.Contains(env, want) {
 			t.Errorf("missing %s", want)
+		}
+	}
+}
+
+// The databases a command creates carry the phase number of the one it was given, so runs of different phases on the
+// shared server neither collide nor reach into each other.
+func TestOwnDatabasesFollowThePhaseOfTheServerDatabase(t *testing.T) {
+	for database, want := range map[string]string{
+		"workbench_test_p3": "p3_cmp_py", "workbench_test_p4": "p4_cmp_py", "workbench_test_p12": "p12_cmp_py",
+		"p4_dev": "p4_cmp_py",
+	} {
+		server, err := openDisposableServer("postgresql://test@127.0.0.1:55433/" + database)
+		if err != nil {
+			t.Errorf("%s: %v", database, err)
+			continue
+		}
+		if got := server.Own("cmp_py"); got != want {
+			t.Errorf("%s: own database %s, want %s", database, got, want)
+		}
+		if _, _, err := server.Create(context.Background(), "p999_other_phase"); err == nil {
+			t.Errorf("%s: created a database of another phase", database)
+		}
+	}
+	for _, database := range []string{"workbench_test", "workbench_test_p", "workbench_test_p4x", "investment_assistant", "p_x"} {
+		if _, err := openDisposableServer("postgresql://test@127.0.0.1:55433/" + database); err == nil {
+			t.Errorf("%s: accepted", database)
 		}
 	}
 }
@@ -93,7 +119,7 @@ func databaseExists(t *testing.T, server disposableServer, name string) bool {
 func TestCreateAndDropOnlyOwnDatabases(t *testing.T) {
 	server := testServer(t)
 	ctx := context.Background()
-	const name = "p3_guard_test"
+	name := server.Own("guard_test")
 	url, drop, err := server.Create(ctx, name)
 	if err != nil {
 		t.Fatal(err)
@@ -114,7 +140,7 @@ func TestCreateAndDropOnlyOwnDatabases(t *testing.T) {
 	if err := drop(); err != nil || databaseExists(t, server, name) {
 		t.Fatalf("drop: %v", err)
 	}
-	for _, refused := range []string{"workbench_test_p3", "postgres", "p3_a;drop", `p3_"x`} {
+	for _, refused := range []string{"workbench_test_p3", "postgres", server.Own("a;drop"), server.Own(`"x`), server.Own("")} {
 		if _, _, err := server.Create(ctx, refused); err == nil {
 			t.Errorf("created %q", refused)
 		}

@@ -43,6 +43,9 @@ export IA_RESEARCH_ADDR="${IA_RESEARCH_ADDR:-127.0.0.1:8792}"
 export IA_PORTFOLIO_ADDR="${IA_PORTFOLIO_ADDR:-127.0.0.1:8793}"
 export IA_AGENT_ADDR="${IA_AGENT_ADDR:-127.0.0.1:8794}"
 export INVESTMENT_ASSISTANT_RUNTIME_BASE="${INVESTMENT_ASSISTANT_RUNTIME_BASE:-$root/.local/pi-smoke/runtime}"
+# 默认用一份自己的空配置：使用者配置里的 v3.briefs_dir 会把本次的工作目录和锁放进真实目录
+empty_config="$root/.local/pi-smoke/config.json"
+export INVESTMENT_ASSISTANT_CONFIG="${INVESTMENT_ASSISTANT_CONFIG:-$empty_config}"
 # 只在本机回环上访问，不要页面密码（进程环境里的空值盖过 .env）
 export SERVER_PWD="" HERMES_DASHBOARD_PASSWORD="" GIN_MODE=release
 gateway="127.0.0.1:${IA_SERVER_PORT}"
@@ -59,6 +62,7 @@ pi-smoke.sh（dry run，什么都没有启动）：
   Pi 启动器：${INVESTMENT_ASSISTANT_PI_BIN:-~/.local/bin/pi}（仓库根 .env 里的设置也会生效）
   Pi 目录：${INVESTMENT_ASSISTANT_PI_DIR:-~/.pi-ia}
   运行时目录：${INVESTMENT_ASSISTANT_RUNTIME_BASE}
+  助手配置：${INVESTMENT_ASSISTANT_CONFIG}
 PLAN
   exit 0
 fi
@@ -69,7 +73,8 @@ model="${IA_SMOKE_MODEL:-}"
 [[ "$provider$model" =~ ^[A-Za-z0-9._:/@-]+$ ]] || fail "IA_SMOKE_PROVIDER / IA_SMOKE_MODEL 里有不认识的字符"
 command -v psql >/dev/null || fail "需要 psql"
 
-mkdir -p "$INVESTMENT_ASSISTANT_RUNTIME_BASE"
+mkdir -p "$INVESTMENT_ASSISTANT_RUNTIME_BASE" "$root/.local/pi-smoke"
+if [ "$INVESTMENT_ASSISTANT_CONFIG" = "$empty_config" ]; then echo '{}' >"$empty_config"; fi
 go build -o bin/ ./cmd/gateway ./cmd/portfolio ./cmd/research ./cmd/agent ./cmd/ia
 ./bin/ia migrate
 query() { psql "$database" -X -v ON_ERROR_STOP=1 -Atc "$1"; }

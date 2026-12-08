@@ -1,8 +1,9 @@
 package main
 
 // The throwaway databases of the two comparison commands (collect-parity, shadow-run). Only the shared disposable
-// server is ever used: a loopback address, port 55433, the run's test database or a p3_ database. A p3_ database is
-// created by the command that uses it and dropped by that same command; one that already exists is left alone.
+// server is ever used: a loopback address, port 55433, and a run's test database workbench_test_p<N> or one of its
+// p<N>_* databases. The commands name their own databases with the same p<N>_, create them and drop them again; one that
+// already exists is left alone.
 
 import (
 	"context"
@@ -20,23 +21,28 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/platform/db"
 )
 
-const (
-	disposablePort = "55433"
-	testDatabase   = "workbench_test_p3"
+const disposablePort = "55433"
+
+var (
+	disposableName = regexp.MustCompile(`^(?:workbench_test_p([0-9]+)|p([0-9]+)_[a-z0-9_]+)$`)
+	ownSuffix      = regexp.MustCompile(`^[a-z0-9_]+$`)
 )
 
-var ownDatabase = regexp.MustCompile(`^p3_[a-z0-9_]+$`)
-
-// disposableServer is an accepted server; admin is the database it was named with.
+// disposableServer is an accepted server; admin is the database it was named with, prefix what the databases created
+// for it start with.
 type disposableServer struct {
-	admin string
-	url   url.URL
+	admin  string
+	url    url.URL
+	prefix string
 }
+
+// Own is the name of a database a command creates on this server.
+func (s disposableServer) Own(suffix string) string { return s.prefix + suffix }
 
 func openDisposableServer(raw string) (disposableServer, error) {
 	refuse := func(why string) (disposableServer, error) {
-		return disposableServer{}, fmt.Errorf("拒绝使用这个数据库地址：%s（只接受 127.0.0.1 / localhost 端口 %s 上的 %s 或 p3_* 库）",
-			why, disposablePort, testDatabase)
+		return disposableServer{}, fmt.Errorf("拒绝使用这个数据库地址：%s（只接受 127.0.0.1 / localhost 端口 %s 上的 workbench_test_p<期号> 或 p<期号>_* 库）",
+			why, disposablePort)
 	}
 	parsed, err := url.Parse(raw)
 	if err != nil || (parsed.Scheme != "postgresql" && parsed.Scheme != "postgres") {
@@ -49,7 +55,8 @@ func openDisposableServer(raw string) (disposableServer, error) {
 		return refuse("端口不是 " + disposablePort)
 	}
 	name := strings.TrimPrefix(parsed.Path, "/")
-	if name != testDatabase && !ownDatabase.MatchString(name) {
+	phase := disposableName.FindStringSubmatch(name)
+	if phase == nil {
 		return refuse(fmt.Sprintf("库名 %q 不在允许范围", name))
 	}
 	for key := range parsed.Query() {
@@ -57,7 +64,7 @@ func openDisposableServer(raw string) (disposableServer, error) {
 			return refuse("不接受地址参数 " + key)
 		}
 	}
-	return disposableServer{admin: raw, url: *parsed}, nil
+	return disposableServer{admin: raw, url: *parsed, prefix: "p" + phase[1] + phase[2] + "_"}, nil
 }
 
 // URL is the address of another database of the same server.
@@ -82,11 +89,11 @@ func (s disposableServer) exec(ctx context.Context, statement string) error {
 	return conn.WithContext(ctx).Exec(statement).Error
 }
 
-// Create makes a new p3_ database and returns its address and what drops it (also while connections are open, and
+// Create makes a new database of this server's own and returns its address and what drops it (also while connections are open, and
 // after the command's context was cancelled).
 func (s disposableServer) Create(ctx context.Context, name string) (string, func() error, error) {
-	if !ownDatabase.MatchString(name) {
-		return "", nil, fmt.Errorf("只能创建 p3_* 库，不是 %q", name)
+	if suffix, own := strings.CutPrefix(name, s.prefix); !own || !ownSuffix.MatchString(suffix) {
+		return "", nil, fmt.Errorf("只能创建 %s* 库，不是 %q", s.prefix, name)
 	}
 	if err := s.exec(ctx, `CREATE DATABASE "`+name+`"`); err != nil {
 		return "", nil, fmt.Errorf("创建一次性库 %s 失败（已存在时请确认没有别的对照在跑，再手工删掉）：%w", name, err)

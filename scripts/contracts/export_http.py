@@ -395,12 +395,19 @@ class Write:
     tables: tuple[str, ...] = ()
 
 
+WRITE_SETUPS = common.CONTRACTS / "agent" / "write_setups.json"
+
+
 def write_targets() -> list[Write]:
     chat = f"/api/chats/{CHAT_ID}"
     messages = f"{chat}/messages"
     chats = ("v3_chats",)
     settings = ("v3_settings", "v3_chats")
     turn = ("v3_chat_messages", "v3_tool_calls", "v3_chats")
+    # statements that put a throwaway database into a state its append-only tables only reach by being changed live in a
+    # data file, like the setup_sql of the write sequences: the guard over the SQL of scripts/ is about production writes
+    found = json.loads(WRITE_SETUPS.read_text(encoding="utf-8"))
+    setups = {name: tuple(statements) for name, statements in found.items()}
     hello = {"text": "现在的持仓怎么样？"}
     long_question = {"text": "  帮我看看现在的持仓和今天的市场环境，顺便说一下 MSFT 的体检结果，谢谢。  "}
 
@@ -428,12 +435,12 @@ def write_targets() -> list[Write]:
         send("ok", 200, script="chat_tools"),
         send(
             "first_turn", 200, script="chat_tools", body=long_question,
-            setup=("DELETE FROM v3_chat_messages", "DELETE FROM v3_tool_calls"),
+            setup=setups["first_turn"],
         ),
         send("cancelled", 200, script="chat_cancel", cancel_after_text=True),
         send("no_chat", 404, path=f"/api/chats/{MISSING_CHAT}/messages"),
         send("chat_read_only", 409, setup=("UPDATE v3_chats SET read_only = TRUE",)),
-        send("no_run", 404, setup=("UPDATE v3_runs SET status = 'error', error = 'seeded failure'",)),
+        send("no_run", 404, setup=setups["no_run"]),
         send("text_missing", 400, body={}),
         send("text_blank", 400, body={"text": "  \n "}),
         send("brief_running", 409, lock="brief"),

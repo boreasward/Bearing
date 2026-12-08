@@ -79,3 +79,12 @@ grep -rln 'investment-assistant.json\|INVESTMENT_ASSISTANT_CONFIG' backend/inter
 3. 信号中文名只在 `domain/signals`；`domain/checkup` 里的两处是整句的信号说明模板。
 4. 读配置只有 `platform/config`。
 5. 重复的中文字面量：剩下的是 Python 里本来就分开且内容不同的表（成交结束原因、回测退出原因、卖出原因各有自己的键集）和单个常用词（「无」「通过」「数据不足」、错误提示）。
+
+## 收尾时重跑（T28，2026-12-09）
+
+同样四条检索：
+
+1. 第一条：无结果。
+2. 同名导出函数：比 T3 时多出的都来自本期新增的 `agent`、工具内部接口与客户端，是分层同名（handler / service / repository / client 各一个同名方法：`Account`、`Brief`、`Briefs`、`BriefRun`、`LatestBrief`、`PlanCard`、`PlanContext`、`RaiseStop`、`Settings`、`SignalsToday`、`Trade` 等）或不同类型、不同语义的函数（`pyapi.ParseDate` 按页面框架解析查询参数，`portfolio/service.ParseDate` 是 `date.fromisoformat`；`Build`、`Check`、`Name`、`ScriptFromEnv`）。`LatestOKRun` 在 `research` 与 `agent` 各一份，是两个服务各自读表（`agent` 的直读已在 `OWNERSHIP.md` 登记）。没有新引入的重复业务函数。
+3. 信号中文名仍只在 `domain/signals`；`domain/checkup` 是整句说明模板。
+4. 读配置仍只在 `platform/config`；新出现的 `agent/runtime/mcpconfig.go` 只是把变量名写进工具面的 env 文件。

@@ -46,3 +46,20 @@ func TestPageTickersAreNormalisedLikePython(t *testing.T) {
 		}
 	}
 }
+
+// A stored plan whose signal_kinds hold more than names: only the names count, as in Python's plan_reference.
+func TestPlanReferenceLeavesOutWhatIsNotAName(t *testing.T) {
+	kinds := `["pullback_end"]`
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":1,"session":"2026-11-04","ticker":"MSFT","status":"pending","signal_kinds":` + kinds + `}`))
+	}))
+	defer other.Close()
+	f := start(t, contracttest.SeededDB(t), other.URL)
+	want := f.get("/api/backtest/reference?plan_id=1")
+	kinds = `[7, "pullback_end", null, {"a": 1}]`
+	got := f.get("/api/backtest/reference?plan_id=1")
+	if want.Code != http.StatusOK || got.Code != http.StatusOK || got.Body.String() != want.Body.String() {
+		t.Errorf("%d %s, want %d %s", got.Code, got.Body.String(), want.Code, want.Body.String())
+	}
+}

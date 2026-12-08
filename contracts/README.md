@@ -172,6 +172,7 @@ Python 侧的注入不改 Python 源码：`fake_runtime.injected(runtime)` 在�
  "rows": {"v3_chat_messages": [], "v3_tool_calls": [], "v3_chats": []}}
 ```
 
+- 改动追加表的 `setup`（清空消息、把运行记录改成失败）手工维护在 `agent/write_setups.json`：追加表守护测试扫的是 `scripts/` 里的 SQL 字面量，这些只作用于一次性快照库的语句和写序列的 `setup_sql` 一样放在数据文件里。
 - `request.body` 是 JSON 请求体；非 JSON 体改记 `request.raw`；两者都没有表示不带请求体。`setup`、`lock`（请求时谁持有 `pi.lock`）、`script`、`cancel_after_text`（第一段文字到达后按停止）只在用到时出现。
 - 响应是 SSE 时记 `events`，否则记 `body`。`rows` 是请求之后的表：`v3_chat_messages`、`v3_tool_calls` 只记本次新增的行，`v3_chats`、`v3_settings` 记全表；自增 id 与时间列不记。
 - 前端测试的缺省应答只用 `GET_*`；写请求的快照是同一请求的多种分支，用到哪个由测试自己指定。

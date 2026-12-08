@@ -33,7 +33,7 @@ INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://test@127.0.0.1:55433/<一次性�
 | 变量 | 默认 | 说明 |
 | --- | --- | --- |
 | `INVESTMENT_ASSISTANT_DATABASE_URL` | 无 | `agent` 与它写给工具面的 env 文件都用这一个 |
-| `INVESTMENT_ASSISTANT_CONFIG` | 仓库的 `config/local.json` | 助手配置（`v3.brief_budget_minutes`、`v3.tool_result_max_bytes`、`v3.briefs_dir` 等） |
+| `INVESTMENT_ASSISTANT_CONFIG` | `/opt/hermes-investment-assistant/config/investment-assistant.json`（同 Python） | 助手配置（`v3.brief_budget_minutes`、`v3.tool_result_max_bytes`、`v3.briefs_dir` 等） |
 | `INVESTMENT_ASSISTANT_RUNTIME_BASE` | `.local/v3` | 运行时目录，见下 |
 | `INVESTMENT_ASSISTANT_PI_BIN` | `~/.local/bin/pi` | Pi 启动器 |
 | `INVESTMENT_ASSISTANT_PI_DIR` | `~/.pi-ia` | Pi 专用配置目录（登录、`models.json`），见 [pi-unattended](pi-unattended.md) |
@@ -83,6 +83,7 @@ curl -sS -X POST 127.0.0.1:8794/internal/brief/run -d '{"session":"2026-11-04"}'
 2. 本机 55433 上有一个新建的空库（脚本只接受本机 55433 的地址，其他一律拒绝）；
 3. 装有 `psql`，8790、8792–8794 端口空闲；
 4. 本机没有别的 Pi 任务在跑，或把 `INVESTMENT_ASSISTANT_RUNTIME_BASE` 设成它们用的目录（脚本默认用 `.local/pi-smoke/runtime`，与线上的锁互不可见）。
+   脚本默认使用自己的空助手配置（`.local/pi-smoke/config.json`）；要用别的配置就显式给 `INVESTMENT_ASSISTANT_CONFIG`，其中的 `v3.briefs_dir` 会改变运行时目录。
 
 ```bash
 createdb -h 127.0.0.1 -p 55433 -U test p4_smoke

@@ -153,8 +153,14 @@ func TestPiSmokeGuards(t *testing.T) {
 	}
 
 	const disposable = "postgresql://test@127.0.0.1:55433/p4_smoke"
-	if code, output := run(disposable, nil, "--dry-run"); code != 0 || !strings.Contains(output, "agent brief run") {
+	// unless one is named for it, the assistant configuration is an empty one of its own: a briefs_dir of the user's
+	// configuration would put the working directories and the lock of the smoke run among the real ones
+	if code, output := run(disposable, nil, "--dry-run"); code != 0 || !strings.Contains(output, "agent brief run") ||
+		!strings.Contains(output, filepath.Join(".local", "pi-smoke", "config.json")) {
 		t.Errorf("dry run: exit %d, output %q", code, output)
+	}
+	if _, output := run(disposable, []string{"INVESTMENT_ASSISTANT_CONFIG=/somewhere/assistant.json"}, "--dry-run"); !strings.Contains(output, "/somewhere/assistant.json") {
+		t.Errorf("a named configuration: %q", output)
 	}
 	if code, output := run(disposable, nil); code == 0 || !strings.Contains(output, "IA_SMOKE_MODEL") {
 		t.Errorf("no model named: exit %d, output %q", code, output)
