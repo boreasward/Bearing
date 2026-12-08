@@ -172,13 +172,17 @@ func Answer(c *gin.Context, data any, err error) {
 // 200 characters of str(exc). For a database error that is what psycopg says: what the server reported, without the
 // severity and SQLSTATE of pgx's own wording and without whatever the Go side wrapped around it.
 func Failure(err error) string {
-	message := err.Error()
+	text := []rune(Words(err))
+	return "invalid_argument: " + string(text[:min(len(text), 200)])
+}
+
+// Words is str(exc) of the error: for one of the database, what psycopg says.
+func Words(err error) string {
 	var server *pgconn.PgError
 	if errors.As(err, &server) {
-		message = psycopgMessage(server)
+		return psycopgMessage(server)
 	}
-	text := []rune(message)
-	return "invalid_argument: " + string(text[:min(len(text), 200)])
+	return err.Error()
 }
 
 func psycopgMessage(e *pgconn.PgError) string {

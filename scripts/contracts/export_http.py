@@ -462,6 +462,7 @@ def write_targets() -> list[Write]:
         send("truncated", 400, body=None, raw='"abc'),
         send("byte_order_mark", 400, body=None, raw="\ufeff{}"),
         send("lone_surrogate", 200, body=None, raw='{"text": "x\\ud800"}', script="chat_tools"),
+        send("nul", 200, body=None, raw='{"text": "x\\u0000y"}', script="chat_tools"),
     ]  # fmt: skip
 
 

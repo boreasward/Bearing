@@ -35,6 +35,7 @@ WRITE_SNAPSHOTS = {
     f"POST_{CHAT}_messages__truncated": 400,
     f"POST_{CHAT}_messages__byte_order_mark": 400,
     f"POST_{CHAT}_messages__lone_surrogate": 200,
+    f"POST_{CHAT}_messages__nul": 200,
     "PUT_settings": 200,
     "PUT_settings__switch_to_pi": 200,
     "PUT_settings__missing_all": 400,

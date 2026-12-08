@@ -15,6 +15,7 @@ import (
 
 	"github.com/boreasward/Bearing/backend/internal/agent/runtime"
 	"github.com/boreasward/Bearing/backend/internal/agent/service"
+	"github.com/boreasward/Bearing/backend/internal/platform/toolapi"
 	"github.com/boreasward/Bearing/backend/internal/domain/pyjson"
 )
 
@@ -68,7 +69,7 @@ func streamTurn(c *gin.Context, d service.TurnDeps, chatID, text string) {
 		if err == nil {
 			return
 		}
-		reason := err.Error()
+		reason := toolapi.Words(err)
 		var busy *runtime.Busy
 		if errors.As(err, &busy) { // taken between the preflight and the turn
 			holder, _ := runtime.Holder(d.Base)

@@ -132,7 +132,7 @@ func TestPostWritesMatchSnapshots(t *testing.T) {
 		}
 		paths = append(paths, found...)
 	}
-	if len(paths) != 35 {
+	if len(paths) != 36 {
 		t.Fatalf("%d write snapshots", len(paths))
 	}
 	for _, path := range paths {
