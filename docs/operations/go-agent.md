@@ -95,6 +95,14 @@ agent mcp --session 2026-11-04 --mode chat --agent-session <编号> --env-file <
 
 手工查问题时可以直接喂 JSON-RPC：`printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | agent mcp …`（用一次性库）。
 
+### 工具调用的超时与记录
+
+- 经 `portfolio` / `research` 的工具调用没有固定超时：处理超过 30 秒的写工具仍返回成功结果。上限是调用方的上下文（正常情况下即该轮对话的超时，之后至多再等在途调用 2 分钟）。页面与服务间的读仍是 30 秒。
+- 请求发出后确实没等到回应时报 `timeout`（归属服务**可能已经做完**，写操作先查再决定是否重做）；连不上、非 200 报 `unavailable`。`timeout` 是 Go 版新增的文案。
+- `v3_tool_calls.args` 与 `GET /api/chats/{id}/calls` 的 `args` 按 Python 的写法存：浮点写成 `repr(float)`（`31.20` → `31.2`，`1e2` → `100.0`），整数与字符串原样。
+
+**与 Python 的偏差（信封键序）**：给模型的信封 `ref` 在前，与 Python 相同；`data` / `detail` 内部的键 Go 按字典序排列，Python 按构造顺序。值与 `result_sha256`（两边都对排序后的 JSON 求哈希）不受影响。
+
 ### 与 `mcpconfig.py` 的对应
 
 | 项 | Python | Go |

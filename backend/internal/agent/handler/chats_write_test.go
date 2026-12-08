@@ -639,3 +639,15 @@ func TestPostMessageAnswersARefusedConfigurationWhole(t *testing.T) {
 		}
 	}
 }
+
+// AC-7: the call detail hands the stored arguments on as they are: 100.0 stays a float, as in Python.
+func TestCallArgsKeepTheirNumbers(t *testing.T) {
+	h := newHarness(t, nil)
+	h.exec("INSERT INTO v3_tool_calls (agent_session, mode, session, seq, tool, args) VALUES " +
+		"('chat-" + chatID + "-9', 'chat', '2026-11-04', 1, 'get_account', '{\"quantity\": 100.0, \"n\": 3}'::jsonb)")
+	got := h.send(http.MethodGet, "/api/chats/"+chatID+"/calls?agent_session=chat-"+chatID+"-9&ref=call:1", "")
+	compact := strings.Join(strings.Fields(got.Body.String()), "")
+	if got.Code != http.StatusOK || !strings.Contains(compact, `"quantity":100.0`) || !strings.Contains(compact, `"n":3`) {
+		t.Errorf("%d %s", got.Code, got.Body)
+	}
+}

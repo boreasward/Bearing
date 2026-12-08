@@ -203,6 +203,9 @@ func (d *Dispatcher) remote(ctx context.Context, env ToolEnv, name string, args 
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "agent: tool %s: %v\n", name, err)
+		if toolapi.TimedOut(err) { // not "unavailable": the owner may have done it, so it must not just be repeated
+			return nil, refuse("timeout")
+		}
 		return nil, refuse("unavailable")
 	}
 	if result.Error != "" {

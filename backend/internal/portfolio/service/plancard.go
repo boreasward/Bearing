@@ -1,6 +1,7 @@
 package service
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -45,8 +46,8 @@ type Card struct {
 	TargetSources      json.RawMessage `json:"target_sources"`
 	Stage              int             `json:"stage"`
 	TrancheShares      *int64          `json:"tranche_shares"`
-	SignalKinds        []string        `json:"signal_kinds"`
-	SignalKindTexts    []string        `json:"signal_kind_texts"`
+	SignalKinds        []any           `json:"signal_kinds"`
+	SignalKindTexts    []any           `json:"signal_kind_texts"`
 	Short              bool            `json:"short"`
 	ShortAmount        json.RawMessage `json:"short_amount"`
 	SellInstruction    *string         `json:"sell_instruction"`
@@ -163,6 +164,20 @@ func stringList(raw json.RawMessage) ([]string, error) {
 	return out, nil
 }
 
+// storedList is a stored JSON list with its elements as they are, each number keeping its literal.
+func storedList(raw json.RawMessage) ([]any, error) {
+	out := []any{}
+	if len(raw) == 0 || string(raw) == "null" {
+		return out, nil
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	if err := decoder.Decode(&out); err != nil {
+		return nil, fmt.Errorf("not a list: %s", raw)
+	}
+	return out, nil
+}
+
 // PlanCard assembles the card of one plan.
 func PlanCard(tx *gorm.DB, env Env, row model.Plan) (Card, error) {
 	bars, err := repository.ReadBars(tx, row.Ticker, env.Session, env.CutoffAt, repository.BarLimit)
@@ -191,7 +206,7 @@ func PlanCard(tx *gorm.DB, env Env, row model.Plan) (Card, error) {
 		PlanID: row.ID, Ticker: row.Ticker, Status: row.Status, Kind: row.Kind,
 		Levels:        CardLevels{row.EntryLow, row.EntryHigh, row.Stop, row.Target1, row.Target2, row.Target3},
 		TargetSources: row.TargetSources, Stage: row.Stage, TrancheShares: row.TrancheShares,
-		SignalKindTexts: []string{}, SellInstruction: row.SellInstruction, SellQuantity: quantityValue(row.SellQuantity),
+		SignalKindTexts: []any{}, SellInstruction: row.SellInstruction, SellQuantity: quantityValue(row.SellQuantity),
 		InitialStop: row.InitialStop, Trailing: row.Trailing, Shares: row.Shares, ValidFrom: row.ValidFrom,
 		ValidUntil: row.ValidUntil, StartSession: row.StartSession, StopOrderStatus: stopOrderStatus(row),
 		ConfirmedStopOrder: row.ConfirmedStopOrder, Outcome: row.Outcome, Thesis: row.Thesis, CreatedAt: row.CreatedAt,
@@ -202,11 +217,14 @@ func PlanCard(tx *gorm.DB, env Env, row model.Plan) (Card, error) {
 	if len(card.Outcome) == 0 || string(card.Outcome) == "null" {
 		card.Outcome = json.RawMessage(`{}`)
 	}
-	if card.SignalKinds, err = stringList(row.SignalKinds); err != nil {
+	if card.SignalKinds, err = storedList(row.SignalKinds); err != nil {
 		return Card{}, err
 	}
-	for _, kind := range card.SignalKinds {
-		card.SignalKindTexts = append(card.SignalKindTexts, signals.NameOf(kind))
+	for _, kind := range card.SignalKinds { // SIGNAL_TEXT.get(kind, kind): what has no name is itself
+		if name, ok := kind.(string); ok {
+			kind = signals.NameOf(name)
+		}
+		card.SignalKindTexts = append(card.SignalKindTexts, kind)
 	}
 	var sizing map[string]json.RawMessage
 	if len(row.Sizing) > 0 && json.Unmarshal(row.Sizing, &sizing) == nil {

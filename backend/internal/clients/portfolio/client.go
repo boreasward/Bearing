@@ -29,21 +29,27 @@ type Client interface {
 }
 
 type client struct {
-	base string
-	http *http.Client
+	base  string
+	http  *http.Client // reads
+	tools *http.Client // tool calls: no limit of their own
 }
+
+// readTimeout bounds a read. A tool call has none: the caller's context bounds it, because a write that is given up
+// on is still carried out and would then be reported as failed (R4-A6).
+var readTimeout = 30 * time.Second
 
 // New reads the service at base ("http://127.0.0.1:8793"). hc may be nil.
 func New(base string, hc *http.Client) Client {
+	tools := hc
 	if hc == nil {
-		hc = &http.Client{Timeout: 30 * time.Second}
+		hc, tools = &http.Client{Timeout: readTimeout}, &http.Client{}
 	}
-	return &client{base: strings.TrimRight(base, "/"), http: hc}
+	return &client{base: strings.TrimRight(base, "/"), http: hc, tools: tools}
 }
 
 // Tool asks the service to run the tool.
 func (c *client) Tool(ctx context.Context, name string, req toolapi.Request) (toolapi.Result, error) {
-	return toolapi.Call(ctx, c.http, c.base, name, req)
+	return toolapi.Call(ctx, c.tools, c.base, name, req)
 }
 
 func at(session basis.Date, cutoff time.Time) string {
