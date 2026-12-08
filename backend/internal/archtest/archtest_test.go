@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -184,4 +185,17 @@ func TestListReportsDependencies(t *testing.T) {
 		}
 	}
 	t.Fatal("go list did not report the Yahoo wrapper")
+}
+
+// The temporary exceptions of the migration were settled in phase 5: none is left worded as still to be done.
+func TestOwnershipHasNoPendingPhase5(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "OWNERSHIP.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, pending := range []string{"第 5 期改", "第 5 期之后"} {
+		if strings.Contains(string(data), pending) {
+			t.Errorf("OWNERSHIP.md still says %q", pending)
+		}
+	}
 }

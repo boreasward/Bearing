@@ -23,6 +23,7 @@ type Config struct {
 	PortfolioAddr   string // IA_PORTFOLIO_ADDR
 	ResearchAddr    string // IA_RESEARCH_ADDR
 	AgentAddr       string // IA_AGENT_ADDR
+	SchedulerAddr   string // IA_SCHEDULER_ADDR
 	// AssistantConfigPath is the assistant configuration file (INVESTMENT_ASSISTANT_CONFIG, default the Python
 	// deployment path); LoadAssistant reads it, and a missing file is the defaults.
 	AssistantConfigPath string
@@ -48,6 +49,7 @@ const (
 	defaultPortfolioAddr  = "127.0.0.1:8793"
 	defaultResearchAddr   = "127.0.0.1:8792"
 	defaultAgentAddr      = "127.0.0.1:8794"
+	defaultSchedulerAddr  = "127.0.0.1:8795"
 )
 
 // Load reads envFile (the repository's .env when empty; a missing file is not an error). A variable set in the
@@ -138,6 +140,7 @@ func Load(envFile string) (Config, error) {
 		PortfolioAddr:       or(get("IA_PORTFOLIO_ADDR"), defaultPortfolioAddr),
 		ResearchAddr:        or(get("IA_RESEARCH_ADDR"), defaultResearchAddr),
 		AgentAddr:           or(get("IA_AGENT_ADDR"), defaultAgentAddr),
+		SchedulerAddr:       or(get("IA_SCHEDULER_ADDR"), defaultSchedulerAddr),
 		AssistantConfigPath: assistantPath,
 		AllowDropV2:         get("INVESTMENT_ASSISTANT_ALLOW_DROP_V2_TABLES") == "1",
 		Server: ServerConfig{

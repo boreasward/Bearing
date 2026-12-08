@@ -41,7 +41,7 @@
 | `v3_chats` | agent | 对话；迁移期 Python 页面服务仍写 |
 | `v3_chat_messages` | agent | 对话消息；同上 |
 | `v3_tool_calls` | agent | 每次工具调用一行，只追加；迁移期 Python 工具面仍写 |
-| `v3_briefs` | agent | 每个交易日一行简报；迁移期 Python 每日任务仍写 |
+| `v3_briefs` | scheduler | 每个交易日一行简报，每日任务写全部列；迁移期 Python 每日任务仍写 |
 | `v3_settings` | agent | 运行时设置三个键；迁移期 Python 页面与命令行仍写 |
 
 ### 临时例外
@@ -53,6 +53,7 @@
 | `v3_plans` | research（事实任务的计划复查；工具 `save_verdict` veto 作废待入场计划、`watchlist_remove` 作废待入场计划） | portfolio | 复查只更新复查得出的列；两个工具只把 `pending` 计划改成 `invalidated`（带结束交易日与原因），和自己的写入同一个库事务 | 保留：计划复查与当天的体检、信号在同一个事务里（Python 亦然），两个工具的作废也要和自己的写入一起成功或一起不写 |
 | `v3_plan_events` | research（同上） | portfolio | 复查追加 `source = 'host'`；`save_verdict` 追加 `agent`、`watchlist_remove` 追加 `user` 的作废记录（带引用） | 同上 |
 | `v3_signals` | portfolio（工具 `save_plan`） | research | 存成计划时记 `outcome = planned`（带 `plan_id`），被拒时记 `unknown`（原因是拒绝文字）；与计划同一个库事务（拒绝是另一个事务） | 保留：计划与信号结果要一起成功或一起不写 |
+| `v3_briefs` | agent（工具 `save_summary`） | scheduler | 只写 `summary` 与 `updated_at`；当天还没有简报行时先插一个空的草稿行 | 保留：总结与工具调用记录在同一个事务里（Python 相同） |
 
 Go 侧对话与简报对 `v3_signals.outcome` 的写入经 research 的工具接口（`save_verdict`），上表里 portfolio 的 `save_plan` 是唯一例外；迁移期 Python 仍直接写这张表。
 
@@ -65,7 +66,7 @@ Go 侧对话与简报对 `v3_signals.outcome` 的写入经 research 的工具接
 | `price_bars` | portfolio | marketdata | 日线收盘与拆股事件；marketdata 还没有读接口 |
 | `v3_runs` | portfolio | research | 定页面的交易日（最新一次成功运行），只取 `session` |
 | `price_bars` | research | marketdata | 市场页观察行的最近两根收盘；marketdata 还没有读接口 |
-| `v3_briefs` | research | 简报任务（仍在 Python） | 任务记录页按交易日连简报结果，只读 |
+| `v3_briefs` | research | scheduler | 任务记录页按交易日连简报结果，只读 |
 | `sector_classifications` | research | marketdata | 回测历史参照按股票行业分组；marketdata 还没有读接口 |
 | `v3_signals` | portfolio | research | 周复盘的信号计数与结果；`compute_plan_levels` / `save_plan` 认当天记录在案的买入信号 |
 | `v3_candidates` | portfolio | research | 没有信号类型的旧计划按保存当天的筛选行分组 |
@@ -85,11 +86,13 @@ Go 侧对话与简报对 `v3_signals.outcome` 的写入经 research 的工具接
 | `v3_plans` | research | portfolio | 事实任务与简报要读账户和计划，和事实任务的写入在同一个事务里（拆成调 `portfolio` 接口会读到别的快照），保留 |
 | `v3_plan_events` | research | portfolio | 事实任务与简报要读账户和计划，和事实任务的写入在同一个事务里（拆成调 `portfolio` 接口会读到别的快照），保留 |
 | `v3_holding_reviews` | research | portfolio | 事实任务与简报要读账户和计划，和事实任务的写入在同一个事务里（拆成调 `portfolio` 接口会读到别的快照），保留 |
-| `v3_briefs` | research | agent | 简报里要引用当天已存的议程与状态 |
+| `v3_briefs` | research | scheduler | 终稿渲染要读当天简报行（总结、用量、议程），只读 |
 | `schema_migrations` | research | `ia migrate` | 事实任务先确认迁移 040 已执行 |
 | `news_items` | research | marketdata | 工具 `get_news` 按 `cutoff_at` 读，SQL 与 Python 一致 |
 | `news_item_tickers` | research | marketdata | 同上 |
 | `v3_runs` | agent | research | 定对话的交易日（最新一次成功运行）与简报页的市场块，只读 `run_id`、`session`、`status`、`market` |
+| `v3_settings` | scheduler | agent | agent 调不通时每日任务也要能判断今天有没有选定模型，只读三个键 |
+| `v3_briefs` | agent | scheduler | 简报页与对话读简报行 |
 
 ## 页面接口归属
 
@@ -111,4 +114,4 @@ Go 侧对话与简报对 `v3_signals.outcome` 的写入经 research 的工具接
 
 ## 工具内部接口归属
 
-`POST /internal/tools/{name}`（协议见 `internal/platform/toolapi`）由 agent 调用。`get_concept`（读仓库里的概念卡）与 `save_summary`（写 `v3_briefs`）在 agent 本地做，不经接口；agent 直接写的只有它自己的五张表。归 portfolio 的工具：`get_plans`、`get_account`、`compute_plan_levels`、`save_plan`、`save_holding_review`、`record_trade`、`record_cash_flow`、`record_equity`、`confirm_stop_order`、`raise_stop`、`cancel_plan`、`void_record`。归 research 的工具：`get_market`、`get_watchlist`、`get_checkup`、`get_signal_stats`、`get_backtest_reference`、`get_coverage`、`get_price_bars`、`get_indicators`、`get_news`、`get_filings`、`get_earnings`、`get_fundamentals`、`get_positions`、`get_agenda`，`ensure_data`（经 marketdata 的 `POST /internal/collect` 采集，research 不写数据），以及写工具 `save_verdict`、`watchlist_add`、`watchlist_remove`。一次工具调用一个库事务；`save_plan` 被拒时给信号记结果是第二个事务（与 Python 一致）。
+`POST /internal/tools/{name}`（协议见 `internal/platform/toolapi`）由 agent 调用。`get_concept`（读仓库里的概念卡）与 `save_summary`（写 `v3_briefs`）在 agent 本地做，不经接口；agent 直接写的只有它自己的四张表，加上面那个 `v3_briefs.summary` 的例外。归 portfolio 的工具：`get_plans`、`get_account`、`compute_plan_levels`、`save_plan`、`save_holding_review`、`record_trade`、`record_cash_flow`、`record_equity`、`confirm_stop_order`、`raise_stop`、`cancel_plan`、`void_record`。归 research 的工具：`get_market`、`get_watchlist`、`get_checkup`、`get_signal_stats`、`get_backtest_reference`、`get_coverage`、`get_price_bars`、`get_indicators`、`get_news`、`get_filings`、`get_earnings`、`get_fundamentals`、`get_positions`、`get_agenda`，`ensure_data`（经 marketdata 的 `POST /internal/collect` 采集，research 不写数据），以及写工具 `save_verdict`、`watchlist_add`、`watchlist_remove`。一次工具调用一个库事务；`save_plan` 被拒时给信号记结果是第二个事务（与 Python 一致）。

@@ -13,6 +13,7 @@ var keys = []string{
 	"HERMES_DASHBOARD_USER", "SERVER_PWD", "HERMES_DASHBOARD_PASSWORD", "HERMES_DASHBOARD_ALLOW_PUBLIC",
 	"IA_SERVER_PORT", "IA_PYTHON_UPSTREAM", "IA_STATIC_DIR", "IA_MIGRATIONS_DIR", "IA_MARKETDATA_ADDR",
 	"IA_PORTFOLIO_ADDR", "IA_RESEARCH_ADDR", "IA_AGENT_ADDR", "INVESTMENT_ASSISTANT_CONFIG",
+	"IA_SCHEDULER_ADDR",
 }
 
 // clearEnv removes every variable Load reads, restoring them when the test ends.
@@ -56,6 +57,7 @@ func TestLoadDefaults(t *testing.T) {
 		PortfolioAddr:       "127.0.0.1:8793",
 		ResearchAddr:        "127.0.0.1:8792",
 		AgentAddr:           "127.0.0.1:8794",
+		SchedulerAddr:       "127.0.0.1:8795",
 		AssistantConfigPath: "/opt/hermes-investment-assistant/config/investment-assistant.json",
 		Server:              ServerConfig{Host: "127.0.0.1", Port: 8790, User: "jianjustin"},
 	}

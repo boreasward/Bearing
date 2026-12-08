@@ -81,6 +81,9 @@ func DefaultAssistant() Assistant {
 	}
 }
 
+// Environment is how one variable is read: as Load reads them, for what is not part of Config.
+func Environment(envFile string) (func(string) string, error) { return environment(envFile) }
+
 // environment reads like Load: the process environment wins over envFile (the repository's .env when empty).
 func environment(envFile string) (func(string) string, error) {
 	if envFile == "" {
