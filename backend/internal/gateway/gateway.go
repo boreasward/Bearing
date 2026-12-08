@@ -25,6 +25,7 @@ func New(cfg config.Config) (*gin.Engine, error) {
 	for target, addr := range map[Target]struct{ name, value string }{
 		TargetPortfolio: {"IA_PORTFOLIO_ADDR", cfg.PortfolioAddr},
 		TargetResearch:  {"IA_RESEARCH_ADDR", cfg.ResearchAddr},
+		TargetAgent:     {"IA_AGENT_ADDR", cfg.AgentAddr},
 	} {
 		upstream, err := parseUpstream("http://" + addr.value)
 		if err != nil {

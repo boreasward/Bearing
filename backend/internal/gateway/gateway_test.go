@@ -37,6 +37,7 @@ func serve(t *testing.T, upstream, password, staticDir string) *httptest.Server 
 		PythonUpstream: upstream,
 		PortfolioAddr:  "127.0.0.1:1",
 		ResearchAddr:   "127.0.0.1:1",
+		AgentAddr:      "127.0.0.1:1",
 		StaticDir:      staticDir,
 		Server:         config.ServerConfig{Host: "127.0.0.1", User: "jianjustin", Password: password},
 	})
@@ -124,7 +125,7 @@ func TestAuthRequired(t *testing.T) {
 		"", basic("jianjustin", "wrong"), basic("someone", "pw"), "Bearer pw", "Basic !!!",
 		"Basic " + base64.StdEncoding.EncodeToString([]byte("no-colon")),
 	} {
-		got := send(t, "GET", g.URL+"/api/briefs", authorization, "")
+		got := send(t, "GET", g.URL+"/api/unlisted", authorization, "")
 		expect(t, got, 401, `{"error":"unauthorized"}`)
 		if challenge := got.header.Get("WWW-Authenticate"); challenge != `Basic realm="Hermes Investment Assistant"` {
 			t.Fatalf("WWW-Authenticate = %q", challenge)
@@ -135,10 +136,10 @@ func TestAuthRequired(t *testing.T) {
 			t.Fatalf("%s without authentication: %d", path, got.status)
 		}
 	}
-	expect(t, send(t, "GET", g.URL+"/api/briefs", basic("jianjustin", "pw"), ""), 200, `{"from":"python"}`)
+	expect(t, send(t, "GET", g.URL+"/api/unlisted", basic("jianjustin", "pw"), ""), 200, `{"from":"python"}`)
 
 	open := serve(t, upstream(t, ok), "", "")
-	expect(t, send(t, "GET", open.URL+"/api/briefs", "", ""), 200, `{"from":"python"}`)
+	expect(t, send(t, "GET", open.URL+"/api/unlisted", "", ""), 200, `{"from":"python"}`)
 }
 
 func TestProxyForwardsAuthorization(t *testing.T) {
@@ -149,7 +150,7 @@ func TestProxyForwardsAuthorization(t *testing.T) {
 	}), "pw", "")
 	// Lower-case scheme-independent bytes must arrive untouched, so use the exact header the client sent.
 	header := basic("jianjustin", "pw")
-	send(t, "GET", g.URL+"/api/briefs", header, "")
+	send(t, "GET", g.URL+"/api/unlisted", header, "")
 	if got := <-seen; got != header {
 		t.Fatalf("upstream saw %q, client sent %q", got, header)
 	}
@@ -166,9 +167,9 @@ func TestProxyForwardsBody(t *testing.T) {
 		w.WriteHeader(400)
 		io.WriteString(w, `{"error":"invalid","detail":"数量必须为正"}`)
 	}), "", "")
-	got := send(t, "POST", g.URL+"/api/chats?q=a%2Fb&x=1;y=2", "", body, "Content-Type", "application/json; charset=utf-8")
+	got := send(t, "POST", g.URL+"/api/unlisted?q=a%2Fb&x=1;y=2", "", body, "Content-Type", "application/json; charset=utf-8")
 	expect(t, got, 400, `{"error":"invalid","detail":"数量必须为正"}`)
-	want := request{"POST", "/api/chats?q=a%2Fb&x=1;y=2", "application/json; charset=utf-8", body}
+	want := request{"POST", "/api/unlisted?q=a%2Fb&x=1;y=2", "application/json; charset=utf-8", body}
 	if r := <-seen; r != want {
 		t.Fatalf("upstream saw %+v\nwant %+v", r, want)
 	}
@@ -188,7 +189,7 @@ func TestProxyStreamsSSE(t *testing.T) {
 		io.WriteString(w, "event: b\ndata: {}\n\n")
 	}), "", "")
 
-	response, err := client.Post(g.URL+"/api/chats/1/messages", "application/json", strings.NewReader("{}"))
+	response, err := client.Post(g.URL+"/api/unlisted/1/messages", "application/json", strings.NewReader("{}"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -240,7 +241,7 @@ func TestProxyAbortsTruncatedStream(t *testing.T) {
 		w.(http.Flusher).Flush()
 		panic(http.ErrAbortHandler)
 	}), "", "")
-	response, err := client.Get(g.URL + "/api/chats/1/events")
+	response, err := client.Get(g.URL + "/api/unlisted/1/events")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -252,7 +253,7 @@ func TestProxyAbortsTruncatedStream(t *testing.T) {
 
 func TestProxyUpstreamDown(t *testing.T) {
 	g := serve(t, closedUpstream(t), "", "")
-	got := send(t, "GET", g.URL+"/api/briefs", "", "")
+	got := send(t, "GET", g.URL+"/api/unlisted", "", "")
 	expect(t, got, 502, `{"error":"upstream_unavailable"}`)
 	if kind := got.header.Get("Content-Type"); !strings.HasPrefix(kind, "application/json") {
 		t.Fatalf("Content-Type = %q", kind)
@@ -335,7 +336,7 @@ func TestStaticNotBuilt(t *testing.T) {
 	g := serve(t, upstream(t, ok), "", dir)
 	expect(t, send(t, "GET", g.URL+"/", "", ""), 503,
 		`{"error":"frontend_not_built","expected":"`+filepath.Join(dir, "index.html")+`"}`)
-	expect(t, send(t, "GET", g.URL+"/api/briefs", "", ""), 200, `{"from":"python"}`)
+	expect(t, send(t, "GET", g.URL+"/api/unlisted", "", ""), 200, `{"from":"python"}`)
 
 	absent := serve(t, upstream(t, ok), "", filepath.Join(dir, "no", "such", "dist"))
 	if got := send(t, "GET", absent.URL+"/", "", ""); got.status != 503 {
@@ -448,7 +449,7 @@ func TestNewRejectsRouteWithoutProxy(t *testing.T) {
 	saved := Routes
 	t.Cleanup(func() { Routes = saved })
 	Routes = append([]Route{{Prefix: "/api/plans", Method: "GET", Target: "ledger"}}, saved...)
-	_, err := New(config.Config{PythonUpstream: "http://127.0.0.1:1", PortfolioAddr: "127.0.0.1:3", ResearchAddr: "127.0.0.1:2", StaticDir: t.TempDir()})
+	_, err := New(config.Config{PythonUpstream: "http://127.0.0.1:1", PortfolioAddr: "127.0.0.1:3", ResearchAddr: "127.0.0.1:2", AgentAddr: "127.0.0.1:4", StaticDir: t.TempDir()})
 	if err == nil || !strings.Contains(err.Error(), "ledger") {
 		t.Fatalf("err = %v, want an error naming the missing destination ledger", err)
 	}

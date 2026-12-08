@@ -55,7 +55,7 @@ OWNERSHIP.md                  表归属登记
 | `IA_MARKETDATA_ADDR` | `127.0.0.1:8791` | `marketdata` 监听地址，只能是回环地址 |
 | `IA_PORTFOLIO_ADDR` | `127.0.0.1:8793` | `portfolio` 监听地址，只能是回环地址；`gateway` 据此把计划、账户、账本、复盘与写接口转给它 |
 | `IA_RESEARCH_ADDR` | `127.0.0.1:8792` | `research` 监听地址，只能是回环地址；`gateway` 据此把关注、信号统计、市场、回测、运行记录转给它 |
-| `IA_AGENT_ADDR` | `127.0.0.1:8794` | `agent` 监听地址，只能是回环地址 |
+| `IA_AGENT_ADDR` | `127.0.0.1:8794` | `agent` 监听地址，只能是回环地址；`gateway` 据此把简报、对话、设置转给它 |
 | `INVESTMENT_ASSISTANT_PI_DIR` | `~/.pi-ia` | Pi 专用配置目录；`agent` 从它的 `models.json`、`auth.json` 列提供方与模型 |
 | `INVESTMENT_ASSISTANT_CONFIG` | `/opt/hermes-investment-assistant/config/investment-assistant.json` | 助手配置文件，与 Python 读同一个；`portfolio`、`research` 每个请求读一次，文件不存在按默认值；JSON 语法错返回 400（`error` / `detail` 与 Python 相同），无权限或是目录返回 500 |
 
@@ -127,7 +127,11 @@ flowchart TD
   | GET | `/api/today`、`/api/plans`、`/api/plans/{}`、`/api/account`、`/api/ledger`、`/api/retrospect` | portfolio（`IA_PORTFOLIO_ADDR`） |
   | POST | `/api/trades`、`/api/cash-flows`、`/api/reconcile`、`/api/voids`、`/api/plans/{}/stop-order`、`/api/plans/{}/raise-stop`、`/api/plans/{}/cancel` | portfolio |
   | GET | `/api/watchlist`、`/api/watchlist/{}`、`/api/signals/stats`、`/api/market`、`/api/backtest`、`/api/backtest/reference`、`/api/backtest/history`、`/api/runs` | research（`IA_RESEARCH_ADDR`） |
-  | 其余 | `/api/briefs*`、`/api/chats*`、`/api/settings*`（含 `PUT /api/settings`）与任何未登记路径 | Python |
+  | GET | `/api/briefs`、`/api/briefs/latest`、`/api/briefs/{}`、`/api/chats`、`/api/chats/{}`、`/api/chats/{}/calls`、`/api/settings`、`/api/settings/options` | agent（`IA_AGENT_ADDR`） |
+  | POST、PUT | `POST /api/chats`、`/api/chats/{}/messages`、`/api/chats/{}/cancel`，`PUT /api/settings` | agent |
+  | 其余 | 没有业务接口；任何未登记的方法或路径 | Python |
+
+  落到 Python 兜底的只有这些情形：尾斜杠（`/api/briefs/`）、`HEAD` / `OPTIONS` / `DELETE` 等没登记的方法、登记路径上多出的段、完全未知的 `/api/` 路径。Python 没在运行时它们返回 502 `upstream_unavailable`，页面不会发出这些请求。
 
   `/api/plans/abc` 这类非整数段也进 Go，由 Go 复现 Python 的 400。
 - **代理**原样转发方法、路径、查询串、请求头（含 `Authorization`，所以浏览器只认证一次）与请求体，响应逐段刷出（SSE）；上游中途断开时客户端连接也被掐断，不会看起来像正常结束。
@@ -349,7 +353,7 @@ INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://test@127.0.0.1:55433/<一次性�
 
 这些服务会写库，所以脚本只认**进程环境里显式给出**的本机 55433 一次性库地址（仓库根 `.env` 里的不算；端口 5432 或别的主机一律拒绝），在编译和启动任何服务之前非零退出。
 
-编译到 `backend/bin/` 后同时起 `gateway`、`marketdata`、`research`、`portfolio`（8790–8793；端口只认进程环境，不读 `.env`）。起完做自检：四个健康检查、经 `gateway` 取两个已移植接口（`/api/account`、`/api/runs`）与一个转给 Python 的接口（`/api/settings`；Python 没在运行时提示并继续）。端口被占用、服务起不来或自检失败时返回非零并停掉已起的服务；Ctrl-C 一起退出。定时任务、系统服务与容器的改动放在第 5 期。
+编译到 `backend/bin/` 后同时起 `gateway`、`marketdata`、`research`、`portfolio`、`agent`（8790–8794；端口只认进程环境，不读 `.env`）。起完做自检：五个健康检查、经 `gateway` 各取 portfolio、research、agent 的一个接口（`/api/account`、`/api/runs`、`/api/settings`）。不需要 Python 在运行。端口被占用、服务起不来或自检失败时返回非零并停掉已起的服务；Ctrl-C 一起退出。定时任务、系统服务与容器的改动放在第 5 期。
 
 ## 服务规则
 
