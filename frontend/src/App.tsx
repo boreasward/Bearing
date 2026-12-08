@@ -8,6 +8,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { AccountPage } from '@/features/account/AccountPage'
 import { BacktestPage } from '@/features/backtest/BacktestPage'
 import { ChatPage } from '@/features/chat/ChatPage'
+import { ChatStoreProvider } from '@/features/chat/useChatTurn'
 import { JobsPage } from '@/features/jobs/JobsPage'
 import { MarketPage } from '@/features/market/MarketPage'
 import { PlansPage } from '@/features/plans/PlansPage'
@@ -106,14 +107,16 @@ export function App() {
   const [queryClient] = useState(createQueryClient)
   return (
     <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <HashRouter>
-          <Routes>
-            <Route path="*" element={<Page />} />
-          </Routes>
-        </HashRouter>
-        <Toaster />
-      </TooltipProvider>
+      <ChatStoreProvider>
+        <TooltipProvider>
+          <HashRouter>
+            <Routes>
+              <Route path="*" element={<Page />} />
+            </Routes>
+          </HashRouter>
+          <Toaster />
+        </TooltipProvider>
+      </ChatStoreProvider>
     </QueryClientProvider>
   )
 }

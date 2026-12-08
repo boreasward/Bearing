@@ -77,3 +77,16 @@ export function useTwoStepWrite(kind: WriteKind, onError?: (message: string) => 
 
   return { preview, error, busy: phase !== 'idle', previewing: phase === 'previewing', writing: phase === 'writing', submit, confirm, cancel }
 }
+
+export const createChat = () => post<{ chat_id: string }>('/api/chats', {})
+
+/** The answer comes back as a stream of events (see sse.ts); a refusal is JSON with a status. */
+export const sendMessage = (chatId: string, text: string, signal: AbortSignal) =>
+  fetch(`/api/chats/${encodeURIComponent(chatId)}/messages`, {
+    method: 'POST',
+    headers: { Accept: 'text/event-stream', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text }),
+    signal,
+  })
+
+export const cancelTurn = (chatId: string) => post<{ cancelled: boolean }>(`/api/chats/${encodeURIComponent(chatId)}/cancel`, {})

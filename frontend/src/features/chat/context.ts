@@ -3,6 +3,8 @@ export type ContextChip = { ticker: string; id: number | null }
 
 export const chipLabel = (chip: ContextChip) => `${chip.ticker}${chip.id === null ? '' : ` · 计划 #${chip.id}`}`
 
+export const formatPrefix = (chips: ContextChip[]) => chips.map((chip) => `[${chipLabel(chip)}] `).join('')
+
 export function parsePrefix(text: string): { chips: ContextChip[]; rest: string } {
   const chips: ContextChip[] = []
   let rest = text

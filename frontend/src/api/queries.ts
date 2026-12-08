@@ -86,17 +86,20 @@ export const useBrief = (session: string | null) =>
   useGet<Brief>(['briefs', session ?? 'latest'], `/api/briefs/${encodeURIComponent(session ?? 'latest')}`)
 
 export const useChats = () => useGet<ChatsData>(['chats'], '/api/chats')
-export const useChat = (id: string | null) =>
-  useGet<{ chat: ChatRow; messages: (ChatMessage & { agent_session: string | null })[] }>(
-    ['chats', id],
-    id === null ? null : `/api/chats/${encodeURIComponent(id)}`,
-  )
+export type ChatDetail = { chat: ChatRow; messages: (ChatMessage & { agent_session: string | null })[] }
+export const chatQuery = (id: string) => ({
+  queryKey: ['chats', id] as const,
+  queryFn: () => read<ChatDetail>(`/api/chats/${encodeURIComponent(id)}`),
+})
+export const useChat = (id: string | null) => useGet<ChatDetail>(['chats', id], id === null ? null : `/api/chats/${encodeURIComponent(id)}`)
+
+export const toolCallQuery = (id: string, agentSession: string, ref: string) => ({
+  queryKey: ['chats', id, 'calls', agentSession, ref] as const,
+  queryFn: () => read<CallData>(`/api/chats/${encodeURIComponent(id)}/calls?${query({ agent_session: agentSession, ref })}`),
+})
 /** The stored result of one tool call; without an agent session there is nothing to ask for. */
-export const useChatCall = (id: string, agentSession: string | null, ref: string) =>
-  useGet<CallData>(
-    ['chats', id, 'calls', agentSession, ref],
-    agentSession === null ? null : `/api/chats/${encodeURIComponent(id)}/calls?${query({ agent_session: agentSession, ref })}`,
-  )
+export const useToolCall = (id: string, agentSession: string | null, ref: string, enabled = true) =>
+  useQuery({ ...toolCallQuery(id, agentSession ?? '', ref), enabled: enabled && agentSession !== null })
 
 export const useSettings = () => useGet<Settings>(['settings'], '/api/settings')
 export const useSettingsOptions = () => useGet<SettingsOptions>(['settings', 'options'], '/api/settings/options')

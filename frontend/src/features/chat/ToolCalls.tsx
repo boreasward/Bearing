@@ -1,27 +1,14 @@
 // One tool call of an answer: its stored result is read by itself.
-import { useChatCall } from '@/api/queries'
+import { useToolCall } from '@/api/queries'
 import { DataBlock, type BlockState } from '@/components/domain/DataBlock'
-import { record, toolError } from '@/lib/data'
-import { CallShell, type CallMeta, type WriteStatus } from './CallFrame'
+import { record } from '@/lib/data'
+import { CallShell, type CallMeta } from './CallFrame'
+import { writeStatus } from './invalidations'
 import { TOOL_LABELS } from './labels'
 import { ResultCard } from './ResultCards'
 
-const MUTATING = new Set([
-  'save_plan', 'save_verdict', 'save_holding_review', 'save_summary',
-  'record_trade', 'record_cash_flow', 'record_equity',
-  'cancel_plan', 'raise_stop', 'confirm_stop_order',
-  'void_record', 'watchlist_add', 'watchlist_remove', 'ensure_data',
-])
-
-function writeStatus(tool: string, data: unknown, error: string | null): WriteStatus | undefined {
-  if (!MUTATING.has(tool) || error || toolError(data)) return undefined
-  const result = record(data)
-  if (result.write === false) return 'preview'
-  return result.replay === true ? 'replayed' : 'written'
-}
-
 export function ToolCall({ chatId, agentSession, reference }: { chatId: string; agentSession: string | null; reference: string }) {
-  const query = useChatCall(chatId, agentSession, reference)
+  const query = useToolCall(chatId, agentSession, reference)
   const call = query.data
   const available = call ? (call.result_available ?? call.result !== null) : false
   if (call && available && !call.truncated) {
