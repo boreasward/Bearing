@@ -25,6 +25,8 @@ flowchart LR
   S[scheduler :8795] -.手动触发.-> D
 ```
 
+**验证到哪一步**（2026-12-09）：LaunchAgent 模板与渲染结果过了 `plutil -lint`，进程按模板里的命令行与环境起过（没有用 `launchctl` 加载）。**systemd 单元没有用 `systemd-analyze` 校验**（开发机是 macOS）；**Docker 镜像没有构建过、`docker compose config` 没有执行**（开发机没有在运行的守护进程，也没有 compose 插件），只做了 YAML 解析断言与镜像里那条 Go 构建命令的本机交叉编译。第一次在 Linux 或容器里部署前先补做这两项。
+
 ## 渲染
 
 ```bash

@@ -167,7 +167,7 @@ func newLockRig(t *testing.T) *lockRig {
 	r.agent = buildBinary(t, filepath.Join(r.work, "agent"), "./cmd/agent")
 	r.pi = buildBinary(t, filepath.Join(r.work, "pi"), "./internal/agent/runtime/testdata/fakepi")
 	gateway := buildBinary(t, filepath.Join(r.work, "gateway"), "./cmd/gateway")
-	scheduler := buildBinary(t, filepath.Join(r.work, "scheduler"), "./cmd/scheduler")
+	scheduler := buildBinary(t, filepath.Join(r.work, "scheduler"), "./cmd/scheduler", "-tags", "fakescript") // for the sink
 
 	others := httptest.NewServer(http.HandlerFunc(r.serve))
 	t.Cleanup(func() {
@@ -380,16 +380,22 @@ func (r *lockRig) drain() {
 	}
 }
 
-// refused is every other way into a session, tried while step of the job is running.
-func (r *lockRig) refused(step string) {
+// chatsRefused sends a message through each way into a chat while step of the job is running.
+func (r *lockRig) chatsRefused(step string) {
 	r.t.Helper()
-	root := contracttest.Root(r.t)
 	for name, url := range map[string]string{"gateway": "http://" + r.gatewayAddr, "python page service": "http://" + r.pythonAddr} {
 		status, body := r.post(url+"/api/chats/"+r.chat+"/messages", `{"text":"在吗"}`)
 		if status != 409 || !strings.Contains(body, "brief_running") {
 			r.t.Errorf("%s, chat through the %s: %d %s", step, name, status, body)
 		}
 	}
+}
+
+// refused is every other way into a session, tried while step of the job is running.
+func (r *lockRig) refused(step string) {
+	r.t.Helper()
+	root := contracttest.Root(r.t)
+	r.chatsRefused(step)
 	if code, out, errOut := r.command(root, r.python, "-m", "investment_assistant.daily", "run", "--no-collect"); code != 3 ||
 		!strings.Contains(out, `"status": "busy"`) {
 		r.t.Errorf("%s, the Python daily run: %d %s %s", step, code, out, errOut)
@@ -436,6 +442,38 @@ func TestGoDailyBlocksEveryone(t *testing.T) {
 	r.drain()
 	if err := <-d.done; err != nil || !strings.Contains(d.out.String(), `"status": "final"`) {
 		t.Fatalf("%v %s %s", err, d.out.String(), d.errOut.String())
+	}
+}
+
+// AC-71: the same when the run, and so the lock, is the scheduler service's.
+func TestSchedulerRunBlocksChats(t *testing.T) {
+	r := newLockRig(t)
+	r.complete = true
+	r.hold("facts")
+	answered := make(chan string, 1)
+	go func() {
+		request, err := http.NewRequest(http.MethodPost, "http://"+r.schedulerAddr+"/internal/daily/run", strings.NewReader(`{}`))
+		if err != nil {
+			answered <- err.Error()
+			return
+		}
+		client := &http.Client{Timeout: 2 * time.Minute, Transport: &http.Transport{Proxy: nil}}
+		response, err := client.Do(request)
+		if err != nil {
+			answered <- err.Error()
+			return
+		}
+		defer response.Body.Close()
+		body, _ := io.ReadAll(response.Body)
+		answered <- response.Status + " " + string(body)
+	}()
+	until(t, "facts", 30*time.Second, func() bool { return r.at("facts") })
+	r.chatsRefused("facts, run by the scheduler")
+	r.release("facts")
+	r.drain() // the brief
+	r.drain() // the weekly report
+	if got := <-answered; !strings.HasPrefix(got, "200 ") || !strings.Contains(got, `"status":"final"`) {
+		t.Errorf("the run: %s", got)
 	}
 }
 
