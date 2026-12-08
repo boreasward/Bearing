@@ -89,6 +89,7 @@ func New(d Deps) *gin.Engine {
 	engine.POST("/api/chats/:chat_id/messages", h.PostMessage)
 	engine.POST("/api/chats/:chat_id/cancel", h.CancelTurn)
 	engine.PUT("/api/settings", h.PutSettings)
+	engine.POST("/internal/brief/run", h.BriefRun)
 	engine.NoRoute(func(c *gin.Context) { c.JSON(http.StatusNotFound, gin.H{"detail": "Not Found"}) })
 	return engine
 }

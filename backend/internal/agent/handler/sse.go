@@ -56,14 +56,6 @@ func (q *queue) take() ([]runtime.Event, bool) {
 	return events, q.closed
 }
 
-// busyCode names who holds the runtime lock.
-func busyCode(holder string) string {
-	if holder == "brief" {
-		return "brief_running"
-	}
-	return "chat_running"
-}
-
 // streamTurn runs one turn and sends its events as server-sent events. When the client goes away the turn is
 // cancelled; the handler still waits for it to be recorded.
 func streamTurn(c *gin.Context, d service.TurnDeps, chatID, text string) {
@@ -80,7 +72,7 @@ func streamTurn(c *gin.Context, d service.TurnDeps, chatID, text string) {
 		var busy *runtime.Busy
 		if errors.As(err, &busy) { // taken between the preflight and the turn
 			holder, _ := runtime.Holder(d.Base)
-			reason = busyCode(holder)
+			reason = service.BusyCode(holder)
 		}
 		events.put(runtime.Event{Kind: "error", Text: reason})
 	}()

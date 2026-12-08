@@ -1,4 +1,5 @@
-// Command agent runs the agent service; `agent mcp` is its tool surface over stdio.
+// Command agent runs the agent service; `agent mcp` is its tool surface over stdio and `agent brief run` runs the brief
+// session of one trading day.
 package main
 
 import (
@@ -39,6 +40,12 @@ func main() {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
+	}
+	if len(os.Args) > 1 && os.Args[1] == "brief" {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		code := runBriefCommand(ctx, os.Args[2:], os.Stdout, os.Stderr)
+		stop()
+		os.Exit(code)
 	}
 	cfg, err := config.Load("")
 	if err == nil {

@@ -25,19 +25,29 @@ import (
 // StartChat opens a chat on the stored runtime settings (runtime/chat.start_chat); no_runtime_selected unless all
 // three are set.
 func StartChat(tx *gorm.DB) (*model.Chat, error) {
-	stored, err := repository.Settings(tx)
+	spec, err := selectedRuntime(tx)
 	if err != nil {
 		return nil, err
-	}
-	if stored["runtime"] == "" || stored["provider"] == "" || stored["model"] == "" {
-		return nil, pyapi.New("no_runtime_selected")
 	}
 	id := make([]byte, 16)
 	if _, err := rand.Read(id); err != nil {
 		return nil, err
 	}
 	id[6], id[8] = id[6]&0x0f|0x40, id[8]&0x3f|0x80 // uuid4().hex
-	return repository.InsertChat(tx, hex.EncodeToString(id), stored["runtime"], stored["provider"], stored["model"])
+	return repository.InsertChat(tx, hex.EncodeToString(id), spec.Runtime, spec.Provider, spec.Model)
+}
+
+// selectedRuntime is the runtime of the settings page; refused until all three of its values are chosen.
+func selectedRuntime(tx *gorm.DB) (runtime.Spec, error) {
+	stored, err := repository.Settings(tx)
+	if err != nil {
+		return runtime.Spec{}, err
+	}
+	spec := runtime.Spec{Runtime: stored["runtime"], Provider: stored["provider"], Model: stored["model"]}
+	if spec.Runtime == "" || spec.Provider == "" || spec.Model == "" {
+		return runtime.Spec{}, pyapi.New("no_runtime_selected")
+	}
+	return spec, nil
 }
 
 // TurnDeps is what one turn is run with.

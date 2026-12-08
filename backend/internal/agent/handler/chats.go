@@ -179,7 +179,7 @@ func (h *Handler) PostMessage(c *gin.Context) {
 		return
 	}
 	if holder, held := runtime.Holder(base); held {
-		pyapi.Fail(c, &pyapi.Error{Status: http.StatusConflict, Code: busyCode(holder)})
+		pyapi.Fail(c, &pyapi.Error{Status: http.StatusConflict, Code: service.BusyCode(holder)})
 		return
 	}
 	run, err := h.Runtimes(runtime.Spec{Runtime: chat.Runtime, Provider: chat.Provider, Model: chat.Model})

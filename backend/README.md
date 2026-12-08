@@ -315,6 +315,19 @@ flowchart LR
 
 与 Python 的差别：返回给模型的 `data` 键按字典序（Python 按构造顺序），值相同；数据库连不上时 `agent mcp` 启动即退出（Python 能启动、每次调用报 `unavailable`）；概念卡的完整校验仍由 Python 的 `knowledge check` 做，Go 只要求展示用到的字段。
 
+### 简报会话（`POST /internal/brief/run`，`agent brief run`）
+
+```
+POST /internal/brief/run {"session": "2026-11-04"}
+agent brief run --session 2026-11-04
+```
+
+移植自 `daily/session.py`：按 research 的 `get_agenda` 逐次起新会话（编号 `brief-{session}-{n}`，工作目录 `<运行时目录>/briefs/{session}/attempt-{n}`），直到议程完成或总预算（`v3.brief_budget_minutes`）用完；重试之间退避 0.5 秒起翻倍、封顶 30 秒；运行时起不来立即停。整个会话持 `brief` 锁。返回 `{attempts, complete, usage, elapsed_seconds, error, agenda}`。
+
+- 接口同步返回；调用方断开即取消会话。锁被占 409 `{"error":"chat_running"}` / `{"error":"brief_running"}`，设置页没选运行时 400 `{"error":"no_runtime_selected"}`。
+- 命令行在自己的进程里跑（只要求 `research`、`portfolio` 在运行），打印一行 JSON；议程完成退出 0、未完成 1、参数错 2。
+- 草稿、定稿、推送仍由 Python 每日任务做，本期没有调用方。
+
 ## Yahoo 取数与 `ia yahoo-compare`
 
 `internal/marketdata/datasource/yahoo` 提供 `DailyBars`、`NextEarnings`、`News`，区间、时区、舍入与过滤规则和 Python 适配器一致；失败可用 `errors.Is` 判为 `ErrEmpty`、`ErrRateLimited`、`ErrNetwork`（超时另是 `ErrTimeout`）。采集经 `internal/marketdata/collect` 调用它。
