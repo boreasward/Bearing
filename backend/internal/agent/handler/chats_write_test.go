@@ -610,3 +610,30 @@ func TestScriptedFakeFromTheEnvironment(t *testing.T) {
 		t.Fatalf("%v", got)
 	}
 }
+
+// post_message loads the configuration outside any handler of its own, so what load_config refuses is answered by
+// app.py: the whole message, no detail, and nothing is written.
+func TestPostMessageAnswersARefusedConfigurationWhole(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "c.json")
+	for content, message := range map[string]string{
+		"{oops": "Expecting property name enclosed in double quotes: line 1 column 2 (char 1)",
+		"":      "Expecting value: line 1 column 1 (char 0)",
+		"{} x":  "Extra data: line 1 column 4 (char 3)",
+		`{"a":`: "Expecting value: line 1 column 6 (char 5)",
+	} {
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		h := newHarness(t, func(d *agent.Deps) {
+			d.Assistant = func() (config.Assistant, error) { return config.LoadAssistant(path) }
+		})
+		got := h.say("hi")
+		want := "{\n  \"error\": \"" + message + "\"\n}"
+		if got.Code != http.StatusBadRequest || got.Body.String() != want {
+			t.Errorf("%q: %d %s", content, got.Code, got.Body.String())
+		}
+		if rows := h.added(); len(rows) != 0 {
+			t.Errorf("%q wrote %d rows", content, len(rows))
+		}
+	}
+}

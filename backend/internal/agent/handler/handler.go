@@ -42,7 +42,8 @@ func (h *Handler) config() (config.Assistant, error) {
 	cfg, err := h.Assistant()
 	var fault *config.Fault
 	if err != nil && !errors.As(err, &fault) {
-		return cfg, pyapi.New(err.Error())
+		// load_config refuses outside any handler of the route, so app.py answers: the whole message, no detail
+		return cfg, pyapi.Sentence(err.Error())
 	}
 	return cfg, err
 }
