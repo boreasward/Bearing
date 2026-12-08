@@ -14,3 +14,9 @@ func Settings(tx *gorm.DB) (map[string]string, error) {
 	}
 	return stored, nil
 }
+
+// SetSetting stores one key.
+func SetSetting(tx *gorm.DB, key, value string) error {
+	return tx.Exec("INSERT INTO v3_settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE "+
+		"SET value = EXCLUDED.value, updated_at = clock_timestamp()", key, value).Error
+}

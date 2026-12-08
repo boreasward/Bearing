@@ -266,6 +266,14 @@ INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://... go run ./cmd/agent
 | `GET /api/briefs`、`/api/briefs/latest`、`/api/briefs/{session}` | 简报列表与单份简报；正文按固定标题分节 |
 | `GET /api/chats`、`/api/chats/{id}`、`/api/chats/{id}/calls` | 对话列表、详情、某次工具调用的参数与结果 |
 | `GET /api/settings`、`/api/settings/options` | 当前运行时设置与可选项 |
+| `POST /api/chats` | 按当前设置开一个对话；三项设置不全时 `no_runtime_selected` |
+| `POST /api/chats/{id}/messages` | 发一条消息，回答以 SSE 返回；前置检查依次是 `no_chat`、`chat_read_only`、`no_run`、`text` 非空、锁（`brief_running` / `chat_running`） |
+| `POST /api/chats/{id}/cancel` | 停掉该对话正在跑的一轮 |
+| `PUT /api/settings` | 校验后保存三项设置，并把其他运行时的对话置为只读 |
+
+一轮对话全程持有 `pi.lock`：先存提问，边跑边推事件，最后按结束方式（`ok` / `error` / `timeout` / `cancelled`）存回答。点停止、客户端断开、服务收到 SIGINT / SIGTERM 都按取消处理，回答照样入库，Pi 进程组被杀掉。
+
+与 Python 的差别：消息序号与 `.pi/mcp.json` 在拿到锁之后才读写（Python 在之前），同一对话几乎同时发两次时不会互相覆盖。
 
 ### 运行时（`internal/agent/runtime`）
 

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -84,7 +85,7 @@ func (p *pi) Run(ctx context.Context, in RunInput, out chan<- Event) error {
 
 	process, err := start(binary, args, in.Workdir, buildEnv(in.EnvExtra))
 	if err != nil {
-		return fmt.Errorf("pi: %w", err)
+		return errors.New(osError(err, binary)) // as Python words it in the error frame
 	}
 	defer process.reap() // on every path: neither Pi nor anything it started outlives the turn
 

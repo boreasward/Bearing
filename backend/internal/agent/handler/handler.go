@@ -3,6 +3,7 @@ package handler
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"time"
@@ -10,9 +11,14 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
+	"github.com/boreasward/Bearing/backend/internal/agent/runtime"
+	"github.com/boreasward/Bearing/backend/internal/agent/service"
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
 	"github.com/boreasward/Bearing/backend/internal/platform/pyapi"
 )
+
+// RuntimeFactory is the implementation behind a chat's runtime settings.
+type RuntimeFactory func(spec runtime.Spec) (runtime.Runtime, error)
 
 // Handler holds what the routes share.
 type Handler struct {
@@ -20,6 +26,25 @@ type Handler struct {
 	Now       func() time.Time
 	Assistant func() (config.Assistant, error)
 	PiDir     string
+	Runtimes  RuntimeFactory
+	Turns     *service.Turns
+	MCP       runtime.MCPInput // the connection settings the tool surface of a turn is started with
+	Playbook  string
+}
+
+// write runs fn in one transaction.
+func (h *Handler) write(c *gin.Context, fn func(tx *gorm.DB) error) error {
+	return h.DB.WithContext(c.Request.Context()).Transaction(fn)
+}
+
+// config reads the assistant configuration; a value load_config would refuse is a 400.
+func (h *Handler) config() (config.Assistant, error) {
+	cfg, err := h.Assistant()
+	var fault *config.Fault
+	if err != nil && !errors.As(err, &fault) {
+		return cfg, pyapi.New(err.Error())
+	}
+	return cfg, err
 }
 
 // read runs fn in one read-only transaction (core_tx.read_only_tx).

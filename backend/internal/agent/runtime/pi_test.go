@@ -250,8 +250,9 @@ func TestPiTimeoutAndCancel(t *testing.T) {
 }
 
 func TestPiThatCannotStart(t *testing.T) {
-	events, err := collect(t, context.Background(), NewPi(filepath.Join(t.TempDir(), "absent")), input(t), nil)
-	if err == nil || len(events) != 0 {
+	absent := filepath.Join(t.TempDir(), "absent")
+	events, err := collect(t, context.Background(), NewPi(absent), input(t), nil)
+	if err == nil || err.Error() != "[Errno 2] No such file or directory: '"+absent+"'" || len(events) != 0 {
 		t.Fatalf("events %v, err %v", events, err)
 	}
 }

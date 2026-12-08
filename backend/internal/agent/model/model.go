@@ -79,3 +79,17 @@ type Run struct {
 	Status  string
 	Market  json.RawMessage
 }
+
+// NewMessage is a message to store.
+type NewMessage struct {
+	ChatID       string
+	Seq          int64
+	Role         string // user | assistant
+	Content      string
+	Session      basis.Date
+	AgentSession *string
+	Status       string // ok | error | cancelled | timeout
+	Error        *string
+	Usage        map[string]int
+	ToolRefs     []string
+}

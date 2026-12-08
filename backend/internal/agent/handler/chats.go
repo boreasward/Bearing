@@ -1,16 +1,23 @@
 package handler
 
 import (
+	"bytes"
+	"io"
 	"math"
+	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
 	"github.com/boreasward/Bearing/backend/internal/agent/model"
 	"github.com/boreasward/Bearing/backend/internal/agent/repository"
+	"github.com/boreasward/Bearing/backend/internal/agent/runtime"
+	"github.com/boreasward/Bearing/backend/internal/agent/service"
+	"github.com/boreasward/Bearing/backend/internal/domain/identity"
 	"github.com/boreasward/Bearing/backend/internal/platform/pyapi"
 )
 
@@ -96,4 +103,96 @@ func (h *Handler) ToolCall(c *gin.Context) {
 		return nil
 	})
 	answer(c, out, err)
+}
+
+// CreateChat is POST /api/chats; the body is optional and ignored.
+func (h *Handler) CreateChat(c *gin.Context) {
+	data, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		answer(c, nil, err)
+		return
+	}
+	if sent := bytes.TrimSpace(data); len(sent) > 0 && string(sent) != "null" {
+		c.Request.Body = io.NopCloser(bytes.NewReader(data))
+		if _, refused := pyapi.DecodeObjectBody(c.Request); refused != nil {
+			pyapi.Fail(c, refused)
+			return
+		}
+	}
+	var out struct {
+		ChatID   string `json:"chat_id"`
+		ReadOnly bool   `json:"read_only"`
+	}
+	err = h.write(c, func(tx *gorm.DB) error {
+		chat, err := service.StartChat(tx)
+		if err != nil {
+			return err
+		}
+		out.ChatID, out.ReadOnly = chat.ChatID, chat.ReadOnly
+		return nil
+	})
+	answer(c, out, err)
+}
+
+// PostMessage is POST /api/chats/{chat_id}/messages: the refusals first, then the turn as server-sent events.
+func (h *Handler) PostMessage(c *gin.Context) {
+	chatID := c.Param("chat_id")
+	body, refused := pyapi.DecodeObjectBody(c.Request)
+	if refused != nil {
+		pyapi.Fail(c, refused)
+		return
+	}
+	cfg, err := h.config()
+	if err != nil {
+		answer(c, nil, err)
+		return
+	}
+	var chat *model.Chat
+	err = h.read(c, func(tx *gorm.DB) (err error) {
+		if chat, err = repository.Chat(tx, chatID); err != nil {
+			return err
+		}
+		switch {
+		case chat == nil:
+			return pyapi.New("no_chat")
+		case chat.ReadOnly: // an old chat of another runtime can be read, not continued
+			return &pyapi.Error{Status: http.StatusConflict, Code: "chat_read_only"}
+		}
+		latest, err := repository.LatestOKRun(tx)
+		if err == nil && latest == nil {
+			err = pyapi.New("no_run")
+		}
+		return err
+	})
+	if err != nil {
+		answer(c, nil, err)
+		return
+	}
+	text, isText := body.Decoded("text").(string)
+	if !isText || identity.Strip(text) == "" {
+		pyapi.Fail(c, pyapi.BadArgument("text 必须是非空字符串"))
+		return
+	}
+	base, err := runtime.RuntimeBase(cfg)
+	if err != nil {
+		answer(c, nil, err)
+		return
+	}
+	if holder, held := runtime.Holder(base); held {
+		pyapi.Fail(c, &pyapi.Error{Status: http.StatusConflict, Code: busyCode(holder)})
+		return
+	}
+	run, err := h.Runtimes(runtime.Spec{Runtime: chat.Runtime, Provider: chat.Provider, Model: chat.Model})
+	if err != nil {
+		answer(c, nil, err)
+		return
+	}
+	streamTurn(c, service.TurnDeps{DB: h.DB, Base: base, Timeout: time.Duration(cfg.V3.ChatTurnSeconds) * time.Second,
+		Runtime: run, MCP: h.MCP, Playbook: h.Playbook, Turns: h.Turns}, chatID, text)
+}
+
+// CancelTurn is POST /api/chats/{chat_id}/cancel.
+func (h *Handler) CancelTurn(c *gin.Context) {
+	h.Turns.Cancel(c.Param("chat_id"))
+	pyapi.OK(c, gin.H{"cancelled": true})
 }

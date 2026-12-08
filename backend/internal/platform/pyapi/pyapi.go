@@ -202,6 +202,36 @@ func MissingField(where, name string) FieldError {
 	return FieldError{Type: "missing", Loc: []any{where, name}, Msg: "Field required", Input: nil}
 }
 
+// Str is str() of a decoded JSON value.
+func Str(value any) string {
+	if text, ok := value.(string); ok {
+		return text
+	}
+	return pyRepr(value)
+}
+
+// Truthy is bool() of a decoded JSON value: null, false, zero and everything empty are false.
+func Truthy(value any) bool {
+	switch v := value.(type) {
+	case nil:
+		return false
+	case bool:
+		return v
+	case string:
+		return v != ""
+	case json.Number:
+		number, err := strconv.ParseFloat(v.String(), 64)
+		return err != nil || number != 0
+	case []any:
+		return len(v) > 0
+	case map[string]any:
+		return len(v) > 0
+	case Object:
+		return len(v.Keys) > 0
+	}
+	return true
+}
+
 // pyRepr renders a decoded JSON value (or string, bytes, nil) as Python's repr would.
 func pyRepr(value any) string {
 	switch v := value.(type) {

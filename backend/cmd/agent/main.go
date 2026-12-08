@@ -17,6 +17,7 @@ import (
 
 	"github.com/boreasward/Bearing/backend/internal/agent"
 	"github.com/boreasward/Bearing/backend/internal/agent/runtime"
+	"github.com/boreasward/Bearing/backend/internal/agent/service"
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
 	"github.com/boreasward/Bearing/backend/internal/platform/db"
 	"github.com/boreasward/Bearing/backend/internal/platform/httpserver"
@@ -59,13 +60,29 @@ func run(ctx context.Context, cfg config.Config) error {
 	if err != nil {
 		return fmt.Errorf("open the database: %w", err)
 	}
+	root, err := config.RepoRoot()
+	if err != nil {
+		return fmt.Errorf("the agent service needs agent/playbook.md of the repository: %w", err)
+	}
+	turns := service.NewTurns()
 	engine := agent.New(agent.Deps{
 		DB:        conn,
 		Now:       time.Now,
 		Assistant: func() (config.Assistant, error) { return config.LoadAssistant(cfg.AssistantConfigPath) },
 		PiDir:     runtime.DefaultPiDir(),
+		Turns:     turns,
+		MCP: runtime.MCPInput{DatabaseURL: cfg.DatabaseURL, ConfigPath: cfg.AssistantConfigPath,
+			PortfolioAddr: cfg.PortfolioAddr, ResearchAddr: cfg.ResearchAddr, MarketdataAddr: cfg.MarketdataAddr},
+		Playbook: filepath.Join(root, "agent", "playbook.md"),
 	})
 	srv := &http.Server{Addr: cfg.AgentAddr, Handler: engine, ReadHeaderTimeout: 10 * time.Second}
 	fmt.Fprintf(os.Stderr, "agent listening on http://%s\n", cfg.AgentAddr)
-	return httpserver.Run(ctx, srv, httpserver.Grace)
+	// on SIGINT or SIGTERM the running turns are cancelled (their streams end, their rows are written) and no Pi
+	// process is left behind
+	defer context.AfterFunc(ctx, turns.Shutdown)()
+	err = httpserver.Run(ctx, srv, httpserver.Grace)
+	turns.Shutdown()
+	turns.Wait(500 * time.Millisecond)
+	runtime.KillAll()
+	return err
 }
