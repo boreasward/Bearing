@@ -115,9 +115,9 @@ func Int(raw json.RawMessage) (*big.Int, bool) {
 // DecodeObjectBody reads the request body as FastAPI does for `body: dict = Body(...)`: no bytes at all or JSON null is
 // a missing body, JSON that is not an object is rejected with dict_type, bad JSON with json_invalid in Python's words
 // and at Python's character position. A UTF-8 byte order mark is dropped; bytes that are not UTF-8 cannot be parsed
-// (UTF-16 and UTF-32, which Python also reads, are not recognised). A body that is not declared as JSON is not read as JSON at all: it
-// is bytes, hence not a dictionary. That is also what stops a page on another origin from writing, because the content
-// types a browser sends without a preflight are all refused here.
+// (UTF-16 and UTF-32, which Python also reads, are not recognised). A body that is not declared as JSON is not read as
+// JSON at all: it is bytes, hence not a dictionary. That is also what stops a page on another origin from writing,
+// because the content types a browser sends without a preflight are all refused here.
 func DecodeObjectBody(r *http.Request) (Object, *Error) {
 	data, err := io.ReadAll(r.Body)
 	if err != nil {
