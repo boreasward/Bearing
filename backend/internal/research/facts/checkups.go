@@ -246,11 +246,7 @@ func quarters(conn *gorm.DB, ticker string, cutoff time.Time) ([]indicators.Quar
 	if err != nil {
 		return nil, err
 	}
-	observations, err := observationsOf(payloads)
-	if err != nil {
-		return nil, err
-	}
-	return indicators.FinancialSeries(observations, financialQuarters), nil
+	return indicators.FinancialSeries(observationsOf(payloads), financialQuarters), nil
 }
 
 func peBackground(series []indicators.Quarter, bars []indicators.Bar) PEBackground {

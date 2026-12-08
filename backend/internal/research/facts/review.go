@@ -55,7 +55,7 @@ func ReviewPlans(conn *gorm.DB, asOf AsOf) (Review, error) {
 		return out, err
 	}
 	for _, plan := range plans {
-		one := reviewer{asOf: asOf, plan: plan}
+		one := reviewer{asOf: asOf, plan: plan, unchecked: slices.Clone(out.Unchecked)}
 		err := guarded(conn, func(tx *gorm.DB) error {
 			one.conn = tx
 			return one.run()
@@ -68,9 +68,7 @@ func ReviewPlans(conn *gorm.DB, asOf AsOf) (Review, error) {
 			continue
 		}
 		out.Changes = append(out.Changes, one.changes...)
-		if one.unchecked && !slices.Contains(out.Unchecked, plan.Ticker) {
-			out.Unchecked = append(out.Unchecked, plan.Ticker)
-		}
+		out.Unchecked = one.unchecked
 	}
 	return out, nil
 }
@@ -82,7 +80,7 @@ type reviewer struct {
 	plan      model.Plan
 	params    signals.Params
 	changes   []model.PlanEvent
-	unchecked bool
+	unchecked []string // the pass's list so far; the plan's own entries are kept only when it succeeds
 }
 
 func (r *reviewer) emit(day time.Time, event, reason string, before, after map[string]any) error {
@@ -267,7 +265,7 @@ func (r *reviewer) run() error {
 		}
 		if bar == nil {
 			if day.Equal(r.asOf.Session) {
-				r.unchecked = true
+				r.unchecked = append(r.unchecked, r.plan.Ticker)
 			}
 			continue
 		}
@@ -324,7 +322,10 @@ func (r *reviewer) holdingDay(in planrules.HoldingInput, bars []indicators.Bar) 
 	in.Plan, in.ATR = execPlan(r.plan), indicators.ATR14(history)
 	result := planrules.HoldingCheck(in)
 	if result.TrancheUnknown {
-		r.unchecked = true // the ledger does not add up: the tranche is left empty and the result says so
+		// the ledger does not add up: the tranche is left empty and the result says so, once
+		if !slices.Contains(r.unchecked, r.plan.Ticker) {
+			r.unchecked = append(r.unchecked, r.plan.Ticker)
+		}
 	}
 	fields := map[string]any{"reviewed_through": day, "stop": result.Stop, "stage": result.Stage,
 		"tranche_shares": result.TrancheShares, "sell_instruction": result.SellInstruction,

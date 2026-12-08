@@ -440,8 +440,14 @@ func pendingPlans(conn *gorm.DB, asOf AsOf, active []model.Plan) ([]brief.Pendin
 		}
 		var kinds []string
 		if len(plan.SignalKinds) > 0 {
-			if err := json.Unmarshal(plan.SignalKinds, &kinds); err != nil {
+			var listed []any
+			if err := json.Unmarshal(plan.SignalKinds, &listed); err != nil {
 				return nil, fmt.Errorf("plan %d signal_kinds: %w", plan.ID, err)
+			}
+			for _, item := range listed { // anything but a name of a kind is left out
+				if kind, ok := item.(string); ok {
+					kinds = append(kinds, kind)
+				}
 			}
 		}
 		short, err := shortAmount(plan.Sizing)

@@ -19,7 +19,7 @@ import sys
 import tempfile
 from collections.abc import Callable
 from contextlib import contextmanager
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal as D
 from pathlib import Path
 from types import SimpleNamespace
@@ -250,6 +250,19 @@ def review_scenarios() -> dict[str, dict]:
     cases = {}
     tests = {name: fn for name, fn in inspect.getmembers(test_v3_review, inspect.isfunction)
              if name.startswith('test_') and list(inspect.signature(fn).parameters) == ['v3_tx']}
+
+    def test_unchecked_keeps_one_entry_per_reason(conn):
+        """One holding listed twice: its tranche could not be sized on the target day, and today has no bar."""
+        world = test_v3_review
+        data_repo.store_bars(conn, 'AAA', world.T1_DAY_BARS, now=world.NOW)
+        plan_repo.insert_plan(conn, world.plan_row('AAA', status='open', start_session=world.D0,
+                                                   reviewed_through=world.D0))
+        world.trade(conn, 'a-early-sell', 'sell', 5, datetime(2026, 10, 29, 15, tzinfo=UTC))
+        world.buy(conn, 'AAA', 'a-buy', quantity=30)
+        conn.commit()
+        assert world.review(conn)['unchecked'] == ['AAA', 'AAA']
+
+    tests[test_unchecked_keeps_one_entry_per_reason.__name__] = test_unchecked_keeps_one_entry_per_reason
     real = facts_review.review_plans
     for name, test in sorted(tests.items()):
         calls: list[tuple[dict, dict]] = []
