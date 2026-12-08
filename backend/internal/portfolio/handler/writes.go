@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
+	"github.com/boreasward/Bearing/backend/internal/domain/pyjson"
 	"github.com/boreasward/Bearing/backend/internal/platform/pyapi"
 	"github.com/boreasward/Bearing/backend/internal/portfolio/service"
 )
@@ -29,7 +30,20 @@ func (h *Handler) forward(c *gin.Context, fn writeFunc, body pyapi.Object, param
 		return
 	}
 	out, err := fn(h.DB.WithContext(c.Request.Context()), env, body)
+	if quoted, ok := out.(service.Preview); ok && err == nil {
+		err = writable(quoted)
+	}
 	answer(c, out, err)
+}
+
+// writable fails a preview that quotes a lone surrogate, as app.py does when it encodes the answer; the position it
+// names is counted in the indented body.
+func writable(p service.Preview) error {
+	quoted, err := pyjson.Dumps(p.Preview)
+	if err != nil {
+		return err
+	}
+	return pyapi.Encodable("{\n  \"write\": false,\n  \"preview\": " + quoted + "\n}")
 }
 
 // ledgerWrite serves a POST whose body is the function's arguments.

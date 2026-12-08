@@ -413,6 +413,14 @@ func TestPageWritesRefuseLoneSurrogates(t *testing.T) {
 		http.StatusBadRequest, message, "")
 	a.refused("/api/trades", `{"ticker":"AAPL","side":"buy","quantity":1,"price":100,"executed_at":"2026-11-04T15:00:00+00:00",`+
 		`"request_id":"x\ud800","confirmed":true}`, http.StatusBadRequest, message, "")
+	// a preview that quotes one cannot be written either; the position is in the indented answer
+	for path, tc := range map[string]struct{ body, at string }{
+		"/api/voids":          {`{"kind":"trade","target_id":1,"reason":"x\ud800","request_id":"p","confirmed":false}`, "48"},
+		"/api/plans/1/cancel": {`{"reason":"x\ud800","request_id":"p","confirmed":false}`, "46"},
+	} {
+		a.refused(path, tc.body, http.StatusBadRequest,
+			"'utf-8' codec can't encode character '\\ud800' in position "+tc.at+": surrogates not allowed", "")
+	}
 	if a.dump() != before {
 		t.Error("rows were written")
 	}
