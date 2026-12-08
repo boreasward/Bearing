@@ -1,0 +1,19 @@
+# Go 版 systemd 用户单元模板（deploy/render.sh 生成）。持仓与账户接口。
+[Unit]
+Description=Investment assistant (Go) portfolio
+After=network-online.target
+
+[Service]
+WorkingDirectory=__REPO__
+ExecStart="__REPO__/backend/bin/portfolio"
+Restart=always
+RestartSec=5
+Environment="INVESTMENT_ASSISTANT_RUNTIME_BASE=__HOME__/.local/share/investment-assistant"
+Environment=IA_MARKETDATA_ADDR=127.0.0.1:8791
+Environment=IA_RESEARCH_ADDR=127.0.0.1:8792
+Environment=IA_PORTFOLIO_ADDR=127.0.0.1:8793
+Environment=IA_AGENT_ADDR=127.0.0.1:8794
+Environment=IA_SCHEDULER_ADDR=127.0.0.1:8795
+
+[Install]
+WantedBy=default.target

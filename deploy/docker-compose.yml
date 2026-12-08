@@ -1,22 +1,63 @@
+# Go 版：一个镜像、六个常驻服务和一个按需的每日任务。network_mode: host 下领域服务仍只监听 127.0.0.1。
+# 变量与密钥放在 env 文件里（默认 /root/investment-assistant.env，可用 IA_ENV_FILE 改），同时挂成 /app/.env。
+x-service: &service
+  image: investment-assistant-go:local
+  build:
+    context: ${IA_BUILD_CONTEXT:-..}
+    network: host
+    args:
+      http_proxy: ${IA_BUILD_PROXY:-}
+      https_proxy: ${IA_BUILD_PROXY:-}
+  user: "1000:1001"
+  network_mode: host
+  restart: unless-stopped
+  env_file:
+    - ${IA_ENV_FILE:-/root/investment-assistant.env}
+  volumes: &volumes
+    - /var/lib/investment-assistant:/var/lib/investment-assistant
+    - /var/lib/investment-assistant/app-local:/app/.local
+    - ${IA_ENV_FILE:-/root/investment-assistant.env}:/app/.env:ro
+  environment: &addresses
+    IA_MARKETDATA_ADDR: "127.0.0.1:8791"
+    IA_RESEARCH_ADDR: "127.0.0.1:8792"
+    IA_PORTFOLIO_ADDR: "127.0.0.1:8793"
+    IA_AGENT_ADDR: "127.0.0.1:8794"
+    IA_SCHEDULER_ADDR: "127.0.0.1:8795"
+
 services:
-  investment-assistant:
-    build:
-      context: ./src
-      network: host
-      args:
-        http_proxy: http://127.0.0.1:7890
-        https_proxy: http://127.0.0.1:7890
-    image: investment-assistant:local
-    container_name: investment-assistant
-    user: "1000:1001"
-    network_mode: host
-    env_file:
-      - /root/investment-assistant.env
+  gateway:
+    <<: *service
+    command: ["/app/backend/bin/gateway"]
+    environment:
+      <<: *addresses
+      IA_SERVER_PORT: "8787"
+      IA_STATIC_DIR: /app/frontend/dist
+  marketdata:
+    <<: *service
+    command: ["/app/backend/bin/marketdata"]
+  research:
+    <<: *service
+    command: ["/app/backend/bin/research"]
+  portfolio:
+    <<: *service
+    command: ["/app/backend/bin/portfolio"]
+  agent:
+    <<: *service
+    command: ["/app/backend/bin/agent"]
+    stop_grace_period: 150s
     volumes:
       - /var/lib/investment-assistant:/var/lib/investment-assistant
       - /var/lib/investment-assistant/app-local:/app/.local
+      - ${IA_ENV_FILE:-/root/investment-assistant.env}:/app/.env:ro
       - /opt/investment-assistant/bin/pi:/usr/local/bin/pi:ro
       - /home/ubuntu/.local/share/pi-node/current:/opt/pi-node:ro
       - /home/ubuntu/.pi/agent:/home/ubuntu/.pi/agent
-      - /root/investment-assistant.env:/app/.env:ro
-    restart: unless-stopped
+  scheduler:
+    <<: *service
+    command: ["/app/backend/bin/scheduler"]
+  # 不常驻：宿主的定时器执行 docker compose run --rm daily（见 deploy/README.md）
+  daily:
+    <<: *service
+    profiles: [daily]
+    restart: "no"
+    command: ["/app/backend/bin/ia", "daily", "run"]

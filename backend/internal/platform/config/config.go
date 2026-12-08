@@ -18,7 +18,7 @@ type Config struct {
 	TestDatabaseURL string // INVESTMENT_ASSISTANT_TEST_DATABASE_URL
 	MigrationsDir   string // IA_MIGRATIONS_DIR, default <repo>/migrations
 	StaticDir       string // IA_STATIC_DIR, default <repo>/frontend/dist
-	PythonUpstream  string // IA_PYTHON_UPSTREAM
+	PythonUpstream  string // IA_PYTHON_UPSTREAM; empty: no Python behind the gateway
 	MarketdataAddr  string // IA_MARKETDATA_ADDR
 	PortfolioAddr   string // IA_PORTFOLIO_ADDR
 	ResearchAddr    string // IA_RESEARCH_ADDR
@@ -44,7 +44,6 @@ const (
 	defaultHost           = "127.0.0.1"
 	defaultPort           = 8790
 	defaultUser           = "jianjustin"
-	defaultPythonUpstream = "http://127.0.0.1:8787"
 	defaultMarketdataAddr = "127.0.0.1:8791"
 	defaultPortfolioAddr  = "127.0.0.1:8793"
 	defaultResearchAddr   = "127.0.0.1:8792"
@@ -135,7 +134,7 @@ func Load(envFile string) (Config, error) {
 		TestDatabaseURL:     get("INVESTMENT_ASSISTANT_TEST_DATABASE_URL"),
 		MigrationsDir:       migrationsDir,
 		StaticDir:           staticDir,
-		PythonUpstream:      or(get("IA_PYTHON_UPSTREAM"), defaultPythonUpstream),
+		PythonUpstream:      get("IA_PYTHON_UPSTREAM"),
 		MarketdataAddr:      or(get("IA_MARKETDATA_ADDR"), defaultMarketdataAddr),
 		PortfolioAddr:       or(get("IA_PORTFOLIO_ADDR"), defaultPortfolioAddr),
 		ResearchAddr:        or(get("IA_RESEARCH_ADDR"), defaultResearchAddr),

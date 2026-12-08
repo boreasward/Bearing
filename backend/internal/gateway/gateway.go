@@ -17,11 +17,16 @@ import (
 // New builds the gateway. GET /healthz needs no authentication; everything else goes, in order, through Basic Auth,
 // the route table, the static files and the final 404.
 func New(cfg config.Config) (*gin.Engine, error) {
-	python, err := parseUpstream(cfg.PythonUpstream)
-	if err != nil {
-		return nil, fmt.Errorf("IA_PYTHON_UPSTREAM: %w", err)
+	// without a Python upstream nothing is forwarded for what no rule names, least of all to the gateway's own port
+	var python http.Handler = http.HandlerFunc(noUpstream)
+	if cfg.PythonUpstream != "" {
+		upstream, err := parseUpstream(cfg.PythonUpstream)
+		if err != nil {
+			return nil, fmt.Errorf("IA_PYTHON_UPSTREAM: %w", err)
+		}
+		python = httpserver.NewProxy(upstream)
 	}
-	proxies := map[Target]http.Handler{TargetPython: httpserver.NewProxy(python)}
+	proxies := map[Target]http.Handler{TargetPython: python}
 	for target, addr := range map[Target]struct{ name, value string }{
 		TargetPortfolio: {"IA_PORTFOLIO_ADDR", cfg.PortfolioAddr},
 		TargetResearch:  {"IA_RESEARCH_ADDR", cfg.ResearchAddr},
@@ -63,6 +68,13 @@ func New(cfg config.Config) (*gin.Engine, error) {
 }
 
 func notFound(c *gin.Context) { c.JSON(http.StatusNotFound, gin.H{"error": "not found"}) }
+
+// noUpstream is the same 404 as notFound, for a route that names Python when there is none.
+func noUpstream(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(http.StatusNotFound)
+	_, _ = w.Write([]byte(`{"error":"not found"}`))
+}
 
 func parseUpstream(raw string) (*url.URL, error) {
 	parsed, err := url.Parse(raw)

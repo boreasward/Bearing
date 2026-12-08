@@ -41,7 +41,7 @@ flowchart TB
 - `agent mcp` 发现 stdin 结束，或收到 SIGINT / SIGTERM / SIGHUP：不再接新请求，让在途的那次调用做完、写 `v3_tool_calls`（`call:N`）后退出，最长等 2 分钟。所以不会出现「业务写入了、审计行没有」。
 - Pi 与 `agent` 同一进程组（同 Python）。
 - macOS 与 Linux 用同一套做法：macOS 没有 `Pdeathsig`，管道写端随进程消失是两边都有的行为。
-- 进程管理器按组清理时要给工具进程留时间：`agent` 的 LaunchAgent 设 `AbandonProcessGroup`，systemd 单元设 `KillMode=mixed` 与足够长的 `TimeoutStopSec`。
+- 进程管理器按组清理时不能连工具进程一起杀（`agent` 停机只结束 Pi，不等工具进程）：`agent` 的 LaunchAgent 设 `AbandonProcessGroup`，systemd 单元设 `KillMode=process`。`KillMode=mixed` 不行：主进程一退出就会 SIGKILL 组里剩下的进程。容器做不到这一点，见 [deploy/README](../../deploy/README.md)。
 - Pi 的提问以 `--` 之后的参数传入，`-3% …`、`--help` 这样的开头按正文处理（`@` 开头仍被 Pi 当作文件引用，Python 版同样）。
 
 ## 变量
@@ -181,12 +181,11 @@ dropdb -h 127.0.0.1 -p 55433 -U test p4_smoke
 
 脚本迁移空库、灌 `contracts/mcp/seed.sql`，起 `portfolio`、`research`、`agent`、`gateway`（与工具面连同一个库），保存运行时后跑简报和一轮带工具调用的追问。通过的标准：简报议程完成；对话有 `done`、没有 `error`、至少一次工具调用。最后列出本次的工具调用记录。
 
-## 第 5 期切换要改的地方
+## 切换到 Go 版
 
-- **Pi 的 MCP 配置**：见上文「线上切换后 Pi 走哪条链路」。切换步骤见 [go-cutover](go-cutover.md)。
-- **定时任务**：`scheduler`（本期没建）在事实任务之后调 `POST /internal/brief/run`，草稿、定稿简报入库、推送与周报要一并移植（现在在 `daily/job.py`）。
-- **入口**：`gateway` 接管 8787，去掉到 Python 的兜底与 `IA_PYTHON_UPSTREAM`。
-- **部署模板**：LaunchAgent / systemd / 容器里为五个服务各一份；`INVESTMENT_ASSISTANT_RUNTIME_BASE` 写绝对路径；构建 `agent` 时**不要**带 `-tags fakescript`。
-- **表归属**：`OWNERSHIP.md` 里的临时例外（`research` 直写计划表、`portfolio` 直写信号结果）与跨领域直读要重议。
+步骤见 [go-cutover](go-cutover.md)，部署模板与渲染脚本见 [deploy/README](../../deploy/README.md)。和 `agent` 有关的两点：
+
+- Pi 的 MCP 配置由正在跑会话的那一版写，见上文「线上切换后 Pi 走哪条链路」。
+- 构建 `agent` 时**不要**带 `-tags fakescript`；`INVESTMENT_ASSISTANT_RUNTIME_BASE` 全部进程取同一个绝对路径。
 
 与 Python 的已知差别见 [backend/README](../../backend/README.md#agent默认-1270018794) 各小节。

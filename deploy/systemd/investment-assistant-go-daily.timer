@@ -1,0 +1,11 @@
+# 周二至周六北京时间 11:30。时区写在 OnCalendar 里：[Timer] 段没有时区键。
+[Unit]
+Description=Investment assistant (Go) daily run at 11:30 Asia/Shanghai
+
+[Timer]
+OnCalendar=Tue..Sat *-*-* 11:30:00 Asia/Shanghai
+Persistent=true
+Unit=investment-assistant-go-daily.service
+
+[Install]
+WantedBy=timers.target

@@ -1,20 +1,35 @@
-FROM python:3.11-slim-bookworm
-
-WORKDIR /app
-ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    PIP_DISABLE_PIP_VERSION_CHECK=1
-
-COPY requirements.txt .
+# Go 版镜像：前端生产构建、全部服务二进制（不带测试构建标记）、一个小运行层。Python 版镜像见 deploy/legacy-python/。
+FROM node:22-bookworm-slim AS frontend
+WORKDIR /src/frontend
 ARG http_proxy
 ARG https_proxy
-RUN pip install --no-cache-dir -r requirements.txt
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend ./
+RUN npm run build
 
-COPY investment_assistant ./investment_assistant
+FROM golang:1.23-bookworm AS backend
+WORKDIR /src/backend
+ARG http_proxy
+ARG https_proxy
+COPY backend/go.mod backend/go.sum ./
+RUN go mod download
+COPY backend ./
+RUN mkdir -p /out && CGO_ENABLED=0 go build -trimpath -o /out/ ./cmd/...
+
+# Pi 从宿主挂进来，它的 node 需要 glibc：运行层用 debian 而不是 alpine
+FROM debian:bookworm-slim
+ARG http_proxy
+ARG https_proxy
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates tzdata && rm -rf /var/lib/apt/lists/*
+# 服务以「有 migrations/ 和 backend/ 的目录」认定根目录，布局与仓库一致
+WORKDIR /app
+COPY --from=backend /out/ ./backend/bin/
+COPY --from=frontend /src/frontend/dist ./frontend/dist
 COPY migrations ./migrations
 COPY config ./config
-COPY web/dist ./web/dist
 COPY agent/playbook.md agent/instructions.md ./agent/
+COPY docs/knowledge ./docs/knowledge
 RUN chmod -R a+rX /app
 
-CMD ["python", "-m", "investment_assistant.api.server"]
+CMD ["/app/backend/bin/gateway"]

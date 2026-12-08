@@ -52,7 +52,7 @@ func TestLoadDefaults(t *testing.T) {
 	want := Config{
 		MigrationsDir:       filepath.Join(root, "migrations"),
 		StaticDir:           filepath.Join(root, "frontend", "dist"),
-		PythonUpstream:      "http://127.0.0.1:8787",
+		PythonUpstream:      "", // none: the gateway forwards nothing it has no route for
 		MarketdataAddr:      "127.0.0.1:8791",
 		PortfolioAddr:       "127.0.0.1:8793",
 		ResearchAddr:        "127.0.0.1:8792",

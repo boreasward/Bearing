@@ -1,0 +1,59 @@
+# 部署模板（Go 版）
+
+只是模板：本仓库里没有任何脚本会安装、加载或重启服务。切换步骤见 [docs/operations/go-cutover.md](../docs/operations/go-cutover.md)。
+
+| 位置 | 内容 |
+| --- | --- |
+| `launchd/` | macOS：六个常驻服务与每日任务各一个 LaunchAgent |
+| `systemd/` | Linux（不用容器）：六个常驻服务的用户单元，每日任务的 `.service` 与 `.timer` |
+| `../Dockerfile`、`docker-compose.yml` | 容器：一个镜像，六个常驻服务与按需的 `daily` |
+| `render.sh` | 把 `__REPO__`、`__HOME__` 换成实际路径 |
+| `pi-wrapper.sh` | 容器里调用宿主 Pi 的包装脚本，两版镜像都用 |
+| `legacy-python/` | Python 版的镜像、compose 与定时单元（第 6 期删除） |
+
+```mermaid
+flowchart LR
+  B[浏览器] --> G[gateway :8787]
+  G --> R[research :8792]
+  G --> P[portfolio :8793]
+  G --> A[agent :8794]
+  R --> M[marketdata :8791]
+  T[定时器] --> D[ia daily run]
+  D --> R
+  D --> P
+  D --> A
+  S[scheduler :8795] -.手动触发.-> D
+```
+
+## 渲染
+
+```bash
+(cd backend && go build -o bin/ ./cmd/...)
+(cd frontend && npm ci && npm run build)
+deploy/render.sh --repo "$PWD" --home "$HOME"        # 默认写到 .local/deploy/
+```
+
+`--out` 可改输出目录；任何 `Library/LaunchAgents` 都拒绝写入。
+
+## 各进程从哪里读配置
+
+- 模板里只有地址、端口、运行时目录和 `PATH`，没有任何密钥。数据库地址、账号、推送地址、SEC 标识等都在仓库根 `.env`（所以工作目录必须是仓库根）。
+- 代理变量写在 `.env` 里即可：`marketdata`（采集）、`agent`（带给 Pi）、推送与 `ia daily` 都会读。Go 程序不读 macOS 的系统代理设置，`.env` 和进程环境里都没有代理变量时就是直连。
+- `INVESTMENT_ASSISTANT_RUNTIME_BASE` 由模板给出，全部进程相同：锁、简报文件都在它下面。
+
+## systemd（用户单元）
+
+把渲染出的文件放进 `~/.config/systemd/user/`，`systemctl --user daemon-reload` 后启用六个 `.service` 与 `investment-assistant-go-daily.timer`；要在未登录时也运行，先 `loginctl enable-linger`。`agent` 用 `KillMode=process`，停下后 systemd 可能记一条「进程仍在运行」，那是在收尾的工具进程（最长 2 分钟）。
+
+## 容器
+
+```bash
+docker compose -f deploy/docker-compose.yml build          # 需要代理时设 IA_BUILD_PROXY
+docker compose -f deploy/docker-compose.yml up -d          # 六个常驻服务
+docker compose -f deploy/docker-compose.yml run --rm daily # 跑一次每日任务
+```
+
+- 变量文件默认 `/root/investment-assistant.env`（`IA_ENV_FILE` 可改），卷与 Python 版相同。
+- `network_mode: host`：只有 `gateway` 按配置对外监听，领域服务仍只听 `127.0.0.1`。
+- 定时：沿用 `legacy-python/investment-daily.timer` 的写法，让它触发 `ExecStart=/usr/bin/docker compose -f <路径>/docker-compose.yml run --rm daily`；时区要写在 `OnCalendar` 里（见 `systemd/investment-assistant-go-daily.timer`）。
+- **已知限制**：停或重启 `agent` 容器时，主进程一退出容器里的进程全部被结束。会话正在写数据时重启，可能留下「业务已写入、`v3_tool_calls` 没有对应记录」。重启前确认没有对话或每日任务在跑。

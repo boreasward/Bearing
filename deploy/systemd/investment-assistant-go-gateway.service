@@ -1,0 +1,21 @@
+# Go 版 systemd 用户单元模板（deploy/render.sh 生成）。对外入口（8787）：鉴权、托管 frontend/dist、按路由表转发；不设 Python 上游。
+[Unit]
+Description=Investment assistant (Go) gateway
+After=network-online.target
+
+[Service]
+WorkingDirectory=__REPO__
+ExecStart="__REPO__/backend/bin/gateway"
+Restart=always
+RestartSec=5
+Environment="INVESTMENT_ASSISTANT_RUNTIME_BASE=__HOME__/.local/share/investment-assistant"
+Environment=IA_MARKETDATA_ADDR=127.0.0.1:8791
+Environment=IA_RESEARCH_ADDR=127.0.0.1:8792
+Environment=IA_PORTFOLIO_ADDR=127.0.0.1:8793
+Environment=IA_AGENT_ADDR=127.0.0.1:8794
+Environment=IA_SCHEDULER_ADDR=127.0.0.1:8795
+Environment=IA_SERVER_PORT=8787
+Environment="IA_STATIC_DIR=__REPO__/frontend/dist"
+
+[Install]
+WantedBy=default.target

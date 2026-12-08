@@ -53,7 +53,7 @@ OWNERSHIP.md                  表归属登记
 | `HERMES_DASHBOARD_USER` | `jianjustin` | Basic Auth 用户名 |
 | `SERVER_PWD` / `HERMES_DASHBOARD_PASSWORD` | 无 | Basic Auth 密码，前者优先 |
 | `HERMES_DASHBOARD_ALLOW_PUBLIC` | 空 | `1` / `true` / `yes` 时允许绑定非回环地址（仍要求有密码） |
-| `IA_PYTHON_UPSTREAM` | `http://127.0.0.1:8787` | 尚未迁移的接口转给它 |
+| `IA_PYTHON_UPSTREAM` | 空（没有上游） | 设了才把路由表没点名的 `/api/` 请求转给它；空时这类请求回 404 `{"error":"not found"}` |
 | `IA_MARKETDATA_ADDR` | `127.0.0.1:8791` | `marketdata` 监听地址，只能是回环地址 |
 | `IA_PORTFOLIO_ADDR` | `127.0.0.1:8793` | `portfolio` 监听地址，只能是回环地址；`gateway` 据此把计划、账户、账本、复盘与写接口转给它 |
 | `IA_RESEARCH_ADDR` | `127.0.0.1:8792` | `research` 监听地址，只能是回环地址；`gateway` 据此把关注、信号统计、市场、回测、运行记录转给它 |
@@ -124,7 +124,7 @@ flowchart TD
   S -- 否 --> N["404 {error:not found}"]
 ```
 
-- **路由表**在 `internal/gateway/routes.go` 的 `Routes`，分两类规则：**精确模式**（必须写方法，路径按 `/` 分段逐段相等，`{}` 匹配任意一个非空段）与**前缀**（兜底 `/api/` → Python 上游 `IA_PYTHON_UPSTREAM`）。精确模式优先，所以尾斜杠、`HEAD`、没登记的方法、多出的路径段都照旧进 Python，Python 的边角行为不变。`gateway` 自己不写业务接口。启动时校验每个去向都有代理，缺了启动失败并写明去向名。Go 服务不可达时由它自己的代理答 `502 {error:upstream_unavailable}`，不会回落 Python。
+- **路由表**在 `internal/gateway/routes.go` 的 `Routes`，分两类规则：**精确模式**（必须写方法，路径按 `/` 分段逐段相等，`{}` 匹配任意一个非空段）与**前缀**（兜底 `/api/` → Python 上游 `IA_PYTHON_UPSTREAM`）。精确模式优先；尾斜杠、`HEAD`、没登记的方法、多出的路径段走兜底：设了上游就照旧进 Python，没设（默认，切换后的状态）就回 404，不向任何地址转发。`gateway` 自己不写业务接口。启动时校验每个去向都有代理，缺了启动失败并写明去向名。Go 服务不可达时由它自己的代理答 `502 {error:upstream_unavailable}`，不会回落 Python。
 
   | 方法 | 路径 | 去向 |
   | --- | --- | --- |

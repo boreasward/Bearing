@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Go 版 LaunchAgent 模板。每日任务的内部触发接口。
+     用 deploy/render.sh 生成本机版本；安装步骤见 docs/operations/go-cutover.md。
+     工作目录必须是仓库根：服务在那里找 .env、migrations/ 与 agent/。 -->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>local.investment-assistant.go.scheduler</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>__REPO__/backend/bin/scheduler</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>__REPO__</string>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>INVESTMENT_ASSISTANT_RUNTIME_BASE</key>
+        <string>__HOME__/Library/Application Support/investment-assistant</string>
+        <key>IA_MARKETDATA_ADDR</key>
+        <string>127.0.0.1:8791</string>
+        <key>IA_RESEARCH_ADDR</key>
+        <string>127.0.0.1:8792</string>
+        <key>IA_PORTFOLIO_ADDR</key>
+        <string>127.0.0.1:8793</string>
+        <key>IA_AGENT_ADDR</key>
+        <string>127.0.0.1:8794</string>
+        <key>IA_SCHEDULER_ADDR</key>
+        <string>127.0.0.1:8795</string>
+    </dict>
+    <key>StandardOutPath</key>
+    <string>__HOME__/Library/Application Support/investment-assistant/logs/go-scheduler.stdout.log</string>
+    <key>StandardErrorPath</key>
+    <string>__HOME__/Library/Application Support/investment-assistant/logs/go-scheduler.stderr.log</string>
+</dict>
+</plist>
