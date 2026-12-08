@@ -72,3 +72,26 @@ func TestTodayWithResearchDownIsA502(t *testing.T) {
 		t.Fatalf("%d %q", recorder.Code, recorder.Body.String())
 	}
 }
+
+// cutoff_at is the clock of the process (datetime.now(UTC) in Python), not a value of the database: it stays +00:00
+// when the session of the connection is in another zone, with a run and without one.
+func TestTodayCutoffIsUTCOnAnyDatabaseZone(t *testing.T) {
+	conn := contracttest.SeededDBIn(t, "Asia/Shanghai")
+	want := basis.Isoformat(contracttest.SeedNow.UTC())
+	check := func(name string, session any) {
+		t.Helper()
+		recorder := today(t, conn, &research{})
+		var body map[string]any
+		if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
+			t.Fatal(err, recorder.Body.String())
+		}
+		if body["session"] != session || body["cutoff_at"] != want {
+			t.Errorf("%s: session %v cutoff_at %v, want %v %s", name, body["session"], body["cutoff_at"], session, want)
+		}
+	}
+	check("with a run", "2026-11-04")
+	if err := conn.Exec("TRUNCATE v3_runs CASCADE").Error; err != nil {
+		t.Fatal(err)
+	}
+	check("without a run", nil)
+}
