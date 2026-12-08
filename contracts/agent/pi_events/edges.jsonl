@@ -1,0 +1,20 @@
+diagnostic: not JSON at all
+["an","array"]
+"a string"
+{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"想"}}
+{"type":"message_update","assistantMessageEvent":{"type":"text_delta","delta":""}}
+{"type":"message_update"}
+{"type":"message_update","assistantMessageEvent":{"type":"text_delta","delta":"中文 <>& 增量"}}
+{"type":"tool_execution_start","toolName":"get_market"}
+{"type":"tool_execution_start"}
+{"type":"tool_execution_start","toolName":"mcp__ia__mcp__ia__twice"}
+{"type":"tool_execution_end","toolName":"mcp__ia__get_market","result":{"content":["x",{"type":"image","text":"{\"ref\":\"call:9\"}"},{"type":"text","text":5},{"type":"text","text":"not json"},{"type":"text","text":"[1]"},{"type":"text","text":"{\"data\":1}"},{"type":"text","text":"{\"ref\":\"other:1\"}"},{"type":"text","text":"{\"ref\":7}"},{"type":"text","text":"{\"ref\":\"call:3\"}"},{"type":"text","text":"{\"ref\":\"call:4\"}"}]}}
+{"type":"tool_execution_end","toolName":"mcp__ia__get_market","result":null}
+{"type":"tool_execution_end","toolName":"mcp__ia__get_market","result":{"content":"text"}}
+{"type":"tool_execution_end","toolName":"mcp__ia__get_market","result":"text"}
+{"type":"message_end","message":{"role":"toolResult","usage":{"input":100}}}
+{"type":"message_end"}
+{"type":"message_end","message":{"role":"assistant","stopReason":"error","errorMessage":"先前的失败"}}
+{"type":"message_end","message":{"role":"assistant","usage":{"input":2.9,"output":null,"totalTokens":"7"},"stopReason":"stop"}}
+{"type":"something_else"}
+{"type":"message_update","assistantMessageEvent":{"type":"text_delta","delta":"没有换行结尾"

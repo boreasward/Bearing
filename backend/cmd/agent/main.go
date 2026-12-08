@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -20,7 +22,19 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/platform/httpserver"
 )
 
+// piVariables are what the Pi process inherits from the repository's .env, where the Python services read them.
+func piVariables(key string) bool {
+	return key == "INVESTMENT_ASSISTANT_PI_BIN" || key == "INVESTMENT_ASSISTANT_PI_DIR" ||
+		strings.Contains(strings.ToLower(key), "proxy")
+}
+
 func main() {
+	if root, err := config.RepoRoot(); err == nil {
+		if err := config.AdoptEnvFile(filepath.Join(root, ".env"), piVariables); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+	}
 	cfg, err := config.Load("")
 	if err == nil {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

@@ -101,6 +101,35 @@ func environment(envFile string) (func(string) string, error) {
 	}, nil
 }
 
+// ReadEnvFile is the variables a dotenv file defines, read like python-dotenv (${VAR} looks at the process first).
+func ReadEnvFile(path string) (map[string]string, error) {
+	content, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return parseDotenv(string(content), os.LookupEnv), nil
+}
+
+// AdoptEnvFile puts the wanted variables of a dotenv file into the process environment, as load_dotenv does: one that
+// is already set, even to nothing, is kept. A missing file is not an error.
+func AdoptEnvFile(path string, wanted func(key string) bool) error {
+	values, err := ReadEnvFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for key, value := range values {
+		if _, set := os.LookupEnv(key); !set && wanted(key) {
+			if err := os.Setenv(key, value); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // Credentials are the source secrets; both are empty when not configured, and neither has a default.
 type Credentials struct{ FREDAPIKey, SECUserAgent string }
 

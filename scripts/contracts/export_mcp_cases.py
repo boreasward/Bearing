@@ -15,6 +15,8 @@ import argparse
 import dataclasses
 import io
 import json
+import tempfile
+import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -25,6 +27,8 @@ from psycopg import sql
 
 from investment_assistant.config import load_config
 from investment_assistant.core import tx as core_tx
+from investment_assistant.runtime.base import RuntimeSpec
+from investment_assistant.runtime.pi import PiRuntime
 from investment_assistant.toolsurface import dispatch, jsonrpc
 from investment_assistant.toolsurface.env import make_env
 from scripts.contracts import common, export_http, seed_sql
@@ -315,10 +319,43 @@ def build(url: str) -> dict[str, str]:
     }
 
 
+PI_EVENTS = common.CONTRACTS / "agent" / "pi_events_expected.json"
+PI_STREAMS = (
+    "tests/fixtures/pi_events/ok.jsonl",
+    "tests/fixtures/pi_events/error.jsonl",
+    "tests/fixtures/pi_events/partial.jsonl",
+    "contracts/agent/pi_events/edges.jsonl",
+    "contracts/agent/pi_events/error_without_message.jsonl",
+)
+
+
+def pi_events() -> str:
+    """What PiRuntime makes of each recorded stream, replayed by a launcher that only prints it."""
+    results = {}
+    with tempfile.TemporaryDirectory() as scratch:
+        for name in PI_STREAMS:
+            launcher = Path(scratch) / "pi"
+            launcher.write_text(f'#!/bin/sh\nexec cat "{common.ROOT / name}"\n', encoding="utf-8")
+            launcher.chmod(0o755)
+            events = PiRuntime(binary=launcher).run(
+                prompt="x", workdir=Path(scratch), session_id=None, timeout_seconds=30, cancel=threading.Event(),
+                spec=RuntimeSpec("pi", "p", "m"), env_extra={},
+            )  # fmt: skip
+            results[name] = [dataclasses.asdict(event) for event in events]
+    return json.dumps(results, ensure_ascii=False, indent=1) + "\n"
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--output", type=Path, default=OUTPUT)
+    parser.add_argument("what", nargs="?", choices=["pi-events"], help="pi-events needs no database")
+    parser.add_argument("--output", type=Path)
     args = parser.parse_args(argv)
+    if args.what == "pi-events":
+        path = args.output or PI_EVENTS
+        path.write_text(pi_events(), encoding="utf-8")
+        print(f"exported {path}")
+        return
+    args.output = args.output or OUTPUT
     url = common.disposable_url()
     with export_http.isolated_environment(), common.deny_external_network():
         files = build(url)

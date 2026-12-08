@@ -127,6 +127,16 @@ flowchart LR
   SEED["mcp/seed.sql"] --> M["mcp/ 各用例文件"]
 ```
 
+### Pi 事件流：`agent/pi_events_expected.json`
+
+`PiRuntime` 对每份事件流解析出的事件序列：`tests/fixtures/pi_events/` 的三份录制样本，加 `agent/pi_events/` 里手工写的边界行（坏行、非本层事件、工具结果里找 `call:N`、用量缺项、`stopReason=error` 无原因）。重新导出（不需要数据库）：
+
+```bash
+.venv/bin/python -m scripts.contracts.export_mcp_cases pi-events
+```
+
+Go 的测试用一个假的 Pi 可执行文件回放同样的文件并逐项比较。
+
 ### 假运行时脚本：`agent/fake_scripts/`
 
 Python 与 Go 的 `fake` 运行时读同一批文件（手工维护）：

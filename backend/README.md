@@ -267,6 +267,19 @@ INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://... go run ./cmd/agent
 | `GET /api/chats`、`/api/chats/{id}`、`/api/chats/{id}/calls` | 对话列表、详情、某次工具调用的参数与结果 |
 | `GET /api/settings`、`/api/settings/options` | 当前运行时设置与可选项 |
 
+### 运行时（`internal/agent/runtime`）
+
+移植自 `investment_assistant/runtime/`。
+
+- **同一时刻只有一个会话。** `<运行时目录>/pi.lock` 上的非阻塞 `flock`，与 Python 用同一个文件：运行时目录是 `v3.briefs_dir`（缺省 `$INVESTMENT_ASSISTANT_RUNTIME_BASE/briefs`，再缺省 `.local/v3/briefs`）的父目录，相对路径按仓库根算。
+- **Pi**：命令行与环境变量白名单同 `runtime/pi.py`；子进程自成进程组，超时、取消、结束和服务退出时整组杀掉。`INVESTMENT_ASSISTANT_PI_BIN`（默认 `~/.local/bin/pi`）、`INVESTMENT_ASSISTANT_PI_DIR` 与代理变量可以写在仓库根 `.env`。
+- **工具面配置**：每轮写 `<workdir>/.pi/mcp.json`（启动 `agent mcp`）和 `<workdir>/.pi/ia.env`（权限 0600，`agent` 自己正在用的数据库地址、助手配置路径和三个服务地址）。取值含单引号、换行或 `${` 时拒绝启动会话（`env_file_unsafe: <变量名>`）。
+- **fake**：默认构建里选 `fake` 只有 `done`。要按脚本回放，用 `go build -tags fakescript` 并设 `IA_AGENT_FAKE_SCRIPT=<脚本>`（只用于测试与对照）。
+
+测试用 `testdata/fakepi` 编出的假可执行文件，从不启动真实 Pi。设 `IA_TEST_PYTHON=<解释器>` 时另跑与 Python 的锁互通和运行时目录对照。
+
+与 Python 的差别：Python 把仓库根 `.env` 交给工具面进程，库地址可能与页面服务实际用的不同；Go 传的是自己解析出的值。
+
 ## Yahoo 取数与 `ia yahoo-compare`
 
 `internal/marketdata/datasource/yahoo` 提供 `DailyBars`、`NextEarnings`、`News`，区间、时区、舍入与过滤规则和 Python 适配器一致；失败可用 `errors.Is` 判为 `ErrEmpty`、`ErrRateLimited`、`ErrNetwork`（超时另是 `ErrTimeout`）。采集经 `internal/marketdata/collect` 调用它。

@@ -73,6 +73,13 @@ def test_export_is_deterministic(db_url, monkeypatch, tmp_path):  # noqa: F811
     assert committed == first, "contracts/mcp is behind the exporter: python -m scripts.contracts.export_mcp_cases"
 
 
+def test_pi_events_expected_is_current(tmp_path):
+    export_mcp_cases.main(["pi-events", "--output", str(tmp_path / "expected.json")])
+    assert (tmp_path / "expected.json").read_text() == export_mcp_cases.PI_EVENTS.read_text()
+    events = read(export_mcp_cases.PI_EVENTS)
+    assert events["tests/fixtures/pi_events/error.jsonl"][-1]["kind"] == "error"
+
+
 def test_seed_matches_tool_fixtures(db_url, tmp_path):  # noqa: F811
     with export_http.isolated_environment(), common.deny_external_network():
         with export_mcp_cases.seeded(db_url) as conn:

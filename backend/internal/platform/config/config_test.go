@@ -208,3 +208,34 @@ func TestLoadDefaultsNeedRepoRoot(t *testing.T) {
 		t.Fatalf("err = %v, want the repository root error", err)
 	}
 }
+
+// The Python services call load_dotenv, so what Pi inherits may come from .env; AdoptEnvFile does that for the
+// variables it is asked for and never overrides the process environment.
+func TestAdoptEnvFile(t *testing.T) {
+	clearEnv(t)
+	for _, key := range []string{"IA_ADOPT_A", "IA_ADOPT_SET", "IA_ADOPT_OTHER"} {
+		t.Setenv(key, "")
+		os.Unsetenv(key)
+	}
+	t.Setenv("IA_ADOPT_SET", "")
+	file := filepath.Join(t.TempDir(), ".env")
+	if err := os.WriteFile(file, []byte("IA_ADOPT_A=1\nIA_ADOPT_SET=2\nIA_ADOPT_OTHER=3\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wanted := func(key string) bool { return key != "IA_ADOPT_OTHER" }
+	if err := AdoptEnvFile(file, wanted); err != nil {
+		t.Fatal(err)
+	}
+	if got := os.Getenv("IA_ADOPT_A"); got != "1" {
+		t.Errorf("A = %q", got)
+	}
+	if got := os.Getenv("IA_ADOPT_SET"); got != "" {
+		t.Errorf("a set (empty) variable was overridden: %q", got)
+	}
+	if _, found := os.LookupEnv("IA_ADOPT_OTHER"); found {
+		t.Error("an unwanted variable was adopted")
+	}
+	if err := AdoptEnvFile(filepath.Join(t.TempDir(), "absent"), wanted); err != nil {
+		t.Errorf("absent file: %v", err)
+	}
+}

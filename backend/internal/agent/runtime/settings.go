@@ -3,9 +3,13 @@
 package runtime
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -98,4 +102,56 @@ func modelsOf(path string) map[string][]string {
 		}
 	}
 	return models
+}
+
+// Check says why spec cannot be saved; empty means it can. A provider of Pi that the dedicated directory does not know
+// is asked about with "pi auth check", run with this process's own environment, as Python runs it.
+func Check(ctx context.Context, spec Spec, piDir string) []string {
+	var problems []string
+	if !slices.Contains(Names, spec.Runtime) {
+		problems = append(problems, unknownRuntime(spec.Runtime).Error())
+	}
+	if spec.Runtime != "pi" || slices.Contains(Options(piDir).Providers, spec.Provider) {
+		return problems
+	}
+	binary := PiBinary()
+	output, err := exec.CommandContext(ctx, binary, "auth", "check", "--provider", spec.Provider, "--json").Output()
+	var exited *exec.ExitError
+	if err != nil && !errors.As(err, &exited) { // it could not be started; an exit status does not matter
+		return append(problems, "无法运行 pi auth check（"+osError(err, binary)+"）")
+	}
+	var answer struct {
+		Status any `json:"status"`
+	}
+	if json.Unmarshal(output, &answer) != nil || answer.Status != "ready" {
+		problems = append(problems, "提供方 "+spec.Provider+" 未登录也未定义（pi auth check 不是 ready）")
+	}
+	return problems
+}
+
+// osError words a failure to start a program as Python's OSError does.
+func osError(err error, path string) string {
+	switch {
+	case errors.Is(err, fs.ErrNotExist) || errors.Is(err, exec.ErrNotFound):
+		return "[Errno 2] No such file or directory: '" + path + "'"
+	case errors.Is(err, fs.ErrPermission):
+		return "[Errno 13] Permission denied: '" + path + "'"
+	}
+	return err.Error()
+}
+
+func unknownRuntime(name string) error {
+	return fmt.Errorf("未知运行时：%s（可选 %s）", name, strings.Join(Names, "、"))
+}
+
+// Build is the implementation behind a runtime name; caller serves the tool calls of a scripted fake.
+func Build(spec Spec, caller ToolCaller) (Runtime, error) {
+	switch spec.Runtime {
+	case "pi":
+		return NewPi(""), nil
+	case "fake":
+		script, _ := ScriptFromEnv()
+		return NewFake(script, caller), nil
+	}
+	return nil, unknownRuntime(spec.Runtime)
 }
