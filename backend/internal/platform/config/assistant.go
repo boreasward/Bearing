@@ -3,7 +3,6 @@
 package config
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -150,17 +150,15 @@ func LoadAssistant(path string) (Assistant, error) {
 		}
 	}
 	raw, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) { // Path.exists() is False
 		return out, nil
 	}
 	if err != nil {
-		return out, err
+		return out, &Fault{err}
 	}
-	var file map[string]any
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.UseNumber()
-	if err := decoder.Decode(&file); err != nil {
-		return out, fmt.Errorf("%s: %w", path, err)
+	file, err := document(string(raw))
+	if err != nil {
+		return out, err
 	}
 	for _, apply := range []func(map[string]any, *Assistant) error{applyWorkbench, applyV3, applyBacktest, applyDirectories} {
 		if err := apply(file, &out); err != nil {
@@ -168,6 +166,29 @@ func LoadAssistant(path string) (Assistant, error) {
 		}
 	}
 	return out, nil
+}
+
+// document is json.loads of the file as Python reads it (universal newlines), narrowed to what _config_from_dict then
+// does with it: "section in data" finds nothing in an array or a string, and raises on a number, a boolean or null.
+func document(text string) (map[string]any, error) {
+	text = strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n")
+	if err := syntaxError(text); err != nil {
+		return nil, err
+	}
+	var data any
+	decoder := json.NewDecoder(strings.NewReader(text))
+	decoder.UseNumber()
+	if err := decoder.Decode(&data); err != nil { // NaN and Infinity, which Python takes
+		return nil, &DecodeError{Message: err.Error()}
+	}
+	switch value := data.(type) {
+	case map[string]any:
+		return value, nil
+	case []any, string:
+		return nil, nil
+	default:
+		return nil, &Fault{fmt.Errorf("the configuration is %v, not an object", value)}
+	}
 }
 
 // section reads one object of the file, casting each known key like Python's _dataclass_from_dict.

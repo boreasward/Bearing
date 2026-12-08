@@ -3,6 +3,7 @@
 package service
 
 import (
+	"errors"
 	"time"
 
 	"gorm.io/gorm"
@@ -31,6 +32,10 @@ type Clock struct {
 func (c Clock) NewEnv(session basis.Date) (Env, error) {
 	cfg, err := c.Assistant()
 	if err != nil {
+		var fault *config.Fault
+		if errors.As(err, &fault) {
+			return Env{}, err // 500
+		}
 		return Env{}, pyapi.New(err.Error()) // load_config raises ValueError, which the routes answer as 400
 	}
 	return Env{Session: session, CutoffAt: c.Now().UTC(), Cfg: cfg}, nil

@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"math"
 	"math/big"
 	"net/http"
+	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -167,7 +170,7 @@ func ParseObject(data []byte) (Object, *Error) {
 			return Object{}, invalid(decoder.InputOffset(), "Expecting property name enclosed in double quotes")
 		}
 		var raw json.RawMessage
-		if err := decoder.Decode(&raw); err != nil {
+		if err := decoder.Decode(&raw); err != nil || overflows(DecodeValue(raw)) {
 			return Object{}, invalid(decoder.InputOffset(), "Expecting value")
 		}
 		if _, seen := object.raw[key]; !seen {
@@ -182,6 +185,28 @@ func ParseObject(data []byte) (Object, *Error) {
 		return Object{}, invalid(decoder.InputOffset(), "Extra data")
 	}
 	return object, nil
+}
+
+// overflows reports a number Python would read as an infinite float. NaN and Infinity are not JSON to Go; a number like
+// 1e400 is, and is refused the same way (backend/README.md 已知差异). Integers of any size are fine.
+func overflows(value any) bool {
+	switch v := value.(type) {
+	case json.Number:
+		if !strings.ContainsAny(v.String(), ".eE") {
+			return false
+		}
+		f, _ := strconv.ParseFloat(v.String(), 64)
+		return math.IsInf(f, 0)
+	case []any:
+		return slices.ContainsFunc(v, overflows)
+	case map[string]any:
+		for _, item := range v {
+			if overflows(item) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // Param is one parameter of a host function, in signature order.

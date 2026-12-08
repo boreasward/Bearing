@@ -2,7 +2,8 @@
 # 开发用：编译并一次起全部 Go 服务（gateway、marketdata、research、portfolio），起完经 gateway 自检，
 # Ctrl-C 全部停下；任一服务起不来或中途退出时返回非零并停掉其余服务。
 # 配置同各服务：进程环境与仓库根 .env（见 backend/README.md）；端口只认进程环境，默认 8790–8793。
-# portfolio 会写库，INVESTMENT_ASSISTANT_DATABASE_URL 指向哪个库就写哪个库。线上仍是 Python 版，本脚本不碰它。
+# 这些服务会写库，所以只认进程环境里显式给出的本机 55433 一次性库地址（仓库根 .env 里的不算）。
+# IA_DEV_DRY_RUN=1：只做地址检查就退出。线上仍是 Python 版，本脚本不碰它。
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -13,12 +14,20 @@ export IA_PORTFOLIO_ADDR="${IA_PORTFOLIO_ADDR:-127.0.0.1:8793}"
 gateway="127.0.0.1:${IA_SERVER_PORT}"
 services=(marketdata portfolio research gateway)
 
-go build -o bin/ ./cmd/gateway ./cmd/marketdata ./cmd/portfolio ./cmd/research
-
 fail() {
   echo "dev.sh: $1" >&2
   exit 1
 }
+
+# 地址先查，什么都还没编译、没启动。报错里不带地址，免得把密码打出来。
+database="${INVESTMENT_ASSISTANT_DATABASE_URL:-}"
+want="postgresql://用户@127.0.0.1:55433/库名"
+[ -n "$database" ] || fail "要在进程环境里给开发库地址 INVESTMENT_ASSISTANT_DATABASE_URL（本机 55433 的一次性库，${want}）"
+disposable='^postgres(ql)?://([^@/?#,]*@)?(127\.0\.0\.1|localhost|\[::1\]):55433/[A-Za-z0-9_-]+(\?(sslmode|connect_timeout)=[a-z0-9-]+(&(sslmode|connect_timeout)=[a-z0-9-]+)*)?$'
+[[ "$database" =~ $disposable ]] || fail "拒绝启动：开发库只能是本机 55433 的一次性库（${want}）"
+if [ "${IA_DEV_DRY_RUN:-}" = 1 ]; then exit 0; fi
+
+go build -o bin/ ./cmd/gateway ./cmd/marketdata ./cmd/portfolio ./cmd/research
 
 # 端口先查一遍：别的进程占着时，自检会打到别人身上。
 for addr in "$IA_MARKETDATA_ADDR" "$IA_PORTFOLIO_ADDR" "$IA_RESEARCH_ADDR" "$gateway"; do

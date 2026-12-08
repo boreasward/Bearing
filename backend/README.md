@@ -53,7 +53,7 @@ OWNERSHIP.md                  表归属登记
 | `IA_MARKETDATA_ADDR` | `127.0.0.1:8791` | `marketdata` 监听地址，只能是回环地址 |
 | `IA_PORTFOLIO_ADDR` | `127.0.0.1:8793` | `portfolio` 监听地址，只能是回环地址；`gateway` 据此把计划、账户、账本、复盘与写接口转给它 |
 | `IA_RESEARCH_ADDR` | `127.0.0.1:8792` | `research` 监听地址，只能是回环地址；`gateway` 据此把关注、信号统计、市场、回测、运行记录转给它 |
-| `INVESTMENT_ASSISTANT_CONFIG` | `/opt/hermes-investment-assistant/config/investment-assistant.json` | 助手配置文件，与 Python 读同一个；`portfolio`、`research` 每个请求读一次，文件不存在按默认值 |
+| `INVESTMENT_ASSISTANT_CONFIG` | `/opt/hermes-investment-assistant/config/investment-assistant.json` | 助手配置文件，与 Python 读同一个；`portfolio`、`research` 每个请求读一次，文件不存在按默认值；JSON 语法错返回 400（`error` / `detail` 与 Python 相同），无权限或是目录返回 500 |
 
 仓库根目录是从当前工作目录向上第一个同时含 `migrations/` 与 `backend/` 的目录。**只有需要它时才去找**：读默认的 `.env`，或 `IA_MIGRATIONS_DIR`、`IA_STATIC_DIR` 里有哪一个没给而要用默认值。两个目录都显式给出时，可以在仓库之外启动（LaunchAgent、systemd）；此时找不到仓库根就当作没有 `.env`，所有取值只来自进程环境。要用默认值却找不到仓库根才报错。
 
@@ -63,9 +63,15 @@ OWNERSHIP.md                  表归属登记
 
 - 不展开裸 `$VAR`：`B=p$W0RD#x` 读成字面 `p$W0RD#x`，`C="q$HOME"` 读成字面 `q$HOME`（早先用 godotenv 时会被展开成 `p#x`、`q`）。
 - 未加引号的值里，只有「空白 + `#`」才开始注释；引号内的 `#` 与空白原样保留；支持 `export ` 前缀、单引号字面量、双引号内的转义与跨行的引号值。
-- `${VAR}`、`${VAR:-默认}` 会展开，先看进程环境，再看文件里更早的行。
+- `${VAR}`、`${VAR:-默认}` 会展开，先看进程环境，再看文件里更早的行；同一个键写了多次时按行顺序求值（引用拿到的是那一行时的值）。
 
 **鉴权变量的取值来源与 Python 不同。** Python 的 `api/auth.py` 在导入时就从进程环境读 `HERMES_DASHBOARD_USER`、`SERVER_PWD` / `HERMES_DASHBOARD_PASSWORD`、`HERMES_DASHBOARD_HOST`、`HERMES_DASHBOARD_ALLOW_PUBLIC`，而 `api/server.py` 的 `main()` 里的 `load_dotenv()` 在这之后才执行，所以 Python 实际**不从 `.env` 取**这些鉴权变量，只认进程环境。Go 版（`gateway`）两处都读：进程环境优先，其次是 `.env`。因此只在 `.env` 里写了密码时，Python 不鉴权而 Go 鉴权；部署时以进程环境为准，两边就一致。
+
+### 与 Python 的已知差异
+
+| 场景 | Python | Go | 说明 |
+| --- | --- | --- | --- |
+| 写接口请求体里有 `NaN`、`Infinity`、`1e400` | `json.loads` 接受，按无穷大或非数继续处理 | 400 `json_invalid` | **有意偏离**：非有限数没有任何合法含义，在入口拒绝 |
 
 ## `ia migrate`
 
@@ -249,10 +255,12 @@ HTTPS_PROXY=http://127.0.0.1:1082 go test -tags live ./internal/marketdata/datas
 ## 一键启动（开发用）
 
 ```bash
-backend/scripts/dev.sh
+INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://test@127.0.0.1:55433/<一次性库> backend/scripts/dev.sh
 ```
 
-编译到 `backend/bin/` 后同时起 `gateway`、`marketdata`、`research`、`portfolio`（8790–8793；端口只认进程环境，不读 `.env`）。起完做自检：四个健康检查、经 `gateway` 取两个已移植接口（`/api/account`、`/api/runs`）与一个转给 Python 的接口（`/api/settings`；Python 没在运行时提示并继续）。端口被占用、服务起不来或自检失败时返回非零并停掉已起的服务；Ctrl-C 一起退出。`portfolio` 会写库，注意 `INVESTMENT_ASSISTANT_DATABASE_URL` 指向哪里。定时任务、系统服务与容器的改动放在第 5 期。
+这些服务会写库，所以脚本只认**进程环境里显式给出**的本机 55433 一次性库地址（仓库根 `.env` 里的不算；端口 5432 或别的主机一律拒绝），在编译和启动任何服务之前非零退出。
+
+编译到 `backend/bin/` 后同时起 `gateway`、`marketdata`、`research`、`portfolio`（8790–8793；端口只认进程环境，不读 `.env`）。起完做自检：四个健康检查、经 `gateway` 取两个已移植接口（`/api/account`、`/api/runs`）与一个转给 Python 的接口（`/api/settings`；Python 没在运行时提示并继续）。端口被占用、服务起不来或自检失败时返回非零并停掉已起的服务；Ctrl-C 一起退出。定时任务、系统服务与容器的改动放在第 5 期。
 
 ## 服务规则
 
