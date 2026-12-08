@@ -3,7 +3,7 @@ package facts
 import (
 	"github.com/shopspring/decimal"
 
-	"github.com/boreasward/Bearing/backend/internal/domain/backtest/execport"
+	"github.com/boreasward/Bearing/backend/internal/domain/basis"
 	"github.com/boreasward/Bearing/backend/internal/domain/indicators"
 	"github.com/boreasward/Bearing/backend/internal/research/facts/brief"
 )
@@ -20,7 +20,7 @@ func Exposure(equity *decimal.Decimal, marketValue, limit decimal.Decimal, missi
 	if left.Sign() < 0 {
 		left = decimal.Zero
 	}
-	room := indicators.Dec(execport.Cent(left))
+	room := indicators.Dec(basis.Cent(left))
 	out.Pct, out.Room = &pct, &room
 	return out
 }

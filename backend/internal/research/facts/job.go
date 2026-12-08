@@ -20,7 +20,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/boreasward/Bearing/backend/internal/clients/marketdata"
-	"github.com/boreasward/Bearing/backend/internal/domain/backtest/execport"
+	ledgers "github.com/boreasward/Bearing/backend/internal/domain/account"
 	"github.com/boreasward/Bearing/backend/internal/domain/calendar"
 	"github.com/boreasward/Bearing/backend/internal/domain/indicators"
 	"github.com/boreasward/Bearing/backend/internal/domain/pyjson"
@@ -239,8 +239,8 @@ func hasHoldings(conn *gorm.DB, now time.Time) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		book, err := execport.Build(execTrades(rows), splits)
-		var broken *execport.PositionError
+		book, err := ledgers.Build(execTrades(rows), splits)
+		var broken *ledgers.PositionError
 		if errors.As(err, &broken) {
 			continue
 		}

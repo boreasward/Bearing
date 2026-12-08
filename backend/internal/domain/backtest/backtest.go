@@ -15,12 +15,15 @@ import (
 
 	"github.com/shopspring/decimal"
 
-	"github.com/boreasward/Bearing/backend/internal/domain/backtest/execport"
+	"github.com/boreasward/Bearing/backend/internal/domain/basis"
 	"github.com/boreasward/Bearing/backend/internal/domain/checkup"
 	"github.com/boreasward/Bearing/backend/internal/domain/indicators"
+	planrules "github.com/boreasward/Bearing/backend/internal/domain/plan"
 	"github.com/boreasward/Bearing/backend/internal/domain/regime"
+	"github.com/boreasward/Bearing/backend/internal/domain/retrospect"
 	"github.com/boreasward/Bearing/backend/internal/domain/signals"
 	"github.com/boreasward/Bearing/backend/internal/domain/swings"
+	"github.com/boreasward/Bearing/backend/internal/domain/targets"
 )
 
 const (
@@ -119,33 +122,33 @@ func ReplaySignals(bars []indicators.Bar, start *time.Time, p signals.Params, wi
 }
 
 // HypotheticalPlan is the plan Hypothetical walks: the daily flow's levels and validity, no share count.
-func HypotheticalPlan(day Day, validSessions int) (execport.SimPlan, error) {
-	var levels []execport.Level
+func HypotheticalPlan(day Day, validSessions int) (retrospect.Plan, error) {
+	var levels []targets.Level
 	for _, level := range day.Levels {
-		levels = append(levels, execport.Level{Price: level.Price.D(), Kind: level.Kind})
+		levels = append(levels, targets.Level{Price: level.Price.D(), Kind: level.Kind})
 	}
-	found, err := execport.SignalLevels(day.Close, day.ATR, day.Stop, levels, checkup.LevelText)
+	found, err := targets.SignalLevels(day.Close, day.ATR, day.Stop, levels, checkup.LevelText)
 	if err != nil {
-		return execport.SimPlan{}, err
+		return retrospect.Plan{}, err
 	}
-	_, until := execport.Validity(day.Session, validSessions)
-	stop, target1, target2, target3 := found.Stop.D(), found.Target1.D(), found.Target2.D(), found.Target3.D()
-	return execport.SimPlan{Session: day.Session, ValidUntil: until, EntryLow: found.EntryLow.D(),
-		EntryHigh: found.EntryHigh.D(), Stop: &stop, InitialStop: stop,
-		Target1: &target1, Target2: &target2, Target3: &target3}, nil
+	_, until := planrules.Validity(day.Session, validSessions)
+	stop := found.Stop
+	return retrospect.Plan{Session: day.Session, Plan: planrules.Plan{ValidUntil: until, EntryLow: &found.EntryLow,
+		EntryHigh: &found.EntryHigh, Stop: &stop, InitialStop: &stop,
+		Target1: &found.Target1, Target2: &found.Target2, Target3: &found.Target3}}, nil
 }
 
 // DayContext gives Hypothetical its readings (trend break counted back to the fill day, swing low confirmed after
 // since, the day's ATR), taken by date from one series of bars. The history handed to it must be a run of bars.
-func DayContext(bars []indicators.Bar, p signals.Params) execport.Context {
+func DayContext(bars []indicators.Bar, p signals.Params) retrospect.ContextFunc {
 	series := signals.NewSeries(bars, p)
 	position := map[time.Time]int{}
 	for i, bar := range bars {
 		position[bar.Date] = i
 	}
-	return func(history []indicators.Bar, since *time.Time, start time.Time) execport.Reading {
+	return func(history []retrospect.Bar, since *time.Time, start time.Time) (retrospect.Context, error) {
 		t := position[history[len(history)-1].Date]
-		reading := execport.Reading{ATR: series.ATR(t)}
+		reading := retrospect.Context{ATR: series.ATR(t)}
 		if found := series.At(t, []string{"trend_break"}, &start); len(found) > 0 {
 			reason := checkup.SignalReason(found[0])
 			reading.TrendBreak = &reason
@@ -158,30 +161,30 @@ func DayContext(bars []indicators.Bar, p signals.Params) execport.Context {
 				}
 			}
 		}
-		return reading
+		return reading, nil
 	}
 }
 
 // NetR is R after costs: each share costs fill × (1 + s) and sells for price × (1 − s). Nil when the trade has no fill
 // or the risk is not positive.
-func NetR(sim execport.Simulation, initialStop, slippage decimal.Decimal) *decimal.Decimal {
+func NetR(sim retrospect.Simulation, initialStop, slippage decimal.Decimal) *decimal.Decimal {
 	if sim.FillPrice == nil || len(sim.Sells) == 0 {
 		return nil
 	}
-	fill := *sim.FillPrice
+	fill := sim.FillPrice.Decimal()
 	risk := indicators.Sub(fill, initialStop)
 	if risk.Sign() <= 0 {
 		return nil
 	}
 	one := indicators.Int(1)
 	cost := indicators.Mul(fill, indicators.Add(one, slippage))
-	gained, shares := indicators.Zero, 0
+	gained, shares := indicators.Zero, int64(0)
 	for _, leg := range sim.Sells {
-		proceeds := indicators.Mul(leg.Price, indicators.Sub(one, slippage))
-		gained = indicators.Add(gained, indicators.Mul(indicators.Int(int64(leg.Shares)), indicators.Sub(proceeds, cost)))
+		proceeds := indicators.Mul(leg.Price.Decimal(), indicators.Sub(one, slippage))
+		gained = indicators.Add(gained, indicators.Mul(indicators.Int(leg.Shares), indicators.Sub(proceeds, cost)))
 		shares += leg.Shares
 	}
-	r := execport.Cent(indicators.Div(gained, indicators.Mul(indicators.Int(int64(shares)), risk)))
+	r := basis.Cent(indicators.Div(gained, indicators.Mul(indicators.Int(shares), risk)))
 	return &r
 }
 
@@ -238,20 +241,28 @@ type TradeRow struct {
 
 func cents(d decimal.Decimal) indicators.Dec { return indicators.Dec(indicators.PriceValue(d)) }
 
-func centsPtr(d *decimal.Decimal) *indicators.Dec {
+func timePtr(d *basis.Date) *time.Time {
 	if d == nil {
 		return nil
 	}
-	v := cents(*d)
-	return &v
+	t := d.Time()
+	return &t
 }
 
-func datePtr(t *time.Time) *indicators.Date {
-	if t == nil {
+func sessionPtr(d *basis.Date) *indicators.Date {
+	if d == nil {
 		return nil
 	}
-	d := indicators.Date(*t)
-	return &d
+	out := indicators.Date(d.Time())
+	return &out
+}
+
+func priceCents(d *basis.Dec) *indicators.Dec {
+	if d == nil {
+		return nil
+	}
+	v := cents(d.Decimal())
+	return &v
 }
 
 // forward is the return of the close horizon bars later, nil when the bars end sooner.
@@ -264,7 +275,7 @@ func forward(bars []indicators.Bar, index, horizon int) *indicators.Dec {
 	return &v
 }
 
-func tradeRow(ticker string, day Day, plan execport.SimPlan, sim execport.Simulation, bars []indicators.Bar,
+func tradeRow(ticker string, day Day, plan retrospect.Plan, sim retrospect.Simulation, bars []indicators.Bar,
 	control bool, params Params) TradeRow {
 	high := bars[max(0, day.Index-highBars+1)].High
 	for _, bar := range bars[max(0, day.Index-highBars+1) : day.Index+1] {
@@ -275,13 +286,13 @@ func tradeRow(ticker string, day Day, plan execport.SimPlan, sim execport.Simula
 	row := TradeRow{
 		Ticker: ticker, Session: indicators.Date(day.Session), Control: control,
 		Kinds: append([]string{}, day.Kinds...), Close: cents(day.Close), ATR: cents(day.ATR),
-		Levels: Levels{cents(plan.EntryLow), cents(plan.EntryHigh), cents(*plan.Stop), cents(*plan.Target1),
+		Levels: Levels{cents(*plan.EntryLow), cents(*plan.EntryHigh), cents(*plan.Stop), cents(*plan.Target1),
 			cents(*plan.Target2), cents(*plan.Target3)},
-		Status: sim.Status, Reason: sim.Reason, FillSession: datePtr(sim.FillSession),
-		FillPrice: centsPtr(sim.FillPrice), Sells: []SellRow{}, ExitReason: sim.ExitReason,
+		Status: *sim.Status, Reason: sim.Reason, FillSession: sessionPtr(sim.FillSession),
+		FillPrice: priceCents(sim.FillPrice), Sells: []SellRow{}, ExitReason: sim.ExitReason,
 		SessionsHeld: sim.SessionsHeld, Stage: sim.Stage,
-		RGross: indicators.DecPtr(NetR(sim, plan.InitialStop, indicators.Zero)),
-		RNet:   indicators.DecPtr(NetR(sim, plan.InitialStop, params.Slippage)),
+		RGross: indicators.DecPtr(NetR(sim, *plan.InitialStop, indicators.Zero)),
+		RNet:   indicators.DecPtr(NetR(sim, *plan.InitialStop, params.Slippage)),
 		Ret5:   forward(bars, day.Index, 5), Ret10: forward(bars, day.Index, 10), Ret20: forward(bars, day.Index, 20),
 		ATRPct:  indicators.Dec(indicators.HalfUp(indicators.Div(day.ATR, day.Close), 4)),
 		OffHigh: indicators.Dec(indicators.HalfUp(indicators.Sub(indicators.Div(day.Close, high), indicators.Int(1)), 3)),
@@ -289,19 +300,31 @@ func tradeRow(ticker string, day Day, plan execport.SimPlan, sim execport.Simula
 	}
 	for _, leg := range sim.Sells {
 		if leg.Reason != nil { // an unfinished trade's rest is a mark, not a sale
-			row.Sells = append(row.Sells, SellRow{indicators.Date(leg.Session), cents(leg.Price), leg.Shares, *leg.Reason})
+			row.Sells = append(row.Sells,
+				SellRow{indicators.Date(leg.Session.Time()), cents(leg.Price.Decimal()), int(leg.Shares), *leg.Reason})
 		}
 	}
-	if sim.Status != "unfinished" {
-		row.ExitSession = datePtr(sim.ExitSession)
+	if *sim.Status != "unfinished" {
+		row.ExitSession = sessionPtr(sim.ExitSession)
 	}
 	return row
 }
 
+// daily is the bars as the walk reads them.
+func daily(bars []indicators.Bar) []retrospect.Bar {
+	out := make([]retrospect.Bar, len(bars))
+	for i, b := range bars {
+		out[i] = retrospect.Bar{Date: b.Date, Volume: b.Volume,
+			Bar: planrules.Bar{Open: b.Open, High: b.High, Low: b.Low, Close: b.Close}}
+	}
+	return out
+}
+
 // walk takes the plan through Hypothetical with the zone fill, at most HoldCap sessions held.
-func walk(bars []indicators.Bar, day Day, plan execport.SimPlan, context execport.Context, params Params) execport.Simulation {
-	return execport.Hypothetical(execport.SimInput{Plan: plan, Bars: bars[max(0, day.Index-priorBars):],
-		Context: context, MaxSessions: &params.HoldCap, ZoneFill: true})
+func walk(bars []indicators.Bar, day Day, plan retrospect.Plan, context retrospect.ContextFunc,
+	params Params) (retrospect.Simulation, error) {
+	return retrospect.Hypothetical(plan, daily(bars[max(0, day.Index-priorBars):]), context,
+		retrospect.Options{MaxSessions: &params.HoldCap, ZoneFill: true})
 }
 
 // TickerTrades is every signal trade of one stock, ascending by signal day. A signal on or before the end of the
@@ -316,23 +339,28 @@ func TickerTrades(bars []indicators.Bar, ticker string, p signals.Params, params
 		if err != nil {
 			return nil, err
 		}
-		var sim execport.Simulation
+		var sim retrospect.Simulation
 		if on || (busyUntil != nil && !day.Session.After(*busyUntil)) {
 			reason := "active_plan"
-			sim = execport.Simulation{Status: "skipped", Reason: &reason}
+			status := "skipped"
+			sim = retrospect.Simulation{Status: &status, Reason: &reason}
 		} else {
-			sim = walk(bars, day, plan, context, params)
-			if sim.Status == "not_filled" && *sim.Reason == "never_in_zone" && bars[len(bars)-1].Date.Before(plan.ValidUntil) {
-				sim.Status, sim.Reason = "unfinished", nil // the validity window is not over yet
+			if sim, err = walk(bars, day, plan, context, params); err != nil {
+				return nil, err
 			}
-			on = sim.Status == "unfinished"
+			if *sim.Status == "not_filled" && *sim.Reason == "never_in_zone" && bars[len(bars)-1].Date.Before(plan.ValidUntil) {
+				status := "unfinished"
+				sim.Status, sim.Reason = &status, nil // the validity window is not over yet
+			}
+			on = *sim.Status == "unfinished"
 			switch {
-			case sim.Status != "not_filled":
-				busyUntil = sim.ExitSession
+			case *sim.Status != "not_filled":
+				busyUntil = timePtr(sim.ExitSession)
 			case sim.VoidSession != nil:
-				busyUntil = sim.VoidSession
+				busyUntil = timePtr(sim.VoidSession)
 			default:
-				busyUntil = &plan.ValidUntil
+				until := plan.ValidUntil
+				busyUntil = &until
 			}
 		}
 		rows = append(rows, tradeRow(ticker, day, plan, sim, bars, false, params))
@@ -372,7 +400,11 @@ func ControlTrades(bars []indicators.Bar, ticker string, signalDays map[time.Tim
 			if err != nil {
 				return nil, err
 			}
-			rows = append(rows, tradeRow(ticker, day, plan, walk(bars, day, plan, context, params), bars, true, params))
+			sim, err := walk(bars, day, plan, context, params)
+			if err != nil {
+				return nil, err
+			}
+			rows = append(rows, tradeRow(ticker, day, plan, sim, bars, true, params))
 		}
 	}
 	return rows, nil

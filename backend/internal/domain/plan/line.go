@@ -2,6 +2,7 @@ package plan
 
 import (
 	"fmt"
+	"math/big"
 	"sort"
 	"time"
 
@@ -71,6 +72,9 @@ type Bar struct {
 	High  decimal.Decimal
 	Low   decimal.Decimal
 	Close decimal.Decimal
+	// FloatClose is the stored float of the close, set where Python hands pending_check the bar as read: comparing a
+	// float with a Decimal is exact there (31.2 is below 31.20). Nil: the close is already a Decimal.
+	FloatClose *float64
 }
 
 func priceText(p *decimal.Decimal) string {
@@ -78,6 +82,13 @@ func priceText(p *decimal.Decimal) string {
 		return "—"
 	}
 	return basis.PriceText(*p)
+}
+
+func (b Bar) closeBelow(level decimal.Decimal) bool {
+	if b.FloatClose != nil {
+		return new(big.Rat).SetFloat64(*b.FloatClose).Cmp(level.Rat()) < 0
+	}
+	return b.Close.Cmp(level) < 0
 }
 
 // Hit is the outcome of the daily review of a pending plan.
@@ -89,7 +100,7 @@ type Hit struct {
 // PendingCheck is the daily review of a pending plan (spec §6.3), first hit wins: close below the stop (skipped when the
 // day's bar is missing), earnings entering the validity window, expiry at ValidUntil. nil: nothing happens.
 func PendingCheck(p Plan, bar *Bar, earnings *Earnings, session time.Time) *Hit {
-	if bar != nil && p.Stop != nil && bar.Close.Cmp(*p.Stop) < 0 {
+	if bar != nil && p.Stop != nil && bar.closeBelow(*p.Stop) {
 		return &Hit{"invalidated", fmt.Sprintf("收盘 %s 跌破止损 %s，未买入", basis.PriceText(bar.Close), priceText(p.Stop))}
 	}
 	invalid, _ := EarningsFlags(earnings, session, p.ValidFrom, p.ValidUntil)

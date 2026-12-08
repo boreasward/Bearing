@@ -17,11 +17,11 @@ import (
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
 
-	"github.com/boreasward/Bearing/backend/internal/domain/backtest/execport"
 	"github.com/boreasward/Bearing/backend/internal/domain/calendar"
 	"github.com/boreasward/Bearing/backend/internal/domain/checkup"
 	"github.com/boreasward/Bearing/backend/internal/domain/identity"
 	"github.com/boreasward/Bearing/backend/internal/domain/indicators"
+	planrules "github.com/boreasward/Bearing/backend/internal/domain/plan"
 	"github.com/boreasward/Bearing/backend/internal/domain/signals"
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
 	"github.com/boreasward/Bearing/backend/internal/research/model"
@@ -417,16 +417,16 @@ func blocked(conn *gorm.DB, ticker string, asOf AsOf) (string, error) {
 	if err != nil || plan != nil {
 		return "active_plan", err
 	}
-	from, until := execport.Validity(asOf.Session, asOf.Config.V3.ValidSessions)
+	from, until := planrules.Validity(asOf.Session, asOf.Config.V3.ValidSessions)
 	row, err := repository.LatestEarnings(conn, ticker, asOf.Cutoff)
 	if err != nil {
 		return "", err
 	}
-	var answer *execport.Earnings
+	var answer *planrules.Earnings
 	if row != nil {
-		answer = &execport.Earnings{Status: row.Status, Date: row.Date}
+		answer = &planrules.Earnings{Status: row.Status, Date: row.Date}
 	}
-	invalid, _ := execport.EarningsFlags(answer, asOf.Session, from, until)
+	invalid, _ := planrules.EarningsFlags(answer, asOf.Session, from, until)
 	if slices.Contains(invalid, "earnings_in_validity") {
 		return "earnings", nil
 	}

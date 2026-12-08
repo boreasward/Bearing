@@ -489,14 +489,14 @@ func footerOf(saved *model.Brief) (brief.Footer, error) {
 
 func accountSection(view accountView, asOf AsOf) *brief.Account {
 	ledger := view.ledger
-	if ledger.Cash == nil && len(ledger.Positions) == 0 && ledger.RealizedPnL.IsZero() {
+	if ledger.Cash == nil && len(ledger.Positions) == 0 && ledger.RealizedPnl.IsZero() {
 		return nil
 	}
 	var unrealized []*decimal.Decimal
 	for _, p := range ledger.Positions {
-		unrealized = append(unrealized, p.UnrealizedPnL)
+		unrealized = append(unrealized, p.UnrealizedPnl)
 	}
-	total, realized := sum(unrealized), ledger.RealizedPnL
+	total, realized := sum(unrealized), ledger.RealizedPnl
 	equity, limit, missing := exposureOf(view, asOf)
 	exposure := Exposure(equity, ledger.MarketValue, limit, missing)
 	return &brief.Account{Cash: ledger.Cash, Equity: ledger.Equity, UnrealizedPnL: &total, RealizedPnL: &realized,

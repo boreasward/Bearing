@@ -87,7 +87,6 @@
 
 | 副本 | 归属包 | 内容 | 合并时的处理 |
 | --- | --- | --- | --- |
-| `internal/domain/backtest/execport`（第 3 期） | 第 1+2 期的 `internal/domain/{plan,account,basis,targets,retrospect}` | `execution/` 里事实任务与回测调用到的纯函数 | 换成归属包；换之前用本包单测与影子运行确认两边一致 |
 | `internal/domain/plan/calendar.go`（第 1+2 期） | `internal/domain/calendar` | 交易日历 | 换成归属包 |
 | `internal/domain/retrospect` 的信号类型文字表、`internal/portfolio/service/plancard.go` 的 `signalText`（第 1+2 期） | `internal/domain/signals` | 信号类型的中文名 | 换成归属包 |
 | `internal/portfolio/analysis/{signals,swings,atr,levels}.go`（第 1+2 期） | `internal/domain/{signals,checkup,swings,indicators}` | 页面算计划价位用到的分析侧函数 | 换成归属包 |
