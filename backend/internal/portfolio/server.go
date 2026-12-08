@@ -12,6 +12,7 @@ import (
 
 	researchclient "github.com/boreasward/Bearing/backend/internal/clients/research"
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
+	"github.com/boreasward/Bearing/backend/internal/platform/db"
 	"github.com/boreasward/Bearing/backend/internal/platform/pyapi"
 	"github.com/boreasward/Bearing/backend/internal/portfolio/handler"
 	"github.com/boreasward/Bearing/backend/internal/portfolio/service"
@@ -55,6 +56,8 @@ func New(d Deps) *gin.Engine {
 	engine.GET("/internal/plans/:plan_id", h.PlanRow)
 	engine.GET("/internal/plans/:plan_id/card", h.PlanCard)
 	engine.POST("/internal/tools/:name", h.Tool)
+	engine.POST("/internal/weekly", h.Weekly)
+	engine.GET("/internal/dbid", db.DBID(func() (*gorm.DB, error) { return d.DB, nil }))
 	engine.NoRoute(func(c *gin.Context) { c.JSON(http.StatusNotFound, gin.H{"detail": "Not Found"}) })
 	return engine
 }

@@ -19,6 +19,7 @@ import (
 	portfolioclient "github.com/boreasward/Bearing/backend/internal/clients/portfolio"
 	researchclient "github.com/boreasward/Bearing/backend/internal/clients/research"
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
+	"github.com/boreasward/Bearing/backend/internal/platform/db"
 	"github.com/boreasward/Bearing/backend/internal/platform/pyapi"
 )
 
@@ -90,6 +91,7 @@ func New(d Deps) *gin.Engine {
 	engine.POST("/api/chats/:chat_id/cancel", h.CancelTurn)
 	engine.PUT("/api/settings", h.PutSettings)
 	engine.POST("/internal/brief/run", h.BriefRun)
+	engine.GET("/internal/dbid", db.DBID(func() (*gorm.DB, error) { return d.DB, nil }))
 	engine.NoRoute(func(c *gin.Context) { c.JSON(http.StatusNotFound, gin.H{"detail": "Not Found"}) })
 	return engine
 }

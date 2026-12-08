@@ -1,0 +1,6 @@
+{
+ "case": "discord_lines.empty_summary_is_left_out",
+ "input": {"brief_path": "/var/briefs/2026-11-04.md", "view": {"summary": ""}},
+ "output": ["简报文件：/var/briefs/2026-11-04.md"],
+ "source": "investment_assistant.facts.brief.discord_lines"
+}

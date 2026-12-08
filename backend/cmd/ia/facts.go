@@ -15,7 +15,6 @@ import (
 	"github.com/spf13/cobra"
 	"gorm.io/gorm"
 
-	marketclient "github.com/boreasward/Bearing/backend/internal/clients/marketdata"
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
 	"github.com/boreasward/Bearing/backend/internal/platform/db"
 	"github.com/boreasward/Bearing/backend/internal/platform/universe"
@@ -38,27 +37,9 @@ func setupFacts() (factsSetup, error) {
 	if err != nil {
 		return out, err
 	}
-	assistant, err := config.LoadAssistant("")
-	if err != nil {
-		return out, err
-	}
-	credentials, err := config.LoadCredentials("")
-	if err != nil {
-		return out, err
-	}
-	briefs, err := config.BriefsDir(assistant, "")
-	if err != nil {
-		return out, err
-	}
-	root, err := config.RepoRoot()
-	if err != nil {
-		return out, err
-	}
 	out.databaseURL = cfg.DatabaseURL
-	out.job = facts.Job{Marketdata: marketclient.New("http://"+cfg.MarketdataAddr, nil), Config: assistant,
-		BriefsDir: briefs, UniversePath: filepath.Join(root, universe.DefaultPath),
-		FREDConfigured: credentials.FREDAPIKey != "", Clock: func() time.Time { return time.Now().UTC() }}
-	return out, nil
+	out.job, err = facts.Setup(cfg)
+	return out, err
 }
 
 // openDatabase never puts the URL into an error.

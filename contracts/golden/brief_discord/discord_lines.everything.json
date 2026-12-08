@@ -1,0 +1,15 @@
+{
+ "case": "discord_lines.everything",
+ "input": {
+  "brief_path": "/var/briefs/2026-11-04.md",
+  "view": {
+   "changes": {"ended_plans": ["KO 过期"], "new_plans": ["NVDA 待入场", "AMD 待入场"]},
+   "holdings": [{"next_action": {"text": "卖出 10 股"}, "ticker": "AAA"}, {"next_action": {"text": ""}, "ticker": "BBB"}, {"next_action": null, "ticker": "CCC"}, {"ticker": "DDD"}],
+   "signals": [{"kind_texts": ["回调结束", "区间突破"], "outcome_text": "出计划", "ticker": "NVDA"}, {"kind_texts": ["超跌筑底"], "outcome_text": null, "ticker": "AMD"}],
+   "summary": "一句话：大盘中性，两只要处理。",
+   "today_actions": [{"text": "收盘价在止损之下，下一个交易日卖出", "ticker": "AAA"}, {"text": "确认止损单", "ticker": "BBB"}]
+  }
+ },
+ "output": ["AAA：收盘价在止损之下，下一个交易日卖出", "BBB：确认止损单", "一句话：大盘中性，两只要处理。", "AAA：卖出 10 股", "新信号 NVDA：回调结束、区间突破 → 出计划", "新信号 AMD：超跌筑底", "新计划：NVDA 待入场；AMD 待入场", "结束的计划：KO 过期", "简报文件：/var/briefs/2026-11-04.md"],
+ "source": "investment_assistant.facts.brief.discord_lines"
+}

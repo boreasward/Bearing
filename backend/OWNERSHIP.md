@@ -46,15 +46,17 @@
 
 ### 临时例外
 
-归别的服务的表，在目标服务建好之前由本服务直接写（spec §12.2 第 3 条）。
+归别的服务的表由本服务直接写（spec §12.2 第 3 条）。前两行第 5 期评估后保留：拆成调 `portfolio` 接口会破坏单事务（spec §13.5、§14.1 第 2 条）。
 
-| 表 | 写入方 | 归属服务 | 写什么 | 何时改掉 |
+| 表 | 写入方 | 归属服务 | 写什么 | 结论 |
 | --- | --- | --- | --- | --- |
-| `v3_plans` | research（事实任务的计划复查；工具 `save_verdict` veto 作废待入场计划、`watchlist_remove` 作废待入场计划） | portfolio | 复查只更新复查得出的列；两个工具只把 `pending` 计划改成 `invalidated`（带结束交易日与原因），和自己的写入同一个库事务 | 第 5 期改为调 `portfolio` 接口（两个工具的单事务要一起重议） |
+| `v3_plans` | research（事实任务的计划复查；工具 `save_verdict` veto 作废待入场计划、`watchlist_remove` 作废待入场计划） | portfolio | 复查只更新复查得出的列；两个工具只把 `pending` 计划改成 `invalidated`（带结束交易日与原因），和自己的写入同一个库事务 | 保留：计划复查与当天的体检、信号在同一个事务里（Python 亦然），两个工具的作废也要和自己的写入一起成功或一起不写 |
 | `v3_plan_events` | research（同上） | portfolio | 复查追加 `source = 'host'`；`save_verdict` 追加 `agent`、`watchlist_remove` 追加 `user` 的作废记录（带引用） | 同上 |
-| `v3_signals` | portfolio（工具 `save_plan`） | research | 存成计划时记 `outcome = planned`（带 `plan_id`），被拒时记 `unknown`（原因是拒绝文字）；与计划同一个库事务（拒绝是另一个事务） | 第 5 期之后视 research 接口再议 |
+| `v3_signals` | portfolio（工具 `save_plan`） | research | 存成计划时记 `outcome = planned`（带 `plan_id`），被拒时记 `unknown`（原因是拒绝文字）；与计划同一个库事务（拒绝是另一个事务） | 保留：计划与信号结果要一起成功或一起不写 |
 
 Go 侧对话与简报对 `v3_signals.outcome` 的写入经 research 的工具接口（`save_verdict`），上表里 portfolio 的 `save_plan` 是唯一例外；迁移期 Python 仍直接写这张表。
+
+每日任务的信号收尾（当天没人处理的买入信号记 `unprocessed`）由 `scheduler` 调 research 的 `POST /internal/signals/close-unprocessed`，是归属服务自己写自己的表，不是例外。
 
 ## 跨领域直读
 
@@ -76,13 +78,13 @@ Go 侧对话与简报对 `v3_signals.outcome` 的写入经 research 的工具接
 | `earnings_dates` | research | marketdata | 事实任务要按 `cutoff_at` 读历史修订、一次读几百只股票，经接口代价过大；Python 本来就直读，SQL 一致 |
 | `filings` | research | marketdata | 事实任务要按 `cutoff_at` 读历史修订、一次读几百只股票，经接口代价过大；Python 本来就直读，SQL 一致 |
 | `us_research_observations` | research | marketdata | 事实任务要按 `cutoff_at` 读历史修订、一次读几百只股票，经接口代价过大；Python 本来就直读，SQL 一致 |
-| `v3_trades` | research | portfolio | 事实任务与简报要读账户和计划；第 5 期改为调 `portfolio` 接口 |
-| `v3_voids` | research | portfolio | 事实任务与简报要读账户和计划；第 5 期改为调 `portfolio` 接口 |
-| `v3_cash_flows` | research | portfolio | 事实任务与简报要读账户和计划；第 5 期改为调 `portfolio` 接口 |
-| `v3_equity` | research | portfolio | 事实任务与简报要读账户和计划；第 5 期改为调 `portfolio` 接口 |
-| `v3_plans` | research | portfolio | 事实任务与简报要读账户和计划；第 5 期改为调 `portfolio` 接口 |
-| `v3_plan_events` | research | portfolio | 事实任务与简报要读账户和计划；第 5 期改为调 `portfolio` 接口 |
-| `v3_holding_reviews` | research | portfolio | 事实任务与简报要读账户和计划；第 5 期改为调 `portfolio` 接口 |
+| `v3_trades` | research | portfolio | 事实任务与简报要读账户和计划，和事实任务的写入在同一个事务里（拆成调 `portfolio` 接口会读到别的快照），保留 |
+| `v3_voids` | research | portfolio | 事实任务与简报要读账户和计划，和事实任务的写入在同一个事务里（拆成调 `portfolio` 接口会读到别的快照），保留 |
+| `v3_cash_flows` | research | portfolio | 事实任务与简报要读账户和计划，和事实任务的写入在同一个事务里（拆成调 `portfolio` 接口会读到别的快照），保留 |
+| `v3_equity` | research | portfolio | 事实任务与简报要读账户和计划，和事实任务的写入在同一个事务里（拆成调 `portfolio` 接口会读到别的快照），保留 |
+| `v3_plans` | research | portfolio | 事实任务与简报要读账户和计划，和事实任务的写入在同一个事务里（拆成调 `portfolio` 接口会读到别的快照），保留 |
+| `v3_plan_events` | research | portfolio | 事实任务与简报要读账户和计划，和事实任务的写入在同一个事务里（拆成调 `portfolio` 接口会读到别的快照），保留 |
+| `v3_holding_reviews` | research | portfolio | 事实任务与简报要读账户和计划，和事实任务的写入在同一个事务里（拆成调 `portfolio` 接口会读到别的快照），保留 |
 | `v3_briefs` | research | agent | 简报里要引用当天已存的议程与状态 |
 | `schema_migrations` | research | `ia migrate` | 事实任务先确认迁移 040 已执行 |
 | `news_items` | research | marketdata | 工具 `get_news` 按 `cutoff_at` 读，SQL 与 Python 一致 |
@@ -94,6 +96,18 @@ Go 侧对话与简报对 `v3_signals.outcome` 的写入经 research 的工具接
 `/api/today` 归 portfolio（操作、账户条与计数都是账本侧的数据），当天买入信号经 `internal/clients/research` 取。
 
 页面的写接口（成交、出入金、对账、作废、挂单确认、上调止损、取消计划）都在 portfolio，只写自己的六张表，每个请求一个事务。
+
+## 每日任务内部接口
+
+`scheduler` 调用的接口，只在回环上，不鉴权。
+
+| 接口 | 服务 | 做什么 | 写表 |
+| --- | --- | --- | --- |
+| `POST /internal/facts/run` | research | 与 `ia facts run` 同一个事实任务，另返回草稿正文 | `v3_runs`、`v3_checkups`、`v3_signals`，及上面的两个例外 |
+| `POST /internal/brief/render` | research | 按当天最新一次运行渲染终稿与 Discord 摘要行 | 无 |
+| `POST /internal/signals/close-unprocessed` | research | 当天没有结果的买入信号记 `unprocessed` | `v3_signals.outcome` |
+| `POST /internal/weekly` | portfolio | 渲染周报 | 无 |
+| `GET /internal/dbid` | research、portfolio、agent、marketdata | 库指纹，开跑前核对各服务连的是同一个库 | 无 |
 
 ## 工具内部接口归属
 

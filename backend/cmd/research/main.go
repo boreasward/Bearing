@@ -19,6 +19,7 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/platform/db"
 	"github.com/boreasward/Bearing/backend/internal/platform/httpserver"
 	"github.com/boreasward/Bearing/backend/internal/research"
+	"github.com/boreasward/Bearing/backend/internal/research/facts"
 )
 
 func main() {
@@ -53,6 +54,7 @@ func run(ctx context.Context, cfg config.Config) error {
 		Portfolio: portfolioclient.New("http://"+cfg.PortfolioAddr, nil),
 		// a collection takes minutes: no deadline but the request's
 		Marketdata: marketdata.New("http://"+cfg.MarketdataAddr, nil),
+		Facts:      func() (facts.Job, error) { return facts.Setup(cfg) },
 	})
 	srv := &http.Server{Addr: cfg.ResearchAddr, Handler: engine, ReadHeaderTimeout: 10 * time.Second}
 	fmt.Fprintf(os.Stderr, "research listening on http://%s\n", cfg.ResearchAddr)
