@@ -10,7 +10,9 @@ export type WriteStatus = 'written' | 'preview' | 'replayed'
 export type CallMeta = { tool: string; ref: string; session: string | null; calledAt: string | null; write?: WriteStatus }
 
 export const sourceLine = (meta: CallMeta) =>
-  `${meta.tool} · ${meta.ref} · ${meta.session ?? (meta.calledAt ? fmtBeijing(meta.calledAt) : '时点未记录')}`
+  meta.ref
+    ? `${meta.tool} · ${meta.ref} · ${meta.session ?? (meta.calledAt ? fmtBeijing(meta.calledAt) : '时点未记录')}`
+    : meta.tool // a call still running, or one that left no ref
 
 type ShellProps = { title: string; meta: CallMeta; badges?: ReactNode; calcVersion?: string | null; children: ReactNode }
 

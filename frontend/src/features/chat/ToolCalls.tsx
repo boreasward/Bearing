@@ -1,4 +1,4 @@
-// One tool call of an answer: its stored result is read by itself.
+// The stored result of one tool call, read by itself.
 import { useToolCall } from '@/api/queries'
 import { DataBlock, type BlockState } from '@/components/domain/DataBlock'
 import { record } from '@/lib/data'
@@ -7,8 +7,10 @@ import { writeStatus } from './invalidations'
 import { TOOL_LABELS } from './labels'
 import { ResultCard } from './ResultCards'
 
-export function ToolCall({ chatId, agentSession, reference }: { chatId: string; agentSession: string | null; reference: string }) {
-  const query = useToolCall(chatId, agentSession, reference)
+type Props = { chatId: string; agentSession: string | null; reference: string; enabled?: boolean }
+
+export function ToolCall({ chatId, agentSession, reference, enabled = true }: Props) {
+  const query = useToolCall(chatId, agentSession, reference, enabled)
   const call = query.data
   const available = call ? (call.result_available ?? call.result !== null) : false
   if (call && available && !call.truncated) {

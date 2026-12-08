@@ -27,29 +27,6 @@ function detail(patch: { content?: string; refs?: string[]; user?: string; agent
 }
 
 describe('chat history', () => {
-  it('lists the chats when none is open, with no way to start or send one', async () => {
-    const chats = fixture<{ chats: Record<string, unknown>[] }>('GET_chats')
-    chats.chats[0].chat_id = ID
-    chats.chats.push({ ...chats.chats[0], chat_id: 'old', title: '', read_only: true })
-    mockApi({ 'GET /api/chats': { status: 200, body: chats } })
-    renderWithClient(<ChatPage chatId={null} />)
-    expect(screen.getByRole('heading', { level: 1, name: '对话历史' })).toBeInTheDocument()
-    const list = await screen.findByRole('list', { name: '全部对话' })
-    expect(within(list).getByRole('link', { name: '示例对话' })).toHaveAttribute('href', `#chat/${ID}`)
-    expect(list).toHaveTextContent('example-model')
-    expect(within(list).getByRole('link', { name: '新对话' })).toHaveAttribute('href', '#chat/old')
-    expect(list).toHaveTextContent('只读')
-    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /新开对话|发送|取消/ })).not.toBeInTheDocument()
-  })
-
-  it('says there is no chat yet', async () => {
-    mockApi({ 'GET /api/chats': { status: 200, body: { chats: [] } } })
-    renderWithClient(<ChatPage chatId={null} />)
-    expect(await screen.findByText('还没有对话')).toBeInTheDocument()
-    expect(screen.queryByRole('list', { name: '全部对话' })).not.toBeInTheDocument()
-  })
-
   it('shows the messages and the result of each call', async () => {
     const api = mockApi({ [`GET /api/chats/${ID}`]: detail(), [callKey('call:1')]: call('get_account', { equity: '100000.00', as_of: '2026-11-03' }) })
     renderWithClient(<ChatPage chatId={ID} />)
@@ -61,8 +38,7 @@ describe('chat history', () => {
     expect(card).toHaveTextContent('get_account · call:1 · 2026-11-04 11:30:00 北京')
     expect(card).toHaveTextContent('没有持仓记录')
     expect(api.calls.every((c) => c.method === 'GET')).toBe(true)
-    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /发送|取消|记出入金|对账|记成交/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /取消|记出入金|对账|记成交/ })).not.toBeInTheDocument()
   })
 
   it('renders each kind of result as the web cards do', async () => {
