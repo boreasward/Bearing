@@ -1,0 +1,24 @@
+{
+  "body": {
+    "error": "invalid request: 1 validation error:\n  {'type': 'json_invalid', 'loc': ('body', 3), 'msg': 'JSON decode error', 'input': {}, 'ctx': {'error': 'Expecting value'}}"
+  },
+  "request": {
+    "method": "POST",
+    "path": "/api/chats",
+    "query": {},
+    "raw": "[1,"
+  },
+  "rows": {
+    "v3_chats": [
+      {
+        "chat_id": "<uuid>",
+        "model": "example-model",
+        "provider": "example",
+        "read_only": false,
+        "runtime": "fake",
+        "title": "示例对话"
+      }
+    ]
+  },
+  "status": 400
+}

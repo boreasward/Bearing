@@ -1,8 +1,6 @@
 package handler
 
 import (
-	"bytes"
-	"io"
 	"math"
 	"net/http"
 	"regexp"
@@ -107,23 +105,15 @@ func (h *Handler) ToolCall(c *gin.Context) {
 
 // CreateChat is POST /api/chats; the body is optional and ignored.
 func (h *Handler) CreateChat(c *gin.Context) {
-	data, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		answer(c, nil, err)
+	if refused := pyapi.DecodeOptionalObjectBody(c.Request); refused != nil {
+		pyapi.Fail(c, refused)
 		return
-	}
-	if sent := bytes.TrimSpace(data); len(sent) > 0 && string(sent) != "null" {
-		c.Request.Body = io.NopCloser(bytes.NewReader(data))
-		if _, refused := pyapi.DecodeObjectBody(c.Request); refused != nil {
-			pyapi.Fail(c, refused)
-			return
-		}
 	}
 	var out struct {
 		ChatID   string `json:"chat_id"`
 		ReadOnly bool   `json:"read_only"`
 	}
-	err = h.write(c, func(tx *gorm.DB) error {
+	err := h.write(c, func(tx *gorm.DB) error {
 		chat, err := service.StartChat(tx)
 		if err != nil {
 			return err

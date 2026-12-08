@@ -206,6 +206,9 @@ func LoadAssistant(path string) (Assistant, error) {
 func document(text string) (map[string]any, error) {
 	text = strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n")
 	if err := syntaxError(text); err != nil {
+		if err.TooDeep {
+			return nil, &Fault{err}
+		}
 		return nil, err
 	}
 	var data any

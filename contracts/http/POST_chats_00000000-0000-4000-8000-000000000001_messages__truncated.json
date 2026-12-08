@@ -1,0 +1,26 @@
+{
+  "body": {
+    "error": "invalid request: 1 validation error:\n  {'type': 'json_invalid', 'loc': ('body', 0), 'msg': 'JSON decode error', 'input': {}, 'ctx': {'error': 'Unterminated string starting at'}}"
+  },
+  "request": {
+    "method": "POST",
+    "path": "/api/chats/00000000-0000-4000-8000-000000000001/messages",
+    "query": {},
+    "raw": "\"abc"
+  },
+  "rows": {
+    "v3_chat_messages": [],
+    "v3_chats": [
+      {
+        "chat_id": "<uuid>",
+        "model": "example-model",
+        "provider": "example",
+        "read_only": false,
+        "runtime": "fake",
+        "title": "示例对话"
+      }
+    ],
+    "v3_tool_calls": []
+  },
+  "status": 400
+}

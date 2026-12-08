@@ -8,8 +8,14 @@ import (
 	"unicode/utf8"
 )
 
-// DecodeError is json.JSONDecodeError of the configuration file; Error is str() of it. The pages answer it as a 400.
-type DecodeError struct{ Message string }
+// DecodeError is json.JSONDecodeError of a text; Error is str() of it. The pages answer one from the configuration file
+// as a 400.
+type DecodeError struct {
+	Message string
+	Msg     string // the message without the position (JSONDecodeError.msg)
+	Pos     int    // the character it stopped at (JSONDecodeError.pos)
+	TooDeep bool   // nesting Python answers with RecursionError, not with a JSONDecodeError
+}
 
 func (e *DecodeError) Error() string { return e.Message }
 
@@ -22,12 +28,21 @@ func (f *Fault) Error() string { return f.Err.Error() }
 // Unwrap gives the cause.
 func (f *Fault) Unwrap() error { return f.Err }
 
-// syntaxError is the DecodeError json.loads would raise for text, nil for a document it accepts.
+// maxDepth is Python's recursion limit; it also keeps the walk below from running out of stack.
+const maxDepth = 1000
+
+// syntaxError is the DecodeError json.loads would raise for text read from a file, nil for a document it accepts.
 func syntaxError(text string) *DecodeError {
-	s := &scanner{text: []rune(text)}
 	if strings.HasPrefix(text, "\ufeff") {
-		return s.fail("Unexpected UTF-8 BOM (decode using utf-8-sig)", 0)
+		return (&scanner{}).fail("Unexpected UTF-8 BOM (decode using utf-8-sig)", 0)
 	}
+	return CheckJSON(text)
+}
+
+// CheckJSON is syntaxError without the refusal of a byte order mark, for bytes json.loads has already decoded (a
+// request body).
+func CheckJSON(text string) *DecodeError {
+	s := &scanner{text: []rune(text)}
 	end, err := s.value(s.space(0))
 	if err != nil {
 		return err
@@ -38,7 +53,10 @@ func syntaxError(text string) *DecodeError {
 	return nil
 }
 
-type scanner struct{ text []rune }
+type scanner struct {
+	text  []rune
+	depth int
+}
 
 func (s *scanner) fail(message string, at int) *DecodeError {
 	line, column := 1, at+1
@@ -47,7 +65,8 @@ func (s *scanner) fail(message string, at int) *DecodeError {
 			line, column = line+1, at-i
 		}
 	}
-	return &DecodeError{Message: fmt.Sprintf("%s: line %d column %d (char %d)", message, line, column, at)}
+	return &DecodeError{Message: fmt.Sprintf("%s: line %d column %d (char %d)", message, line, column, at),
+		Msg: message, Pos: at}
 }
 
 // at is the character at i, utf8.RuneError past the end.
@@ -110,9 +129,16 @@ func (s *scanner) value(i int) (int, *DecodeError) {
 	switch s.at(i) {
 	case '"':
 		return s.str(i + 1)
-	case '{':
-		return s.object(i + 1)
-	case '[':
+	case '{', '[':
+		if s.depth++; s.depth > maxDepth {
+			err := s.fail("maximum recursion depth exceeded", i)
+			err.TooDeep = true
+			return i, err
+		}
+		defer func() { s.depth-- }()
+		if s.at(i) == '{' {
+			return s.object(i + 1)
+		}
 		return s.array(i + 1)
 	}
 	for _, word := range []string{"null", "true", "false", "NaN", "Infinity", "-Infinity"} {

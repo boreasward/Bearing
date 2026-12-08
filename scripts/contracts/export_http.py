@@ -422,6 +422,10 @@ def write_targets() -> list[Write]:
         Write("POST", "/api/chats", 200, tables=chats),
         Write("POST", "/api/chats", 200, "empty_object", body={}, tables=chats),
         Write("POST", "/api/chats", 400, "not_json", raw="{oops", tables=chats),
+        # only no bytes at all is a missing body; a byte order mark is dropped; the position is that of json.loads
+        Write("POST", "/api/chats", 400, "blank", raw=" ", tables=chats),
+        Write("POST", "/api/chats", 400, "truncated", raw="[1,", tables=chats),
+        Write("POST", "/api/chats", 200, "byte_order_mark", raw="\ufeff{}", tables=chats),
         Write("POST", "/api/chats", 400, "no_settings", setup=("DELETE FROM v3_settings",), tables=chats),
         Write("PUT", "/api/settings", 200, body=choose("fake", "example", "other-model"), tables=settings),
         Write("PUT", "/api/settings", 200, "switch_to_pi", body=choose("pi", "example", "example-model"), tables=settings),
@@ -430,6 +434,9 @@ def write_targets() -> list[Write]:
         Write("PUT", "/api/settings", 400, "unknown_runtime", body=choose("gpt", "example", "m"), tables=settings),
         Write("PUT", "/api/settings", 400, "pi_unavailable", body=choose("pi", "missing", "m"), tables=settings),
         Write("PUT", "/api/settings", 400, "not_json", raw="not json", tables=settings),
+        Write("PUT", "/api/settings", 400, "blank", raw="\n", tables=settings),
+        Write("PUT", "/api/settings", 400, "truncated", raw='{"a"', tables=settings),
+        Write("PUT", "/api/settings", 400, "byte_order_mark", raw="\ufeff{}", tables=settings),
         Write("POST", f"{chat}/cancel", 200),
         Write("POST", f"/api/chats/{MISSING_CHAT}/cancel", 200),
         send("ok", 200, script="chat_tools"),
@@ -446,6 +453,9 @@ def write_targets() -> list[Write]:
         send("brief_running", 409, lock="brief"),
         send("chat_running", 409, lock="chat"),
         send("not_json", 400, body=None, raw="text=hi"),
+        send("blank", 400, body=None, raw=" "),
+        send("truncated", 400, body=None, raw='"abc'),
+        send("byte_order_mark", 400, body=None, raw="\ufeff{}"),
     ]  # fmt: skip
 
 
