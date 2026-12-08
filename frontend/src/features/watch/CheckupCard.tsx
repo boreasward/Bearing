@@ -3,6 +3,7 @@ import type { CheckupLevel, WatchDetail } from '@/api/types'
 import { PageCard } from '@/components/domain/PageCard'
 import { StatusPill } from '@/components/domain/StatusPill'
 import { TonePill } from '@/components/domain/TonePill'
+import { BringButton } from '@/features/chat/BringButton'
 import { PlanTargets } from '@/features/plans/PlanTargets'
 import { moneyText } from '@/lib/format'
 import { STATUS_TEXT, pctText, planNotes, trendTone } from '@/lib/watch-tone'
@@ -60,6 +61,7 @@ export function CheckupCard({ detail }: { detail: WatchDetail }) {
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="font-serif text-xl font-semibold">{checkup.ticker}</h2>
           <TonePill tone={trendTone(checkup.trend)} text={checkup.trend_text} />
+          <BringButton ticker={checkup.ticker} />
         </div>
         {subline && <p className="text-xs text-muted-foreground">{subline}</p>}
         <p className="text-xs text-muted-foreground">

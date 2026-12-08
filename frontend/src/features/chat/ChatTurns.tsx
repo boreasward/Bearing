@@ -1,5 +1,5 @@
 // The turns of one conversation: questions with their context chips, answers with their tool calls.
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import type { ChatMessage } from '@/api/types'
 import { RefLink } from '@/components/domain/RefLink'
 import { cn } from '@/lib/utils'
@@ -39,7 +39,7 @@ function Question({ text }: { text: string }) {
   )
 }
 
-function Answer({ chatId, turn, history }: { chatId: string; turn: Turn; history: boolean }) {
+const Answer = memo(function Answer({ chatId, turn, history }: { chatId: string; turn: Turn; history: boolean }) {
   const root = useRef<HTMLDivElement>(null)
   const [highlighted, setHighlighted] = useState<string | null>(null)
   useEffect(() => {
@@ -70,7 +70,7 @@ function Answer({ chatId, turn, history }: { chatId: string; turn: Turn; history
       )}
     </div>
   )
-}
+})
 
 export function ChatTurns({ chatId, items }: { chatId: string; items: Item[] }) {
   return items.map((item) =>

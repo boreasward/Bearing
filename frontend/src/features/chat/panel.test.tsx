@@ -3,7 +3,20 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createQueryClient } from '@/api/queries'
 import { ChatPage } from './ChatPage'
-import { ChatStoreProvider } from './useChatTurn'
+import { ChatStoreProvider, useChatStore } from './useChatTurn'
+
+// how often the cards of the conversation are rendered
+const cards = vi.hoisted(() => ({ renders: 0 }))
+vi.mock('./ToolCard', async (original) => {
+  const real = await original<typeof import('./ToolCard')>()
+  return {
+    ...real,
+    ToolCard: (props: Parameters<typeof real.ToolCard>[0]) => {
+      cards.renders += 1
+      return <real.ToolCard {...props} />
+    },
+  }
+})
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -334,5 +347,83 @@ describe('tool card', () => {
     expect(document.body).toHaveTextContent('line-59')
     fireEvent.click(button('收起'))
     expect(document.body).not.toHaveTextContent('line-59')
+  })
+})
+
+describe('R4-F1: typing and streaming', () => {
+  it('does not render the earlier cards again', async () => {
+    const messages = Array.from({ length: 15 }, (_, i) => ({
+      seq: i + 1,
+      role: 'assistant',
+      content: `第 ${i + 1} 次`,
+      tool_refs: ['call:1'],
+      agent_session: `chat-c1-${i + 1}`,
+    }))
+    const s = setup({ history: detail({ messages }) })
+    await waitFor(() => expect(document.querySelectorAll('[data-call-ref]')).toHaveLength(15))
+    await waitFor(() => expect(box()).toBeEnabled())
+    let before = cards.renders
+    for (let i = 1; i <= 20; i += 1) fireEvent.change(box(), { target: { value: '字'.repeat(i) } })
+    expect(cards.renders).toBe(before)
+
+    await act(async () => void fireEvent.click(button('发送')))
+    await s.emit('start', { agent_session: 'chat-c1-16' })
+    before = cards.renders
+    for (let i = 0; i < 20; i += 1) await s.emit('text', { text: '答' })
+    expect(await screen.findByText('答'.repeat(20))).toBeInTheDocument()
+    expect(cards.renders).toBe(before)
+    await s.emit('done')
+    await s.close()
+  })
+})
+
+describe('R4-F2: a focus asked for while the box is unavailable', () => {
+  /** What 「带进对话」 and Cmd/Ctrl+K do to the store. */
+  let askFocus = () => {}
+  function Probe() {
+    askFocus = useChatStore().requestFocus
+    return null
+  }
+  const writable = detail({ chat_id: 'c2' })
+  function open(first: () => Response | Promise<Response>) {
+    vi.stubGlobal('fetch', async (url: string) =>
+      url === '/api/chats/c1' ? first() : url === '/api/chats/c2' ? json(writable) : json({ chats: [] }),
+    )
+    const client = createQueryClient()
+    const page = (id: string) => (
+      <QueryClientProvider client={client}>
+        <ChatStoreProvider>
+          <Probe />
+          <ChatPage chatId={id} />
+        </ChatStoreProvider>
+      </QueryClientProvider>
+    )
+    const view = render(page('c1'))
+    return (id: string) => view.rerender(page(id))
+  }
+
+  it('is forgotten when the conversation is read-only', async () => {
+    const show = open(() => json(detail({ read_only: true })))
+    expect(await screen.findByText('该对话在切换运行时后变为只读，可看不可写。')).toBeInTheDocument()
+    act(() => askFocus())
+    show('c2')
+    await waitFor(() => expect(box()).toBeEnabled())
+    expect(box()).not.toHaveFocus()
+  })
+
+  it('is forgotten when another conversation is opened before this one has loaded', async () => {
+    const show = open(() => new Promise<Response>(() => {}))
+    act(() => askFocus())
+    show('c2')
+    await waitFor(() => expect(box()).toBeEnabled())
+    expect(box()).not.toHaveFocus()
+  })
+
+  it('is still honoured when the conversation asked for turns out writable', async () => {
+    let answer!: (response: Response) => void
+    open(() => new Promise<Response>((resolve) => void (answer = resolve)))
+    act(() => askFocus())
+    await act(async () => answer(json(detail())))
+    await waitFor(() => expect(box()).toHaveFocus())
   })
 })

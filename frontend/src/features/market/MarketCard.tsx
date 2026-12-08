@@ -74,8 +74,9 @@ const bringButton = (chip: ContextChip, onBring: Bring) => (
   </Button>
 )
 
-/** The side panel's columns with 「带进对话」: beside the ETF's code, and as one more link of a watched stock. */
-function bringable(onBring: Bring): [Column<ETF>[], Column<WatchRow>[]] {
+/** The columns with 「带进对话」: as one more link of a watched stock, and in the side panel (`etfs`) beside the ETF's
+ * code too. */
+function bringable(onBring: Bring, etfs: boolean): [Column<ETF>[], Column<WatchRow>[]] {
   const [etf, ...restEtf] = ETF_COLUMNS
   const watch = WATCH_COLUMNS.map((column) =>
     column.key === 'links'
@@ -96,7 +97,7 @@ function bringable(onBring: Bring): [Column<ETF>[], Column<WatchRow>[]] {
       {bringButton({ ticker: row.etf, id: null }, onBring)}
     </span>
   )
-  return [[{ ...etf, cell }, ...restEtf], watch]
+  return [etfs ? [{ ...etf, cell }, ...restEtf] : ETF_COLUMNS, watch]
 }
 
 type Data = BriefMarket & { watch?: WatchRow[] }
@@ -107,7 +108,7 @@ const byStrength = (rows: ETF[]) => [...rows].sort((a, b) => (b.rs20 ?? -Infinit
 
 /** The figures themselves; `tool` is the form inside a chat result. */
 export function MarketBody({ data, mode, onBring }: { data: Data; mode: Mode | 'tool'; onBring?: Bring }) {
-  const [etfColumns, watchColumns] = onBring ? bringable(onBring) : [ETF_COLUMNS, WATCH_COLUMNS]
+  const [etfColumns, watchColumns] = onBring ? bringable(onBring, mode === 'pane') : [ETF_COLUMNS, WATCH_COLUMNS]
   const brief = mode === 'brief'
   const breadth = data.breadth ?? ({} as Partial<MarketData['breadth']>)
   const all = data.etf_table ?? []

@@ -8,6 +8,8 @@ import { PageCard } from '@/components/domain/PageCard'
 import { PageHeader } from '@/components/domain/PageHeader'
 import { QueryBlock } from '@/components/domain/QueryBlock'
 import { Button } from '@/components/ui/button'
+import { bringToChat } from '@/features/chat/actions'
+import { BringButton } from '@/features/chat/BringButton'
 import { VOID_TEXT, VoidDialog, type VoidTarget } from '@/features/writes/VoidDialog'
 import { CashFlowButton, ReconcileButton, TradeButton } from '@/features/writes/WriteButtons'
 import { text } from '@/lib/data'
@@ -22,7 +24,16 @@ const voided = (row: { voided_by: number | null; void_reason: string | null }) =
   row.voided_by === null ? '有效' : `已作废：${row.void_reason ?? '未记录原因'}`
 
 const TRADE_COLUMNS: Column<Trade>[] = [
-  { key: 'ticker', header: '股票' },
+  {
+    key: 'ticker',
+    header: '股票',
+    cell: (row) => (
+      <span className="flex items-center gap-1">
+        {row.ticker}
+        <BringButton ticker={row.ticker} planId={row.plan_id} />
+      </span>
+    ),
+  },
   { key: 'side', header: '方向', value: (row) => (row.side === 'buy' ? '买入' : '卖出') },
   { key: 'quantity', header: '股数', align: 'num' },
   { key: 'price', header: '价格', align: 'num', cell: (row) => <MetricValue raw={row.price} currency /> },
@@ -95,7 +106,7 @@ export function AccountPage() {
       </PageCard>
       <PageCard title="持仓">
         <QueryBlock query={account} emptyMessage="还没有账户记录">
-          {data && <AccountPositions data={data} />}
+          {data && <AccountPositions data={data} onBring={(ticker) => bringToChat({ ticker, id: null })} />}
         </QueryBlock>
       </PageCard>
       <PageCard title="成交" tag={`${trades.length} 条`} actions={<TradeButton />}>

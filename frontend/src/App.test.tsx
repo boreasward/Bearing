@@ -94,11 +94,20 @@ describe('chat in the shell', () => {
 
   it('brings a plan from the side panel into the question and puts the cursor there', async () => {
     open('#account') // the dashboard panel is open by default
-    const buttons = await screen.findAllByRole('button', { name: '带进对话' })
+    const buttons = await within(screen.getByTestId('shell-drawer')).findAllByRole('button', { name: '带进对话' })
     await userEvent.click(buttons[0])
     await waitFor(async () => expect(await box()).toHaveFocus())
     expect(window.location.hash).toBe(`#chat/${ID}`)
     expect(screen.getByRole('button', { name: /^移除 / })).toBeInTheDocument()
+  })
+
+  it('brings a row of a page into the question the same way', async () => {
+    open('#account')
+    const table = await within(screen.getByTestId('shell-main')).findByRole('table', { name: '持仓' })
+    await userEvent.click(within(table).getAllByRole('button', { name: '带进对话' })[0])
+    await waitFor(async () => expect(await box()).toHaveFocus())
+    expect(window.location.hash).toBe(`#chat/${ID}`)
+    expect(screen.getByRole('button', { name: /^移除 AAA/ })).toBeInTheDocument()
   })
 
   it('goes to the question on Cmd+K from any page', async () => {

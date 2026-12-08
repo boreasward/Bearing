@@ -8,6 +8,7 @@ import { StatusPill } from '@/components/domain/StatusPill'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { BringButton } from '@/features/chat/BringButton'
 import { CancelPlan, RaiseStop } from '@/features/writes/PlanActions'
 import { TradeButton } from '@/features/writes/WriteButtons'
 import { num } from '@/lib/data'
@@ -147,6 +148,9 @@ export function PlanCard({ card, expanded = false }: { card: PlanCardData; expan
         )}
       </CardContent>
       <CardFooter className="grid gap-2">
+        <div>
+          <BringButton ticker={card.ticker} planId={card.plan_id} />
+        </div>
         {(card.status === 'pending' || card.status === 'open') && (
           <div className="flex flex-wrap gap-2">
             <TradeButton ticker={card.ticker} planId={card.plan_id} shares={card.shares} />

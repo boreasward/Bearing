@@ -1,6 +1,7 @@
 import type { TodayData } from '@/api/types'
 import { PageCard } from '@/components/domain/PageCard'
 import { StatusPill } from '@/components/domain/StatusPill'
+import { BringButton } from '@/features/chat/BringButton'
 import { ConfirmStopOrder } from '@/features/writes/PlanActions'
 import { TradeButton } from '@/features/writes/WriteButtons'
 import { needsTrade, sortActions } from '@/lib/action-order'
@@ -32,6 +33,7 @@ export function TodayActions({ actions }: { actions: Action[] }) {
               {facts.length > 0 && <p className="text-xs text-muted-foreground">{facts.join(' · ')}</p>}
               {action.reason && <p className="text-xs text-muted-foreground">{action.reason}</p>}
               <div className="flex flex-wrap gap-2">
+                <BringButton ticker={action.ticker} planId={action.plan_id} />
                 {action.kind === 'stop_order' && action.stop !== null && <ConfirmStopOrder planId={action.plan_id} stop={action.stop} />}
                 {needsTrade(action.kind) && (
                   <TradeButton

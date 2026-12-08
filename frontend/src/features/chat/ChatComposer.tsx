@@ -9,15 +9,26 @@ import { busy } from './store'
 import { useChatTurn } from './useChatTurn'
 
 /** `disabled`: the conversation cannot be written to (still loading, read-only, or not found). */
-export function ChatComposer({ chatId, disabled }: { chatId: string | null; disabled: boolean }) {
+export function ChatComposer({ chatId, disabled, loading }: { chatId: string | null; disabled: boolean; loading: boolean }) {
   const [state, store] = useChatTurn()
   const box = useRef<HTMLTextAreaElement>(null)
   const waiting = busy(state)
+  // A request for the cursor is for the conversation on screen when it was made. While that one loads it waits; it is
+  // dropped when the box cannot be written to, or another conversation is opened first.
+  const askedOn = useRef<{ chatId: string | null } | null>(null)
   useEffect(() => {
-    if (!state.focusPending || disabled) return
-    box.current?.focus()
+    if (!state.focusPending) {
+      askedOn.current = null
+      return
+    }
+    const same = askedOn.current === null || askedOn.current.chatId === chatId
+    if (same && loading) {
+      askedOn.current = { chatId }
+      return
+    }
+    if (same && !disabled) box.current?.focus()
     store.focused()
-  }, [state.focusPending, disabled, store])
+  }, [state.focusPending, disabled, loading, chatId, store])
   const submit = (event: FormEvent) => {
     event.preventDefault()
     void store.send(chatId)
