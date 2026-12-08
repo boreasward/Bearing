@@ -1,0 +1,410 @@
+[
+  {
+    "id": "T1",
+    "title": "开工基线：用主检出 .venv 解释器分别跑 Python 离线全量 pytest 与一次性库（workbench_test_p3）全量 pytest，把通过 / 失败 / 跳过数与命令原样记进运行目录的 python-baseline.md，作为收尾比对对象（不改任何代码）",
+    "files": ["docs/team/20261207-1049-go-react-3/python-baseline.md"],
+    "ac": ["AC-42"]
+  },
+  {
+    "id": "T2",
+    "title": "第 0 期遗留①：Yahoo 封装能分辨 adjclose 本身为 null（go-yfinance chartBarAt 会把它填成 close），为空时不返回该行并记进跳过日期，与 Python normalize_history 对同一原始 chart 数据的结果一致；加离线测试并写进 go-yfinance-parity.md 的已知差异",
+    "files": [
+      "backend/internal/marketdata/datasource/yahoo/yahoo.go",
+      "backend/internal/marketdata/datasource/yahoo/source.go",
+      "backend/internal/marketdata/datasource/yahoo/yahoo_test.go",
+      "docs/operations/go-yfinance-parity.md"
+    ],
+    "ac": ["AC-1", "AC-2"]
+  },
+  {
+    "id": "T3",
+    "title": "第 0 期遗留②：archtest 读 go list -deps 的 Deps 做传递依赖检查——datasource 只许依赖 platform 下不碰库的包、传递依赖不得有 database/sql、pgx、gorm；domain 传递依赖不得有 gorm、database/sql、pgx；补经中间包间接导入的反例测试与 datasource 间接导入 platform/db 的反例",
+    "files": [
+      "backend/internal/archtest/archtest.go",
+      "backend/internal/archtest/archtest_test.go"
+    ],
+    "ac": ["AC-3", "AC-4"]
+  },
+  {
+    "id": "T4",
+    "title": "第 0 期遗留③：Yahoo liveSource 按代码缓存复用 Ticker（或共用一个 AuthManager），cookie / crumb 只取一次、并发不互相覆盖，Close 时统一释放；离线测试断言同一代码只建一次 Ticker 且 -race 通过；加 live build tag 的低并发压测并把代码数、并发数、耗时、成功 / 失败 / 429 次数写进对照文档",
+    "files": [
+      "backend/internal/marketdata/datasource/yahoo/source.go",
+      "backend/internal/marketdata/datasource/yahoo/yahoo.go",
+      "backend/internal/marketdata/datasource/yahoo/source_test.go",
+      "backend/internal/marketdata/datasource/yahoo/stress_test.go",
+      "docs/operations/go-yfinance-parity.md"
+    ],
+    "ac": ["AC-5", "AC-6"]
+  },
+  {
+    "id": "T5",
+    "title": "新建 internal/platform/httpx：对齐 core/http.py 与 data/fetch_policy.py、data/http.py 的抓取策略（Policy 默认值、ONCE、ERROR_KINDS 与可重试种类、Fetch 重试与退避、Retry-After 上限、ClassifyError、SanitizeReason、代理读环境变量、总时限读响应体、GetJSON、Attempt 记录），httptest 假服务器离线测试覆盖超时、可重试状态码到上限失败、不可重试立即失败、经代理、429→http_429，预期值取自 Python 对应测试",
+    "files": [
+      "backend/internal/platform/httpx/policy.go",
+      "backend/internal/platform/httpx/fetch.go",
+      "backend/internal/platform/httpx/client.go",
+      "backend/internal/platform/httpx/redact.go",
+      "backend/internal/platform/httpx/httpx_test.go"
+    ],
+    "ac": ["AC-7"]
+  },
+  {
+    "id": "T6",
+    "title": "共享配置只追加：新增 internal/platform/config/assistant.go 读 config/investment-assistant.json（V3、Backtest、Workbench 三段，默认值、路径解析与校验规则照抄 Python config.py），提供 BriefsDir 的三级回退，追加 FRED_API_KEY、SEC_USER_AGENT 两个环境变量读取；不改 config.go 已有内容，带单测",
+    "files": [
+      "backend/internal/platform/config/assistant.go",
+      "backend/internal/platform/config/assistant_test.go"
+    ],
+    "ac": ["AC-10", "AC-19"]
+  },
+  {
+    "id": "T7",
+    "title": "新建 internal/domain/calendar：移植 data/calendar.py（NYSE 休市表与特殊休市、is_trading_day、add_trading_days、trading_days_between、last_completed_trading_day）与 bars.latest_closed_session，纯函数、不读时钟，单测用例取自 tests/test_data_calendar.py",
+    "files": [
+      "backend/internal/domain/calendar/calendar.go",
+      "backend/internal/domain/calendar/calendar_test.go"
+    ],
+    "ac": ["AC-14"]
+  },
+  {
+    "id": "T8",
+    "title": "金样框架：新增 scripts/contracts/export_golden.py（调度、normalize、确定性写文件、--module、与 numbers_snapshot 旧值交叉核对并列出不一致）与 scripts/contracts/golden_cases/ 包、清单测试；新增 Go 测试辅助包 internal/platform/golden（读 contracts/golden、字符串逐字相等、数字相对误差 1e-9，自带改值必须失败的测试）；先导出 calendar 的代表性用例并让 domain/calendar 测试读它；contracts/README.md 写金样怎么导出、怎么比较、59 键去向清单（24 / 8 / 27，含 screen.evaluate 已删除的更正）",
+    "files": [
+      "scripts/contracts/export_golden.py",
+      "scripts/contracts/golden_cases/__init__.py",
+      "scripts/contracts/golden_cases/calendar.py",
+      "scripts/contracts/test_export_golden.py",
+      "backend/internal/platform/golden/golden.go",
+      "backend/internal/platform/golden/golden_test.go",
+      "backend/internal/domain/calendar/golden_test.go",
+      "contracts/golden/calendar/",
+      "contracts/README.md"
+    ],
+    "ac": ["AC-15", "AC-16", "AC-17", "AC-18"]
+  },
+  {
+    "id": "T9",
+    "title": "新建 internal/domain/indicators：移植 derivation/indicators 的 _price_math（atr14 等）、price.indicators、breadth（breadth、sector_strength、macro_view）、screen_metrics、registry.agent_tool_indicators、fiscal（financial_series、performance_view、valuation_view），定义共用 Bar 结构与 decimalx 舍入辅助（ROUND_HALF_EVEN / HALF_UP）；导出并通过 snapshot 金样 agent.tools.indicators.* 2、plans.atr14.* 3、regime.breadth.* 3、regime.sector_strength.* 4 及若干代表性用例",
+    "files": [
+      "backend/internal/domain/indicators/bar.go",
+      "backend/internal/domain/indicators/decimalx.go",
+      "backend/internal/domain/indicators/price.go",
+      "backend/internal/domain/indicators/breadth.go",
+      "backend/internal/domain/indicators/screen.go",
+      "backend/internal/domain/indicators/fiscal.go",
+      "backend/internal/domain/indicators/indicators_test.go",
+      "scripts/contracts/golden_cases/indicators.py",
+      "contracts/golden/indicators/"
+    ],
+    "ac": ["AC-14", "AC-15", "AC-16"]
+  },
+  {
+    "id": "T10",
+    "title": "新建 internal/domain/swings 与 internal/domain/signals：移植 analysis/swings.py（swing_points、swing_low_since）与 analysis/signals.py（SignalParams 及覆盖、trend_label、五种信号、signals_on、signals_at、BUY_KINDS、HOLD_KINDS、文案表），导出并通过 swings、signals 各 ≥3 个金样（正常、边界、数据不足），输入取 tests/bars_support.py、test_signals.py、test_swings.py 夹具与 contracts/yahoo 真实日线截取",
+    "files": [
+      "backend/internal/domain/swings/swings.go",
+      "backend/internal/domain/swings/swings_test.go",
+      "backend/internal/domain/signals/signals.go",
+      "backend/internal/domain/signals/signals_test.go",
+      "scripts/contracts/golden_cases/swings.py",
+      "scripts/contracts/golden_cases/signals.py",
+      "contracts/golden/swings/",
+      "contracts/golden/signals/"
+    ],
+    "ac": ["AC-14", "AC-15", "AC-16"]
+  },
+  {
+    "id": "T11",
+    "title": "新建 internal/domain/checkup：移植 analysis/checkup.py（trend_state、key_levels、nearest、signal_reason、checkup、文案常量）与 analysis/background.py（ttm_pe、pe_range、yoy_growth），导出并通过 checkup ≥3 个金样（正常、边界、数据不足），输入取 tests/checkup_support.py、test_checkup.py、test_background.py 夹具",
+    "files": [
+      "backend/internal/domain/checkup/checkup.go",
+      "backend/internal/domain/checkup/background.go",
+      "backend/internal/domain/checkup/checkup_test.go",
+      "scripts/contracts/golden_cases/checkup.py",
+      "contracts/golden/checkup/"
+    ],
+    "ac": ["AC-14", "AC-15", "AC-16"]
+  },
+  {
+    "id": "T12",
+    "title": "新建 internal/domain/regime 与 internal/domain/rules：移植 analysis/regime.py（label、snapshot）与 analysis/rules.py（precondition、evaluate 全部规则、earnings_session、filing_session、常量），导出并通过 snapshot 金样 rules.precondition.* 4、rules.evaluate.* 8（输入按 3a8a51e^ 的 tests/_numbers_cases.py 构造方式调用现存 test_workbench_rules.py 构造函数）及 regime 代表性用例",
+    "files": [
+      "backend/internal/domain/regime/regime.go",
+      "backend/internal/domain/regime/regime_test.go",
+      "backend/internal/domain/rules/rules.go",
+      "backend/internal/domain/rules/rules_test.go",
+      "scripts/contracts/golden_cases/regime.py",
+      "scripts/contracts/golden_cases/rules.py",
+      "contracts/golden/regime/",
+      "contracts/golden/rules/"
+    ],
+    "ac": ["AC-14", "AC-15", "AC-16"]
+  },
+  {
+    "id": "T13",
+    "title": "执行侧临时副本（一）：新建 internal/domain/backtest/execport，移植事实任务与回测用到的 execution/plan_levels.py（cent、rule_levels、size、validity、earnings_flags）、targets.py（signal_levels、adopted_targets）、basis.py（bars_as_of、factor_after、price_as_of）、positions.py（build、PositionError），单测移植自 test_workbench_plans.py、test_targets.py、test_execution_basis.py、test_workbench_positions.py；包注释写明合并时换成第 1+2 期的 domain 包，并在 OWNERSHIP.md 追加「临时副本」小节",
+    "files": [
+      "backend/internal/domain/backtest/execport/doc.go",
+      "backend/internal/domain/backtest/execport/plan_levels.go",
+      "backend/internal/domain/backtest/execport/targets.go",
+      "backend/internal/domain/backtest/execport/basis.go",
+      "backend/internal/domain/backtest/execport/positions.go",
+      "backend/internal/domain/backtest/execport/execport_test.go",
+      "backend/OWNERSHIP.md"
+    ],
+    "ac": ["AC-14", "AC-21"]
+  },
+  {
+    "id": "T14",
+    "title": "执行侧临时副本（二）：在 internal/domain/backtest/execport 继续移植 execution/plan_line.py（next_action 及复查用到的函数）、account.py（ledger、reconcile、sizing_snapshot）、retrospect.py 的 hypothetical，单测移植自 test_plan_line.py、test_account.py、test_retrospect.py 的相关用例",
+    "files": [
+      "backend/internal/domain/backtest/execport/plan_line.go",
+      "backend/internal/domain/backtest/execport/account.go",
+      "backend/internal/domain/backtest/execport/retrospect.go",
+      "backend/internal/domain/backtest/execport/execport2_test.go"
+    ],
+    "ac": ["AC-14", "AC-21"]
+  },
+  {
+    "id": "T15",
+    "title": "新建 internal/domain/backtest：移植 analysis/backtest.py（replay_signals、hypothetical_plan、day_context、net_r、trade_row、ticker_trades、control_trades、regime_by_day、industry_tiers_by_day）与 backtest_stats.py（group_stats、summarize、pick），导出并通过 backtest ≥3 个金样（含 summarize 统计）；把清单测试补全为 24 个 snapshot 键 + signals/checkup/swings/backtest 各 ≥3，并确认 export_golden 连续两次运行 contracts/golden 无 diff、金样无账户数据",
+    "files": [
+      "backend/internal/domain/backtest/backtest.go",
+      "backend/internal/domain/backtest/stats.go",
+      "backend/internal/domain/backtest/backtest_test.go",
+      "scripts/contracts/golden_cases/backtest.py",
+      "scripts/contracts/test_export_golden.py",
+      "contracts/golden/backtest/"
+    ],
+    "ac": ["AC-14", "AC-15", "AC-16", "AC-17", "AC-18", "AC-25"]
+  },
+  {
+    "id": "T16",
+    "title": "marketdata 模型与仓储：新建 internal/marketdata/model 与 repository，照抄 data/repo.py 的写入（store_bars 的 revision 追加与 Python 自有的 ADJ_CLOSE_TOLERANCE 去重、store_news 哈希去重与 news_item_tickers、store_earnings、store_macro、filings 与接受时间补写、insert_sector_classification 只在变化时追加、store_observation_rows、collection_state、store_filing_texts、insert_fetch_run 全列）及适配器需要的读取；一次性库测试覆盖重复写入的去重 / 覆盖；OWNERSHIP.md 追加 marketdata 写的表",
+    "files": [
+      "backend/internal/marketdata/model/model.go",
+      "backend/internal/marketdata/repository/bars.go",
+      "backend/internal/marketdata/repository/news.go",
+      "backend/internal/marketdata/repository/earnings.go",
+      "backend/internal/marketdata/repository/filings.go",
+      "backend/internal/marketdata/repository/macro.go",
+      "backend/internal/marketdata/repository/sector.go",
+      "backend/internal/marketdata/repository/observations.go",
+      "backend/internal/marketdata/repository/fetch_runs.go",
+      "backend/internal/marketdata/repository/repository_test.go",
+      "backend/OWNERSHIP.md"
+    ],
+    "ac": ["AC-11"]
+  },
+  {
+    "id": "T17",
+    "title": "采集编排核心：新建 internal/marketdata/collect——Adapter 定义与 9 个适配器的登记桩位（顺序同 data/registry.py）、RunAdapter（主备源与 fallback_kinds、workers 并发但按输入顺序记账、整族失败目标、FRED 缺 key 的 skip）、Tally 与 row（对齐 data/tally.py）、write_runs、data_family 咨询锁（与 Python 同键互斥）、targets 解析（TargetFacts / explicit / universe）、CollectDaily 与 CollectExtra（DAILY_FAMILIES、EXTRA_FAMILIES、Yahoo/SEC/其他 worker 配置、universe 先行与回退）；用假适配器做离线与一次性库测试",
+    "files": [
+      "backend/internal/marketdata/collect/registry.go",
+      "backend/internal/marketdata/collect/tally.go",
+      "backend/internal/marketdata/collect/locks.go",
+      "backend/internal/marketdata/collect/targets.go",
+      "backend/internal/marketdata/collect/daily.go",
+      "backend/internal/marketdata/collect/collect_test.go"
+    ],
+    "ac": ["AC-10", "AC-11"]
+  },
+  {
+    "id": "T18",
+    "title": "Yahoo 系与本地适配器：bars（含 basis_change 与 _older_bars_in_the_new_basis 的拆股前一晚改口径处理）、news（normalize_yfinance、filing_news）、earnings（yfinance 主源 + 新建 datasource/nasdaq 备源）、universe（新建 datasource/universe 读 config/universes）；新增 scripts/contracts/export_adapter_cases.py 用 Python 适配器对录好的夹具导出预期行到 contracts/golden/adapters/<family>/，Go 测试读同一份文件，拆股前夜夹具单独一例",
+    "files": [
+      "backend/internal/marketdata/collect/adapter_bars.go",
+      "backend/internal/marketdata/collect/adapter_news.go",
+      "backend/internal/marketdata/collect/adapter_earnings.go",
+      "backend/internal/marketdata/collect/adapter_universe.go",
+      "backend/internal/marketdata/collect/adapters_yahoo_test.go",
+      "backend/internal/marketdata/datasource/nasdaq/nasdaq.go",
+      "backend/internal/marketdata/datasource/nasdaq/nasdaq_test.go",
+      "backend/internal/marketdata/datasource/universe/universe.go",
+      "backend/internal/marketdata/datasource/universe/universe_test.go",
+      "scripts/contracts/export_adapter_cases.py",
+      "contracts/golden/adapters/bars/",
+      "contracts/golden/adapters/news/",
+      "contracts/golden/adapters/earnings/",
+      "contracts/golden/adapters/universe/"
+    ],
+    "ac": ["AC-8", "AC-9"]
+  },
+  {
+    "id": "T19",
+    "title": "SEC 数据源与三个适配器：新建 datasource/sec（company_tickers、submissions 申报目录与接受时间、companyfacts 财务归一化、SIC），适配器 sec_filings（Python 的 sec_listing，整族失败目标 COMPANY_TICKERS_TARGET）、fundamentals、sector（sic_groups.json 与 sector_overrides.json，只在答案变化时追加）；缺 SEC_USER_AGENT 时与 Python 同种类同文本失败、不写数据；有凭据路径用录好的夹具（UA 用占位符），对照 contracts/golden/adapters 的 Python 产出",
+    "files": [
+      "backend/internal/marketdata/datasource/sec/edgar.go",
+      "backend/internal/marketdata/datasource/sec/fundamentals.go",
+      "backend/internal/marketdata/datasource/sec/sec_test.go",
+      "backend/internal/marketdata/collect/adapter_sec_filings.go",
+      "backend/internal/marketdata/collect/adapter_fundamentals.go",
+      "backend/internal/marketdata/collect/adapter_sector.go",
+      "backend/internal/marketdata/collect/adapters_sec_test.go",
+      "scripts/contracts/export_adapter_cases.py",
+      "contracts/golden/adapters/sec_filings/",
+      "contracts/golden/adapters/fundamentals/",
+      "contracts/golden/adapters/sector/"
+    ],
+    "ac": ["AC-8", "AC-13"]
+  },
+  {
+    "id": "T20",
+    "title": "SEC 原文与 FRED：sec_text 适配器（select_filings、文档 URL、每只每交易日最多 3 份、复用已有正文、写 sec_text 目录与 filing 文本表）与新建 datasource/fred + fred 适配器（缺 FRED_API_KEY 时每目标记未配置并 skip、不发请求）；离线夹具覆盖缺凭据与有凭据两条路径，对照 contracts/golden/adapters 的 Python 产出；检索新增代码与夹具无邮箱、密钥样式字符串",
+    "files": [
+      "backend/internal/marketdata/datasource/sec/text.go",
+      "backend/internal/marketdata/datasource/fred/fred.go",
+      "backend/internal/marketdata/datasource/fred/fred_test.go",
+      "backend/internal/marketdata/collect/adapter_sec_text.go",
+      "backend/internal/marketdata/collect/adapter_fred.go",
+      "backend/internal/marketdata/collect/adapters_text_fred_test.go",
+      "scripts/contracts/export_adapter_cases.py",
+      "contracts/golden/adapters/sec_text/",
+      "contracts/golden/adapters/fred/"
+    ],
+    "ac": ["AC-8", "AC-13"]
+  },
+  {
+    "id": "T21",
+    "title": "marketdata 内部接口与客户端：handler 提供 POST /internal/collect、/internal/backtest/bars（只取数）、/internal/backtest/sectors（写 sector_classifications），错误体与 503 database_unavailable；新建 internal/clients/marketdata（请求响应类型、HTTP 客户端、ErrUnavailable / 不可达映射）；server.go 挂路由，cmd/marketdata 打开数据库并注入依赖、只监听回环；假 marketdata 测客户端成功与失败路径，起 8891 联调一轮采集",
+    "files": [
+      "backend/internal/marketdata/handler/collect.go",
+      "backend/internal/marketdata/handler/collect_test.go",
+      "backend/internal/marketdata/server.go",
+      "backend/internal/marketdata/server_test.go",
+      "backend/internal/clients/marketdata/types.go",
+      "backend/internal/clients/marketdata/client.go",
+      "backend/internal/clients/marketdata/client_test.go",
+      "backend/cmd/marketdata/main.go",
+      "backend/cmd/marketdata/main_test.go",
+      "backend/README.md"
+    ],
+    "ac": ["AC-12"]
+  },
+  {
+    "id": "T22",
+    "title": "research 模型与仓储：新建 internal/research/model 与 repository，覆盖 v3_runs、v3_checkups、v3_signals、v3_backtest_bars/runs/trades、watchlist_items 的读写（照抄 facts/repo.py、checkup_repo.py、backtest_repo.py），plan_repo.py 中事实任务用到的读与临时例外写（v3_plans 更新、v3_plan_events 插入），market.go 跨领域直读（与 data/repo.py 同 SQL 的 read_bars、latest_sectors、read_macro、split_events、latest_earnings、read_filings、financial_quarters 等）、迁移记账查询；一次性库测试；OWNERSHIP.md 追加写归属、临时例外（第 5 期改调 portfolio）与跨领域直读",
+    "files": [
+      "backend/internal/research/model/model.go",
+      "backend/internal/research/repository/runs.go",
+      "backend/internal/research/repository/checkups.go",
+      "backend/internal/research/repository/plans.go",
+      "backend/internal/research/repository/backtest.go",
+      "backend/internal/research/repository/market.go",
+      "backend/internal/research/repository/account.go",
+      "backend/internal/research/repository/repository_test.go",
+      "backend/OWNERSHIP.md"
+    ],
+    "ac": ["AC-26"]
+  },
+  {
+    "id": "T23",
+    "title": "事实任务的纯函数部分与简报渲染：internal/research/facts 下移植 facts/market.py（market_view）、factors.py（industry_strength、regime_tier）、coverage.py（coverage、coverage_lines）、pool.py（from_watchlist），以及 facts/brief 子包移植 brief.py（render_brief、render_error_brief）、exposure_text 与 core/texts.py 的价格 / 数量格式化；单测移植自 test_v3_market.py、test_v3_factors.py、test_v3_coverage.py、test_v3_brief.py，草稿文本逐字相等",
+    "files": [
+      "backend/internal/research/facts/market.go",
+      "backend/internal/research/facts/factors.go",
+      "backend/internal/research/facts/coverage.go",
+      "backend/internal/research/facts/pool.go",
+      "backend/internal/research/facts/facts_pure_test.go",
+      "backend/internal/research/facts/brief/brief.go",
+      "backend/internal/research/facts/brief/texts.go",
+      "backend/internal/research/facts/brief/brief_test.go"
+    ],
+    "ac": ["AC-21"]
+  },
+  {
+    "id": "T24",
+    "title": "体检与信号：internal/research/facts/checkups.go 移植 facts/checkups.py（signal_params、targets、build、record_signals、fill_returns、watch_items、checkup_for、OUTCOME_TEXT 等），调用 domain 分析侧与 execport；一次性库测试移植自 test_v3_checkups.py，v3_checkups.body 与 v3_signals 行与 Python 同一输入逐项相同",
+    "files": [
+      "backend/internal/research/facts/checkups.go",
+      "backend/internal/research/facts/checkups_test.go"
+    ],
+    "ac": ["AC-21"]
+  },
+  {
+    "id": "T25",
+    "title": "计划复查：internal/research/facts/review.go 移植 facts/review.py 的 review_plans（复查结论、价位、update_plan 与 insert_event 的临时例外写入、changes / unchecked / errors 结构），一次性库测试移植自 test_v3_review.py",
+    "files": [
+      "backend/internal/research/facts/review.go",
+      "backend/internal/research/facts/review_test.go"
+    ],
+    "ac": ["AC-21"]
+  },
+  {
+    "id": "T26",
+    "title": "草稿视图：internal/research/facts/view.go 移植 facts/view.py 的 brief_view 及其依赖的 account_view、holdings_view、agenda、exposure_row、backtest_view 的 visible_run / plan_reference / no_run_reference、actions_by_ticker；一次性库测试移植自 test_v3_view.py、test_v3_holdings.py、test_v3_agenda.py 的相关用例，渲染后的草稿与 Python 逐字相同",
+    "files": [
+      "backend/internal/research/facts/view.go",
+      "backend/internal/research/facts/view_account.go",
+      "backend/internal/research/facts/view_test.go"
+    ],
+    "ac": ["AC-21"]
+  },
+  {
+    "id": "T27",
+    "title": "事实任务编排与命令：internal/research/facts/job.go 移植 run_facts（迁移 040 检查、target facts、经 clients/marketdata 的 collect_daily / collect_extra、load_inputs、compute 与基准前置检查、事务边界、错误运行与错误简报、写 v3_runs / v3_checkups、草稿写 briefs_dir/{session}.draft.md）、marketdata 不可达时合成失败行；cmd/ia/facts.go 的 run（--no-collect、--trigger、隐藏 --now）与 show，输出 JSON 键序、文案与退出码 0/1/2 同 Python；测试覆盖三种退出码、非法 trigger、缺 040、缺基准、marketdata 不可达，live tag 跑带采集的一次；确认无 Discord / Pi 调用",
+    "files": [
+      "backend/internal/research/facts/job.go",
+      "backend/internal/research/facts/targets.go",
+      "backend/internal/research/facts/collect.go",
+      "backend/internal/research/facts/job_test.go",
+      "backend/internal/research/facts/job_live_test.go",
+      "backend/cmd/ia/facts.go",
+      "backend/cmd/ia/facts_test.go",
+      "backend/cmd/ia/main.go",
+      "backend/README.md"
+    ],
+    "ac": ["AC-19", "AC-20", "AC-21", "AC-22", "AC-23", "AC-27"]
+  },
+  {
+    "id": "T28",
+    "title": "回测编排与命令：internal/research/backtest 移植 facts/backtest_data.py（pool、fetch_targets、--only-missing 目标集、经客户端取日线后写 v3_backtest_bars、经客户端补行业）与 facts/backtest.py 的 run（读已补日线、domain/backtest 重放与汇总、写 v3_backtest_runs / trades）；cmd/ia/facts.go 加 backtest-fetch 与 backtest-run（股票池行、汇总 JSON、缺迁移 041 文案、回测失败退出 1、数据库不可用退出 2）；离线与一次性库测试，live tag 小样本跑通一次",
+    "files": [
+      "backend/internal/research/backtest/data.go",
+      "backend/internal/research/backtest/run.go",
+      "backend/internal/research/backtest/backtest_test.go",
+      "backend/internal/research/backtest/backtest_live_test.go",
+      "backend/cmd/ia/facts.go",
+      "backend/cmd/ia/facts_test.go",
+      "backend/README.md"
+    ],
+    "ac": ["AC-24", "AC-25"]
+  },
+  {
+    "id": "T29",
+    "title": "采集对照：新增 cmd/ia/disposable.go（一次性库守卫与 p3_* 库的建删）、internal/marketdata/collectparity（逐表比对：bars 的 adj_close 按办法 A 5e-6、其余逐位，资讯按第 0 期口径，易变列白名单）、scripts/shadow/py_collect.py（调 facts.collect.collect_daily，同一 now）、ia collect-parity 命令；在一个已收盘交易日联网跑一次，报告放 .local/，结论（含只做离线验证的来源）写进 go-yfinance-parity.md；对不上时写清差异并 blocked",
+    "files": [
+      "backend/cmd/ia/disposable.go",
+      "backend/cmd/ia/disposable_test.go",
+      "backend/cmd/ia/collect_parity.go",
+      "backend/cmd/ia/main.go",
+      "backend/internal/marketdata/collectparity/compare.go",
+      "backend/internal/marketdata/collectparity/compare_test.go",
+      "scripts/shadow/py_collect.py",
+      "docs/operations/go-yfinance-parity.md"
+    ],
+    "ac": ["AC-28", "AC-29", "AC-30"]
+  },
+  {
+    "id": "T30",
+    "title": "影子运行工具与收尾：internal/research/shadow（守卫、还原、抹平白名单、比对草稿 / 体检 / 信号 / 计划复查 / v3_runs / 可选回测、Markdown 报告、--self-check 反例）、ia shadow-run 命令、scripts/shadow/py_facts.py 与 build_input.py（种子 + 真实 Yahoo 构造一个交易日并 pg_dump 到 .local/）；跑出零差异；写 docs/operations/go-shadow-run.md（用法、读报告、抹平规则、合并后用真实库 dump 连续 5 个交易日的做法）、补全 backend/README.md、contracts/README.md、OWNERSHIP.md、roadmap 第 12 步；跑全量 go vet / go test（数据库测试零跳过）、Python 离线与一次性库全量 pytest 对比 T1 基线，核对文件归属、无 879x/8787、无残留 p3_* 库、无新增容差或跳过",
+    "files": [
+      "backend/internal/research/shadow/guard.go",
+      "backend/internal/research/shadow/compare.go",
+      "backend/internal/research/shadow/report.go",
+      "backend/internal/research/shadow/shadow_test.go",
+      "backend/cmd/ia/shadow.go",
+      "backend/cmd/ia/shadow_test.go",
+      "backend/cmd/ia/main.go",
+      "scripts/shadow/py_facts.py",
+      "scripts/shadow/build_input.py",
+      "docs/operations/go-shadow-run.md",
+      "backend/README.md",
+      "backend/OWNERSHIP.md",
+      "contracts/README.md",
+      "docs/roadmap.md"
+    ],
+    "ac": ["AC-21", "AC-25", "AC-31", "AC-32", "AC-33", "AC-34", "AC-35", "AC-36", "AC-37", "AC-38", "AC-39", "AC-40", "AC-41", "AC-42", "AC-43"]
+  }
+]

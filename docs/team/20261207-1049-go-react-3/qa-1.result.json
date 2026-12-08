@@ -1,0 +1,8 @@
+{
+  "status": "fail",
+  "summary": "43 条 AC 中 41 条通过，失败 AC-11、AC-29；现有测试全部通过（Go 510 PASS/0 SKIP/0 FAIL，Python 两套与基线一致）。根因：Go 写 SEC 公告原文观察值时 disclosed_at 的哈希文本用空格而 Python 用 T（backend/internal/marketdata/repository/filings.go:96），content_hash/revision 不一致，在 Python 写过的库上会多追加内容相同的修订；次要差异：sec_text 的 data_fetch_runs 尝试次数少 1；且缺少 AC-11 要求的两库写入比对测试。另需编排者注意：与第 1+2 期分支试合并有 6 个冲突。",
+  "outputs": [
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261207-1049-go-react-3/docs/team/20261207-1049-go-react-3/04-qa-1.md",
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261207-1049-go-react-3/docs/team/20261207-1049-go-react-3/qa-1.result.json"
+  ]
+}
