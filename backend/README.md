@@ -263,7 +263,7 @@ cd backend
 INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://... go run ./cmd/agent
 ```
 
-对话页、简报页与设置页的后端，移植自 `api/routes/{briefs,chats,settings}.py`。与其他服务一样只能绑回环地址、不鉴权、启动要求数据库地址，`GET /internal/healthz` 供自检。
+对话页、简报页与设置页的后端，外加模型用的工具面，移植自 `api/routes/{briefs,chats,settings}.py`。与其他服务一样只能绑回环地址、不鉴权、启动要求数据库地址，`GET /internal/healthz` 供自检。
 
 | 接口 | 说明 |
 | --- | --- |
@@ -291,6 +291,29 @@ INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://... go run ./cmd/agent
 测试用 `testdata/fakepi` 编出的假可执行文件，从不启动真实 Pi。设 `IA_TEST_PYTHON=<解释器>` 时另跑与 Python 的锁互通和运行时目录对照。
 
 与 Python 的差别：Python 把仓库根 `.env` 交给工具面进程，库地址可能与页面服务实际用的不同；Go 传的是自己解析出的值。
+
+### 工具面（`internal/agent/mcp`，`agent mcp`）
+
+```bash
+agent mcp --session 2026-11-04 --mode chat --agent-session <编号> --env-file <workdir>/.pi/ia.env
+```
+
+stdio 上的换行分隔 JSON-RPC（MCP），移植自 `toolsurface/`：brief 模式 21 个工具、chat 模式 32 个。配置只来自进程环境与 `--env-file`，不读仓库根 `.env`；参数错退出码 2。交易日与数据截止时点在进程启动时固定。`fake` 运行时在 `agent` 进程内走同一个分发器。
+
+```mermaid
+flowchart LR
+  pi[Pi] -- stdio JSON-RPC --> mcp[agent mcp]
+  mcp -- POST /internal/tools --> portfolio
+  mcp -- POST /internal/tools --> research
+  research -- POST /internal/collect --> marketdata
+  mcp -- v3_tool_calls、v3_briefs --> db[(PostgreSQL)]
+```
+
+- 先查参数（对象、工具名、模式、多余、缺失、类型，顺序与文字同 `dispatch.py`），再交给拥有数据的服务；`get_concept`（读 `docs/knowledge/concepts/`）与 `save_summary` 在 `agent` 本地做。agent 只写自己的表。
+- 每次调用记一行 `v3_tool_calls`（含被拒的），结果按 Python 的 `json.dumps(sort_keys=True, ensure_ascii=False)` 序列化后取 sha256，超过 `tool_result_max_bytes` 只存字节数；记不进去时 `ref` 是 `call:0`，结果照常返回。
+- 服务不可达、超时或 503 时信封是 `unavailable`。
+
+与 Python 的差别：返回给模型的 `data` 键按字典序（Python 按构造顺序），值相同；数据库连不上时 `agent mcp` 启动即退出（Python 能启动、每次调用报 `unavailable`）；概念卡的完整校验仍由 Python 的 `knowledge check` 做，Go 只要求展示用到的字段。
 
 ## Yahoo 取数与 `ia yahoo-compare`
 

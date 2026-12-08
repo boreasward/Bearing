@@ -1,4 +1,4 @@
-// Command agent runs the agent service.
+// Command agent runs the agent service; `agent mcp` is its tool surface over stdio.
 package main
 
 import (
@@ -30,6 +30,10 @@ func piVariables(key string) bool {
 }
 
 func main() {
+	// the tool surface Pi starts: it takes nothing from the repository's .env
+	if len(os.Args) > 1 && os.Args[1] == "mcp" {
+		os.Exit(runMCP(context.Background(), os.Args[2:], os.Stdin, os.Stdout, os.Stderr))
+	}
 	if root, err := config.RepoRoot(); err == nil {
 		if err := config.AdoptEnvFile(filepath.Join(root, ".env"), piVariables); err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -73,7 +77,8 @@ func run(ctx context.Context, cfg config.Config) error {
 		Turns:     turns,
 		MCP: runtime.MCPInput{DatabaseURL: cfg.DatabaseURL, ConfigPath: cfg.AssistantConfigPath,
 			PortfolioAddr: cfg.PortfolioAddr, ResearchAddr: cfg.ResearchAddr, MarketdataAddr: cfg.MarketdataAddr},
-		Playbook: filepath.Join(root, "agent", "playbook.md"),
+		Playbook:  filepath.Join(root, "agent", "playbook.md"),
+		Knowledge: filepath.Join(root, "docs", "knowledge"),
 	})
 	srv := &http.Server{Addr: cfg.AgentAddr, Handler: engine, ReadHeaderTimeout: 10 * time.Second}
 	fmt.Fprintf(os.Stderr, "agent listening on http://%s\n", cfg.AgentAddr)

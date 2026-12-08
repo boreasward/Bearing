@@ -103,6 +103,17 @@ def concept(url: str, script: str) -> dict:
         return export_http.normalize(dispatch.call(_env("chat", "concept"), "get_concept", {})["data"])
 
 
+def concept_cards(url: str, script: str) -> dict:
+    """Every card as ``get_concept`` answers it, and a reference to an older version."""
+    with seeded(url, script):
+        env = _env("chat", "concept-cards")
+        ids = [card["id"] for card in dispatch.call(env, "get_concept", {})["data"]["concepts"]]
+        return {
+            ref: export_http.normalize(dispatch.call(env, "get_concept", {"concept_id": ref})["data"])
+            for ref in (*ids, "concept:plan.stop@1")
+        }
+
+
 def _request(method: str, message_id=1, **params) -> str:
     message = {"jsonrpc": "2.0", "id": message_id, "method": method}
     if params:
@@ -312,6 +323,7 @@ def build(url: str) -> dict[str, str]:
     return {
         "seed.sql": script,
         "results/get_concept.json": document(concept(url, script)),
+        "results/concept_cards.json": document(concept_cards(url, script)),
         "jsonrpc.json": document(rpc_cases(url, script)),
         "refusals.json": document(refusals(url, script)),
         "tool_calls.json": document(recorded_calls(url, script)),

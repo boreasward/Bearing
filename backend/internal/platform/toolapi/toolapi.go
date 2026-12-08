@@ -136,8 +136,8 @@ func ParseRequest(c *gin.Context) (Bound, error) {
 }
 
 // Answer writes what a tool came to, as dispatch.call words it: the data; a refusal with the message of the error; a
-// database or a service that cannot be reached (core_tx.Unavailable, ErrUnavailable) as 503; anything else as invalid_argument with its first 200
-// characters.
+// database or a service that cannot be reached (core_tx.Unavailable, ErrUnavailable) as 503; anything else as
+// invalid_argument with its first 200 characters.
 func Answer(c *gin.Context, data any, err error) {
 	if err == nil {
 		// Python writes the data: a float keeps its point, which the hash of a tool result depends on
@@ -158,7 +158,7 @@ func Answer(c *gin.Context, data any, err error) {
 			body["detail"] = detail
 		}
 		pyapi.OK(c, body)
-	case errors.Is(err, ErrUnavailable) || unavailable(err):
+	case Unavailable(err):
 		pyapi.Write(c, http.StatusServiceUnavailable, map[string]any{"error": "unavailable"})
 	default:
 		text := []rune(err.Error())
@@ -171,7 +171,7 @@ func Answer(c *gin.Context, data any, err error) {
 
 // unavailable reports a database that is not there or not ready: what psycopg raises as OperationalError, and a
 // schema without the tables.
-func unavailable(err error) bool {
+func databaseDown(err error) bool {
 	var server *pgconn.PgError
 	if errors.As(err, &server) {
 		if len(server.Code) != 5 {
@@ -188,3 +188,6 @@ func unavailable(err error) bool {
 	return errors.As(err, &network) || errors.As(err, &connect) || errors.Is(err, driver.ErrBadConn) ||
 		errors.Is(err, sql.ErrConnDone) || errors.Is(err, io.ErrUnexpectedEOF)
 }
+
+// Unavailable reports whether err says that the database or another service could not be reached.
+func Unavailable(err error) bool { return errors.Is(err, ErrUnavailable) || databaseDown(err) }

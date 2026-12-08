@@ -4,6 +4,8 @@
 package agent
 
 import (
+	"context"
+	"encoding/json"
 	"net/http"
 	"time"
 
@@ -11,8 +13,11 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/boreasward/Bearing/backend/internal/agent/handler"
+	"github.com/boreasward/Bearing/backend/internal/agent/mcp"
 	"github.com/boreasward/Bearing/backend/internal/agent/runtime"
 	"github.com/boreasward/Bearing/backend/internal/agent/service"
+	portfolioclient "github.com/boreasward/Bearing/backend/internal/clients/portfolio"
+	researchclient "github.com/boreasward/Bearing/backend/internal/clients/research"
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
 	"github.com/boreasward/Bearing/backend/internal/platform/pyapi"
 )
@@ -25,10 +30,29 @@ type Deps struct {
 	PiDir     string // the dedicated Pi configuration directory
 
 	Runtimes handler.RuntimeFactory // nil: the runtime the chat names
-	Tools    runtime.ToolCaller     // what serves the tool calls of the fake runtime
+	Tools    runtime.ToolCaller     // what serves the tool calls of the fake runtime; nil: ToolCaller(d)
 	Turns    *service.Turns         // nil: a registry of its own
 	MCP      runtime.MCPInput       // the connection settings of the tool surface
 	Playbook string                 // the path of agent/playbook.md
+	// Knowledge is docs/knowledge of the repository, for get_concept.
+	Knowledge string
+}
+
+// ToolCaller runs tools in this process through the dispatcher `agent mcp` serves, over the same database and the
+// services d.MCP names.
+func ToolCaller(d Deps) runtime.ToolCaller {
+	surface := &mcp.Dispatcher{
+		DB: d.DB, Portfolio: portfolioclient.New("http://"+d.MCP.PortfolioAddr, nil),
+		Research: researchclient.New("http://"+d.MCP.ResearchAddr, nil), KnowledgeDir: d.Knowledge,
+	}
+	return func(ctx context.Context, env runtime.ToolEnv, tool string, args json.RawMessage) map[string]any {
+		cfg, err := d.Assistant()
+		if err != nil {
+			return map[string]any{"ref": "call:0", "error": "unavailable"}
+		}
+		return surface.Call(ctx, mcp.ToolEnv{Session: env.Session, CutoffAt: env.CutoffAt, Mode: env.Mode,
+			AgentSession: env.AgentSession, Cfg: cfg}, tool, args)
+	}
 }
 
 // New builds the engine.
@@ -42,6 +66,9 @@ func New(d Deps) *gin.Engine {
 	}))
 	if d.Turns == nil {
 		d.Turns = service.NewTurns()
+	}
+	if d.Tools == nil {
+		d.Tools = ToolCaller(d)
 	}
 	if d.Runtimes == nil {
 		d.Runtimes = func(spec runtime.Spec) (runtime.Runtime, error) { return runtime.Build(spec, d.Tools) }

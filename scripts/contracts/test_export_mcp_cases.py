@@ -15,7 +15,7 @@ from scripts.dev import export_tool_fixtures
 MCP = common.CONTRACTS / "mcp"
 HAND_WRITTEN = {"tool_defs.json", "writes/sequence.json"}  # tool_defs has its own exporter
 GENERATED = {
-    "seed.sql", "results/get_concept.json", "jsonrpc.json", "refusals.json", "tool_calls.json", "writes/expected.json",
+    "seed.sql", "results/get_concept.json", "results/concept_cards.json", "jsonrpc.json", "refusals.json", "tool_calls.json", "writes/expected.json",
 }  # fmt: skip
 CHAT = "chats_00000000-0000-4000-8000-000000000001"
 MISSING = "chats_00000000-0000-4000-8000-000000000099"

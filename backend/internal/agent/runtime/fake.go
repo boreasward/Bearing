@@ -49,7 +49,8 @@ func LoadScript(path string) (Script, error) {
 // ToolEnv is the session a tool call runs as.
 type ToolEnv struct {
 	Session      basis.Date
-	Mode         string // brief | chat
+	CutoffAt     time.Time // the data cutoff, fixed at the first call of the run
+	Mode         string    // brief | chat
 	AgentSession string
 }
 
@@ -94,6 +95,7 @@ func (f *fakeRuntime) Run(ctx context.Context, in RunInput, out chan<- Event) er
 			if err != nil {
 				return err
 			}
+			configured.CutoffAt = time.Now().UTC()
 			env = &configured
 		}
 		args := item.Args
