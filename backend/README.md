@@ -254,7 +254,7 @@ flowchart LR
 
 ### 工具内部接口（`POST /internal/tools/{name}`）
 
-agent 的工具由拥有数据的服务执行。请求体 `{ctx: {session, cutoff_at, mode, origin, agent_session, known_refs}, args}`；业务拒绝也回 200（`{"error": "代码[: 说明]", "detail"?}`），成功回 `{"data": …}`，数据库不可用回 503，不认识的工具回 404。调用方用 `internal/platform/toolapi`：连不上、超时与非 200 都是 `ErrUnavailable`。工具名、参数名与类型、可用模式由调用方（agent）检查。读工具在只读事务里跑；`research` 的 `ensure_data` 经 marketdata 采集（要几分钟，调用方不设超时），marketdata 不可达按不可用回 503。
+agent 的工具由拥有数据的服务执行。请求体 `{ctx: {session, cutoff_at, mode, origin, agent_session, known_refs}, args}`；业务拒绝也回 200（`{"error": "代码[: 说明]", "detail"?}`），成功回 `{"data": …}`，数据库不可用回 503，不认识的工具回 404。调用方用 `internal/platform/toolapi`：连不上、超时与非 200 都是 `ErrUnavailable`。工具名、参数名与类型、可用模式由调用方（agent）检查。读工具在只读事务里跑；`research` 的 `ensure_data` 经 marketdata 采集（要几分钟，调用方不设超时），marketdata 不可达按不可用回 503。`save_verdict` 与 `watchlist_remove` 要改几张表（含归 portfolio 的计划表），由 research 一个库事务写完（登记在 `OWNERSHIP.md` 的临时例外）。
 
 ## `agent`（默认 `127.0.0.1:8794`）
 

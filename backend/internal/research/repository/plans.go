@@ -147,10 +147,14 @@ func InsertEvent(conn *gorm.DB, event model.NewPlanEvent) (*model.PlanEvent, err
 	if err != nil {
 		return nil, err
 	}
+	refs, err := listJSON(event.Refs)
+	if err != nil {
+		return nil, err
+	}
 	return one(conn, readEvent, "INSERT INTO v3_plan_events (plan_id, session, event, reason, before, after, source, refs) "+
-		"VALUES (?, ?, ?, ?, ?::jsonb, ?::jsonb, ?, '[]'::jsonb) "+
+		"VALUES (?, ?, ?, ?, ?::jsonb, ?::jsonb, ?, ?::jsonb) "+
 		"ON CONFLICT (plan_id, session, event) WHERE source = 'host' DO NOTHING RETURNING "+eventColumns,
-		event.PlanID, event.Session, event.Event, event.Reason, before, after, event.Source)
+		event.PlanID, event.Session, event.Event, event.Reason, before, after, event.Source, refs)
 }
 
 // Events are one plan's change records in session order.

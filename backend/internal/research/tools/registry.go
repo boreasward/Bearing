@@ -29,4 +29,8 @@ var Registry = map[string]Func{
 	"get_positions":          getPositions,
 	"get_agenda":             getAgenda,
 	"ensure_data":            ensureData,
+
+	"save_verdict":     saveVerdict,
+	"watchlist_add":    watchlistAdd,
+	"watchlist_remove": watchlistRemove,
 }

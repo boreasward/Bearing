@@ -51,6 +51,8 @@ type service struct {
 	market *fakeMarketdata
 	client researchclient.Client
 	cfg    config.Assistant
+
+	portfolio portfolioclient.Client // the service beside it
 }
 
 // serve runs research over the database with a real portfolio service beside it, both at the moment the tool surface
@@ -62,8 +64,9 @@ func serve(t *testing.T, conn *gorm.DB) *service {
 	assistant := func() (config.Assistant, error) { return s.cfg, nil }
 	beside := httptest.NewServer(portfolio.New(portfolio.Deps{DB: conn, Now: now, Assistant: assistant}))
 	t.Cleanup(beside.Close)
+	s.portfolio = portfolioclient.New(beside.URL, nil)
 	server := httptest.NewServer(research.New(research.Deps{DB: conn, Now: now, Assistant: assistant,
-		Portfolio: portfolioclient.New(beside.URL, nil), Marketdata: s.market}))
+		Portfolio: s.portfolio, Marketdata: s.market}))
 	t.Cleanup(server.Close)
 	s.url, s.client = server.URL, researchclient.New(server.URL, nil)
 	return s

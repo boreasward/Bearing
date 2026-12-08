@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"errors"
 	"slices"
+	"time"
 
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
@@ -193,4 +194,26 @@ func sum(values []*decimal.Decimal) decimal.Decimal {
 		}
 	}
 	return total
+}
+
+// Holds reports whether the ledger shows an open position in the stock. A ledger that cannot be computed shows none, as
+// watchlist_remove reads it.
+func Holds(conn *gorm.DB, ticker string, cutoff time.Time) (bool, error) {
+	trades, err := repository.Trades(conn, ticker)
+	if err != nil {
+		return false, err
+	}
+	splits, err := splitsOf(conn, ticker, cutoff)
+	if err != nil {
+		return false, err
+	}
+	book, err := ledgers.Build(execTrades(trades), splits)
+	var broken *ledgers.PositionError
+	if errors.As(err, &broken) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return book.Position != nil, nil
 }
