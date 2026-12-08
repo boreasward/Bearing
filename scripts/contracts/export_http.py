@@ -224,6 +224,8 @@ def agent_targets() -> list[Target]:
         call("call:x", 404, "ref_not_a_number"),
         call("call:\uff11", 404, "ref_fullwidth"),
         call("call:99999999999999999999", 404, "ref_huge"),
+        call("call:2147483648", 404, "ref_over_int4"),  # v3_tool_calls.seq is int4
+        call("call:9223372036854775807", 404, "ref_bigint_max"),
         call("call:1", 404, "other_chat", other),
         (f"{chat}/calls", {}, 400, "no_params"),
     ]

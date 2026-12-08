@@ -21,6 +21,8 @@ EXPECTED = {
     "GET_briefs__limit_abc", "GET_briefs__limit_one", "GET_briefs__limit_over", "GET_briefs__limit_zero",
     "GET_briefs_abc", "GET_briefs_latest", "GET_chats", "GET_chats_00000000-0000-4000-8000-000000000001",
     "GET_chats_00000000-0000-4000-8000-000000000001_calls",
+    "GET_chats_00000000-0000-4000-8000-000000000001_calls__ref_bigint_max",
+    "GET_chats_00000000-0000-4000-8000-000000000001_calls__ref_over_int4",
     "GET_chats_00000000-0000-4000-8000-000000000001_calls__no_params",
     "GET_chats_00000000-0000-4000-8000-000000000001_calls__other_chat",
     "GET_chats_00000000-0000-4000-8000-000000000001_calls__ref_fullwidth",

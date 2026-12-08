@@ -8,10 +8,11 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/agent/model"
 )
 
-// ToolCall is the call of a session with a number, or nil.
+// ToolCall is the call of a session with a number, or nil. The number is compared as BIGINT: the column is INT, and a
+// reference beyond it names a call that does not exist, not a failure.
 func ToolCall(tx *gorm.DB, agentSession string, seq int64) (*model.ToolCall, error) {
 	return one[model.ToolCall](tx, "SELECT tool, args, result, error, called_at, truncated, "+
-		"result IS NOT NULL AS result_available FROM v3_tool_calls WHERE agent_session = ? AND seq = ?", agentSession, seq)
+		"result IS NOT NULL AS result_available FROM v3_tool_calls WHERE agent_session = ? AND seq = ?::bigint", agentSession, seq)
 }
 
 // ToolCallRefs are the citation ids of one agent session's calls: "call:1", "call:2", ...
