@@ -6,6 +6,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -94,4 +96,25 @@ func TestTodayCutoffIsUTCOnAnyDatabaseZone(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("without a run", nil)
+}
+
+// get_today swallows the ValueError of web_env and reads the configuration a second time with no handler of its own, so
+// what load_config refuses reaches app.py's: the whole message as the error, no detail. With a run and without one.
+func TestTodayAnswersARefusedConfigurationWhole(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "c.json")
+	if err := os.WriteFile(path, []byte("{oops"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, conn := range map[string]*gorm.DB{"with a run": contracttest.SeededDB(t), "without a run": contracttest.EmptyDB(t)} {
+		engine := portfolio.New(portfolio.Deps{
+			DB: conn, Now: func() time.Time { return contracttest.SeedNow },
+			Assistant: func() (config.Assistant, error) { return config.LoadAssistant(path) }, Research: &research{},
+		})
+		recorder := httptest.NewRecorder()
+		engine.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/api/today", nil))
+		want := "{\n  \"error\": \"Expecting property name enclosed in double quotes: line 1 column 2 (char 1)\"\n}"
+		if recorder.Code != http.StatusBadRequest || recorder.Body.String() != want {
+			t.Errorf("%s: %d %s", name, recorder.Code, recorder.Body.String())
+		}
+	}
 }

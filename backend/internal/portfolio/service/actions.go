@@ -109,16 +109,26 @@ type PlanContext struct {
 	Actions map[string]ContextAction `json:"actions"`
 }
 
+// ReadActivePlans reads the pending and open plans, newest first.
+func ReadActivePlans(tx *gorm.DB) ([]ContextPlan, error) {
+	rows, err := repository.PlansByStatus(tx, plan.Active, 0)
+	if err != nil {
+		return nil, err
+	}
+	out := []ContextPlan{}
+	for _, row := range rows {
+		out = append(out, ContextPlan{row.ID, row.Ticker, row.Status, row.Thesis})
+	}
+	return out, nil
+}
+
 // ReadPlanContext reads the active plans (newest first) and the actions by ticker.
 func ReadPlanContext(tx *gorm.DB, env Env) (PlanContext, error) {
-	rows, err := repository.PlansByStatus(tx, plan.Active, 0)
+	plans, err := ReadActivePlans(tx)
 	if err != nil {
 		return PlanContext{}, err
 	}
-	out := PlanContext{Plans: []ContextPlan{}, Actions: map[string]ContextAction{}}
-	for _, row := range rows {
-		out.Plans = append(out.Plans, ContextPlan{row.ID, row.Ticker, row.Status, row.Thesis})
-	}
+	out := PlanContext{Plans: plans, Actions: map[string]ContextAction{}}
 	actions, err := PlanActions(tx, env)
 	if err != nil {
 		return PlanContext{}, err

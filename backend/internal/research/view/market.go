@@ -81,14 +81,14 @@ func watchRows(tx *gorm.DB, session basis.Date, cutoff time.Time, plans []portfo
 }
 
 // ReadMarket is the body of GET /api/market: the run's snapshot with its session and the watch rows.
-func ReadMarket(tx *gorm.DB, run Run, cutoff time.Time, plans portfolioclient.PlanContext) (map[string]any, error) {
+func ReadMarket(tx *gorm.DB, run Run, cutoff time.Time, plans []portfolioclient.PlanRef) (map[string]any, error) {
 	snapshot := map[string]json.RawMessage{}
 	if len(run.Market) > 0 && string(run.Market) != "null" {
 		if err := json.Unmarshal(run.Market, &snapshot); err != nil {
 			return nil, fmt.Errorf("market snapshot of %s: %w", run.RunID, err)
 		}
 	}
-	watch, err := watchRows(tx, run.Session, cutoff, plans.Plans)
+	watch, err := watchRows(tx, run.Session, cutoff, plans)
 	if err != nil {
 		return nil, err
 	}

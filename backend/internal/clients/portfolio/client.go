@@ -19,6 +19,8 @@ import (
 // Client reads the portfolio service. An answer other than 200 is a *clients.StatusError.
 type Client interface {
 	PlanContext(ctx context.Context, session basis.Date, cutoff time.Time) (PlanContext, error)
+	// ActivePlans are the pending and open plans, newest first; asking for them needs no configuration.
+	ActivePlans(ctx context.Context) ([]PlanRef, error)
 	// PlanCard is the card of GET /api/plans, as JSON so it can be embedded exactly as the service wrote it.
 	PlanCard(ctx context.Context, id int64, session basis.Date, cutoff time.Time) (json.RawMessage, error)
 	Plan(ctx context.Context, id int64) (Plan, error)
@@ -76,6 +78,14 @@ func (c *client) PlanContext(ctx context.Context, session basis.Date, cutoff tim
 	var out PlanContext
 	err := c.get(ctx, "/internal/plan-context?"+at(session, cutoff), &out)
 	return out, err
+}
+
+func (c *client) ActivePlans(ctx context.Context) ([]PlanRef, error) {
+	var out struct {
+		Plans []PlanRef `json:"plans"`
+	}
+	err := c.get(ctx, "/internal/active-plans", &out)
+	return out.Plans, err
 }
 
 func (c *client) PlanCard(ctx context.Context, id int64, session basis.Date, cutoff time.Time) (json.RawMessage, error) {

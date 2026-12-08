@@ -2,6 +2,7 @@ package handler_test
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +14,7 @@ import (
 	portfolioclient "github.com/boreasward/Bearing/backend/internal/clients/portfolio"
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
 	"github.com/boreasward/Bearing/backend/internal/platform/contracttest"
+	"github.com/boreasward/Bearing/backend/internal/portfolio"
 	"github.com/boreasward/Bearing/backend/internal/research"
 )
 
@@ -78,6 +80,26 @@ func TestBacktestArgumentsAndFailures(t *testing.T) {
 		_ = json.Unmarshal(recorder.Body.Bytes(), &body)
 		if got := fmt.Sprintf("%d %s", recorder.Code, body.Error); got != want {
 			t.Errorf("%s: %s, want %s", target, got, want)
+		}
+	}
+}
+
+// Python's GET /api/market reads no configuration: whatever state the file is in, the page is the same, although its
+// watch rows come from the portfolio service.
+func TestMarketDoesNotDependOnTheConfiguration(t *testing.T) {
+	conn := contracttest.SeededDB(t)
+	want := start(t, conn, "").get("/api/market")
+	for name, failure := range map[string]error{
+		"a syntax error":   &config.DecodeError{Message: "Expecting value: line 1 column 1 (char 0)"},
+		"an unusable file": &config.Fault{Err: errors.New("permission denied")},
+		"a refused value":  errors.New("v3.risk_pct must be a number"),
+	} {
+		owner := httptest.NewServer(portfolio.New(portfolio.Deps{DB: conn, Now: clock,
+			Assistant: func() (config.Assistant, error) { return config.DefaultAssistant(), failure }}))
+		got := start(t, conn, owner.URL).get("/api/market")
+		owner.Close()
+		if want.Code != http.StatusOK || got.Code != http.StatusOK || got.Body.String() != want.Body.String() {
+			t.Errorf("%s: %d %.300s", name, got.Code, got.Body.String())
 		}
 	}
 }

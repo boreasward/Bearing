@@ -251,7 +251,7 @@ flowchart LR
   G[gateway] -->|"计划 · 账户 · 账本 · 今日 · 复盘 · 写接口"| PF[portfolio]
   G -->|"关注 · 信号统计 · 市场 · 回测 · 运行记录"| RS[research]
   PF -->|"/internal/signals/today"| RS
-  RS -->|"/internal/plan-context · /internal/plans/{id}"| PF
+  RS -->|"/internal/plan-context · /internal/active-plans · /internal/plans/{id}"| PF
   PF --> DB[(PostgreSQL)]
   RS --> DB
 ```

@@ -15,7 +15,7 @@ func (h *Handler) Market(c *gin.Context) {
 		answer(c, nil, err)
 		return
 	}
-	plans, err := h.Portfolio.PlanContext(c.Request.Context(), run.Session, now)
+	plans, err := h.Portfolio.ActivePlans(c.Request.Context())
 	if err != nil {
 		answer(c, nil, upstream(c, err))
 		return

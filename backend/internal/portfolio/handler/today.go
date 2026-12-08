@@ -49,6 +49,12 @@ func (h *Handler) Today(c *gin.Context) {
 		withRun = false
 		env, err = h.Clock.NewEnv(basis.Date{})
 	}
+	// get_today swallows the ValueError of web_env and loads the configuration again outside any handler of its own, so
+	// what load_config refuses is answered by app.py: the whole message, no detail.
+	if errors.As(err, &refused) {
+		message, _, _ := refused.Refusal()
+		err = pyapi.Sentence(message)
+	}
 	var signals []json.RawMessage
 	if err == nil && withRun {
 		signals, err = h.signals(c, env.Session)
