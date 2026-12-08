@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import type { LedgerData, PlansData, TodayData } from '@/api/types'
 import { notify } from '@/components/ui/sonner'
 import { AccountPage } from '@/features/account/AccountPage'
+import { ACTION_EVENT } from '@/features/chat/actions'
 import { PlansPage } from '@/features/plans/PlansPage'
 import { AccountStrip } from '@/features/today/AccountStrip'
 import { TodayPage } from '@/features/today/TodayPage'
@@ -144,6 +145,8 @@ describe('record a trade', () => {
 describe('cash flows and reconciliation', () => {
   it('records a withdrawal with the date at local midnight', async () => {
     const api = mockApi({ 'GET /api/ledger': ledger(), 'POST /api/cash-flows': twoStep('将记录出金 500 美元。') })
+    const told = vi.fn()
+    window.addEventListener(ACTION_EVENT, told)
     renderWithClient(<AccountPage />)
     await userEvent.click(within(await screen.findByRole('region', { name: '出入金' })).getByRole('button', { name: '记出入金' }))
     const form = dialog('记出入金')
@@ -161,6 +164,8 @@ describe('cash flows and reconciliation', () => {
     await userEvent.click(submit)
     await userEvent.click(within(await screen.findByRole('dialog', { name: '确认记出入金' })).getByRole('button', { name: '写入' }))
     await waitFor(() => expect(success).toHaveBeenCalledWith('已记录出入金'))
+    expect(told.mock.calls.map(([event]) => (event as CustomEvent<string>).detail)).toEqual(['已记录出入金'])
+    window.removeEventListener(ACTION_EVENT, told)
     const [first, second] = posts(api.calls).map((c) => c.body as Record<string, unknown>)
     expect(first).toMatchObject({ kind: 'withdrawal', amount: 500, note: '', confirmed: false })
     expect(first.effective_at).toMatch(/^2026-11-03T00:00:00[+-]\d\d:\d\d$/)
@@ -234,6 +239,8 @@ describe('today actions', () => {
       'GET /api/today': () => ok(written ? after : before),
       'POST /api/plans/1/stop-order': twoStep('将确认 AAA 的止损单 36.00。', () => (written = true)),
     })
+    const told = vi.fn()
+    window.addEventListener(ACTION_EVENT, told, { once: true })
     renderWithClient(<TodayPage session={null} />)
     const actions = await screen.findByRole('region', { name: '今日操作' })
     await waitFor(() => expect(within(actions).getAllByRole('listitem')).toHaveLength(2))
@@ -244,6 +251,7 @@ describe('today actions', () => {
     await userEvent.click(within(confirm).getByRole('button', { name: '确认已挂单' }))
     await waitFor(() => expect(within(screen.getByRole('region', { name: '今日操作' })).getAllByRole('listitem')).toHaveLength(1))
     expect(success).toHaveBeenCalledWith('已确认挂单')
+    expect(told).toHaveBeenCalledTimes(1)
     expect(posts(api.calls).map((c) => c.body)).toEqual([
       expect.objectContaining({ price: 36, confirmed: false }),
       expect.objectContaining({ price: 36, confirmed: true }),

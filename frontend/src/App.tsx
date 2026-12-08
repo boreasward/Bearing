@@ -7,8 +7,9 @@ import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { AccountPage } from '@/features/account/AccountPage'
 import { BacktestPage } from '@/features/backtest/BacktestPage'
+import { ACTION_EVENT } from '@/features/chat/actions'
 import { ChatPage } from '@/features/chat/ChatPage'
-import { ChatStoreProvider } from '@/features/chat/useChatTurn'
+import { ChatStoreProvider, useChatStore } from '@/features/chat/useChatTurn'
 import { JobsPage } from '@/features/jobs/JobsPage'
 import { MarketPage } from '@/features/market/MarketPage'
 import { PlansPage } from '@/features/plans/PlansPage'
@@ -16,7 +17,7 @@ import { RetrospectPage } from '@/features/retrospect/RetrospectPage'
 import { SettingsSheet } from '@/features/settings/SettingsSheet'
 import { TodayPage } from '@/features/today/TodayPage'
 import { WatchPage } from '@/features/watch/WatchPage'
-import { parseHash, type Route as PageRoute, type ViewName } from '@/lib/router'
+import { hrefOf, parseHash, type Route as PageRoute, type ViewName } from '@/lib/router'
 import { drawerPane } from '@/shell/panes'
 import { Shell } from '@/shell/Shell'
 
@@ -66,6 +67,18 @@ function Workbench({ route, session }: { route: Exclude<PageRoute, { kind: 'gall
     if (route.kind === 'chat' && chatId) recent.current = chatId
   }, [route.kind, chatId])
   const title = route.kind === 'view' ? TITLES[route.view] : rows.find((row) => row.chat_id === chatId)?.title || '新对话'
+  const store = useChatStore()
+
+  const openChat = () => {
+    window.location.hash = chatId ? hrefOf({ kind: 'chat', chatId }) : '#'
+    store.requestFocus()
+  }
+  useEffect(() => {
+    if (!chatId) return
+    const onAction = (event: Event) => store.appendFeedback(chatId, (event as CustomEvent<string>).detail)
+    window.addEventListener(ACTION_EVENT, onAction)
+    return () => window.removeEventListener(ACTION_EVENT, onAction)
+  }, [chatId, store])
 
   return (
     <>
@@ -77,6 +90,12 @@ function Workbench({ route, session }: { route: Exclude<PageRoute, { kind: 'gall
         currentChatId={chatId}
         route={route}
         onOpenSettings={() => setSettingsOpen(true)}
+        onNewChat={() => void store.create()}
+        onOpenChat={openChat}
+        onBring={(chip) => {
+          store.addChips([chip])
+          openChat()
+        }}
         drawerPane={drawerPane}
       >
         <ErrorBoundary className="p-4" resetKey={route.kind === 'chat' ? `chat ${chatId}` : `${route.view} ${route.id} ${session}`}>

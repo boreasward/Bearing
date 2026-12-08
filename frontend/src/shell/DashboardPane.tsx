@@ -6,6 +6,8 @@ import { QueryBlock } from '@/components/domain/QueryBlock'
 import { DataBlock } from '@/components/domain/DataBlock'
 import { Section } from '@/components/domain/Section'
 import { StatusPill } from '@/components/domain/StatusPill'
+import { Button } from '@/components/ui/button'
+import type { ContextChip } from '@/features/chat/context'
 import { ConfirmStopOrder } from '@/features/writes/PlanActions'
 import { TradeButton } from '@/features/writes/WriteButtons'
 import { needsTrade, sortActions } from '@/lib/action-order'
@@ -19,7 +21,16 @@ function Open({ href, label }: { href: string; label: string }) {
   )
 }
 
-export function DashboardPane() {
+function Bring({ chip, onBring }: { chip: ContextChip; onBring?: (chip: ContextChip) => void }) {
+  if (!onBring) return null
+  return (
+    <Button size="sm" variant="ghost" onClick={() => onBring(chip)}>
+      带进对话
+    </Button>
+  )
+}
+
+export function DashboardPane({ onBring }: { onBring?: (chip: ContextChip) => void }) {
   const today = useToday()
   const holdings = usePlans('holdings')
   const pending = usePlans('pending')
@@ -48,6 +59,7 @@ export function DashboardPane() {
                         side={action.kind === 'target_sell' ? 'sell' : 'buy'}
                       />
                     )}
+                    <Bring chip={{ ticker: action.ticker, id: action.plan_id }} onBring={onBring} />
                   </div>
                 </li>
               ))}
@@ -92,6 +104,9 @@ export function DashboardPane() {
                         持仓 {plan.position.quantity} 股 · 成本 <MetricValue value={num(plan.position.avg_cost)} currency />
                       </p>
                     )}
+                    <div>
+                      <Bring chip={{ ticker: plan.ticker, id: plan.plan_id }} onBring={onBring} />
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -113,6 +128,9 @@ export function DashboardPane() {
                     {` · ${signal.kind_texts.join('、')}`}
                   </p>
                   <p className="text-xs text-muted-foreground">{signal.outcome_text ?? '待处理'}</p>
+                  <div>
+                    <Bring chip={{ ticker: signal.ticker, id: signal.plan_id ?? null }} onBring={onBring} />
+                  </div>
                 </li>
               ))}
             </ul>

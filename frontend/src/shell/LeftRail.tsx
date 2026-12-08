@@ -34,10 +34,11 @@ export type RailProps = {
   chats: ChatListItem[]
   currentChatId: string | null
   route: Route
+  onNewChat: () => void
   onNavigate?: () => void
 }
 
-export function LeftRail({ counts, chats, currentChatId, route, onNavigate }: RailProps) {
+export function LeftRail({ counts, chats, currentChatId, route, onNewChat, onNavigate }: RailProps) {
   const { navCollapsed, navSegment } = useLayout()
   const toggle = navCollapsed ? '展开左栏' : '折叠左栏'
   return (
@@ -51,7 +52,7 @@ export function LeftRail({ counts, chats, currentChatId, route, onNavigate }: Ra
       {navSegment === 'quick' ? (
         <QuickEntries counts={counts} route={route} onNavigate={onNavigate} />
       ) : (
-        <ChatList chats={chats} currentChatId={currentChatId} onNavigate={onNavigate} />
+        <ChatList chats={chats} currentChatId={currentChatId} onNewChat={onNewChat} onNavigate={onNavigate} />
       )}
       <div className={cn('mt-auto flex flex-col p-2', navCollapsed && 'items-center')}>
         <ThemeSwitch collapsed={navCollapsed} />
