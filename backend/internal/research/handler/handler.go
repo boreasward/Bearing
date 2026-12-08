@@ -3,6 +3,7 @@ package handler
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
+	"github.com/boreasward/Bearing/backend/internal/clients"
 	portfolioclient "github.com/boreasward/Bearing/backend/internal/clients/portfolio"
 	"github.com/boreasward/Bearing/backend/internal/platform/pyapi"
 	"github.com/boreasward/Bearing/backend/internal/research/view"
@@ -47,8 +49,13 @@ func answer(c *gin.Context, body any, err error) {
 	pyapi.OK(c, body)
 }
 
-// upstream logs why the portfolio service did not answer and gives the 502.
+// upstream is the answer to a failed call of the portfolio service: its own refusal (4xx) as it is, else the 502 and
+// one log line saying why.
 func upstream(c *gin.Context, err error) error {
+	var answered *clients.StatusError
+	if errors.As(err, &answered) && answered.Refused() {
+		return pyapi.Passthrough(answered.Status, answered.ContentType, answered.Body)
+	}
 	fmt.Fprintf(os.Stderr, "research: %s %s: %v\n", c.Request.Method, c.Request.URL.Path, err)
 	return unavailable
 }

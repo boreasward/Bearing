@@ -55,6 +55,8 @@ OWNERSHIP.md                  表归属登记
 | `IA_RESEARCH_ADDR` | `127.0.0.1:8792` | `research` 监听地址，只能是回环地址；`gateway` 据此把关注、信号统计、市场、回测、运行记录转给它 |
 | `INVESTMENT_ASSISTANT_CONFIG` | `/opt/hermes-investment-assistant/config/investment-assistant.json` | 助手配置文件，与 Python 读同一个；`portfolio`、`research` 每个请求读一次，文件不存在按默认值；JSON 语法错返回 400（`error` / `detail` 与 Python 相同），无权限或是目录返回 500 |
 
+每个连库的服务进程连接池上限为 **8**（`platform/db.Open`）。时间字段按数据库会话的 `TimeZone` 输出（与 Python 的 psycopg 一致），启动时读一次；改了库的时区要重启服务。
+
 仓库根目录是从当前工作目录向上第一个同时含 `migrations/` 与 `backend/` 的目录。**只有需要它时才去找**：读默认的 `.env`，或 `IA_MIGRATIONS_DIR`、`IA_STATIC_DIR` 里有哪一个没给而要用默认值。两个目录都显式给出时，可以在仓库之外启动（LaunchAgent、systemd）；此时找不到仓库根就当作没有 `.env`，所有取值只来自进程环境。要用默认值却找不到仓库根才报错。
 
 ### `.env` 的解析规则与 Python 的差异
@@ -72,6 +74,9 @@ OWNERSHIP.md                  表归属登记
 | 场景 | Python | Go | 说明 |
 | --- | --- | --- | --- |
 | 写接口请求体里有 `NaN`、`Infinity`、`1e400` | `json.loads` 接受，按无穷大或非数继续处理 | 400 `json_invalid` | **有意偏离**：非有限数没有任何合法含义，在入口拒绝 |
+| 一个页面要读两个服务 | 一个进程、一个事务快照 | 两次内部 HTTP 调用各读各的快照 | **跨服务读不在同一快照**：两次读之间恰好有写入时，同一页面的两部分可能相差这一次写入 |
+
+内部接口返回 4xx 时调用方原样返回其状态码与错误体；只有连不上或 5xx 才答 502 `upstream_unavailable`。
 
 ## `ia migrate`
 

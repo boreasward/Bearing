@@ -25,6 +25,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import urlsplit
 
+from psycopg import sql
+
 from investment_assistant.analysis.signals import SignalParams, signals_on
 from investment_assistant.config import AssistantConfig, BacktestConfig, WorkbenchConfig
 from investment_assistant.core.dbutil import _plan_json
@@ -37,7 +39,7 @@ from investment_assistant.facts import repo as facts_repo
 from investment_assistant.facts import review as facts_review
 from investment_assistant.facts import view as facts_view
 from investment_assistant.facts.brief import render_brief
-from scripts.contracts import common
+from scripts.contracts import common, export_http
 from scripts.contracts.collect_scenarios import collect_scenarios
 from scripts.contracts.export_golden import dumps, normalize
 
@@ -633,6 +635,25 @@ SCENARIOS: dict[str, tuple[Callable, Callable, dict]] = {
 }
 
 
+# the pages whose timestamps are compared raw, on a session that is not in UTC
+ZONED_REQUESTS = ('/api/plans/1', '/api/ledger', '/api/account')
+
+
+def timezone_scenarios() -> dict[str, dict]:
+    """``contracts/http/seed.sql`` read by the Python pages on an Asia/Shanghai session, nothing masked: psycopg hands
+    out timestamps in the session's zone, so Go has to write them the same way."""
+    url = os.environ.get('INVESTMENT_ASSISTANT_TEST_DATABASE_URL', '')
+    zone = 'Asia/Shanghai'
+    with export_http.isolated_environment(), common.temp_schema(url) as (conn, _schema):
+        export_http.migrate_everything(conn)
+        conn.execute((common.CONTRACTS / 'http' / 'seed.sql').read_text(encoding='utf-8'))
+        conn.execute(sql.SQL('SET TIME ZONE {}').format(sql.Literal(zone)))
+        conn.commit()
+        found = export_http.collect(conn, [(path, {}, 200, None) for path in ZONED_REQUESTS], mask=False)
+    bodies = {snapshot['request']['path']: snapshot['body'] for snapshot in found.values()}
+    return {'timezone.shanghai': {'input': {'zone': zone, 'requests': list(ZONED_REQUESTS)}, 'output': bodies}}
+
+
 def run_scenarios() -> dict[str, dict]:
     cases = {}
     for name, (seed, run, args) in SCENARIOS.items():
@@ -650,7 +671,7 @@ def export(target: Path = TARGET) -> int:
     target.mkdir(parents=True, exist_ok=True)
     with common.deny_external_network():
         cases = {**run_scenarios(), **review_scenarios(), **view_scenarios(), **job_scenarios(),
-                 **backtest_scenarios(), **collect_scenarios(disposable_schema)}
+                 **backtest_scenarios(), **collect_scenarios(disposable_schema), **timezone_scenarios()}
     for name, case in cases.items():
         head = {'source': 'scripts/contracts/export_scenario_cases.py', 'case': name}
         (target / f'{name}.json').write_text(dumps(normalize({**head, **case})), encoding='utf-8')

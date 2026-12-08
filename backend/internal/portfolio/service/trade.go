@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"regexp"
 	"strconv"
-	"strings"
 
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
@@ -16,6 +15,7 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/domain/basis"
 	"github.com/boreasward/Bearing/backend/internal/domain/calendar"
 	"github.com/boreasward/Bearing/backend/internal/domain/checkup"
+	"github.com/boreasward/Bearing/backend/internal/domain/identity"
 	"github.com/boreasward/Bearing/backend/internal/domain/indicators"
 	"github.com/boreasward/Bearing/backend/internal/domain/plan"
 	"github.com/boreasward/Bearing/backend/internal/domain/retrospect"
@@ -67,12 +67,14 @@ type Traded struct {
 type tradeArgs struct {
 	repository.NewTrade
 	confirmed bool
+	// unknownPlan is a plan_id no bigint can hold: no plan has it, which is said where a plan is looked up
+	unknownPlan string
 }
 
 // tradeArguments checks the arguments in the order record_trade checks them.
 func tradeArguments(body pyapi.Object) (out tradeArgs, err error) {
 	ticker, _ := stringArg(body, "ticker")
-	out.Ticker = strings.ToUpper(strings.TrimSpace(ticker))
+	out.Ticker = identity.NormalizeTicker(ticker)
 	if !tickerPattern.MatchString(out.Ticker) {
 		return out, refused("invalid_ticker")
 	}
@@ -112,11 +114,12 @@ func tradeArguments(body pyapi.Object) (out tradeArgs, err error) {
 		if !ok {
 			return out, badArgument("plan_id 必须是整数")
 		}
-		if !id.IsInt64() { // no plan has such a number
-			return out, badArgument("plan_id " + id.String() + " 不存在")
+		if id.IsInt64() {
+			value := id.Int64()
+			out.PlanID = &value
+		} else {
+			out.unknownPlan = id.String()
 		}
-		value := id.Int64()
-		out.PlanID = &value
 	}
 	return out, nil
 }
@@ -148,6 +151,9 @@ func RecordTrade(db *gorm.DB, env Env, body pyapi.Object) (any, error) {
 		}
 		if replayed != nil { // the same request again: the row it wrote, without moving the plan line twice
 			return respond(tx, env, *replayed, false)
+		}
+		if args.unknownPlan != "" {
+			return nil, badArgument("plan_id " + args.unknownPlan + " 不存在")
 		}
 		if args.PlanID != nil {
 			linked, err := repository.Plan(tx, *args.PlanID)

@@ -1,0 +1,1 @@
+{"case": "normalize_ticker.empty", "input": "", "output": "", "source": "investment_assistant.toolsurface.validation.normalize_ticker (str.strip().upper())"}

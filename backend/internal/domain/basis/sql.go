@@ -4,6 +4,7 @@ import (
 	"database/sql/driver"
 	"fmt"
 	"strconv"
+	"sync/atomic"
 	"time"
 )
 
@@ -48,7 +49,22 @@ func (d *Date) Scan(value any) error {
 // Value writes the date as "YYYY-MM-DD".
 func (d Date) Value() (driver.Value, error) { return d.String(), nil }
 
-// Instant is a point in time as the responses carry it: datetime.isoformat() with the UTC offset +00:00.
+// zone is where instants are written; nil is UTC.
+var zone atomic.Pointer[time.Location]
+
+// UseZone sets the zone instants are written in: the TimeZone of the database session, because psycopg hands the Python
+// service every timestamp in that zone. db.Open calls it.
+func UseZone(location *time.Location) { zone.Store(location) }
+
+// Zone is the zone instants are written in.
+func Zone() *time.Location {
+	if location := zone.Load(); location != nil {
+		return location
+	}
+	return time.UTC
+}
+
+// Instant is a point in time as the responses carry it: datetime.isoformat() with the offset of Zone.
 type Instant struct{ t time.Time }
 
 // InstantOf is t.
@@ -58,7 +74,7 @@ func InstantOf(t time.Time) Instant { return Instant{t.UTC()} }
 func (i Instant) Time() time.Time { return i.t }
 
 // String is the isoformat text.
-func (i Instant) String() string { return Isoformat(i.t) }
+func (i Instant) String() string { return Isoformat(i.t.In(Zone())) }
 
 // MarshalJSON writes the text as a string.
 func (i Instant) MarshalJSON() ([]byte, error) { return []byte(strconv.Quote(i.String())), nil }

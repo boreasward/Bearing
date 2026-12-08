@@ -1,12 +1,15 @@
 package contracttest
 
 import (
+	"net/url"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"gorm.io/gorm"
 
+	"github.com/boreasward/Bearing/backend/internal/domain/basis"
 	"github.com/boreasward/Bearing/backend/internal/platform/db"
 	"github.com/boreasward/Bearing/backend/internal/platform/db/dbtest"
 )
@@ -25,7 +28,39 @@ func EmptyDB(t *testing.T) *gorm.DB {
 // SeededDB is EmptyDB plus contracts/http/seed.sql: the database the HTTP snapshots were taken on.
 func SeededDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	conn := EmptyDB(t)
+	return seed(t, EmptyDB(t))
+}
+
+// SeededDBIn is SeededDB on connections whose session TimeZone is zone, as a server configured that way would give.
+// The zone the process writes instants in is UTC again when the test ends.
+func SeededDBIn(t *testing.T, zone string) *gorm.DB {
+	t.Helper()
+	scoped, _ := dbtest.SchemaURL(t)
+	parsed, err := url.Parse(scoped)
+	if err != nil {
+		t.Fatal(err)
+	}
+	query := parsed.Query()
+	query.Set("timezone", zone)
+	parsed.RawQuery = query.Encode()
+	conn, err := db.Open(parsed.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		basis.UseZone(time.UTC)
+		if pool, err := conn.DB(); err == nil {
+			_ = pool.Close()
+		}
+	})
+	if _, err := db.Migrate(conn, filepath.Join(Root(t), "migrations"), false); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	return seed(t, conn)
+}
+
+func seed(t *testing.T, conn *gorm.DB) *gorm.DB {
+	t.Helper()
 	script, err := os.ReadFile(filepath.Join(Root(t), "contracts", "http", "seed.sql"))
 	if err != nil {
 		t.Fatal(err)

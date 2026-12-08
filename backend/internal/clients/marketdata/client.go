@@ -9,6 +9,8 @@ import (
 	"io"
 	"net/http"
 	"strings"
+
+	"github.com/boreasward/Bearing/backend/internal/clients"
 )
 
 var (
@@ -23,9 +25,14 @@ type Error struct {
 	Status  int
 	Kind    string
 	Message string
+
+	answered *clients.StatusError
 }
 
 func (e *Error) Error() string { return e.Message }
+
+// Unwrap gives the answer as the service sent it.
+func (e *Error) Unwrap() error { return e.answered }
 
 // Is matches ErrUnavailable.
 func (e *Error) Is(target error) bool {
@@ -79,7 +86,8 @@ func (c *client) post(ctx context.Context, path string, in, out any) error {
 		if json.Unmarshal(answer, &failed) != nil || failed.Message == "" {
 			failed = ErrorBody{Kind: KindInternal, Message: fmt.Sprintf("marketdata HTTP %d", response.StatusCode)}
 		}
-		return &Error{Status: response.StatusCode, Kind: failed.Kind, Message: failed.Message}
+		return &Error{Status: response.StatusCode, Kind: failed.Kind, Message: failed.Message,
+			answered: &clients.StatusError{Status: response.StatusCode, ContentType: response.Header.Get("Content-Type"), Body: answer}}
 	}
 	return json.Unmarshal(answer, out)
 }

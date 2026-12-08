@@ -257,8 +257,9 @@ def frozen_page_clock(moment: datetime) -> Iterator[None]:
             active.stop()
 
 
-def collect(conn: psycopg.Connection, requests: list[Target]) -> dict[str, dict]:
-    """File name → snapshot, requested through the real application over ``conn``."""
+def collect(conn: psycopg.Connection, requests: list[Target], *, mask: bool = True) -> dict[str, dict]:
+    """File name → snapshot, requested through the real application over ``conn``. ``mask`` replaces the values that
+    differ from one run to the next."""
 
     @contextmanager
     def connection():
@@ -281,7 +282,7 @@ def collect(conn: psycopg.Connection, requests: list[Target]) -> dict[str, dict]
             result[file_name("GET", path, label)] = {
                 "request": {"method": "GET", "path": path, "query": query},
                 "status": response.status_code,
-                "body": normalize(response.json()),
+                "body": normalize(response.json()) if mask else response.json(),
             }
     return result
 

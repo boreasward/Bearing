@@ -2,12 +2,12 @@ package handler
 
 import (
 	"errors"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
 	portfolioclient "github.com/boreasward/Bearing/backend/internal/clients/portfolio"
+	"github.com/boreasward/Bearing/backend/internal/domain/identity"
 	"github.com/boreasward/Bearing/backend/internal/platform/pyapi"
 	"github.com/boreasward/Bearing/backend/internal/research/view"
 )
@@ -47,7 +47,7 @@ func (h *Handler) WatchlistDetail(c *gin.Context) {
 		answer(c, nil, err)
 		return
 	}
-	ticker := strings.ToUpper(strings.TrimSpace(c.Param("ticker")))
+	ticker := identity.NormalizeTicker(c.Param("ticker"))
 	var out view.Detail
 	err = h.read(c, func(tx *gorm.DB) (err error) {
 		out, err = view.ReadDetail(tx, env, plans, ticker)

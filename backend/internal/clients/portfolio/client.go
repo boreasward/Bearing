@@ -3,7 +3,6 @@ package portfolio
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,13 +11,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/boreasward/Bearing/backend/internal/clients"
 	"github.com/boreasward/Bearing/backend/internal/domain/basis"
 )
 
-// ErrNotFound is a 404 of the service: the plan does not exist.
-var ErrNotFound = errors.New("portfolio: not found")
-
-// Client reads the portfolio service. An error other than ErrNotFound means the service could not answer.
+// Client reads the portfolio service. An answer other than 200 is a *clients.StatusError.
 type Client interface {
 	PlanContext(ctx context.Context, session basis.Date, cutoff time.Time) (PlanContext, error)
 	// PlanCard is the card of GET /api/plans, as JSON so it can be embedded exactly as the service wrote it.
@@ -57,11 +54,9 @@ func (c *client) get(ctx context.Context, path string, into any) error {
 	if err != nil {
 		return fmt.Errorf("portfolio: %w", err)
 	}
-	switch {
-	case response.StatusCode == http.StatusNotFound:
-		return ErrNotFound
-	case response.StatusCode != http.StatusOK:
-		return fmt.Errorf("portfolio: GET %s answered %d: %.200s", path, response.StatusCode, body)
+	if response.StatusCode != http.StatusOK {
+		return fmt.Errorf("portfolio: GET %s %w", path,
+			&clients.StatusError{Status: response.StatusCode, ContentType: response.Header.Get("Content-Type"), Body: body})
 	}
 	if err := json.Unmarshal(body, into); err != nil {
 		return fmt.Errorf("portfolio: GET %s: %w", path, err)

@@ -16,6 +16,8 @@ import (
 	"unicode"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/boreasward/Bearing/backend/internal/domain/identity"
 )
 
 // NotFoundCodes are the error codes that mean the object asked for does not exist; they map to 404, every other
@@ -32,7 +34,10 @@ type Error struct {
 	Detail    any
 	HasDetail bool
 
-	fields []FieldError // the failed parameters of a validation error
+	fields []FieldError
+	// set by Passthrough
+	contentType string
+	raw         []byte // the failed parameters of a validation error
 }
 
 func (e *Error) Error() string {
@@ -56,12 +61,12 @@ func (e *Error) Body() map[string]any {
 // codes are 404, anything else 400 (ok_or_error).
 func New(message string) *Error {
 	code, rest, _ := strings.Cut(message, ":")
-	code = pyStrip(code)
+	code = identity.Strip(code)
 	e := &Error{Status: http.StatusBadRequest, Code: code}
 	if NotFoundCodes[code] {
 		e.Status = http.StatusNotFound
 	}
-	if text := pyStrip(rest); text != "" {
+	if text := identity.Strip(rest); text != "" {
 		e.Detail, e.HasDetail = text, true
 	}
 	return e
@@ -80,14 +85,16 @@ func Sentence(message string) *Error {
 	return &Error{Status: http.StatusBadRequest, Code: message}
 }
 
+// Passthrough is a refusal another service has already worded: its status, content type and body as they are.
+func Passthrough(status int, contentType string, body []byte) *Error {
+	return &Error{Status: status, contentType: contentType, raw: body}
+}
+
 // BadArgument is routes/plans.py's and routes/retrospect.py's _bad: {"error": "invalid_argument: <message>"}.
 func BadArgument(message string) *Error { return Sentence("invalid_argument: " + message) }
 
 // Internal is what Starlette answers when a handler fails unexpectedly.
 var Internal = &Error{Status: http.StatusInternalServerError, Code: "Internal Server Error"}
-
-// pyStrip is str.strip(): it removes Unicode whitespace on both ends.
-func pyStrip(s string) string { return strings.TrimFunc(s, unicode.IsSpace) }
 
 // Write sends status and body as the Python service does: UTF-8 JSON, indent 2, no ASCII escaping.
 func Write(c *gin.Context, status int, body any) {
@@ -109,6 +116,10 @@ func OK(c *gin.Context, body any) { Write(c, http.StatusOK, body) }
 func Fail(c *gin.Context, err error) {
 	var refused *Error
 	if errors.As(err, &refused) {
+		if refused.raw != nil {
+			c.Data(refused.Status, refused.contentType, refused.raw)
+			return
+		}
 		if refused.Status == http.StatusInternalServerError {
 			c.Data(refused.Status, "text/plain; charset=utf-8", []byte(refused.Code))
 			return

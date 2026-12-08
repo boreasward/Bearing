@@ -47,6 +47,15 @@ func SchemaURL(t *testing.T) (string, string) {
 		t.Fatal(err)
 	}
 	schema := "ia_test_" + hex.EncodeToString(random)
+	// whatever the server is configured with, the tests' sessions are in UTC: the expected texts carry that offset
+	parsed, err := url.Parse(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	query := parsed.Query()
+	query.Set("timezone", "UTC")
+	parsed.RawQuery = query.Encode()
+	base = parsed.String()
 	admin, err := db.Open(base)
 	if err != nil {
 		t.Fatalf("open the test database: %v", err)
@@ -61,11 +70,6 @@ func SchemaURL(t *testing.T) (string, string) {
 		}
 		closeDB(t, admin)
 	})
-	parsed, err := url.Parse(base)
-	if err != nil {
-		t.Fatal(err)
-	}
-	query := parsed.Query()
 	query.Set("search_path", schema)
 	parsed.RawQuery = query.Encode()
 	return parsed.String(), schema

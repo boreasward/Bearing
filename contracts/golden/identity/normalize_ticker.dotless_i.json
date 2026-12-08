@@ -1,0 +1,1 @@
+{"case": "normalize_ticker.dotless_i", "input": "ıbm", "output": "IBM", "source": "investment_assistant.toolsurface.validation.normalize_ticker (str.strip().upper())"}

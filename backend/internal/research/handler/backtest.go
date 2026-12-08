@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -12,6 +11,7 @@ import (
 	portfolioclient "github.com/boreasward/Bearing/backend/internal/clients/portfolio"
 	"github.com/boreasward/Bearing/backend/internal/domain/basis"
 	"github.com/boreasward/Bearing/backend/internal/domain/calendar"
+	"github.com/boreasward/Bearing/backend/internal/domain/identity"
 	"github.com/boreasward/Bearing/backend/internal/platform/pyapi"
 	"github.com/boreasward/Bearing/backend/internal/research/view"
 )
@@ -36,7 +36,7 @@ var tickerShape = regexp.MustCompile(`^[A-Z][A-Z0-9.\-]{0,9}$`)
 
 // normalizeTicker is toolsurface.validation.normalize_ticker.
 func normalizeTicker(value string) (string, error) {
-	text := strings.ToUpper(strings.TrimSpace(value))
+	text := identity.NormalizeTicker(value)
 	if !tickerShape.MatchString(text) {
 		return "", pyapi.New("invalid_ticker")
 	}
@@ -81,11 +81,7 @@ func (h *Handler) BacktestReference(c *gin.Context) {
 	var signalKinds []string
 	if byPlan {
 		row, err = h.Portfolio.Plan(c.Request.Context(), planID)
-		switch {
-		case errors.Is(err, portfolioclient.ErrNotFound):
-			answer(c, nil, pyapi.New("unknown_plan"))
-			return
-		case err != nil:
+		if err != nil {
 			answer(c, nil, upstream(c, err))
 			return
 		}

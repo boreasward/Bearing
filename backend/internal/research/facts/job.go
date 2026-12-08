@@ -21,9 +21,9 @@ import (
 
 	"github.com/boreasward/Bearing/backend/internal/clients/marketdata"
 	ledgers "github.com/boreasward/Bearing/backend/internal/domain/account"
+	"github.com/boreasward/Bearing/backend/internal/domain/basis"
 	"github.com/boreasward/Bearing/backend/internal/domain/calendar"
 	"github.com/boreasward/Bearing/backend/internal/domain/indicators"
-	"github.com/boreasward/Bearing/backend/internal/domain/pyjson"
 	"github.com/boreasward/Bearing/backend/internal/domain/regime"
 	"github.com/boreasward/Bearing/backend/internal/domain/rules"
 	"github.com/boreasward/Bearing/backend/internal/domain/signals"
@@ -100,7 +100,7 @@ func reviewResult(review Review) ReviewResult {
 	for _, e := range review.Changes {
 		out.Changes = append(out.Changes, Change{ID: e.ID, PlanID: e.PlanID, Session: indicators.Date(e.Session),
 			Event: e.Event, Reason: e.Reason, Before: e.Before, After: e.After, Source: e.Source, Refs: e.Refs,
-			CreatedAt: pyjson.Isoformat(e.CreatedAt.UTC())})
+			CreatedAt: basis.InstantOf(e.CreatedAt).String()})
 	}
 	return out
 }
