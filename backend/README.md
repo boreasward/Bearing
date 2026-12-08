@@ -17,18 +17,20 @@ internal/marketdata/          marketdata 服务；datasource/yahoo/ 是 go-yfina
 internal/archtest/            结构规则检查
 internal/platform/config/     读进程环境与仓库根 .env
 internal/platform/universe/   读股票范围文件 config/universes/
-internal/research/            事实任务（facts/）、回测（backtest/）、影子运行比对（shadow/）与研究侧的表（model、repository）
 internal/platform/db/         gorm 连接、迁移执行器；dbtest/ 是测试用的临时 schema
 internal/platform/httpserver/ 回环地址检查、信号与优雅退出
 cmd/portfolio/ cmd/research/  账户与计划服务、研究读接口服务
-cmd/agent/                    对话服务
-internal/agent/               简报、对话与设置（handler / service / repository / model / runtime）
+cmd/agent/                    对话服务；子命令 mcp（工具面）与 brief run（简报会话）
+internal/agent/               简报、对话与设置（handler / service / repository / model / runtime / mcp）
 internal/portfolio/           账本、计划、今日、复盘与 7 个写接口（handler / service / repository / model / analysis）
-internal/research/            关注、信号统计、市场、回测与运行记录的读接口（handler / view）
-internal/clients/             服务之间的内部 HTTP 客户端（portfolio、research、agent）
+internal/research/            读接口与工具（handler / view / tools）、事实任务（facts/）、回测（backtest/）、
+                              影子运行比对（shadow/）与研究侧的表（model、repository）
+internal/clients/             服务之间的内部 HTTP 客户端（portfolio、research、marketdata、agent）
 internal/domain/              纯函数：basis（定点小数与时间）、account、plan、retrospect、targets
 internal/platform/pyapi/      与 Python 一致的错误信封、参数解析与校验报错
+internal/platform/toolapi/    工具内部接口的协议（agent → portfolio / research）
 scripts/dev.sh                一次起全部服务
+scripts/pi-smoke.sh           真实 Pi 冒烟（先征得同意再跑，见 docs/operations/go-agent.md）
 OWNERSHIP.md                  表归属登记
 ```
 
@@ -267,7 +269,7 @@ cd backend
 INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://... go run ./cmd/agent
 ```
 
-对话页、简报页与设置页的后端，外加模型用的工具面，移植自 `api/routes/{briefs,chats,settings}.py`。与其他服务一样只能绑回环地址、不鉴权、启动要求数据库地址，`GET /internal/healthz` 供自检。
+对话页、简报页与设置页的后端，外加模型用的工具面，移植自 `api/routes/{briefs,chats,settings}.py`。运行、锁与运行时目录、Pi 目录、冒烟脚本和第 5 期切换要改的地方见 [go-agent](../docs/operations/go-agent.md)。与其他服务一样只能绑回环地址、不鉴权、启动要求数据库地址，`GET /internal/healthz` 供自检。
 
 | 接口 | 说明 |
 | --- | --- |

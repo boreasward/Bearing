@@ -92,3 +92,77 @@ func TestDevScriptGuards(t *testing.T) {
 		t.Error("something was built: the checks must come first")
 	}
 }
+
+// pi-smoke.sh would start a real Pi on a real model: it refuses any database but a disposable one, and --dry-run says
+// what it would do without building, connecting or starting anything.
+func TestPiSmokeGuards(t *testing.T) {
+	script, err := os.ReadFile("pi-smoke.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	for _, dir := range []string{"backend/scripts", "tools", "migrations"} {
+		if err := os.MkdirAll(filepath.Join(root, dir), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	used := filepath.Join(root, "used")
+	files := map[string]string{
+		"backend/scripts/pi-smoke.sh": string(script),
+		".env":                        "INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://test@127.0.0.1:55433/p4_from_dotenv\n",
+	}
+	for _, tool := range []string{"go", "psql", "curl"} {
+		files["tools/"+tool] = "#!/bin/sh\necho " + tool + " >>'" + used + "'\nexit 1\n"
+	}
+	for name, content := range files {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func(url string, extra []string, args ...string) (int, string) {
+		command := exec.Command("bash", append([]string{filepath.Join(root, "backend/scripts/pi-smoke.sh")}, args...)...)
+		command.Env = append([]string{"PATH=" + filepath.Join(root, "tools") + ":/usr/bin:/bin", "HOME=" + root}, extra...)
+		if url != "" {
+			command.Env = append(command.Env, "INVESTMENT_ASSISTANT_DATABASE_URL="+url)
+		}
+		var output strings.Builder
+		command.Stdout, command.Stderr = &output, &output
+		err := command.Run()
+		if exit, ok := err.(*exec.ExitError); ok {
+			return exit.ExitCode(), output.String()
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return 0, output.String()
+	}
+	model := []string{"IA_SMOKE_PROVIDER=example", "IA_SMOKE_MODEL=example-model"}
+
+	for name, url := range map[string]string{
+		"not given":         "", // the .env of the repository does not count
+		"port 5432":         realLooking,
+		"another host":      "postgresql://test@db.example:55433/p4_smoke",
+		"host in the query": "postgresql://test@127.0.0.1:55433/p4_smoke?host=db.example",
+	} {
+		for _, args := range [][]string{nil, {"--dry-run"}} {
+			code, output := run(url, model, args...)
+			if code == 0 || !strings.Contains(output, "55433") || strings.Contains(output, "secret") {
+				t.Errorf("%s %v: exit %d, output %q", name, args, code, output)
+			}
+		}
+	}
+
+	const disposable = "postgresql://test@127.0.0.1:55433/p4_smoke"
+	if code, output := run(disposable, nil, "--dry-run"); code != 0 || !strings.Contains(output, "agent brief run") {
+		t.Errorf("dry run: exit %d, output %q", code, output)
+	}
+	if code, output := run(disposable, nil); code == 0 || !strings.Contains(output, "IA_SMOKE_MODEL") {
+		t.Errorf("no model named: exit %d, output %q", code, output)
+	}
+	if code, output := run(disposable, model, "everything"); code == 0 || !strings.Contains(output, "brief") {
+		t.Errorf("unknown mode: exit %d, output %q", code, output)
+	}
+	if content, err := os.ReadFile(used); err == nil {
+		t.Errorf("the guards and the dry run used %q", content)
+	}
+}

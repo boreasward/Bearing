@@ -1,0 +1,106 @@
+# Go `agent`：运行、锁、Pi 与第 5 期切换
+
+v4 第 4 期的 `agent` 服务：对话、简报与设置页的接口，模型用的工具面（`agent mcp`），Pi 运行时和简报会话。接口与内部结构见 [backend/README](../../backend/README.md#agent默认-1270018794)。**线上仍是 Python 版**：这一版只在一次性库上跑过 `fake` 运行时，还没有用真实 Pi 跑过。
+
+```mermaid
+flowchart LR
+  B[浏览器] --> G[gateway :8790]
+  G -->|简报 · 对话 · 设置| A[agent :8794]
+  A -->|起子进程| PI[Pi]
+  PI -->|stdio JSON-RPC| M[agent mcp]
+  A & M -->|POST /internal/tools| PF[portfolio :8793]
+  A & M -->|POST /internal/tools| R[research :8792]
+  R -->|POST /internal/collect| MD[marketdata :8791]
+  A & M --> DB[(PostgreSQL)]
+```
+
+## 运行
+
+开发时一次起全部服务（只认一次性库，见 [backend/README](../../backend/README.md#一键启动开发用)）：
+
+```bash
+INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://test@127.0.0.1:55433/<一次性库> backend/scripts/dev.sh
+```
+
+单独起 `agent`：`cd backend && go run ./cmd/agent`。它要求数据库地址，只能绑回环地址（`IA_AGENT_ADDR`，默认 `127.0.0.1:8794`），启动时要能找到仓库里的 `agent/playbook.md` 与 `docs/knowledge/`。工具调用要求 `portfolio`、`research`（`ensure_data` 还要 `marketdata`）在运行。
+
+收到 SIGINT / SIGTERM 时，正在跑的对话按取消处理（回答照样入库），Pi 进程组整组杀掉。
+
+## 变量
+
+进程环境优先于仓库根 `.env`。
+
+| 变量 | 默认 | 说明 |
+| --- | --- | --- |
+| `INVESTMENT_ASSISTANT_DATABASE_URL` | 无 | `agent` 与它写给工具面的 env 文件都用这一个 |
+| `INVESTMENT_ASSISTANT_CONFIG` | 仓库的 `config/local.json` | 助手配置（`v3.brief_budget_minutes`、`v3.tool_result_max_bytes`、`v3.briefs_dir` 等） |
+| `INVESTMENT_ASSISTANT_RUNTIME_BASE` | `.local/v3` | 运行时目录，见下 |
+| `INVESTMENT_ASSISTANT_PI_BIN` | `~/.local/bin/pi` | Pi 启动器 |
+| `INVESTMENT_ASSISTANT_PI_DIR` | `~/.pi-ia` | Pi 专用配置目录（登录、`models.json`），见 [pi-unattended](pi-unattended.md) |
+| `IA_AGENT_ADDR`、`IA_PORTFOLIO_ADDR`、`IA_RESEARCH_ADDR`、`IA_MARKETDATA_ADDR` | `127.0.0.1:8794 / 8793 / 8792 / 8791` | 监听与服务间地址 |
+
+代理变量（名字含 `proxy`）写在仓库根 `.env` 里也会带给 Pi。
+
+## `pi.lock` 与运行时目录
+
+同一时刻只跑一个 Pi 会话（对话或简报）：`<运行时目录>/pi.lock` 上的非阻塞 `flock`，文件里记着持有者是 `chat` 还是 `brief`。Python 页面服务、Python 每日任务与 Go `agent` 用同一个文件才能互相挡住。
+
+- 运行时目录是 `v3.briefs_dir` 的父目录；`v3.briefs_dir` 缺省为 `$INVESTMENT_ASSISTANT_RUNTIME_BASE/briefs`，再缺省 `.local/v3/briefs`（相对路径按仓库根算）。
+- **部署时 `INVESTMENT_ASSISTANT_RUNTIME_BASE` 必须设成绝对路径，并且与 Python 服务和定时任务用的是同一个目录**。两边解析出不同目录时锁互相看不见，两个 Pi 会话会同时跑。
+- 对话工作目录 `<运行时目录>/chats/<chat_id>/`，简报 `<运行时目录>/briefs/<交易日>/attempt-<n>/`；每个工作目录下的 `.pi/` 里有 `mcp.json` 与 `ia.env`（权限 0600，含数据库地址）。
+
+## `agent mcp`
+
+工具面是 `agent` 同一个可执行文件的子命令，由 Pi 按 `.pi/mcp.json` 启动，一般不用手工运行：
+
+```bash
+agent mcp --session 2026-11-04 --mode chat --agent-session <编号> --env-file <workdir>/.pi/ia.env
+```
+
+- `--session`、`--mode`（`brief` 21 个工具 / `chat` 32 个工具）、`--agent-session` 必填；参数错退出码 2。
+- 配置只来自进程环境与 `--env-file`，**不读仓库根 `.env`**（Pi 给子进程的环境是白名单，拿不到库地址，所以靠 env 文件）。
+- env 文件由 `agent` 写：数据库地址、助手配置路径、三个服务地址。取值含单引号、换行或 `${` 时拒绝启动会话（`env_file_unsafe: <变量名>`）。
+- 连不上库时启动即退出。
+
+手工查问题时可以直接喂 JSON-RPC：`printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | agent mcp …`（用一次性库）。
+
+## 简报会话
+
+```bash
+agent brief run --session 2026-11-04          # 在本进程里跑，要求 research、portfolio 在运行
+curl -sS -X POST 127.0.0.1:8794/internal/brief/run -d '{"session":"2026-11-04"}'
+```
+
+两个入口同一套逻辑：运行时用设置页选的那一套；打印 / 返回 `{attempts, complete, usage, elapsed_seconds, error, agenda}`。命令行议程完成退出 0、未完成或被拒 1（`{"error":…}`）、参数错 2。接口只在回环上、不经 `gateway`，同步返回，调用方断开即取消。草稿、定稿与推送仍由 Python 每日任务做。
+
+## 真实 Pi 冒烟：`backend/scripts/pi-smoke.sh`
+
+**会启动真实 Pi、读写 `~/.pi-ia`、产生模型费用。先征得使用者同意再跑。** 本期只交付脚本，没有执行。
+
+前提：
+
+1. Pi 已按 [pi-unattended](pi-unattended.md) 装好并登录；
+2. 本机 55433 上有一个新建的空库（脚本只接受本机 55433 的地址，其他一律拒绝）；
+3. 装有 `psql`，8790、8792–8794 端口空闲；
+4. 本机没有别的 Pi 任务在跑，或把 `INVESTMENT_ASSISTANT_RUNTIME_BASE` 设成它们用的目录（脚本默认用 `.local/pi-smoke/runtime`，与线上的锁互不可见）。
+
+```bash
+createdb -h 127.0.0.1 -p 55433 -U test p4_smoke
+INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://test@127.0.0.1:55433/p4_smoke \
+  backend/scripts/pi-smoke.sh --dry-run                      # 只检查并打印要做什么
+INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://test@127.0.0.1:55433/p4_smoke \
+IA_SMOKE_PROVIDER=<提供方> IA_SMOKE_MODEL=<模型> backend/scripts/pi-smoke.sh   # 简报、对话各一轮；可只传 brief 或 chat
+dropdb -h 127.0.0.1 -p 55433 -U test p4_smoke
+```
+
+脚本迁移空库、灌 `contracts/mcp/seed.sql`，起 `portfolio`、`research`、`agent`、`gateway`（与工具面连同一个库），保存运行时后跑简报和一轮带工具调用的追问。通过的标准：简报议程完成；对话有 `done`、没有 `error`、至少一次工具调用。最后列出本次的工具调用记录。
+
+## 第 5 期切换要改的地方
+
+- **Pi 的 MCP 配置**：Python 的 `investment_assistant/runtime/mcpconfig.py` 现在让 Pi 起 `python -m investment_assistant.toolsurface`。切换后会话全部由 Go `agent` 发起（它自己写指向 `agent mcp` 的配置）；过渡期若仍有 Python 发起的会话要用 Go 工具面，改这个文件指向 `agent mcp`。
+- **定时任务**：`scheduler`（本期没建）在事实任务之后调 `POST /internal/brief/run`，草稿、定稿简报入库、推送与周报要一并移植（现在在 `daily/job.py`）。
+- **入口**：`gateway` 接管 8787，去掉到 Python 的兜底与 `IA_PYTHON_UPSTREAM`。
+- **部署模板**：LaunchAgent / systemd / 容器里为五个服务各一份；`INVESTMENT_ASSISTANT_RUNTIME_BASE` 写绝对路径；构建 `agent` 时**不要**带 `-tags fakescript`。
+- **表归属**：`OWNERSHIP.md` 里的临时例外（`research` 直写计划表、`portfolio` 直写信号结果）与跨领域直读要重议。
+
+与 Python 的已知差别见 [backend/README](../../backend/README.md#agent默认-1270018794) 各小节。

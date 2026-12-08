@@ -24,8 +24,8 @@ flowchart LR
   V -->|/api · /healthz| G[gateway :8790]
   B -->|生产| G
   G -->|/ 与 /assets/| D[frontend/dist]
-  G -->|"已移植的接口"| GO["portfolio :8793 · research :8792"]
-  G -->|"简报 · 对话 · 设置"| PY[Python :8787]
+  G -->|"账户、计划与研究"| GO["portfolio :8793 · research :8792"]
+  G -->|"简报 · 对话 · 设置"| AG[agent :8794]
 ```
 
 ## 目录

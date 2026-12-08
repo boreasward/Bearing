@@ -156,6 +156,7 @@ Python 与 Go 的 `fake` 运行时读同一批文件（手工维护）：
 | `chat_tools.json` | 一轮对话：两个成功的读工具、一个被拒绝的调用、两段用量 |
 | `chat_cancel.json` | 慢速长回答，用来在中途停止 |
 | `brief_agenda.json` | 把 `mcp/seed.sql` 当天的议程逐项做完 |
+| `chat_writes.json` | 一轮带写工具的对话（预览、出入金、成交、加关注），端到端对照用 |
 
 Python 侧的注入不改 Python 源码：`fake_runtime.injected(runtime)` 在进程内替换 `api.routes.chats._runtime_for` 与 `runtime.settings.build`；工具调用的会话从宿主刚写好的 `<workdir>/.pi/mcp.json` 读（交易日、模式、`agent_session`）。
 
@@ -190,6 +191,18 @@ Python 侧的注入不改 Python 源码：`fake_runtime.injected(runtime)` 在�
 | `writes/expected.json` | 每步的信封与改动过的表（`v3_verdicts`、`v3_signals`、`v3_plans`、`v3_plan_events`、`v3_holding_reviews`、`v3_briefs`、`v3_trades`、`v3_cash_flows`、`v3_equity`、`v3_voids`、`watchlist_items`；行的写法同 `writes/`） |
 
 除 `seed.sql` 外都在「全部迁移 + `seed.sql`」的库上取得，会话时区 UTC，交易日 2026-11-04、数据截止时点 2026-11-05 03:30 UTC。`writes/sequence.json` 里每种模式用一个固定的会话号 `parity-<mode>`，所以步骤可以用 `call:N` 引用本会话先前的调用。
+
+### 端到端对照：`scripts/contracts/agent_parity.py`
+
+Python 与 Go 在两个一次性库（`p4_parity_py`、`p4_parity_go`，种子 `mcp/seed.sql`）上用同一批脚本跑同一条链路，比较响应、SSE 事件序列与全部 `v3_*` 表；有差异非零退出，结束删库。不启动 Pi。
+
+```bash
+.venv/bin/python -m scripts.contracts.agent_parity chat    # 保存设置、新开对话、读 / 写 / 取消三个回合
+.venv/bin/python -m scripts.contracts.agent_parity brief   # 一次简报会话
+.venv/bin/python -m scripts.contracts.agent_parity pages   # 对话面板页面对照（先在 web/、frontend/ 各 npm run build）
+```
+
+需要 8790–8794 与 8798 端口空闲、`go` 在 PATH 里（`pages` 还要 `node` 与系统 Chrome）。抹平规则：去掉自增 `id`；不早于本次运行开始的时间戳 → `"<ts>"`；`elapsed_seconds` → `"<elapsed>"`；32 位十六进制的对话号（含 `agent_session` 里的）→ `"<id>"`；结果里含本次运行时间戳的工具调用不比 `result_sha256`（结果本体抹平后照比），输出里写明有几条。
 
 ## 工具定义：`mcp/tool_defs.json`
 
