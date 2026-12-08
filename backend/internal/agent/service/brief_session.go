@@ -18,6 +18,7 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/domain/identity"
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
 	"github.com/boreasward/Bearing/backend/internal/platform/pyapi"
+	"github.com/boreasward/Bearing/backend/internal/platform/runlock"
 	"github.com/boreasward/Bearing/backend/internal/platform/toolapi"
 )
 
@@ -96,10 +97,10 @@ func briefPrompt(agentDir string, session basis.Date) (string, error) {
 }
 
 // RunBriefSession runs attempts until the agenda is complete or the budget is gone. Error is the last attempt's reason,
-// or that the budget ran out. The runtime lock is held throughout; *runtime.Busy means another session has it.
+// or that the budget ran out. The runtime lock is held throughout; *runlock.Busy means another session has it.
 func RunBriefSession(ctx context.Context, d BriefDeps, session basis.Date) (agentclient.BriefResult, error) {
 	none := agentclient.BriefResult{}
-	release, err := runtime.Acquire(d.Base, "brief")
+	release, err := runlock.Acquire(d.Base, "brief")
 	if err != nil {
 		return none, err
 	}
@@ -209,12 +210,12 @@ func RunSelectedBrief(ctx context.Context, h BriefHost, session basis.Date) (age
 	if err != nil {
 		return none, err
 	}
-	base, err := runtime.RuntimeBase(cfg)
+	base, err := runlock.RuntimeBase(cfg)
 	if err != nil {
 		return none, err
 	}
 	busy := func(holder string) error { return &pyapi.Error{Status: http.StatusConflict, Code: BusyCode(holder)} }
-	if holder, held := runtime.Holder(base); held {
+	if holder, held := runlock.Holder(base); held {
 		return none, busy(holder)
 	}
 	run, err := h.Runtimes(spec)
@@ -225,9 +226,9 @@ func RunSelectedBrief(ctx context.Context, h BriefHost, session basis.Date) (age
 		Base: base, Budget: time.Duration(cfg.V3.BriefBudgetMinutes) * time.Minute, Runtime: run, Spec: spec,
 		MCP: h.MCP, AgentDir: h.AgentDir, Research: h.Research, Turns: h.Turns, Now: time.Now,
 	}, session)
-	var taken *runtime.Busy
+	var taken *runlock.Busy
 	if errors.As(err, &taken) { // taken between the look and the lock
-		holder, _ := runtime.Holder(base)
+		holder, _ := runlock.Holder(base)
 		return none, busy(holder)
 	}
 	return result, err

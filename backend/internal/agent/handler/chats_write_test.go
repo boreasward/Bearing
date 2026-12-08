@@ -22,6 +22,7 @@ import (
 	portfolioclient "github.com/boreasward/Bearing/backend/internal/clients/portfolio"
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
 	"github.com/boreasward/Bearing/backend/internal/platform/contracttest"
+	"github.com/boreasward/Bearing/backend/internal/platform/runlock"
 	"github.com/boreasward/Bearing/backend/internal/portfolio"
 	"github.com/boreasward/Bearing/backend/internal/research"
 )
@@ -175,7 +176,7 @@ func TestPostWritesMatchSnapshots(t *testing.T) {
 				}
 			}
 			if snap.Lock != "" {
-				release, err := runtime.Acquire(h.base, snap.Lock)
+				release, err := runlock.Acquire(h.base, snap.Lock)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -244,7 +245,7 @@ func TestPreflightOrderAndNoRow(t *testing.T) {
 			t.Errorf("%s added %d message rows", code, len(rows))
 		}
 	}
-	release, err := runtime.Acquire(h.base, "brief")
+	release, err := runlock.Acquire(h.base, "brief")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -540,7 +541,7 @@ func TestConcurrentSendLeavesNoOrphanRow(t *testing.T) {
 	var held func()
 	racing := newHarness(t, func(d *agent.Deps) {})
 	racing.deps.Runtimes = func(runtime.Spec) (runtime.Runtime, error) {
-		release, err := runtime.Acquire(racing.base, "brief")
+		release, err := runlock.Acquire(racing.base, "brief")
 		held = release
 		return blocking, err
 	}

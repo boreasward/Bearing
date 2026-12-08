@@ -22,6 +22,7 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/domain/basis"
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
 	"github.com/boreasward/Bearing/backend/internal/platform/contracttest"
+	"github.com/boreasward/Bearing/backend/internal/platform/runlock"
 	"github.com/boreasward/Bearing/backend/internal/platform/toolapi"
 	"github.com/boreasward/Bearing/backend/internal/portfolio"
 	"github.com/boreasward/Bearing/backend/internal/research"
@@ -290,7 +291,7 @@ func TestBriefSessionStops(t *testing.T) {
 	})
 	t.Run("another session holds the lock", func(t *testing.T) {
 		b := newBriefs(t)
-		release, err := runtime.Acquire(b.deps.Base, "chat")
+		release, err := runlock.Acquire(b.deps.Base, "chat")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -299,7 +300,7 @@ func TestBriefSessionStops(t *testing.T) {
 			t.Error("the runtime started")
 			return nil
 		})
-		var busy *runtime.Busy
+		var busy *runlock.Busy
 		if _, err := service.RunBriefSession(context.Background(), b.deps, briefDay); !errors.As(err, &busy) {
 			t.Errorf("err %v", err)
 		}

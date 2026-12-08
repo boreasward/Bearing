@@ -145,7 +145,8 @@ func LoadCredentials(envFile string) (Credentials, error) {
 }
 
 // BriefsDir is where the daily brief lands: v3.briefs_dir, else $INVESTMENT_ASSISTANT_RUNTIME_BASE/briefs, else
-// .local/v3/briefs. A relative answer is taken from the repository root, where the Python service runs.
+// .local/v3/briefs. A relative answer is taken from the repository root, where the Python service runs. The path is
+// written as Python's pathlib writes it, so that both name the same directory (and the same pi.lock above it).
 func BriefsDir(a Assistant, envFile string) (string, error) {
 	dir := a.V3.BriefsDir
 	if dir == "" {
@@ -154,11 +155,12 @@ func BriefsDir(a Assistant, envFile string) (string, error) {
 			return "", err
 		}
 		if base := get("INVESTMENT_ASSISTANT_RUNTIME_BASE"); base != "" {
-			dir = filepath.Join(base, "briefs")
+			dir = base + "/briefs"
 		} else {
 			dir = ".local/v3/briefs"
 		}
 	}
+	dir = purePath(dir)
 	if filepath.IsAbs(dir) {
 		return dir, nil
 	}
@@ -166,7 +168,42 @@ func BriefsDir(a Assistant, envFile string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(root, dir), nil
+	if dir == "." {
+		return root, nil
+	}
+	return root + "/" + dir, nil
+}
+
+// purePath is str(pathlib.PurePosixPath(path)): repeated and trailing slashes and "." segments go, ".." stays
+// (filepath.Clean would resolve it, and a symbolic link before it makes that another place).
+func purePath(path string) string {
+	root := ""
+	switch {
+	case strings.HasPrefix(path, "//") && !strings.HasPrefix(path, "///"):
+		root = "//"
+	case strings.HasPrefix(path, "/"):
+		root = "/"
+	}
+	parts := slices.DeleteFunc(strings.Split(path, "/"), func(part string) bool { return part == "" || part == "." })
+	if out := root + strings.Join(parts, "/"); out != "" {
+		return out
+	}
+	return "."
+}
+
+// ParentDir is str(pathlib.PurePosixPath(path).parent).
+func ParentDir(path string) string {
+	path = purePath(path)
+	cut := strings.LastIndexByte(path, '/')
+	switch {
+	case path == "/" || path == "//" || path == ".":
+		return path
+	case cut < 0:
+		return "."
+	case strings.Trim(path[:cut+1], "/") == "":
+		return path[:cut+1] // the parent is the root itself
+	}
+	return path[:cut]
 }
 
 // LoadAssistant reads path; empty means $INVESTMENT_ASSISTANT_CONFIG, else the deployed location. A missing file

@@ -15,6 +15,7 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/clients"
 	agentclient "github.com/boreasward/Bearing/backend/internal/clients/agent"
 	"github.com/boreasward/Bearing/backend/internal/domain/basis"
+	"github.com/boreasward/Bearing/backend/internal/platform/runlock"
 )
 
 // POST /internal/brief/run answers when the session has ended; the daily job calls it through the agent client.
@@ -49,7 +50,7 @@ func TestBriefRunEndpoint(t *testing.T) {
 	refusal(400, `{"error":"no_runtime_selected"}`)
 	h.exec("INSERT INTO v3_settings (key, value) VALUES ('runtime', 'fake'), ('provider', 'p'), ('model', 'm')")
 	for holder, code := range map[string]string{"chat": "chat_running", "brief": "brief_running"} {
-		release, err := runtime.Acquire(h.base, holder)
+		release, err := runlock.Acquire(h.base, holder)
 		if err != nil {
 			t.Fatal(err)
 		}

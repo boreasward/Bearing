@@ -45,7 +45,19 @@ INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://test@127.0.0.1:55433/<一次性�
 
 同一时刻只跑一个 Pi 会话（对话或简报）：`<运行时目录>/pi.lock` 上的非阻塞 `flock`，文件里记着持有者是 `chat` 还是 `brief`。Python 页面服务、Python 每日任务与 Go `agent` 用同一个文件才能互相挡住。
 
-- 运行时目录是 `v3.briefs_dir` 的父目录；`v3.briefs_dir` 缺省为 `$INVESTMENT_ASSISTANT_RUNTIME_BASE/briefs`，再缺省 `.local/v3/briefs`（相对路径按仓库根算）。
+- 运行时目录是 `v3.briefs_dir` 的父目录；`v3.briefs_dir` 缺省为 `$INVESTMENT_ASSISTANT_RUNTIME_BASE/briefs`，再缺省 `.local/v3/briefs`（相对路径按仓库根算）。路径按 Python `pathlib` 的写法规整（多重斜杠、结尾斜杠、`/.` 去掉，`..` 保留），两边解析出同一个 `pi.lock`。
+- 实现在 `internal/platform/runlock`，`agent` 与 `scheduler` 共用。
+
+### 调用方持锁（lease）
+
+每日任务从事实任务之前到周报推送结束持同一把锁，而简报会话跑在 `agent` 里。持锁方因此取一份凭据：
+
+1. 对 `pi.lock` 加锁并写 `brief`（与 Python 每日任务写的字一样）；
+2. 对 `pi.lock.lease`（权限 0600）加锁，写入 32 字节随机数的十六进制。
+
+`agent` 认一份凭据要同时满足：`pi.lock` 正被持有且内容是 `brief`；`pi.lock.lease` 的锁正被别人持有；文件内容与凭据相等。持有者一退出（含 `SIGKILL`）内核就放开这两把锁，残留的凭据文件随即失效——即使紧接着 Python 每日任务以 `brief` 拿到了 `pi.lock`。
+
+不带凭据的调用（第三方直接打 `/internal/brief/run`、`agent brief run`、对话）只能自己对 `pi.lock` 加锁，每日任务运行时一律得到忙。要冒用凭据得读到本用户的 0600 文件并在持有者存活期间使用，超出单用户本机的威胁模型（防的是误并发，不是恶意代码）。
 - **部署时 `INVESTMENT_ASSISTANT_RUNTIME_BASE` 必须设成绝对路径，并且与 Python 服务和定时任务用的是同一个目录**。两边解析出不同目录时锁互相看不见，两个 Pi 会话会同时跑。
 - 对话工作目录 `<运行时目录>/chats/<chat_id>/`，简报 `<运行时目录>/briefs/<交易日>/attempt-<n>/`；每个工作目录下的 `.pi/` 里有 `mcp.json` 与 `ia.env`（权限 0600，含数据库地址）。
 

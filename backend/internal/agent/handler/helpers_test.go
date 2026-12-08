@@ -22,6 +22,7 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/agent/service"
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
 	"github.com/boreasward/Bearing/backend/internal/platform/contracttest"
+	"github.com/boreasward/Bearing/backend/internal/platform/runlock"
 )
 
 const chatID = "00000000-0000-4000-8000-000000000001"
@@ -193,7 +194,7 @@ func waitFor(t *testing.T, what string, done func() bool) {
 
 // lockFree reports that no session holds pi.lock.
 func (h *harness) lockFree() bool {
-	_, held := runtime.Holder(h.base)
+	_, held := runlock.Holder(h.base)
 	return !held
 }
 

@@ -20,6 +20,7 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/domain/basis"
 	"github.com/boreasward/Bearing/backend/internal/domain/identity"
 	"github.com/boreasward/Bearing/backend/internal/platform/pyapi"
+	"github.com/boreasward/Bearing/backend/internal/platform/runlock"
 )
 
 // StartChat opens a chat on the stored runtime settings (runtime/chat.start_chat); no_runtime_selected unless all
@@ -62,7 +63,7 @@ type TurnDeps struct {
 }
 
 // Turn is one user turn (runtime/chat.turn): the question is stored, the runtime's events are handed to emit, and the
-// answer is stored with how it ended. The turn holds the runtime lock throughout; *runtime.Busy means another session
+// answer is stored with how it ended. The turn holds the runtime lock throughout; *runlock.Busy means another session
 // has it and nothing was written. Cancelling ctx, like Turns.Cancel, ends the turn as cancelled.
 func Turn(ctx context.Context, d TurnDeps, chatID, text string, emit func(runtime.Event)) error {
 	db := d.DB.WithContext(context.WithoutCancel(ctx)) // a cancelled turn is still recorded
@@ -88,7 +89,7 @@ func Turn(ctx context.Context, d TurnDeps, chatID, text string, emit func(runtim
 		return err
 	}
 
-	release, err := runtime.Acquire(d.Base, "chat")
+	release, err := runlock.Acquire(d.Base, "chat")
 	if err != nil {
 		return err
 	}
