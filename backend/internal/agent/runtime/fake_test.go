@@ -123,3 +123,27 @@ func TestFakeScriptInjection(t *testing.T) {
 		t.Fatalf("ScriptInjection = %v in this build", ScriptInjection)
 	}
 }
+
+// A script marked "once" is replayed by one run; the next one fails as a runtime that cannot run does, so a shadow run
+// makes the same number of attempts whatever the agenda still lists.
+func TestFakeScriptOnce(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "script.json")
+	if err := os.WriteFile(file, []byte(`{"once": true, "items": [{"kind": "done"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	script, err := LoadScript(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake := NewFake(script, nil)
+	for run, want := range []string{"", "影子脚本已放完"} {
+		out := make(chan Event, 8)
+		err := fake.Run(context.Background(), RunInput{Timeout: time.Minute}, out)
+		if (err == nil) != (want == "") || err != nil && err.Error() != want {
+			t.Errorf("run %d: %v", run+1, err)
+		}
+		if got := len(out); got != 1-run {
+			t.Errorf("run %d: %d events", run+1, got)
+		}
+	}
+}

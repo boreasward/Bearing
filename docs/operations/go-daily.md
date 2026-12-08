@@ -125,3 +125,43 @@ ia daily settings show | options | set --runtime … --provider … --model …
 ## 与 Python 版互斥
 
 两版用同一把锁。Go 每日任务持锁时：经 `gateway` 或 Python 页面服务发对话得到 409 `brief_running`，Python `daily run`、第二个 `ia daily run`、触发接口都是忙，没有 lease 的 `/internal/brief/run` 与 `agent brief run` 被拒。Python 持锁时 `ia daily run` 退出 3，什么都不写。发起进程被杀后锁由内核释放，`agent` 随请求断开结束会话与 Pi。两个方向的自动化测试在 `backend/cmd/ia/daily_lock_test.go`（要一次性库与 `IA_TEST_PYTHON`）。
+
+## 影子运行
+
+同一份 dump 上让 Python 与 Go 各跑一次**整个**每日任务并比对。切换前和观察期都用它。
+
+```bash
+cd backend
+# 离线种子：一条命令可重跑，不需要任何外部数据
+go run ./cmd/ia shadow-run --daily --seed --python <装好依赖的 python> \
+  --server postgresql://test@127.0.0.1:55433/workbench_test_p5
+
+# 真实 dump（pg_dump -Fc）。--config 传线上配置的路径即可，工具只读它的副本
+go run ./cmd/ia shadow-run --daily --dump <文件> --session <交易日> --config <线上 config> \
+  --python <python> --server postgresql://test@127.0.0.1:55433/workbench_test_p5 --out ../.local/shadow
+```
+
+退出码：0 零差异，1 有差异，2 跑不起来。`--self-check` 比对前改 Go 一侧终稿的一个字符，应当报出并退出 1。`--keep` 保留两个库。
+
+```mermaid
+flowchart TB
+  D[dump] --> R1[(p5_sd_py)]
+  D --> R2[(p5_sd_go)]
+  R1 --> S[脚本：当日简报模式工具调用 + 总结]
+  R1 --> B[两库执行同一段 rollback.sql]
+  R2 --> B
+  B --> P[Python run_daily]
+  B --> G[Go：research、portfolio、agent + ia daily run]
+  S --> P
+  S --> G
+  P --> C[比对与报告]
+  G --> C
+```
+
+**不会碰到外面**：数据库只认本机 55433 且自建自删；配置用副本（去掉 `notify`，输出目录改到本次运行目录下）；推送写进 `pushes.jsonl`；运行时是 `fake`，Pi 路径指向一个只留记号的脚本（出现记号即失败）；代理变量指向一个没人监听的地址；Go 服务在一个没有 `.env` 的目录里启动。
+
+**回退**（`scripts/shadow/rollback.sql`）：真实 dump 取自当天任务跑完之后，所以两边都先抹掉当天会话与推送的结果——持仓复查、信号复核结论、买入信号的去向（`active_plan`、`earnings` 是事实任务自己的，保留）、被否决作废与因论点失效改过的计划、当天会话新建的计划（连同记在它上面的成交与事件）、简报行、简报模式的工具调用。宿主复查对计划的改动不回退。报告列出每一步改了几行。
+
+**看报告**（`<out>/<交易日>-<随机>/report.md`）：开头是脚本条数与两边实际执行条数、会话尝试次数、回退行数、「本次没有新写入、只比到已有行的类别」；然后是每类两边条数与差异数，差异逐条列在后面。「空跑检查」出现说明这次比对没有意义（工具调用没按脚本执行，或没有任何推送）。脚本只放一遍：当天议程没做完时两边都在第 2 次尝试停下，次数不随时间变化。
+
+抹平的只有：自增 id、本次运行写下的时刻（两边共用的固定时刻照比）、运行号、耗时、两边各自的目录前缀。报告里有数据原文，只留在 `.local/`，不要提交。

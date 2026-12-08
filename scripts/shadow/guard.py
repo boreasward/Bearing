@@ -1,4 +1,4 @@
-"""Only the shared disposable server: loopback, port 55433, workbench_test_p3 or a p3_* database.
+"""Only the shared disposable server: loopback, port 55433, workbench_test_p<N> or a p<N>_* database.
 
 The same rule as backend/cmd/ia/disposable.go, checked again here because these scripts run the Python business code,
 which would write wherever INVESTMENT_ASSISTANT_DATABASE_URL points.
@@ -12,7 +12,7 @@ from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
-_DATABASE = re.compile(r'/(workbench_test_p3|p3_[a-z0-9_]+)')
+_DATABASE = re.compile(r'/(workbench_test_p[0-9]+|p[0-9]+_[a-z0-9_]+)')
 
 
 def require_disposable(url: str | None) -> str:

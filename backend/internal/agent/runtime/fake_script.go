@@ -5,7 +5,16 @@ package runtime
 import (
 	"fmt"
 	"os"
+	"time"
 )
+
+// fakeNow is the data cutoff of the scripted tool calls: IA_DAILY_NOW pins it for the comparison with Python.
+func fakeNow() time.Time {
+	if pinned, err := time.Parse(time.RFC3339, os.Getenv("IA_DAILY_NOW")); err == nil {
+		return pinned.UTC()
+	}
+	return time.Now().UTC()
+}
 
 // ScriptInjection reports a build that lets the environment script the fake runtime: tests and the comparison with
 // Python only.

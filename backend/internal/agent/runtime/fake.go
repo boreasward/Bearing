@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"time"
 
 	"github.com/boreasward/Bearing/backend/internal/domain/basis"
@@ -28,6 +29,8 @@ type ScriptItem struct {
 type Script struct {
 	Delay time.Duration
 	Items []ScriptItem
+	// Once: a second run of the same runtime fails instead of replaying (the shadow run of the daily job).
+	Once bool
 }
 
 // LoadScript reads a script file (the format of contracts/agent/fake_scripts/).
@@ -39,11 +42,12 @@ func LoadScript(path string) (Script, error) {
 	var file struct {
 		DelaySeconds float64      `json:"delay_seconds"`
 		Items        []ScriptItem `json:"items"`
+		Once         bool         `json:"once"`
 	}
 	if err := json.Unmarshal(data, &file); err != nil {
 		return Script{}, fmt.Errorf("%s: %w", path, err)
 	}
-	return Script{Delay: time.Duration(file.DelaySeconds * float64(time.Second)), Items: file.Items}, nil
+	return Script{Delay: time.Duration(file.DelaySeconds * float64(time.Second)), Items: file.Items, Once: file.Once}, nil
 }
 
 // ToolEnv is the session a tool call runs as.
@@ -60,14 +64,20 @@ type ToolCaller func(ctx context.Context, env ToolEnv, tool string, args json.Ra
 type fakeRuntime struct {
 	script Script
 	caller ToolCaller
+	played atomic.Bool
 }
 
 // NewFake replays script; the tool calls in it go through caller.
-func NewFake(script Script, caller ToolCaller) Runtime { return &fakeRuntime{script, caller} }
+func NewFake(script Script, caller ToolCaller) Runtime {
+	return &fakeRuntime{script: script, caller: caller}
+}
 
 func (f *fakeRuntime) Name() string { return "fake" }
 
 func (f *fakeRuntime) Run(ctx context.Context, in RunInput, out chan<- Event) error {
+	if f.played.Swap(true) && f.script.Once {
+		return errors.New("影子脚本已放完")
+	}
 	started := time.Now()
 	terminal := false
 	var env *ToolEnv // read once: one agent session per run
@@ -95,7 +105,7 @@ func (f *fakeRuntime) Run(ctx context.Context, in RunInput, out chan<- Event) er
 			if err != nil {
 				return err
 			}
-			configured.CutoffAt = time.Now().UTC()
+			configured.CutoffAt = fakeNow()
 			env = &configured
 		}
 		args := item.Args
