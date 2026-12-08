@@ -301,3 +301,24 @@ func TestWatchlistWritesPreviewAndReplay(t *testing.T) {
 		}
 	}
 }
+
+// A database failure of the watch list writes is worded like every other one: invalid_argument and what the database
+// said (str of the psycopg error), not as a refusal of the watch list itself.
+func TestWatchlistDatabaseFailureKeepsThePrefix(t *testing.T) {
+	s := serve(t, contracttest.MCPSeededDB(t))
+	exec(t, s.conn,
+		"CREATE FUNCTION boom() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'boom' USING HINT = 'retry'; END $$",
+		"CREATE TRIGGER boom BEFORE INSERT OR DELETE ON watchlist_items FOR EACH ROW EXECUTE FUNCTION boom()")
+	for tool, args := range map[string]string{
+		"watchlist_add":    `{"ticker":"TSLA","request_id":"b-add","confirmed":true}`,
+		"watchlist_remove": `{"ticker":"KO","request_id":"b-remove","confirmed":true}`,
+	} {
+		if tool == "watchlist_remove" { // the row trigger needs a row to delete
+			exec(t, s.conn, "ALTER TABLE watchlist_items DISABLE TRIGGER boom",
+				"INSERT INTO watchlist_items (ticker) VALUES ('KO')", "ALTER TABLE watchlist_items ENABLE TRIGGER boom")
+		}
+		if out := s.tool(tool, toolCtx("chat"), args); !strings.HasPrefix(out.Error, "invalid_argument: boom\nHINT:  retry\nCONTEXT:  ") {
+			t.Errorf("%s: %q", tool, out.Error)
+		}
+	}
+}

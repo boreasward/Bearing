@@ -405,6 +405,20 @@
  },
  {
   "mode": "chat",
+  "tool": "record_cash_flow",
+  "args": {
+   "kind": "deposit",
+   "amount": 1e+20,
+   "request_id": "overflow",
+   "confirmed": true
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "invalid_argument: 数字字段溢出\nDETAIL:  精度为18,范围是2的字段必须四舍五入到小于10^16的绝对值."
+  }
+ },
+ {
+  "mode": "chat",
   "tool": "confirm_stop_order",
   "args": {
    "plan_id": 1,

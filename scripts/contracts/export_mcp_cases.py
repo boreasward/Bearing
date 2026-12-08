@@ -197,6 +197,8 @@ REFUSAL_CASES: tuple[tuple, ...] = (
     ("chat", "record_cash_flow", {"kind": "opening", "amount": 1, "request_id": "r", "confirmed": True}),
     ("chat", "record_cash_flow", {"kind": "gift", "amount": 1, "request_id": "r", "confirmed": True}),
     ("chat", "record_cash_flow", {"kind": "deposit", "amount": -1, "request_id": "r", "confirmed": True}),
+    # refused by the database itself: the envelope carries what psycopg says, DETAIL line included
+    ("chat", "record_cash_flow", {"kind": "deposit", "amount": 1e20, "request_id": "overflow", "confirmed": True}),
     ("chat", "confirm_stop_order", {"plan_id": 1, "price": 1, "request_id": "r", "confirmed": True}),
     ("chat", "confirm_stop_order", {"plan_id": 999999, "price": 1, "request_id": "r", "confirmed": False}),
     ("chat", "raise_stop", {"plan_id": 1, "stop": 1, "request_id": "r", "confirmed": True}),

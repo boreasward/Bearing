@@ -133,8 +133,18 @@ func TestAnswer(t *testing.T) {
 		{"schema not ready", nil, &pgconn.PgError{Code: "42P01"}, 503, `{"error":"unavailable"}`},
 		{"bad connection", nil, driver.ErrBadConn, 503, `{"error":"unavailable"}`},
 		{"another service is gone", nil, fmt.Errorf("plans: %w", toolapi.ErrUnavailable), 503, `{"error":"unavailable"}`},
+		// str() of a psycopg error: what libpq reports, without the severity and the SQLSTATE pgx adds
 		{"a constraint is not an outage", nil, &pgconn.PgError{Code: "23505", Severity: "ERROR", Message: "duplicate"}, 200,
-			`{"error":"invalid_argument: ERROR: duplicate (SQLSTATE 23505)"}`},
+			`{"error":"invalid_argument: duplicate"}`},
+		{"a database error with its detail", nil,
+			fmt.Errorf("insert: %w", &pgconn.PgError{Code: "22003", Severity: "ERROR", Message: "数字字段溢出", Detail: "精度为18."}), 200,
+			`{"error":"invalid_argument: 数字字段溢出\nDETAIL:  精度为18."}`},
+		{"detail, hint and context", nil,
+			&pgconn.PgError{Code: "P0001", Message: "m", Detail: "d", Hint: "h", Where: "w"}, 200,
+			`{"error":"invalid_argument: m\nDETAIL:  d\nHINT:  h\nCONTEXT:  w"}`},
+		{"a NUL byte, which psycopg refuses itself", nil,
+			&pgconn.PgError{Code: "22021", Message: `invalid byte sequence for encoding "UTF8": 0x00`}, 200,
+			`{"error":"invalid_argument: PostgreSQL text fields cannot contain NUL (0x00) bytes"}`},
 	} {
 		status, body := answer(tc.data, tc.err)
 		if status != tc.status || body != tc.body {

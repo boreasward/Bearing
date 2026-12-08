@@ -220,6 +220,5 @@ func failureOf(err error) *refusal {
 	if toolapi.Unavailable(err) {
 		return &refusal{message: "unavailable"}
 	}
-	message := []rune(err.Error())
-	return &refusal{message: "invalid_argument: " + string(message[:min(len(message), 200)])}
+	return &refusal{message: toolapi.Failure(err)}
 }

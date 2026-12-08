@@ -2,18 +2,21 @@ package tools
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 
 	"github.com/boreasward/Bearing/backend/internal/domain/basis"
 	"github.com/boreasward/Bearing/backend/internal/domain/identity"
 	"github.com/boreasward/Bearing/backend/internal/domain/signals"
 	"github.com/boreasward/Bearing/backend/internal/platform/pyapi"
+	"github.com/boreasward/Bearing/backend/internal/platform/toolapi"
 	"github.com/boreasward/Bearing/backend/internal/research/facts"
 	"github.com/boreasward/Bearing/backend/internal/research/model"
 	"github.com/boreasward/Bearing/backend/internal/research/repository"
@@ -252,7 +255,7 @@ func watchlistAdd(ctx context.Context, db *gorm.DB, env Env, args pyapi.Object) 
 		}
 		item, err := repository.UpsertWatch(tx, change)
 		if err != nil {
-			return nil, refused(err.Error())
+			return nil, watchFailure(err)
 		}
 		return map[string]any{"item": watchItem(item)}, nil
 	})
@@ -320,8 +323,18 @@ func watchlistRemove(ctx context.Context, db *gorm.DB, env Env, args pyapi.Objec
 		}
 		deleted, err := repository.DeleteWatch(tx, ticker)
 		if err != nil {
-			return nil, refused(err.Error())
+			return nil, watchFailure(err)
 		}
 		return map[string]any{"ticker": ticker, "deleted": deleted, "plan_voided": voided}, nil
 	})
+}
+
+// watchFailure tells the two kinds of error of the watch list writes apart: what they check themselves is a ValueError
+// and is answered as worded; a database error is the tool's ordinary failure.
+func watchFailure(err error) error {
+	var server *pgconn.PgError
+	if errors.As(err, &server) || toolapi.Unavailable(err) {
+		return err
+	}
+	return refused(err.Error())
 }

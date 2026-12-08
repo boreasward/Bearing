@@ -161,12 +161,35 @@ func Answer(c *gin.Context, data any, err error) {
 	case Unavailable(err):
 		pyapi.Write(c, http.StatusServiceUnavailable, map[string]any{"error": "unavailable"})
 	default:
-		text := []rune(err.Error())
-		if len(text) > 200 {
-			text = text[:200]
-		}
-		pyapi.OK(c, map[string]any{"error": "invalid_argument: " + string(text)})
+		pyapi.OK(c, map[string]any{"error": Failure(err)})
 	}
+}
+
+// Failure is how dispatch.call words an error that is neither a refusal nor an outage: invalid_argument and the first
+// 200 characters of str(exc). For a database error that is what psycopg says: what the server reported, without the
+// severity and SQLSTATE of pgx's own wording and without whatever the Go side wrapped around it.
+func Failure(err error) string {
+	message := err.Error()
+	var server *pgconn.PgError
+	if errors.As(err, &server) {
+		message = psycopgMessage(server)
+	}
+	text := []rune(message)
+	return "invalid_argument: " + string(text[:min(len(text), 200)])
+}
+
+func psycopgMessage(e *pgconn.PgError) string {
+	// psycopg refuses a NUL byte before sending it; pgx leaves that to the server
+	if e.Code == "22021" && strings.HasSuffix(e.Message, "0x00") {
+		return "PostgreSQL text fields cannot contain NUL (0x00) bytes"
+	}
+	message := e.Message
+	for _, part := range []struct{ label, text string }{{"DETAIL", e.Detail}, {"HINT", e.Hint}, {"CONTEXT", e.Where}} {
+		if part.text != "" {
+			message += "\n" + part.label + ":  " + part.text
+		}
+	}
+	return message
 }
 
 // unavailable reports a database that is not there or not ready: what psycopg raises as OperationalError, and a

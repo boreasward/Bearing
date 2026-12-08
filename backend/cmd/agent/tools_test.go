@@ -256,6 +256,15 @@ func TestAllRefusals(t *testing.T) {
 	}
 }
 
+// A database error of a tool the surface runs itself is worded as the owners' are.
+func TestLocalToolDatabaseErrorReadsLikePsycopg(t *testing.T) {
+	s := newStack(t)
+	out := s.call(surfaceEnv("brief", "nul", config.DefaultAssistant()), "save_summary", `{"text":"a\u0000b"}`)
+	if out.Error != "invalid_argument: PostgreSQL text fields cannot contain NUL (0x00) bytes" {
+		t.Errorf("%q", out.Error)
+	}
+}
+
 // A service that cannot be reached is "unavailable": the call is recorded, nothing else changes and the surface goes on
 // serving (AC-64).
 func TestOwnerUnavailable(t *testing.T) {
