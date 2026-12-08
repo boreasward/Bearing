@@ -1,0 +1,6 @@
+{
+ "case": "parse.text_and_tags_after_body",
+ "input": "<html><body><p>in</p></body>after<div>more</div></html>",
+ "output": [["/html", "inaftermore"], ["/html/body", "in"], ["/html/body/p", "in"], ["/html/div", "more"]],
+ "source": "investment_assistant.data.sec.extraction (lxml.html.fromstring with an HTMLParser)"
+}

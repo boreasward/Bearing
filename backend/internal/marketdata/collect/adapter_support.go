@@ -1,6 +1,7 @@
 package collect
 
 import (
+	"context"
 	"errors"
 	"regexp"
 	"slices"
@@ -15,8 +16,8 @@ import (
 var crumb = regexp.MustCompile(`(?i)(crumb=)[^&\s"']+`)
 
 // withDeadline bounds a library call that takes no context.
-func withDeadline[T any](fn func() (T, error)) (T, error) {
-	return httpx.Deadline(httpx.HardDeadline, fn)
+func withDeadline[T any](ctx context.Context, fn func() (T, error)) (T, error) {
+	return httpx.Deadline(ctx, httpx.HardDeadline, fn)
 }
 
 // yahooError gives a Yahoo failure the fetch kind and the fixed wording Python stores: the library's own texts repeat

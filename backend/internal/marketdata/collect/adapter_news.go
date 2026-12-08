@@ -25,7 +25,7 @@ type NewsSource interface {
 
 func fetchNews(ds Datasources) func(context.Context, Request) (Output, error) {
 	return func(ctx context.Context, r Request) (Output, error) {
-		found, err := withDeadline(func() ([]yahoo.NewsItem, error) { return ds.News.News(ctx, r.Target, newsCount) })
+		found, err := withDeadline(ctx, func() ([]yahoo.NewsItem, error) { return ds.News.News(ctx, r.Target, newsCount) })
 		if err != nil {
 			return Output{}, yahooError(err)
 		}

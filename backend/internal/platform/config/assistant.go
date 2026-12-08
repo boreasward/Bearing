@@ -15,6 +15,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/boreasward/Bearing/backend/internal/platform/httpx"
 )
 
 // defaultAssistantPath is investment_assistant/runtime_paths.DEFAULT_CONFIG_PATH.
@@ -108,7 +110,9 @@ func LoadCredentials(envFile string) (Credentials, error) {
 	if err != nil {
 		return Credentials{}, err
 	}
-	return Credentials{FREDAPIKey: get("FRED_API_KEY"), SECUserAgent: get("SEC_USER_AGENT")}, nil
+	credentials := Credentials{FREDAPIKey: get("FRED_API_KEY"), SECUserAgent: get("SEC_USER_AGENT")}
+	httpx.Secret(credentials.FREDAPIKey) // whatever is stored or logged from here on
+	return credentials, nil
 }
 
 // BriefsDir is where the daily brief lands: v3.briefs_dir, else $INVESTMENT_ASSISTANT_RUNTIME_BASE/briefs, else

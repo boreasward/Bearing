@@ -1,0 +1,6 @@
+{
+ "case": "parse.second_body",
+ "input": "<html><body>a</body><body>b</body></html>",
+ "output": [["/html", "ab"], ["/html/body[1]", "a"], ["/html/body[2]", "b"]],
+ "source": "investment_assistant.data.sec.extraction (lxml.html.fromstring with an HTMLParser)"
+}

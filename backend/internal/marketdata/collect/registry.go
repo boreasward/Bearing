@@ -297,7 +297,7 @@ func fetchOne(ctx context.Context, adapter Adapter, target string, o RunOptions)
 			reason := httpx.SanitizeReason(primary.Message)
 			out.fallback = Fallback{Tried: true, Reason: &reason}
 		}
-		fetched, err := httpx.Fetch(target, func() (Output, error) { return source.Fetch(ctx, request) },
+		fetched, err := httpx.Fetch(ctx, target, func() (Output, error) { return source.Fetch(ctx, request) },
 			source.Policy, o.Deps.Sleep)
 		if err != nil {
 			var failure *httpx.Error

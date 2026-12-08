@@ -1,0 +1,1 @@
+{"case": "decode.valid", "input": "526576656e756520e890a5e694b620f09f9880", "output": "Revenue 营收 😀", "source": "investment_assistant.data.sec.extraction.analyze_files (bytes.decode(\"utf-8\", errors=\"replace\"))"}

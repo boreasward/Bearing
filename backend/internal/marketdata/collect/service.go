@@ -82,7 +82,7 @@ func (s Service) BacktestBars(ctx context.Context, ticker string, start, end tim
 		return BarRows{}, err
 	}
 	ticker = strings.ToUpper(ticker)
-	fetched, err := httpx.Fetch(ticker, func() (BarRows, error) {
+	fetched, err := httpx.Fetch(ctx, ticker, func() (BarRows, error) {
 		return history(ctx, ds.Bars, ticker, start, end)
 	}, httpx.Default(), ds.Sleep)
 	if err != nil {

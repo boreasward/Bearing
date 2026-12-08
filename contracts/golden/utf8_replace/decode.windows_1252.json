@@ -1,0 +1,6 @@
+{
+ "case": "decode.windows_1252",
+ "input": "436f6d70616e79927320936265737494209620a33230",
+ "output": "Company�s �best� � �20",
+ "source": "investment_assistant.data.sec.extraction.analyze_files (bytes.decode(\"utf-8\", errors=\"replace\"))"
+}

@@ -171,7 +171,7 @@ func (e *Edgar) Get(ctx context.Context, trace *Trace, address string) ([]byte, 
 	if err != nil || parsed.Scheme != "https" || parsed.Host != "www.sec.gov" && parsed.Host != "data.sec.gov" {
 		return nil, Invalid("拒绝非 SEC 来源 URL")
 	}
-	fetched, err := httpx.Fetch(targetLabel(address), func() ([]byte, error) {
+	fetched, err := httpx.Fetch(ctx, targetLabel(address), func() ([]byte, error) {
 		e.wait() // before every attempt, retries included
 		request, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 		if err != nil {

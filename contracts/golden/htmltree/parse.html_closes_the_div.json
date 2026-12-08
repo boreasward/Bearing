@@ -1,0 +1,6 @@
+{
+ "case": "parse.html_closes_the_div",
+ "input": "<html><body><div>a</html>b</body>",
+ "output": [["/html", "a"], ["/html/body", "a"], ["/html/body/div", "a"]],
+ "source": "investment_assistant.data.sec.extraction (lxml.html.fromstring with an HTMLParser)"
+}

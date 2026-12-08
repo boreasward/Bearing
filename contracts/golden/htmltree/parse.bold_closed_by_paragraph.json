@@ -1,0 +1,6 @@
+{
+ "case": "parse.bold_closed_by_paragraph",
+ "input": "<html><body><b>文本<p>段落</p></b></body></html>",
+ "output": [["/html", "文本段落"], ["/html/body", "文本段落"], ["/html/body/b", "文本"], ["/html/body/p", "段落"]],
+ "source": "investment_assistant.data.sec.extraction (lxml.html.fromstring with an HTMLParser)"
+}

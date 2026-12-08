@@ -669,7 +669,8 @@ func digest(content []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// decode is bytes.decode("utf-8", errors="replace").
+// decode is bytes.decode("utf-8", errors="replace"): one U+FFFD for each maximal invalid subpart, so a sequence cut
+// short is one replacement, where Go's decoder would give one for each of its bytes.
 func decode(content []byte) string {
 	if utf8.Valid(content) {
 		return string(content)
@@ -677,10 +678,49 @@ func decode(content []byte) string {
 	var b strings.Builder
 	for len(content) > 0 {
 		r, size := utf8.DecodeRune(content)
-		b.WriteRune(r) // RuneError for an invalid byte
+		if r == utf8.RuneError && size == 1 {
+			size = subpart(content)
+		}
+		b.WriteRune(r)
 		content = content[size:]
 	}
 	return b.String()
+}
+
+// subpart is how many bytes of an invalid sequence belong together: the lead byte and the continuations it could
+// still have taken.
+func subpart(content []byte) int {
+	lead := content[0]
+	var length int
+	low, high := byte(0x80), byte(0xbf) // of the second byte
+	switch {
+	case lead >= 0xc2 && lead <= 0xdf:
+		length = 2
+	case lead >= 0xe0 && lead <= 0xef:
+		length = 3
+		if lead == 0xe0 {
+			low = 0xa0
+		}
+		if lead == 0xed {
+			high = 0x9f
+		}
+	case lead >= 0xf0 && lead <= 0xf4:
+		length = 4
+		if lead == 0xf0 {
+			low = 0x90
+		}
+		if lead == 0xf4 {
+			high = 0x8f
+		}
+	default:
+		return 1
+	}
+	n := 1
+	for n < length && n < len(content) && content[n] >= low && content[n] <= high {
+		low, high = 0x80, 0xbf
+		n++
+	}
+	return n
 }
 
 // AnalyzeFiles reads the files of one filing; hashes are of their bytes. A missing exhibit is an error, never an

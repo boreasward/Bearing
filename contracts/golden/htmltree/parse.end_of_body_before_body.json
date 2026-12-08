@@ -1,0 +1,6 @@
+{
+ "case": "parse.end_of_body_before_body",
+ "input": "<html><head></head></body>x</html>",
+ "output": [["/html", "x"], ["/html/head", ""], ["/html/body", "x"]],
+ "source": "investment_assistant.data.sec.extraction (lxml.html.fromstring with an HTMLParser)"
+}
