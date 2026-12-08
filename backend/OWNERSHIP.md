@@ -83,6 +83,8 @@
 | `v3_holding_reviews` | research | portfolio | 事实任务与简报要读账户和计划；第 5 期改为调 `portfolio` 接口 |
 | `v3_briefs` | research | agent | 简报里要引用当天已存的议程与状态 |
 | `schema_migrations` | research | `ia migrate` | 事实任务先确认迁移 040 已执行 |
+| `news_items` | research | marketdata | 工具 `get_news` 按 `cutoff_at` 读，SQL 与 Python 一致 |
+| `news_item_tickers` | research | marketdata | 同上 |
 | `v3_runs` | agent | research | 定对话的交易日（最新一次成功运行）与简报页的市场块，只读 `run_id`、`session`、`status`、`market` |
 
 ## 页面接口归属
@@ -93,4 +95,4 @@
 
 ## 工具内部接口归属
 
-`POST /internal/tools/{name}`（协议见 `internal/platform/toolapi`）由 agent 调用。归 portfolio 的工具：`get_plans`、`get_account`、`compute_plan_levels`、`save_plan`、`save_holding_review`、`record_trade`、`record_cash_flow`、`record_equity`、`confirm_stop_order`、`raise_stop`、`cancel_plan`、`void_record`。一次工具调用一个库事务；`save_plan` 被拒时给信号记结果是第二个事务（与 Python 一致）。
+`POST /internal/tools/{name}`（协议见 `internal/platform/toolapi`）由 agent 调用。归 portfolio 的工具：`get_plans`、`get_account`、`compute_plan_levels`、`save_plan`、`save_holding_review`、`record_trade`、`record_cash_flow`、`record_equity`、`confirm_stop_order`、`raise_stop`、`cancel_plan`、`void_record`。归 research 的工具：`get_market`、`get_watchlist`、`get_checkup`、`get_signal_stats`、`get_backtest_reference`、`get_coverage`、`get_price_bars`、`get_indicators`、`get_news`、`get_filings`、`get_earnings`、`get_fundamentals`、`get_positions`、`get_agenda`，以及 `ensure_data`（经 marketdata 的 `POST /internal/collect` 采集，research 不写数据）。一次工具调用一个库事务；`save_plan` 被拒时给信号记结果是第二个事务（与 Python 一致）。

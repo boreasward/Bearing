@@ -11,6 +11,7 @@ import (
 
 	"gorm.io/gorm"
 
+	researchclient "github.com/boreasward/Bearing/backend/internal/clients/research"
 	"github.com/boreasward/Bearing/backend/internal/domain/basis"
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
 	"github.com/boreasward/Bearing/backend/internal/platform/contracttest"
@@ -19,8 +20,9 @@ import (
 
 // research is a research service that records the sessions it is asked about.
 type research struct {
-	asked []string
-	err   error
+	researchclient.Client // the today page asks only for the signals
+	asked                 []string
+	err                   error
 }
 
 func (r *research) SignalsToday(_ context.Context, session basis.Date) (json.RawMessage, error) {

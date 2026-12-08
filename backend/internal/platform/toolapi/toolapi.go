@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/boreasward/Bearing/backend/internal/domain/basis"
+	"github.com/boreasward/Bearing/backend/internal/domain/pyjson"
 	"github.com/boreasward/Bearing/backend/internal/platform/pyapi"
 )
 
@@ -135,14 +136,18 @@ func ParseRequest(c *gin.Context) (Bound, error) {
 }
 
 // Answer writes what a tool came to, as dispatch.call words it: the data; a refusal with the message of the error; a
-// database that cannot be reached (core_tx.Unavailable) as 503; anything else as invalid_argument with its first 200
+// database or a service that cannot be reached (core_tx.Unavailable, ErrUnavailable) as 503; anything else as invalid_argument with its first 200
 // characters.
 func Answer(c *gin.Context, data any, err error) {
 	if err == nil {
-		pyapi.OK(c, struct {
-			Data any `json:"data"`
-		}{data})
-		return
+		// Python writes the data: a float keeps its point, which the hash of a tool result depends on
+		var text string
+		if text, err = pyjson.Dumps(data); err == nil {
+			pyapi.OK(c, struct {
+				Data json.RawMessage `json:"data"`
+			}{json.RawMessage(text)})
+			return
+		}
 	}
 	var refused *pyapi.Error
 	switch {
@@ -153,7 +158,7 @@ func Answer(c *gin.Context, data any, err error) {
 			body["detail"] = detail
 		}
 		pyapi.OK(c, body)
-	case unavailable(err):
+	case errors.Is(err, ErrUnavailable) || unavailable(err):
 		pyapi.Write(c, http.StatusServiceUnavailable, map[string]any{"error": "unavailable"})
 	default:
 		text := []rune(err.Error())

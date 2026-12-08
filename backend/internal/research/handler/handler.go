@@ -12,6 +12,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/boreasward/Bearing/backend/internal/clients"
+	"github.com/boreasward/Bearing/backend/internal/clients/marketdata"
 	portfolioclient "github.com/boreasward/Bearing/backend/internal/clients/portfolio"
 	"github.com/boreasward/Bearing/backend/internal/platform/pyapi"
 	"github.com/boreasward/Bearing/backend/internal/research/view"
@@ -22,6 +23,8 @@ type Handler struct {
 	DB        *gorm.DB
 	Clock     view.Clock
 	Portfolio portfolioclient.Client
+	// Marketdata is asked by the ensure_data tool to fetch a stock's data.
+	Marketdata marketdata.Client
 }
 
 // unavailable is the answer when the portfolio service cannot be asked.

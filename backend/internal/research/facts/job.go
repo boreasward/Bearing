@@ -140,6 +140,9 @@ func Transaction(ctx context.Context, db *gorm.DB, readOnly bool, fn func(*gorm.
 	return err
 }
 
+// NewRunID is facts.collect.new_run_id, for a collection asked outside the daily job.
+func NewRunID(now time.Time) (string, error) { return newRunID(now) }
+
 // newRunID is 'v3-YYYYMMDDHHMMSS-<8 hex>'; the tail keeps two runs of the same moment apart.
 func newRunID(now time.Time) (string, error) {
 	tail := make([]byte, 4)

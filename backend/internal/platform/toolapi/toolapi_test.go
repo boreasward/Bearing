@@ -103,7 +103,9 @@ func answer(data any, err error) (int, string) {
 	c, _ := gin.CreateTestContext(recorder)
 	toolapi.Answer(c, data, err)
 	var compact map[string]any
-	_ = json.Unmarshal(recorder.Body.Bytes(), &compact)
+	decoder := json.NewDecoder(recorder.Body)
+	decoder.UseNumber()
+	_ = decoder.Decode(&compact)
 	out, _ := json.Marshal(compact)
 	return recorder.Code, string(out)
 }
@@ -119,6 +121,7 @@ func TestAnswer(t *testing.T) {
 	}{
 		{"data", map[string]int{"n": 1}, nil, 200, `{"data":{"n":1}}`},
 		{"null data", nil, nil, 200, `{"data":null}`},
+		{"a float keeps its point", map[string]any{"f": 99.0}, nil, 200, `{"data":{"f":99.0}}`},
 		{"a ValueError keeps its whole message", nil, pyapi.New("stop_mismatch: 挂单价需等于当前止损 96.000000"), 200,
 			`{"error":"stop_mismatch: 挂单价需等于当前止损 96.000000"}`},
 		{"a missing object is still 200", nil, pyapi.New("unknown_plan"), 200, `{"error":"unknown_plan"}`},
@@ -129,6 +132,7 @@ func TestAnswer(t *testing.T) {
 		{"server shutting down", nil, &pgconn.PgError{Code: "57P01"}, 503, `{"error":"unavailable"}`},
 		{"schema not ready", nil, &pgconn.PgError{Code: "42P01"}, 503, `{"error":"unavailable"}`},
 		{"bad connection", nil, driver.ErrBadConn, 503, `{"error":"unavailable"}`},
+		{"another service is gone", nil, fmt.Errorf("plans: %w", toolapi.ErrUnavailable), 503, `{"error":"unavailable"}`},
 		{"a constraint is not an outage", nil, &pgconn.PgError{Code: "23505", Severity: "ERROR", Message: "duplicate"}, 200,
 			`{"error":"invalid_argument: ERROR: duplicate (SQLSTATE 23505)"}`},
 	} {

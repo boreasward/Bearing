@@ -1,6 +1,6 @@
 // Package research is the service behind the pages that study the market: the watchlist, the signal scores, the market
-// snapshot, the run history and the backtest results. It reads only. It listens on loopback and has no authentication of
-// its own: the gateway is the public entry.
+// snapshot, the run history and the backtest results; it also runs the agent's market and watchlist tools. Its pages only
+// read. It listens on loopback and has no authentication of its own: the gateway is the public entry.
 package research
 
 import (
@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 
+	"github.com/boreasward/Bearing/backend/internal/clients/marketdata"
 	portfolioclient "github.com/boreasward/Bearing/backend/internal/clients/portfolio"
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
 	"github.com/boreasward/Bearing/backend/internal/platform/pyapi"
@@ -23,6 +24,8 @@ type Deps struct {
 	Now       func() time.Time
 	Assistant func() (config.Assistant, error)
 	Portfolio portfolioclient.Client
+	// Marketdata fetches data for the ensure_data tool.
+	Marketdata marketdata.Client
 }
 
 // New builds the engine.
@@ -34,7 +37,8 @@ func New(d Deps) *gin.Engine {
 		pyapi.Fail(c, pyapi.Internal)
 		c.Abort()
 	}))
-	h := &handler.Handler{DB: d.DB, Clock: view.Clock{Now: d.Now, Assistant: d.Assistant}, Portfolio: d.Portfolio}
+	h := &handler.Handler{DB: d.DB, Clock: view.Clock{Now: d.Now, Assistant: d.Assistant}, Portfolio: d.Portfolio,
+		Marketdata: d.Marketdata}
 
 	engine.GET("/internal/healthz", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) })
 	engine.GET("/api/watchlist", h.Watchlist)
@@ -46,6 +50,7 @@ func New(d Deps) *gin.Engine {
 	engine.GET("/api/backtest/reference", h.BacktestReference)
 	engine.GET("/api/backtest/history", h.BacktestHistory)
 	engine.GET("/internal/signals/today", h.SignalsToday)
+	engine.POST("/internal/tools/:name", h.Tool)
 	engine.NoRoute(func(c *gin.Context) { c.JSON(http.StatusNotFound, gin.H{"detail": "Not Found"}) })
 	return engine
 }

@@ -13,6 +13,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/boreasward/Bearing/backend/internal/clients/marketdata"
 	portfolioclient "github.com/boreasward/Bearing/backend/internal/clients/portfolio"
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
 	"github.com/boreasward/Bearing/backend/internal/platform/db"
@@ -50,6 +51,8 @@ func run(ctx context.Context, cfg config.Config) error {
 		Now:       time.Now,
 		Assistant: func() (config.Assistant, error) { return config.LoadAssistant(cfg.AssistantConfigPath) },
 		Portfolio: portfolioclient.New("http://"+cfg.PortfolioAddr, nil),
+		// a collection takes minutes: no deadline but the request's
+		Marketdata: marketdata.New("http://"+cfg.MarketdataAddr, nil),
 	})
 	srv := &http.Server{Addr: cfg.ResearchAddr, Handler: engine, ReadHeaderTimeout: 10 * time.Second}
 	fmt.Fprintf(os.Stderr, "research listening on http://%s\n", cfg.ResearchAddr)
