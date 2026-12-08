@@ -36,6 +36,11 @@
 | `v3_backtest_runs` | research | 只有 `done` 的运行对外可见 |
 | `v3_backtest_trades` | research | 随运行写入 |
 | `watchlist_items` | research | 关注名单 |
+| `v3_chats` | agent | 对话；迁移期 Python 页面服务仍写 |
+| `v3_chat_messages` | agent | 对话消息；同上 |
+| `v3_tool_calls` | agent | 每次工具调用一行，只追加；迁移期 Python 工具面仍写 |
+| `v3_briefs` | agent | 每个交易日一行简报；迁移期 Python 每日任务仍写 |
+| `v3_settings` | agent | 运行时设置三个键；迁移期 Python 页面与命令行仍写 |
 
 ### 临时例外
 
@@ -74,6 +79,7 @@
 | `v3_holding_reviews` | research | portfolio | 事实任务与简报要读账户和计划；第 5 期改为调 `portfolio` 接口 |
 | `v3_briefs` | research | agent | 简报里要引用当天已存的议程与状态 |
 | `schema_migrations` | research | `ia migrate` | 事实任务先确认迁移 040 已执行 |
+| `v3_runs` | agent | research | 定对话的交易日（最新一次成功运行）与简报页的市场块，只读 `run_id`、`session`、`status`、`market` |
 
 ## 页面接口归属
 

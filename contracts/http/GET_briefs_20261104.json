@@ -1,0 +1,11 @@
+{
+  "body": {
+    "error": "invalid request: 1 validation error:\n  {'type': 'date_from_datetime_inexact', 'loc': ('path', 'session'), 'msg': 'Datetimes provided to dates should have zero time - e.g. be exact dates', 'input': '20261104'}"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/briefs/20261104",
+    "query": {}
+  },
+  "status": 400
+}

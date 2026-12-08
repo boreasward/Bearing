@@ -95,11 +95,11 @@ func TestSnapshotsAreReadFromTheRepository(t *testing.T) {
 	if got := Snapshot(t, "GET_ledger__limit_space_5.json").Target(); got != "/api/ledger?limit=+5" {
 		t.Fatalf("Target = %s", got)
 	}
-	if n := len(Snapshots(t, "")); n != 51 {
-		t.Fatalf("%d seeded snapshots, want 51", n)
+	if n := len(Snapshots(t, "")); n != 73 {
+		t.Fatalf("%d seeded snapshots, want 73", n)
 	}
-	if n := len(Snapshots(t, "empty")); n != 14 {
-		t.Fatalf("%d empty-database snapshots, want 14", n)
+	if n := len(Snapshots(t, "empty")); n != 19 {
+		t.Fatalf("%d empty-database snapshots, want 19", n)
 	}
 }
 

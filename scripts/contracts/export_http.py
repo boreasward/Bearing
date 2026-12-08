@@ -187,10 +187,47 @@ def targets(ids: dict[str, int]) -> list[Target]:
         ("/api/ledger", {"limit": "0"}, 400, "limit_zero"),
         ("/api/ledger", {"limit": "101"}, 400, "limit_over"),
     ]
+    result += agent_targets()
     # which strings count as an integer (FastAPI's int parsing): the result for each is Python's own
     for label, text in LIMIT_SPELLINGS:
         result.append(("/api/ledger", {"limit": text}, None, label))
     return result
+
+
+def agent_targets() -> list[Target]:
+    """The edges of the briefs and chats pages: limits, session dates and the reference of a tool call."""
+    chat = f"/api/chats/{CHAT_ID}"
+    own = f"chat-{CHAT_ID}-1"
+    other = "chat-00000000-0000-4000-8000-000000000099-1"
+
+    def call(ref: str, status: int, label: str, session: str = own) -> Target:
+        return (f"{chat}/calls", {"agent_session": session, "ref": ref}, status, label)
+
+    found: list[Target] = []
+    for path in ("/api/briefs", "/api/chats"):
+        found += [
+            (path, {"limit": "0"}, 400, "limit_zero"),
+            (path, {"limit": "101"}, 400, "limit_over"),
+            (path, {"limit": "abc"}, 400, "limit_abc"),
+            (path, {"limit": "1"}, 200, "limit_one"),
+        ]
+    found += [
+        ("/api/briefs/2026-11-03", {}, 200, None),
+        ("/api/briefs/2026-01-02", {}, 404, None),
+        ("/api/briefs/2026-13-01", {}, 400, None),
+        ("/api/briefs/2026-02-30", {}, 400, None),
+        ("/api/briefs/20261104", {}, 400, None),
+        ("/api/briefs/abc", {}, 400, None),
+        ("/api/chats/00000000-0000-4000-8000-000000000099", {}, 404, None),
+        call("call:001", 200, "ref_leading_zeros"),
+        call("call:2", 404, "ref_unknown"),
+        call("call:x", 404, "ref_not_a_number"),
+        call("call:\uff11", 404, "ref_fullwidth"),
+        call("call:99999999999999999999", 404, "ref_huge"),
+        call("call:1", 404, "other_chat", other),
+        (f"{chat}/calls", {}, 400, "no_params"),
+    ]
+    return found
 
 
 def normalize(value: Any, key: str = "") -> Any:
@@ -314,6 +351,12 @@ def empty_targets() -> list[Target]:
             ("/api/backtest/reference", {"kind": "pullback_end", "ticker": BACKTESTED}),
             ("/api/backtest/history", {"ticker": BACKTESTED}),
             ("/api/runs", {}),
+            # the agent service (phase 4)
+            ("/api/briefs", {}),
+            ("/api/briefs/latest", {}),
+            ("/api/chats", {}),
+            (f"/api/chats/{CHAT_ID}", {}),
+            ("/api/settings", {}),
         )
     ]
 

@@ -1,0 +1,6 @@
+{
+ "case": "brief.split.unknown_heading",
+ "input": "## 今日操作\n- a\n## 别的\nb\n### 账户\nc",
+ "output": {"footer": null, "lead": null, "sections": [{"key": "actions", "markdown": "- a\n## 别的\nb\n### 账户\nc", "title": "今日操作"}]},
+ "source": "investment_assistant.facts.brief.split_brief"
+}

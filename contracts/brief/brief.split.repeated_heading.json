@@ -1,0 +1,6 @@
+{
+ "case": "brief.split.repeated_heading",
+ "input": "## 账户\n一\n## 账户\n二\n## 市场环境\n三",
+ "output": {"footer": null, "lead": null, "sections": [{"key": "account", "markdown": "一\n## 账户\n二", "title": "账户"}, {"key": "market", "markdown": "三", "title": "市场环境"}]},
+ "source": "investment_assistant.facts.brief.split_brief"
+}

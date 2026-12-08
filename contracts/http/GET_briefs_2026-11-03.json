@@ -1,0 +1,28 @@
+{
+  "body": {
+    "elapsed_seconds": 12,
+    "error": null,
+    "footer": null,
+    "lead": null,
+    "markdown": "# 旧草稿",
+    "market": null,
+    "model": "model-a1",
+    "provider": "prov-a",
+    "runtime": "fake",
+    "sections": [],
+    "session": "2026-11-03",
+    "status": "draft",
+    "unfinished": true,
+    "usage": {
+      "input": 1,
+      "output": 2,
+      "total": 3
+    }
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/briefs/2026-11-03",
+    "query": {}
+  },
+  "status": 200
+}

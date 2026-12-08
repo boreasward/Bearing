@@ -1,0 +1,14 @@
+{
+  "body": {
+    "error": "unknown_call"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/chats/00000000-0000-4000-8000-000000000001/calls",
+    "query": {
+      "agent_session": "chat-00000000-0000-4000-8000-000000000099-1",
+      "ref": "call:1"
+    }
+  },
+  "status": 404
+}

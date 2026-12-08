@@ -1,0 +1,13 @@
+{
+  "body": {
+    "error": "invalid request: 1 validation error:\n  {'type': 'int_parsing', 'loc': ('query', 'limit'), 'msg': 'Input should be a valid integer, unable to parse string as an integer', 'input': 'abc'}"
+  },
+  "request": {
+    "method": "GET",
+    "path": "/api/chats",
+    "query": {
+      "limit": "abc"
+    }
+  },
+  "status": 400
+}

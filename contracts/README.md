@@ -52,7 +52,7 @@ Python 迁移执行器在空 schema 里跑完 `migrations/*.sql` 后的目录快
 
 ## 接口快照：`http/`
 
-固定种子数据上，Python 服务（经 `create_app()`）对 51 个 GET 请求的响应，另有空库的 14 个（`http/empty/`），以及对话与设置页的 24 个写请求（`POST_*`、`PUT_*`，见下面「agent 接口与工具面」）。React 测试与 Go 接口对照读它们。
+固定种子数据上，Python 服务（经 `create_app()`）对 73 个 GET 请求的响应，另有空库的 19 个（`http/empty/`），以及对话与设置页的 24 个写请求（`POST_*`、`PUT_*`，见下面「agent 接口与工具面」）。React 测试与 Go 接口对照读它们。
 
 ```bash
 .venv/bin/python -m scripts.contracts.export_http
@@ -72,8 +72,9 @@ Python 迁移执行器在空 schema 里跑完 `migrations/*.sql` 后的目录快
 | --- | --- |
 | 最初 21 份（内容不变） | 19 个页面接口（今日、简报、计划与详情、关注与个股、信号统计、市场、账户、账本、复盘、回测三个、任务、设置两个、对话列表）与两种 404（`GET_plans_999999`、`GET_nope`） |
 | 第 1 期参数 | `GET_plans__group_{holdings,pending,ended}`、`GET_retrospect__week`（`week=2026-11-06`）、`GET_backtest_reference__plan_id`（存在的计划） |
-| 后续各期要读的三个 | `GET_briefs_2026-11-04`、`GET_chats_<id>`、`GET_chats_<id>_calls`（带 `agent_session` 与 `ref`）；前端对话历史页的夹具与网关转发测试用，Go 不实现 |
+| 后续各期要读的三个 | `GET_briefs_2026-11-04`、`GET_chats_<id>`、`GET_chats_<id>_calls`（带 `agent_session` 与 `ref`）；前端对话历史页的夹具与网关转发测试用；第 4 期起由 Go 的 `agent` 实现并对照 |
 | 校验与找不到 | 非法 `group` / `limit` / `week`（`20261106` 紧凑写法与 `abc`）、`GET_plans_abc`、`GET_backtest_reference__{no_params,plan_id_unknown}`、`GET_backtest_history__ticker_missing`、`GET_watchlist_NOPE`、`GET_{ledger,runs,retrospect}__limit_*` |
+| 对话与简报页的边界（第 4 期） | `GET_{briefs,chats}__limit_*`、简报日期（`2026-13-01`、`2026-02-30`、`20261104`、`abc`、不存在的日期）、不存在的对话、`calls` 的各种 `ref`（前导零、非数字、全角数字、超大、别的对话、缺参数） |
 | 整数解析 | `GET_ledger__limit_{abc,1_5,5_0,space_5,plus_5,05,empty}`：哪些写法算整数以 Python 的实际结果为准（`5.0`、` 5`、`+5`、`05` 通过，`abc`、`1.5`、空串 400），Go 的 `pyapi.QueryInt` 照这几份实现 |
 
 易变值抹平规则（只改字符串值，`null` 与数字保持原样）：
@@ -93,7 +94,7 @@ Python 迁移执行器在空 schema 里跑完 `migrations/*.sql` 后的目录快
 
 ### 空库快照：`http/empty/`
 
-只跑迁移、不灌种子时，本期 14 个 GET 的响应（没有运行记录：需要运行的接口 `404 {"error":"no_run"}`；今日 `session:null`；复盘与回测退到日历上最近一个已收盘交易日，仍是 200 的空视图）。Go 服务在空库上对它们断言等价。
+只跑迁移、不灌种子时，19 个 GET 的响应（没有运行记录：需要运行的接口 `404 {"error":"no_run"}`；今日 `session:null`；复盘与回测退到日历上最近一个已收盘交易日，仍是 200 的空视图）。Go 服务在空库上对它们断言等价。
 
 ### 给临时上游灌同一份种子
 
@@ -287,7 +288,7 @@ flowchart LR
 
 | 目录 | 内容 | 导出 |
 | --- | --- | --- |
-| `brief/` | 简报排版：给定视图数据，渲染出的 Markdown | `.venv/bin/python -m scripts.contracts.export_brief_cases` |
+| `brief/` | 简报排版：给定视图数据，渲染出的 Markdown（`brief.render.*`、`brief.error.*`）；简报分节 `split_brief` 的输入与结果（`brief.split.*`，给 `agent` 的简报页） | `.venv/bin/python -m scripts.contracts.export_brief_cases` |
 | `scenarios/` | 数据库场景：用 Python 灌一个一次性 schema，存下灌好的行，跑一步 Python 并存下结果；Go 把同样的行载进自己的 schema，跑自己的那一步，结果要一样（体检与信号、计划复查、简报装配、事实任务、回测）。采集写库的两个场景（`collect.*`，`scripts/contracts/collect_scenarios.py`）同样如此，但输入是虚构的上游应答或写库行：`collect.writes` 跑九个数据族三轮，逐表比较写下的行与 `data_fetch_runs`；`collect.filing_texts` 用固定路径写公告原文，逐位比较 `content_hash` 与 `revision`（原文的本地路径计入哈希，只能这样比） | `.venv/bin/python -m scripts.contracts.export_scenario_cases`（需要 `INVESTMENT_ASSISTANT_TEST_DATABASE_URL`） |
 
 行时间与随机 id 在导出时固定下来，重复导出没有 diff（`scripts/contracts/test_export_scenario_cases.py` 守着）。两边整条链路的端到端对照见 [影子运行](../docs/operations/go-shadow-run.md) 与 [采集对照](../docs/operations/go-yfinance-parity.md)。

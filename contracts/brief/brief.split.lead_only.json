@@ -1,0 +1,1 @@
+{"case": "brief.split.lead_only", "input": "# 简报\n二次确认未完成\n\n 引言一行\n二次确认未完成 \n另一行\n", "output": {"footer": null, "lead": "引言一行\n另一行", "sections": []}, "source": "investment_assistant.facts.brief.split_brief"}

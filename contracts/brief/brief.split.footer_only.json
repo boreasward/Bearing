@@ -1,0 +1,6 @@
+{
+ "case": "brief.split.footer_only",
+ "input": "数据截至 2026-11-05 08:30（收盘价）。金额单位美元。",
+ "output": {"footer": "数据截至 2026-11-05 08:30（收盘价）。金额单位美元。", "lead": null, "sections": []},
+ "source": "investment_assistant.facts.brief.split_brief"
+}

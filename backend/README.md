@@ -21,9 +21,11 @@ internal/research/            事实任务（facts/）、回测（backtest/）�
 internal/platform/db/         gorm 连接、迁移执行器；dbtest/ 是测试用的临时 schema
 internal/platform/httpserver/ 回环地址检查、信号与优雅退出
 cmd/portfolio/ cmd/research/  账户与计划服务、研究读接口服务
+cmd/agent/                    对话服务
+internal/agent/               简报、对话与设置（handler / service / repository / model / runtime）
 internal/portfolio/           账本、计划、今日、复盘与 7 个写接口（handler / service / repository / model / analysis）
 internal/research/            关注、信号统计、市场、回测与运行记录的读接口（handler / view）
-internal/clients/             服务之间的内部 HTTP 客户端（portfolio、research）
+internal/clients/             服务之间的内部 HTTP 客户端（portfolio、research、agent）
 internal/domain/              纯函数：basis（定点小数与时间）、account、plan、retrospect、targets
 internal/platform/pyapi/      与 Python 一致的错误信封、参数解析与校验报错
 scripts/dev.sh                一次起全部服务
@@ -53,6 +55,8 @@ OWNERSHIP.md                  表归属登记
 | `IA_MARKETDATA_ADDR` | `127.0.0.1:8791` | `marketdata` 监听地址，只能是回环地址 |
 | `IA_PORTFOLIO_ADDR` | `127.0.0.1:8793` | `portfolio` 监听地址，只能是回环地址；`gateway` 据此把计划、账户、账本、复盘与写接口转给它 |
 | `IA_RESEARCH_ADDR` | `127.0.0.1:8792` | `research` 监听地址，只能是回环地址；`gateway` 据此把关注、信号统计、市场、回测、运行记录转给它 |
+| `IA_AGENT_ADDR` | `127.0.0.1:8794` | `agent` 监听地址，只能是回环地址 |
+| `INVESTMENT_ASSISTANT_PI_DIR` | `~/.pi-ia` | Pi 专用配置目录；`agent` 从它的 `models.json`、`auth.json` 列提供方与模型 |
 | `INVESTMENT_ASSISTANT_CONFIG` | `/opt/hermes-investment-assistant/config/investment-assistant.json` | 助手配置文件，与 Python 读同一个；`portfolio`、`research` 每个请求读一次，文件不存在按默认值；JSON 语法错返回 400（`error` / `detail` 与 Python 相同），无权限或是目录返回 500 |
 
 每个连库的服务进程连接池上限为 **8**（`platform/db.Open`）。时间字段按数据库会话的 `TimeZone` 输出（与 Python 的 psycopg 一致），启动时读一次；改了库的时区要重启服务。
@@ -75,6 +79,8 @@ OWNERSHIP.md                  表归属登记
 | --- | --- | --- | --- |
 | 写接口请求体里有 `NaN`、`Infinity`、`1e400` | `json.loads` 接受，按无穷大或非数继续处理 | 400 `json_invalid` | **有意偏离**：非有限数没有任何合法含义，在入口拒绝 |
 | 一个页面要读两个服务 | 一个进程、一个事务快照 | 两次内部 HTTP 调用各读各的快照 | **跨服务读不在同一快照**：两次读之间恰好有写入时，同一页面的两部分可能相差这一次写入 |
+
+| `/api/briefs/{session}` 里写得很怪的日期 | pydantic 的完整日期解析 | 常见写法与报错文字一致；个别畸形串的报错原因可能不同 | 状态码都是 400，页面只发 `YYYY-MM-DD` |
 
 内部接口返回 4xx 时调用方原样返回其状态码与错误体；只有连不上或 5xx 才答 502 `upstream_unavailable`。
 
@@ -245,6 +251,21 @@ flowchart LR
 
 - `portfolio` 是唯一写库的服务，只写 [OWNERSHIP.md](OWNERSHIP.md) 里归它的六张表；每个写请求一个事务，重复的 `request_id` 回放第一次的结果。写接口先收 `confirmed: false` 返回复述，`confirmed: true` 才写。请求体必须声明为 JSON（`Content-Type: application/json`），否则 400，与 Python 相同；浏览器免预检的跨站请求因此写不进来。
 - `research` 的页面接口只读。关注列表与个股页里当天没有存好体检的股票（每日任务之后才加的）现场计算、不入库。
+
+## `agent`（默认 `127.0.0.1:8794`）
+
+```bash
+cd backend
+INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://... go run ./cmd/agent
+```
+
+对话页、简报页与设置页的后端，移植自 `api/routes/{briefs,chats,settings}.py`。与其他服务一样只能绑回环地址、不鉴权、启动要求数据库地址，`GET /internal/healthz` 供自检。
+
+| 接口 | 说明 |
+| --- | --- |
+| `GET /api/briefs`、`/api/briefs/latest`、`/api/briefs/{session}` | 简报列表与单份简报；正文按固定标题分节 |
+| `GET /api/chats`、`/api/chats/{id}`、`/api/chats/{id}/calls` | 对话列表、详情、某次工具调用的参数与结果 |
+| `GET /api/settings`、`/api/settings/options` | 当前运行时设置与可选项 |
 
 ## Yahoo 取数与 `ia yahoo-compare`
 

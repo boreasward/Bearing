@@ -1,5 +1,5 @@
-"""Export the brief cases of the Go research service: facts/brief.py's render_brief and render_error_brief,
-facts/exposure.py and core/texts.py.
+"""Export the brief cases of the Go services: facts/brief.py's render_brief and render_error_brief (research),
+split_brief (agent), facts/exposure.py and core/texts.py.
 
     .venv/bin/python -m scripts.contracts.export_brief_cases
 
@@ -17,7 +17,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from investment_assistant.core import texts
-from investment_assistant.facts.brief import render_brief, render_error_brief
+from investment_assistant.facts.brief import render_brief, render_error_brief, split_brief
 from investment_assistant.facts.exposure import exposure, exposure_text
 from scripts.contracts import common
 from scripts.contracts.export_golden import dumps, normalize
@@ -173,8 +173,38 @@ def _renders():
     ]
 
 
+_FOOTER = '数据截至 2026-11-05 08:30（收盘价）。金额单位美元。'
+_SPLIT_EDGES = {
+    'empty': '',
+    'only_blank': '\n\n  \n',
+    'only_title': '# 简报 · 2026-11-04',
+    'title_without_space': '#简报\n正文',
+    'lead_only': '# 简报\n二次确认未完成\n\n 引言一行\n二次确认未完成 \n另一行\n',
+    'crlf': '# 简报\r\n\r\n## 今日操作\r\n- AAPL：持有\r\n\r\n' + _FOOTER + '\r\n',
+    'footer_only': _FOOTER,
+    'footer_without_blank_line': '## 账户\n现金\n' + _FOOTER,
+    'footer_not_last': _FOOTER + '\n\n## 账户\n现金',
+    'blank_lines_with_spaces': '## 账户\n现金\n \t\n\n' + _FOOTER,
+    'unknown_heading': '## 今日操作\n- a\n## 别的\nb\n### 账户\nc',
+    'repeated_heading': '## 账户\n一\n## 账户\n二\n## 市场环境\n三',
+    'trailing_spaces_on_heading': '## 账户  \u3000\n现金\u3000\n\n## 信号计分\n',
+    'heading_with_two_spaces': '##  账户\n现金',
+    'wide_space_around': '\u3000引言\u3000\n\n## 一句话\n\u3000总结\u3000',
+}
+
+
+def _splits(renders):
+    texts_to_split = dict(_SPLIT_EDGES)
+    for case in renders:
+        for form, markdown in case['output'].items():
+            texts_to_split[f"{case['case'].removeprefix('brief.')}.{form}"] = markdown
+    return [_case(f'brief.split.{name}', 'facts.brief.split_brief', value, split_brief(value))
+            for name, value in texts_to_split.items()]
+
+
 def cases():
     out = _renders()
+    out += _splits(out)
     for name, holding in (('brief.error.holding', True), ('brief.error.none', False)):
         given = {'session': SESSION, 'as_of': BEIJING_AS_OF, 'error': '基准日线缺失：SPY: missing_signal_bar',
                  'has_holdings': holding}

@@ -1,0 +1,6 @@
+{
+ "case": "brief.split.trailing_spaces_on_heading",
+ "input": "## 账户  　\n现金　\n\n## 信号计分\n",
+ "output": {"footer": null, "lead": null, "sections": [{"key": "account", "markdown": "现金", "title": "账户"}, {"key": "stats", "markdown": "", "title": "信号计分"}]},
+ "source": "investment_assistant.facts.brief.split_brief"
+}
