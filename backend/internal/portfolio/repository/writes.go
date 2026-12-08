@@ -2,6 +2,7 @@ package repository
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -31,15 +32,35 @@ func replayable[T any](tx *gorm.DB, insert string, args []any, existing, request
 	return *row, nil
 }
 
+// loadable refuses an instant psycopg could not read back from the row just written: in the zone of the database
+// session its year is not one of 1 to 9999. The transaction is rolled back, as Python's is. The text is Postgres's own.
+func loadable(tx *gorm.DB, at basis.Instant) error {
+	var texts []string
+	err := tx.Raw("SELECT t::text FROM (SELECT ?::timestamptz AS t) AS stored "+
+		"WHERE extract(year FROM t) NOT BETWEEN 1 AND 9999", at).Scan(&texts).Error
+	if err != nil || len(texts) == 0 {
+		return err
+	}
+	kind := "too large (after year 10K)"
+	if strings.HasSuffix(texts[0], "BC") {
+		kind = "too small (before year 1)"
+	}
+	return fmt.Errorf("timestamp %s: '%s'", kind, texts[0])
+}
+
 const cashFlowReturning = "id, request_id, kind, amount, effective_at, note, created_at"
 
 // InsertCashFlow records a cash flow; the returned row has no voided_at, as Python's insert has none.
 func InsertCashFlow(tx *gorm.DB, requestID, kind string, amount decimal.Decimal, effective time.Time, note string) (model.CashFlowRow, error) {
-	return replayable[model.CashFlowRow](tx,
+	row, err := replayable[model.CashFlowRow](tx,
 		"INSERT INTO v3_cash_flows (request_id, kind, amount, effective_at, note) VALUES (?, ?, ?, ?, ?) "+
 			"ON CONFLICT (request_id) DO NOTHING RETURNING "+cashFlowReturning,
 		[]any{requestID, kind, basis.PyString(amount), effective, note},
 		"SELECT "+cashFlowReturning+" FROM v3_cash_flows WHERE request_id = ?", requestID)
+	if err == nil {
+		err = loadable(tx, row.EffectiveAt)
+	}
+	return row, err
 }
 
 // CashFlow is the cash flow with the id, or nil.
@@ -152,12 +173,16 @@ type NewTrade struct {
 
 // InsertTrade records a trade.
 func InsertTrade(tx *gorm.DB, t NewTrade) (model.Trade, error) {
-	return replayable[model.Trade](tx,
+	row, err := replayable[model.Trade](tx,
 		"INSERT INTO v3_trades (request_id, ticker, side, quantity, price, fee, executed_at, plan_id, note) "+
 			"VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (request_id) DO NOTHING RETURNING "+tradeColumns,
 		[]any{t.RequestID, t.Ticker, t.Side, basis.PyString(t.Quantity), basis.PyString(t.Price), basis.PyString(t.Fee),
 			t.ExecutedAt, t.PlanID, t.Note},
 		"SELECT "+tradeColumns+" FROM v3_trades WHERE request_id = ?", t.RequestID)
+	if err == nil {
+		err = loadable(tx, row.ExecutedAt)
+	}
+	return row, err
 }
 
 // NewPlan is an adopted plan to record: the columns that are not fixed by being adopted. The level fields are nil

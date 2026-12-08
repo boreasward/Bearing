@@ -221,6 +221,13 @@ REFUSAL_CASES: tuple[tuple, ...] = (
                               "executed_at": "2026-11-04T15:00:00+00:00", "request_id": "r", "confirmed": True}),
     ("chat", "record_trade", {"ticker": "AAPL", "side": "buy", "quantity": 1, "price": 100,
                               "executed_at": "2026-11-04T15:00:00", "request_id": "r", "confirmed": True}),
+    # instants Python's datetime has no room for: nothing is booked
+    *(("chat", "record_cash_flow", {"kind": "deposit", "amount": 5, "effective_at": at, "request_id": "far",
+                                    "confirmed": True})
+      for at in ("0001-01-01T00:00:00+14:00", "9999-12-31T23:59:59-12:00")),
+    *(("chat", "record_trade", {"ticker": "AAPL", "side": "buy", "quantity": 1, "price": 100, "executed_at": at,
+                                "request_id": "far", "confirmed": True})
+      for at in ("0001-01-01T00:00:00+14:00", "9999-12-31T23:59:59-12:00", "0001-01-01T00:00:00+00:00")),
 )  # fmt: skip
 
 

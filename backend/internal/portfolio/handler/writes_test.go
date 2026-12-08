@@ -360,3 +360,46 @@ func TestWritesRefuseBodiesThatAreNotDeclaredJSON(t *testing.T) {
 	}
 	a.unchanged(before)
 }
+
+// Python fails on such an instant outside any refusal, so the page gets a 500; nothing is booked.
+func TestPageWritesRefuseInstantsOutOfRange(t *testing.T) {
+	a := newApp(t, contracttest.MCPSeededDB(t))
+	before := a.dump()
+	for _, at := range []string{"0001-01-01T00:00:00+14:00", "9999-12-31T23:59:59-12:00"} {
+		for path, body := range map[string]string{
+			"/api/cash-flows": `{"kind":"deposit","amount":5,"effective_at":"` + at + `","request_id":"far","confirmed":true}`,
+			"/api/trades":     `{"ticker":"AAPL","side":"buy","quantity":1,"price":100,"executed_at":"` + at + `","request_id":"far","confirmed":true}`,
+		} {
+			if status, out := a.post(path, body); status != http.StatusInternalServerError {
+				t.Errorf("%s %s: %d %v", path, at, status, out)
+			}
+		}
+	}
+	if a.dump() != before {
+		t.Error("rows were written")
+	}
+}
+
+// What psycopg can read back depends on the zone of the database session, not on the zone the instant was written in.
+func TestInstantRangeFollowsTheSessionTimeZone(t *testing.T) {
+	a := newApp(t, contracttest.SeededDBIn(t, "Asia/Shanghai"))
+	ctx := toolCtx("chat")
+	flow := func(id, at string) string {
+		return a.tool("record_cash_flow", ctx, `{"kind":"deposit","amount":5,"effective_at":"`+at+`","request_id":"`+id+`","confirmed":true}`).Error
+	}
+	const late = "invalid_argument: timestamp too large (after year 10K): '10000-01-01 04:00:00+08'"
+	if got := flow("late", "9999-12-31T20:00:00+00:00"); got != late {
+		t.Errorf("late flow: %q", got)
+	}
+	trade := a.tool("record_trade", ctx, `{"ticker":"KO","side":"buy","quantity":1,"price":60,`+
+		`"executed_at":"9999-12-31T20:00:00+00:00","request_id":"late","confirmed":true}`)
+	if trade.Error != late {
+		t.Errorf("late trade: %q", trade.Error)
+	}
+	if got := flow("bc", "0000-12-31T00:00:00+00:00"); got != "invalid_argument: effective_at 必须是 ISO 时间" {
+		t.Errorf("year 0: %q", got)
+	}
+	if got := flow("early", "0001-01-01T00:00:00+01:00"); got != "" { // still year 1 in Shanghai
+		t.Errorf("early flow: %q", got)
+	}
+}

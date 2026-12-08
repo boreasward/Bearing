@@ -309,3 +309,34 @@ func TestServiceToolCallerRecords(t *testing.T) {
 		}
 	}
 }
+
+// ledgerRows counts what record_cash_flow and record_trade can change.
+func (s *stack) ledgerRows() (out string) {
+	s.t.Helper()
+	if err := s.conn.Raw("SELECT concat_ws(' ', (SELECT count(*) FROM v3_cash_flows), (SELECT count(*) FROM v3_trades), " +
+		"(SELECT count(*) FROM v3_plan_events), (SELECT string_agg(status, ',' ORDER BY id) FROM v3_plans))").Scan(&out).Error; err != nil {
+		s.t.Fatal(err)
+	}
+	return out
+}
+
+// An instant outside the years 1 to 9999 is refused as Python's datetime and psycopg refuse it, and books nothing: a row
+// like that could not be read back by Python (AC-60).
+func TestInstantsOutOfRangeBookNothing(t *testing.T) {
+	s := newStack(t)
+	e := surfaceEnv("chat", "far", config.DefaultAssistant())
+	before := s.ledgerRows()
+	for _, at := range []string{"0001-01-01T00:00:00+14:00", "9999-12-31T23:59:59-12:00"} {
+		for _, call := range [][2]string{
+			{"record_cash_flow", `{"kind":"deposit","amount":5,"effective_at":"` + at + `","request_id":"far","confirmed":true}`},
+			{"record_trade", `{"ticker":"AAPL","side":"buy","quantity":1,"price":100,"executed_at":"` + at + `","request_id":"far","confirmed":true}`},
+		} {
+			if out := s.call(e, call[0], call[1]); out.Error == "" {
+				t.Errorf("%s %s: accepted %s", call[0], at, out.Data)
+			}
+		}
+	}
+	if after := s.ledgerRows(); after != before {
+		t.Errorf("rows %q, were %q", after, before)
+	}
+}

@@ -176,6 +176,9 @@ func RecordTrade(db *gorm.DB, env Env, body pyapi.Object) (any, error) {
 		if err != nil {
 			return nil, err
 		}
+		if !account.Datable(args.ExecutedAt) { // positions.build overflows on it; a failure, not a refusal
+			return nil, errors.New("date value out of range")
+		}
 		trial := append(DomainTrades(trades), account.Trade{
 			ID: "None", Ticker: args.Ticker, Side: args.Side, Quantity: args.Quantity, Price: args.Price, Fee: args.Fee,
 			ExecutedAt: args.ExecutedAt,

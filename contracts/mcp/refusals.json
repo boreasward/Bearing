@@ -688,5 +688,86 @@
    "ref": "call:N",
    "error": "invalid_argument: executed_at 需带时区"
   }
+ },
+ {
+  "mode": "chat",
+  "tool": "record_cash_flow",
+  "args": {
+   "kind": "deposit",
+   "amount": 5,
+   "effective_at": "0001-01-01T00:00:00+14:00",
+   "request_id": "far",
+   "confirmed": true
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "invalid_argument: timestamp too small (before year 1): '0001-12-31 10:00:00+00 BC'"
+  }
+ },
+ {
+  "mode": "chat",
+  "tool": "record_cash_flow",
+  "args": {
+   "kind": "deposit",
+   "amount": 5,
+   "effective_at": "9999-12-31T23:59:59-12:00",
+   "request_id": "far",
+   "confirmed": true
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "invalid_argument: timestamp too large (after year 10K): '10000-01-01 11:59:59+00'"
+  }
+ },
+ {
+  "mode": "chat",
+  "tool": "record_trade",
+  "args": {
+   "ticker": "AAPL",
+   "side": "buy",
+   "quantity": 1,
+   "price": 100,
+   "executed_at": "0001-01-01T00:00:00+14:00",
+   "request_id": "far",
+   "confirmed": true
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "invalid_argument: date value out of range"
+  }
+ },
+ {
+  "mode": "chat",
+  "tool": "record_trade",
+  "args": {
+   "ticker": "AAPL",
+   "side": "buy",
+   "quantity": 1,
+   "price": 100,
+   "executed_at": "9999-12-31T23:59:59-12:00",
+   "request_id": "far",
+   "confirmed": true
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "invalid_argument: date value out of range"
+  }
+ },
+ {
+  "mode": "chat",
+  "tool": "record_trade",
+  "args": {
+   "ticker": "AAPL",
+   "side": "buy",
+   "quantity": 1,
+   "price": 100,
+   "executed_at": "0001-01-01T00:00:00+00:00",
+   "request_id": "far",
+   "confirmed": true
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "invalid_argument: date value out of range"
+  }
  }
 ]
