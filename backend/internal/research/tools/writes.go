@@ -7,13 +7,13 @@ import (
 	"slices"
 	"strings"
 	"unicode"
-	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 
 	"github.com/boreasward/Bearing/backend/internal/domain/basis"
 	"github.com/boreasward/Bearing/backend/internal/domain/identity"
+	"github.com/boreasward/Bearing/backend/internal/domain/pyjson"
 	"github.com/boreasward/Bearing/backend/internal/domain/signals"
 	"github.com/boreasward/Bearing/backend/internal/platform/pyapi"
 	"github.com/boreasward/Bearing/backend/internal/platform/toolapi"
@@ -74,7 +74,7 @@ func readVerdict(args pyapi.Object) (out verdictArgs, err error) {
 		return out, refused("invalid_verdict")
 	}
 	reasons, ok := stringArg(args, "reasons")
-	if n := utf8.RuneCountInString(reasons); !ok || n < 1 || n > maxReasons {
+	if n := pyjson.RuneCount(reasons); !ok || n < 1 || n > maxReasons {
 		return out, badArgument(fmt.Sprintf("reasons 需为 1–%d 字", maxReasons))
 	}
 	out.reasons = reasons

@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/shopspring/decimal"
 
@@ -270,7 +271,17 @@ func float(b *strings.Builder, f float64) error {
 
 func quote(b *strings.Builder, s string) {
 	b.WriteByte('"')
-	for _, r := range s {
+	skip := 0
+	for i, r := range s {
+		if skip > 0 {
+			skip--
+			continue
+		}
+		if r == utf8.RuneError && surrogateAt(s, i) != 0 { // kept: Python fails where the text is encoded
+			b.WriteString(s[i : i+3])
+			skip = 2
+			continue
+		}
 		switch r {
 		case '"':
 			b.WriteString(`\"`)

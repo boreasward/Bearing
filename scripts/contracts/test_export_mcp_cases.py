@@ -15,7 +15,7 @@ from scripts.dev import export_tool_fixtures
 MCP = common.CONTRACTS / "mcp"
 HAND_WRITTEN = {"tool_defs.json", "writes/sequence.json"}  # tool_defs has its own exporter
 GENERATED = {
-    "seed.sql", "results/get_concept.json", "results/concept_cards.json", "jsonrpc.json", "refusals.json", "tool_calls.json", "writes/expected.json",
+    "seed.sql", "surrogates.json", "results/get_concept.json", "results/concept_cards.json", "jsonrpc.json", "refusals.json", "tool_calls.json", "writes/expected.json",
 }  # fmt: skip
 CHAT = "chats_00000000-0000-4000-8000-000000000001"
 MISSING = "chats_00000000-0000-4000-8000-000000000099"
@@ -30,9 +30,11 @@ WRITE_SNAPSHOTS = {
     "PUT_settings__blank": 400,
     "PUT_settings__truncated": 400,
     "PUT_settings__byte_order_mark": 400,
+    "PUT_settings__lone_surrogate": 400,
     f"POST_{CHAT}_messages__blank": 400,
     f"POST_{CHAT}_messages__truncated": 400,
     f"POST_{CHAT}_messages__byte_order_mark": 400,
+    f"POST_{CHAT}_messages__lone_surrogate": 200,
     "PUT_settings": 200,
     "PUT_settings__switch_to_pi": 200,
     "PUT_settings__missing_all": 400,

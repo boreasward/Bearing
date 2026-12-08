@@ -14,6 +14,7 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/domain/basis"
 	"github.com/boreasward/Bearing/backend/internal/domain/calendar"
 	"github.com/boreasward/Bearing/backend/internal/domain/plan"
+	"github.com/boreasward/Bearing/backend/internal/domain/pyjson"
 	"github.com/boreasward/Bearing/backend/internal/platform/pyapi"
 	"github.com/boreasward/Bearing/backend/internal/portfolio/model"
 	"github.com/boreasward/Bearing/backend/internal/portfolio/repository"
@@ -167,9 +168,10 @@ func VoidRecord(db *gorm.DB, env Env, body pyapi.Object) (any, error) {
 		return preview("将作废" + kindText + "记录 " + target.String() + why + "。确认后写入。")
 	}
 	return write(db, func(tx *gorm.DB) (any, error) {
-		// no stored request id holds a NUL, and Python compares them in memory: such an id is not asked of the database
+		// Python compares request ids in memory. No stored one holds a NUL or a lone surrogate, so such an id is not
+		// asked of the database, which would refuse the question itself
 		var replayed *model.Void
-		if !strings.ContainsRune(requestID, 0) {
+		if !strings.ContainsRune(requestID, 0) && pyjson.Encodable(requestID) == nil {
 			var err error
 			if replayed, err = repository.VoidByRequest(tx, requestID); err != nil {
 				return nil, err

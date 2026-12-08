@@ -403,3 +403,17 @@ func TestInstantRangeFollowsTheSessionTimeZone(t *testing.T) {
 		t.Errorf("early flow: %q", got)
 	}
 }
+
+// On a page write the UnicodeEncodeError reaches app.py's ValueError handler: 400 with the whole text.
+func TestPageWritesRefuseLoneSurrogates(t *testing.T) {
+	a := newApp(t, contracttest.MCPSeededDB(t))
+	before := a.dump()
+	const message = "'utf-8' codec can't encode character '\\ud800' in position 1: surrogates not allowed"
+	a.refused("/api/cash-flows", `{"kind":"deposit","amount":5,"note":"x\ud800","request_id":"s","confirmed":true}`,
+		http.StatusBadRequest, message, "")
+	a.refused("/api/trades", `{"ticker":"AAPL","side":"buy","quantity":1,"price":100,"executed_at":"2026-11-04T15:00:00+00:00",`+
+		`"request_id":"x\ud800","confirmed":true}`, http.StatusBadRequest, message, "")
+	if a.dump() != before {
+		t.Error("rows were written")
+	}
+}

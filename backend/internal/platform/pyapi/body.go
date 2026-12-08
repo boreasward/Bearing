@@ -15,6 +15,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/boreasward/Bearing/backend/internal/domain/pyjson"
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
 )
 
@@ -46,13 +47,20 @@ func (o Object) Decoded(key string) any {
 	return DecodeValue(raw)
 }
 
-// DecodeValue decodes JSON text keeping numbers as json.Number (so the literal survives).
+// DecodeValue decodes JSON text keeping numbers as json.Number (so the literal survives) and a lone surrogate escape
+// as the surrogate (see pyjson), to be refused where Python would fail to encode it.
 func DecodeValue(raw json.RawMessage) any {
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.UseNumber()
-	var value any
-	_ = decoder.Decode(&value)
+	value, _ := pyjson.DecodeKeepingSurrogates(raw)
 	return value
+}
+
+// Encodable is nil when Python could encode text, else its UnicodeEncodeError, which app.py and the tool surface both
+// answer as a ValueError: the whole message.
+func Encodable(text string) error {
+	if err := pyjson.Encodable(text); err != nil {
+		return Sentence(err.Error())
+	}
+	return nil
 }
 
 // With returns a copy in which key has the value: at its place if the body already had it, else appended. This is

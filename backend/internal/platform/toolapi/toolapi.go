@@ -143,6 +143,9 @@ func Answer(c *gin.Context, data any, err error) {
 		// Python writes the data: a float keeps its point, which the hash of a tool result depends on
 		var text string
 		if text, err = pyjson.Dumps(data); err == nil {
+			err = pyapi.Encodable(text) // an answer that quotes a lone surrogate cannot be written
+		}
+		if err == nil {
 			pyapi.OK(c, struct {
 				Data json.RawMessage `json:"data"`
 			}{json.RawMessage(text)})

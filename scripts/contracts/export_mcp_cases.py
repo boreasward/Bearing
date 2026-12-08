@@ -246,6 +246,58 @@ def refusals(url: str, script: str) -> list[dict]:
     return found
 
 
+# Half a surrogate pair (U+D800) cannot be encoded. A call that carries one is never recorded (call:0), and fails only
+# where Python encodes the string: as a parameter of a statement, or in the answer. (mode, tool, args)
+_LONE = "x\ud800"
+_FLOW = {"kind": "deposit", "amount": 5, "request_id": "s-flow", "confirmed": True}
+_WATCH = {"ticker": "TSLA", "request_id": "s-watch", "confirmed": True}
+SURROGATE_CASES: tuple[tuple[str, str, dict], ...] = (
+    ("chat", "record_cash_flow", {**_FLOW, "note": _LONE}),
+    ("chat", "record_cash_flow", {**_FLOW, "request_id": "长" + _LONE}),
+    ("chat", "record_cash_flow", {**_FLOW, "note": "\ud800\udbff\ud800x"}),  # a run of them is reported as one
+    ("chat", "record_cash_flow", {**_FLOW, "note": _LONE, "confirmed": False}),  # the preview leaves the note out
+    ("chat", "record_equity", {"equity": 5, "request_id": "s-equity", "confirmed": True, "note": _LONE}),
+    ("chat", "record_trade", {"ticker": "AAPL", "side": "buy", "quantity": 1, "price": 100, "request_id": "s-trade",
+                              "executed_at": "2026-11-04T15:00:00+00:00", "confirmed": True, "note": _LONE}),
+    ("chat", "confirm_stop_order", {"plan_id": 1, "price": 96, "request_id": _LONE, "confirmed": True}),
+    ("chat", "raise_stop", {"plan_id": 1, "stop": 97, "request_id": _LONE, "confirmed": True}),
+    ("chat", "cancel_plan", {"plan_id": 2, "request_id": _LONE, "confirmed": True}),
+    ("chat", "cancel_plan", {"plan_id": 2, "request_id": "s-cancel", "confirmed": True, "reason": _LONE}),
+    ("chat", "cancel_plan", {"plan_id": 2, "request_id": "s-cancel", "confirmed": False, "reason": _LONE}),
+    ("chat", "void_record", {"kind": "cash_flow", "target_id": 999, "request_id": _LONE, "confirmed": True}),
+    ("chat", "void_record", {"kind": "trade", "target_id": 1, "request_id": "s-void", "confirmed": True, "reason": _LONE}),
+    ("chat", "void_record", {"kind": "trade", "target_id": 1, "request_id": "s-void", "confirmed": False, "reason": _LONE}),
+    ("chat", "watchlist_add", {**_WATCH, "thesis": _LONE}),
+    ("chat", "watchlist_add", {**_WATCH, "industry": _LONE, "confirmed": False}),
+    ("chat", "watchlist_add", {**_WATCH, "chain_note": _LONE, "confirmed": False}),
+    ("chat", "watchlist_remove", {"ticker": "NVDA", "request_id": _LONE, "confirmed": True}),  # a pending plan to void
+    ("chat", "get_backtest_reference", {"kind": "pullback_end", "industry": _LONE}),
+    ("chat", "get_checkup", {"ticker": _LONE}),
+    ("chat", "no_such" + "\ud800", {}),
+    ("brief", "save_summary", {"text": _LONE}),
+    ("brief", "save_summary", {"text": "长" * 299 + "\ud800"}),  # one character, so within the 300
+    ("brief", "save_holding_review", {"plan_id": 1, "verdict": "holds", "reasons": _LONE}),
+    ("brief", "save_holding_review", {"plan_id": 1, "verdict": "holds", "reasons": "r", "counter": _LONE}),
+    ("brief", "save_verdict", {"ticker": "MSFT", "verdict": "unknown", "reasons": _LONE}),
+    ("brief", "save_verdict", {"ticker": "MSFT", "verdict": "unknown", "reasons": "r", "counter": _LONE}),
+)  # fmt: skip
+
+
+def surrogates(url: str, script: str) -> list[dict]:
+    """Each case on the same database; ``changed`` names the tables a case changed (none for a refused one)."""
+    found = []
+    with seeded(url, script) as conn:
+        before = dump_tables(conn)
+        for mode, tool, args in SURROGATE_CASES:
+            envelope = dispatch.call(_env(mode, f"surrogates-{mode}"), tool, args)
+            after = dump_tables(conn)
+            changed = sorted(table for table, rows in after.items() if rows != before[table])
+            before = after
+            found.append({"mode": mode, "tool": tool, "args": args, "envelope": export_http.normalize(envelope),
+                          "changed": changed})
+    return found
+
+
 # (tool, args, tool_result_max_bytes or None): read tools only, so that every result and hash repeats
 RECORDED_CALLS: tuple[tuple[str, dict, int | None], ...] = (
     ("get_market", {}, None),
@@ -330,6 +382,8 @@ def build(url: str) -> dict[str, str]:
         return json.dumps(value, ensure_ascii=False, indent=1) + "\n"
 
     return {
+        # escaped throughout: the lone surrogates in it have no UTF-8 form
+        "surrogates.json": json.dumps(surrogates(url, script), indent=1) + "\n",
         "seed.sql": script,
         "results/get_concept.json": document(concept(url, script)),
         "results/concept_cards.json": document(concept_cards(url, script)),

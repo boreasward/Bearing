@@ -439,6 +439,9 @@ def write_targets() -> list[Write]:
         Write("PUT", "/api/settings", 400, "blank", raw="\n", tables=settings),
         Write("PUT", "/api/settings", 400, "truncated", raw='{"a"', tables=settings),
         Write("PUT", "/api/settings", 400, "byte_order_mark", raw="\ufeff{}", tables=settings),
+        # half a surrogate pair is a character UTF-8 cannot carry: refused where it would be written
+        Write("PUT", "/api/settings", 400, "lone_surrogate",
+              raw='{"runtime": "fake", "provider": "x\\ud800", "model": "m"}', tables=settings),
         Write("POST", f"{chat}/cancel", 200),
         Write("POST", f"/api/chats/{MISSING_CHAT}/cancel", 200),
         send("ok", 200, script="chat_tools"),
@@ -458,6 +461,7 @@ def write_targets() -> list[Write]:
         send("blank", 400, body=None, raw=" "),
         send("truncated", 400, body=None, raw='"abc'),
         send("byte_order_mark", 400, body=None, raw="\ufeff{}"),
+        send("lone_surrogate", 200, body=None, raw='{"text": "x\\ud800"}', script="chat_tools"),
     ]  # fmt: skip
 
 

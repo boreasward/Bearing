@@ -217,6 +217,11 @@ func failureOf(err error) *refusal {
 	if errors.As(err, &coded) {
 		return coded
 	}
+	var refused *pyapi.Error // a ValueError: answered as worded
+	if errors.As(err, &refused) {
+		message, _, _ := refused.Refusal()
+		return &refusal{message: message}
+	}
 	if toolapi.Unavailable(err) {
 		return &refusal{message: "unavailable"}
 	}

@@ -1,7 +1,9 @@
 package repository
 
 import (
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -45,10 +47,19 @@ func SaveSummary(tx *gorm.DB, session basis.Date, summary string) (BriefRow, err
 	var day, created, updated time.Time
 	var agenda, usage []byte
 	var pushedError, pushedFinal, pushedWeekly *time.Time
-	err = tx.Raw("UPDATE v3_briefs SET summary = ?, updated_at = clock_timestamp() WHERE session = ? RETURNING "+
+	// Rows, not Row: gorm's Row is nil when the statement is not sent, which a summary with a lone surrogate is not
+	rows, err := tx.Raw("UPDATE v3_briefs SET summary = ?, updated_at = clock_timestamp() WHERE session = ? RETURNING "+
 		"id, session, run_id, status, error, draft_md, final_md, summary, agenda, runtime, provider, model, usage, "+
 		"elapsed_seconds, pushed_error_at, pushed_final_at, weekly_md, pushed_weekly_at, created_at, updated_at",
-		summary, session).Row().Scan(&out.ID, &day, &out.RunID, &out.Status, &out.Error, &out.DraftMD, &out.FinalMD,
+		summary, session).Rows()
+	if err != nil {
+		return out, fmt.Errorf("v3_briefs: %w", err)
+	}
+	defer rows.Close()
+	if !rows.Next() {
+		return out, fmt.Errorf("v3_briefs: %w", errors.Join(rows.Err(), sql.ErrNoRows))
+	}
+	err = rows.Scan(&out.ID, &day, &out.RunID, &out.Status, &out.Error, &out.DraftMD, &out.FinalMD,
 		&out.Summary, &agenda, &out.Runtime, &out.Provider, &out.Model, &usage, &out.ElapsedSeconds, &pushedError,
 		&pushedFinal, &out.WeeklyMD, &pushedWeekly, &created, &updated)
 	if err != nil {

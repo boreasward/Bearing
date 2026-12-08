@@ -7,12 +7,12 @@ import (
 	"errors"
 	"slices"
 	"strings"
-	"unicode/utf8"
 
 	"gorm.io/gorm"
 
 	"github.com/boreasward/Bearing/backend/internal/domain/basis"
 	"github.com/boreasward/Bearing/backend/internal/domain/identity"
+	"github.com/boreasward/Bearing/backend/internal/domain/pyjson"
 	"github.com/boreasward/Bearing/backend/internal/platform/pyapi"
 	"github.com/boreasward/Bearing/backend/internal/portfolio/model"
 	"github.com/boreasward/Bearing/backend/internal/portfolio/repository"
@@ -179,7 +179,7 @@ func saveHoldingReview(db *gorm.DB, env Env, args pyapi.Object) (any, error) {
 		return nil, refused("invalid_verdict")
 	}
 	reasons, ok := stringArg(args, "reasons")
-	if n := utf8.RuneCountInString(reasons); !ok || n < 1 || n > 2000 {
+	if n := pyjson.RuneCount(reasons); !ok || n < 1 || n > 2000 {
 		return nil, badArgument("reasons 需为 1–2000 字")
 	}
 	counter, ok := optionalText(args, "counter")

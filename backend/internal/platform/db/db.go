@@ -27,6 +27,10 @@ func Open(url string) (*gorm.DB, error) {
 		return nil, err
 	}
 	pool.SetMaxOpenConns(poolSize)
+	if err := Guard(conn); err != nil {
+		_ = pool.Close()
+		return nil, err
+	}
 	location, err := SessionZone(conn)
 	if err != nil {
 		_ = pool.Close()

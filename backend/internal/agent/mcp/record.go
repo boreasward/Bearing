@@ -46,6 +46,8 @@ func (d *Dispatcher) finish(ctx context.Context, env ToolEnv, name string, args 
 	}
 	if err != nil {
 		failure := failureOf(err)
+		// Python's process fails on a message that quotes a lone surrogate (an unknown concept id); here it is answered
+		failure = &refusal{message: pyjson.Printable(failure.message), detail: failure.detail}
 		result := map[string]any{"error": failure.message}
 		envelope["error"] = failure.message
 		if len(failure.detail) > 0 && string(failure.detail) != "null" {
