@@ -148,6 +148,8 @@ go run ./cmd/marketdata
 
 采集用到的配置：`INVESTMENT_ASSISTANT_DATABASE_URL`、`INVESTMENT_ASSISTANT_CONFIG`（`v3.collect_workers`、`v3.sec_workers`、`filings.output_dir`、`sec_monitor.state_dir`）、`SEC_USER_AGENT`、`FRED_API_KEY`、`HTTPS_PROXY`。缺 `SEC_USER_AGENT` 时 SEC 数据族记失败，缺 `FRED_API_KEY` 时 FRED 记跳过，都不发请求、不写数据。
 
+配置文件与凭据（进程环境之外的 `.env`）**每次采集请求现读**，改了不用重启服务。`filings.output_dir`、`sec_monitor.state_dir` 按写法使用：相对路径从服务的工作目录解析（与 Python 一致，写进库里的也是这个相对路径），所以**部署时用绝对路径**。
+
 ## 事实任务（`ia facts run / show`）
 
 ```bash

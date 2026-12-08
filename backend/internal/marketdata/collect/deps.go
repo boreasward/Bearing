@@ -11,16 +11,13 @@ import (
 
 	"github.com/boreasward/Bearing/backend/internal/marketdata/model"
 	"github.com/boreasward/Bearing/backend/internal/marketdata/repository"
+	"github.com/boreasward/Bearing/backend/internal/platform/db"
 )
 
 // UnavailableError: the database or its schema is not ready (HTTP 503). Never shown as an empty result.
 type UnavailableError struct{ Reason string }
 
 func (e *UnavailableError) Error() string { return e.Reason }
-
-// workbenchTables must exist before anything is collected (core/schema.py).
-var workbenchTables = []string{"price_bars", "news_items", "news_item_tickers", "filings", "earnings_dates",
-	"watchlist_items", "macro_observations"}
 
 // Deps is what the orchestration needs from outside. NewDeps fills the database steps.
 type Deps struct {
@@ -50,15 +47,9 @@ func NewDeps(conn *gorm.DB) Deps {
 	return Deps{
 		Transaction: transaction,
 		Ready: func(ctx context.Context) error {
-			var missing []string
-			for _, table := range workbenchTables {
-				var found bool
-				if err := conn.WithContext(ctx).Raw("SELECT to_regclass(?) IS NOT NULL", table).Scan(&found).Error; err != nil {
-					return &UnavailableError{Reason: "数据库不可达"}
-				}
-				if !found {
-					missing = append(missing, table)
-				}
+			missing, err := db.MissingWorkbenchTables(conn.WithContext(ctx))
+			if err != nil {
+				return &UnavailableError{Reason: "数据库不可达"}
 			}
 			if len(missing) > 0 {
 				return &UnavailableError{Reason: "工作台数据表未就绪（需执行迁移 002、011、016、017、018）：" +

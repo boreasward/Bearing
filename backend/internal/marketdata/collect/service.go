@@ -30,6 +30,8 @@ type Service struct {
 	// Deps gives the database side; an *UnavailableError when there is no database.
 	Deps     func() (Deps, error)
 	Settings Settings
+	// ReadSettings, when set, gives the Settings of each request instead.
+	ReadSettings func() (Settings, error)
 	// Adapters is Registry unless a test replaces it.
 	Adapters func(Datasources) []Adapter
 }
@@ -52,7 +54,13 @@ func (s Service) Collect(ctx context.Context, run Run, scope string, families []
 	if err != nil {
 		return nil, WriteStatus{}, err
 	}
-	c := Collector{Adapters: s.adapters(ds), Deps: deps, Settings: s.Settings}
+	settings := s.Settings
+	if s.ReadSettings != nil {
+		if settings, err = s.ReadSettings(); err != nil {
+			return nil, WriteStatus{}, err
+		}
+	}
+	c := Collector{Adapters: s.adapters(ds), Deps: deps, Settings: settings}
 	for _, family := range families {
 		if _, err := c.adapter(family); err != nil {
 			return nil, WriteStatus{}, &InvalidError{Reason: err.Error()}

@@ -35,15 +35,18 @@ func run(ctx context.Context, cfg config.Config) error {
 	if err := httpserver.RequireLoopback(cfg.MarketdataAddr); err != nil {
 		return fmt.Errorf("IA_MARKETDATA_ADDR: %w", err)
 	}
-	assistant, err := config.LoadAssistant("")
-	if err != nil {
+	load := func() (config.Assistant, config.Credentials, error) {
+		assistant, err := config.LoadAssistant("")
+		if err != nil {
+			return assistant, config.Credentials{}, err
+		}
+		credentials, err := config.LoadCredentials("")
+		return assistant, credentials, err
+	}
+	if _, _, err := load(); err != nil { // a broken file stops the start, not only the first collection
 		return err
 	}
-	credentials, err := config.LoadCredentials("")
-	if err != nil {
-		return err
-	}
-	service, closeSources, err := marketdata.NewService(cfg, assistant, credentials)
+	service, closeSources, err := marketdata.NewService(cfg, load)
 	if err != nil {
 		return err
 	}

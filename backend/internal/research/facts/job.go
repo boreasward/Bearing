@@ -28,6 +28,7 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/domain/rules"
 	"github.com/boreasward/Bearing/backend/internal/domain/signals"
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
+	platformdb "github.com/boreasward/Bearing/backend/internal/platform/db"
 	"github.com/boreasward/Bearing/backend/internal/platform/universe"
 	"github.com/boreasward/Bearing/backend/internal/research/facts/brief"
 	"github.com/boreasward/Bearing/backend/internal/research/model"
@@ -114,7 +115,7 @@ func (j Job) tx(ctx context.Context, readOnly bool, fn func(*gorm.DB) error) err
 // Transaction is core/tx.py's _tx and read_only_tx.
 func Transaction(ctx context.Context, db *gorm.DB, readOnly bool, fn func(*gorm.DB) error) error {
 	err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		missing, err := repository.MissingWorkbenchTables(tx)
+		missing, err := platformdb.MissingWorkbenchTables(tx)
 		if err != nil {
 			return err
 		}

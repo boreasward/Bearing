@@ -440,6 +440,30 @@ def fundamentals_cases() -> list[dict]:
         return {TICKERS_URL: DIRECTORY, url: _answer(body, status)}
 
     tesla = {**facts, 'cik': 3000}
+    good = _fact(2, '2026-09-30', '2026-11-05', **quarter)
+
+    def shaped(name, entry=None, **change):
+        """One good quarter of revenue beside a gross profit that is ``entry``, or the good fact with ``change``."""
+        gross = entry if change == {} else {'units': {'USD': [{**good, **change}]}}
+        return case(f'fundamentals.{name}', answered({**facts, 'facts': {'us-gaap': {
+            'Revenues': {'units': {'USD': [good]}}, 'GrossProfit': gross}}}))
+
+    structures = [
+        # what Python only skips
+        shaped('shape_form_number', form=5), shaped('shape_form_null', form=None),
+        shaped('shape_start_zero_is_instant', start=0), shaped('shape_start_empty_list_is_instant', start=[]),
+        shaped('shape_records_empty_object', {'units': {'USD': {}}}), shaped('shape_entry_without_units', {}),
+        shaped('shape_odd_unit_is_not_read', {'units': {'usd': 3}}),
+        # what fails the whole company
+        shaped('invalid_form_list', form=['10-Q']), shaped('invalid_form_object', form={}),
+        shaped('invalid_accession_null', accn=None), shaped('invalid_accession_number', accn=7),
+        shaped('invalid_units_list', {'units': []}), shaped('invalid_units_null', {'units': None}),
+        shaped('invalid_records_object', {'units': {'USD': {'a': 1}}}),
+        shaped('invalid_records_null', {'units': {'USD': None}}),
+        shaped('invalid_records_text', {'units': {'USD': 'ab'}}),
+        shaped('invalid_record_is_a_number', {'units': {'USD': [3]}}),
+        shaped('invalid_entry_list', []), shaped('invalid_entry_null', None),
+    ]
     return [
         case('fundamentals.facts_and_conflicts', answered(facts)),
         case('fundamentals.tsla_without_annual', {TICKERS_URL: DIRECTORY, url.replace('0000002000', '0000003000'): _answer(
@@ -453,6 +477,7 @@ def fundamentals_cases() -> list[dict]:
         case('fundamentals.no_us_gaap', answered({'cik': 2000, 'entityName': 'x', 'facts': {}})),
         case('fundamentals.not_json', answered('<html>')),
         case('fundamentals.http_403', answered('no', 403)),
+        *structures,
     ]
 
 

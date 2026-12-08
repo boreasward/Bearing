@@ -36,8 +36,7 @@ func TestServiceWithoutADatabase(t *testing.T) {
 	}
 }
 
-// The named families run in the given order; a daily pass without the universe family still gets the range file's
-// members.
+// The named families run in the given order; a daily pass without the universe family has no wide members.
 func TestServiceCollectsTheNamedFamilies(t *testing.T) {
 	seen := &recorder{targets: map[string][]string{}}
 	var written []model.FetchRun
@@ -46,7 +45,7 @@ func TestServiceCollectsTheNamedFamilies(t *testing.T) {
 	s.Adapters = func(collect.Datasources) []collect.Adapter { return fakes(seen, nil) }
 	rows, status, err := s.Collect(context.Background(), daily(), "daily", []string{"news", "bars"}, facts(), nil)
 	if err != nil || len(rows) != 2 || rows[0].Family != "news" || rows[1].Family != "bars" || status.Written != 2 ||
-		rows[0].Scope != "daily" || !slices.Contains(seen.targets["bars"], "FILE") {
+		rows[0].Scope != "daily" || slices.Contains(seen.targets["bars"], "FILE") {
 		t.Errorf("daily: %+v %+v %v %v", rows, status, err, seen.targets)
 	}
 	rows, _, err = s.Collect(context.Background(), daily(), "screen_new_members", []string{"news"},

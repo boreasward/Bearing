@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -138,6 +139,68 @@ func pick(row map[string]any, fields []string) []any {
 	return out
 }
 
+// errStructure is what the host says when normalize_companyfacts raises: the whole company fails, nothing is stored.
+var errStructure = errors.New("SEC company facts structure invalid")
+
+// recordsOf is what `facts.get(tag, {}).get('units', {}).items()` walks.
+func recordsOf(gaap map[string]any, tag string) (map[string]any, error) {
+	found, present := gaap[tag]
+	if !present {
+		return nil, nil
+	}
+	entry, ok := found.(map[string]any)
+	if !ok {
+		return nil, errStructure
+	}
+	listed, present := entry["units"]
+	if !present {
+		return nil, nil
+	}
+	units, ok := listed.(map[string]any)
+	if !ok {
+		return nil, errStructure
+	}
+	return units, nil
+}
+
+// enumerated is `enumerate(records)` followed by `raw.get`: only a list of objects survives it, and an empty object or
+// string gives nothing to look at.
+func enumerated(records any) ([]any, error) {
+	switch v := records.(type) {
+	case []any:
+		return v, nil
+	case map[string]any:
+		if len(v) == 0 {
+			return nil, nil
+		}
+	case string:
+		if v == "" {
+			return nil, nil
+		}
+	}
+	return nil, errStructure
+}
+
+// truthy is Python's truth of a decoded JSON value.
+func truthy(value any) bool {
+	switch v := value.(type) {
+	case nil:
+		return false
+	case bool:
+		return v
+	case string:
+		return v != ""
+	case json.Number:
+		f, err := strconv.ParseFloat(v.String(), 64)
+		return err != nil || f != 0
+	case []any:
+		return len(v) > 0
+	case map[string]any:
+		return len(v) > 0
+	}
+	return true
+}
+
 // normalizeFacts is normalize_companyfacts followed by the host's source hash.
 func normalizeFacts(facts sec.Facts, ticker string) ([]map[string]any, error) {
 	forms := []string{"10-Q", "10-K", "8-K"}
@@ -155,8 +218,10 @@ func normalizeFacts(facts sec.Facts, ticker string) ([]map[string]any, error) {
 	var rows []fact
 	for _, concept := range concepts {
 		for _, tag := range concept.tags {
-			entry, _ := gaap[tag].(map[string]any)
-			units, _ := entry["units"].(map[string]any)
+			units, err := recordsOf(gaap, tag)
+			if err != nil {
+				return nil, err
+			}
 			for unit, listed := range units {
 				var valid bool
 				switch concept.metric {
@@ -170,30 +235,44 @@ func normalizeFacts(facts sec.Facts, ticker string) ([]map[string]any, error) {
 				if !valid {
 					continue
 				}
-				records, _ := listed.([]any)
+				records, err := enumerated(listed)
+				if err != nil {
+					return nil, err
+				}
 				for index, item := range records {
 					raw, ok := item.(map[string]any)
 					if !ok {
-						return nil, fmt.Errorf("SEC company facts structure invalid")
+						return nil, errStructure
 					}
 					value, numbered := finite(raw["val"])
+					if !numbered {
+						continue
+					}
+					switch raw["form"].(type) {
+					case []any, map[string]any: // unhashable: "in forms" raises
+						return nil, errStructure
+					}
 					form, _ := raw["form"].(string)
-					if !numbered || !slices.Contains(forms, form) {
+					if !slices.Contains(forms, form) {
 						continue
 					}
 					end, okEnd := isoDate(raw["end"])
 					filed, okFiled := isoDate(raw["filed"])
 					var start any
-					startText := ""
-					okStart := true
-					if text, given := raw["start"].(string); given && text != "" {
-						startText, okStart = isoDate(text)
+					startText, okStart := "", true
+					if truthy(raw["start"]) {
+						startText, okStart = isoDate(raw["start"])
 						start = startText
-					} else if raw["start"] != nil && raw["start"] != "" {
-						okStart = false
 					}
-					number, _ := raw["accn"].(string)
-					if !okEnd || !okFiled || !okStart || !accession.MatchString(number) || startText > end {
+					if !okEnd || !okFiled || !okStart {
+						continue
+					}
+					found, present := raw["accn"]
+					number, isText := found.(string)
+					if present && !isText { // re.fullmatch of anything else raises
+						return nil, errStructure
+					}
+					if !accession.MatchString(number) || startText > end {
 						continue
 					}
 					basis := "us-gaap:consolidated"

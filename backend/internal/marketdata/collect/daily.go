@@ -123,7 +123,8 @@ func (c Collector) write(ctx context.Context, tallies []*Tally, run Run, scope s
 }
 
 // CollectDaily runs every daily family once, one data_fetch_runs row each. The universe family runs first and its
-// members become the wide families' targets; when it could not be had the range file itself is the fallback.
+// members become the wide families' targets; when it could not be had the range file itself is the fallback. A pass
+// over families without it has no wide members.
 func (c Collector) CollectDaily(ctx context.Context, run Run, facts TargetFacts) ([]model.FetchRun, WriteStatus, error) {
 	return c.CollectFamilies(ctx, run, DailyFamilies, facts)
 }
@@ -162,9 +163,6 @@ func (c Collector) daily(ctx context.Context, run Run, families []string, facts 
 				members = u.Tickers
 			}
 		}
-	}
-	if !slices.Contains(families, "universe") {
-		fallback()
 	}
 	for _, family := range families {
 		tally := NewTally(family, "v3")

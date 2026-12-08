@@ -121,3 +121,34 @@ func TestRedirectsAreNotFollowed(t *testing.T) {
 		t.Errorf("err = %v, %d calls", err, calls)
 	}
 }
+
+// A snapshot is named after what it holds (data.research_rows.archive_snapshot): one that no longer does is an error,
+// not evidence of the new answer.
+func TestCompanyfactsSnapshotHashMismatch(t *testing.T) {
+	const body = `{"cik":2000,"entityName":"Sandisk","facts":{"us-gaap":{}}}`
+	source, dir := edgar(t, "fixture-agent @", func(r *http.Request) (*http.Response, error) {
+		if r.URL.Host == "www.sec.gov" {
+			return reply(200, `{"0":{"cik_str":2000,"ticker":"SNDK","title":"x"}}`, nil), nil
+		}
+		return reply(200, body, nil), nil
+	})
+	var trace sec.Trace
+	facts, err := source.CompanyFacts(context.Background(), &trace, "SNDK")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// the same answer again finds its snapshot
+	if _, err := source.CompanyFacts(context.Background(), &trace, "SNDK"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(facts.SnapshotPath, []byte("changed"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err = source.CompanyFacts(context.Background(), &trace, "SNDK")
+	if err == nil || err.Error() != "已存来源快照摘要不匹配" {
+		t.Errorf("err = %v", err)
+	}
+	if kept, _ := os.ReadFile(filepath.Join(dir, facts.Hash+".raw")); string(kept) != "changed" {
+		t.Errorf("the file was overwritten: %q", kept)
+	}
+}

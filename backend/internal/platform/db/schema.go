@@ -1,15 +1,13 @@
-package repository
+package db
 
-import (
-	"gorm.io/gorm"
-)
+import "gorm.io/gorm"
 
 // workbenchTables are what every read and write of the workbench needs (core/schema.py).
 var workbenchTables = []string{"price_bars", "news_items", "news_item_tickers", "filings", "earnings_dates",
 	"watchlist_items", "macro_observations"}
 
-// MissingWorkbenchTables lists the tables, and the filings.accepted_at column, an unmigrated database still lacks.
-// Read only.
+// MissingWorkbenchTables is core.schema.missing_tables of the workbench: the tables, and the filings.accepted_at
+// column, an unmigrated database still lacks. Read only.
 func MissingWorkbenchTables(conn *gorm.DB) ([]string, error) {
 	var missing []string
 	for _, table := range workbenchTables {

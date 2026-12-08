@@ -94,6 +94,6 @@ func (e *Edgar) CompanyFacts(ctx context.Context, trace *Trace, ticker string) (
 	}
 	digest := sha256.Sum256(raw)
 	out := Facts{CIK: cik, Hash: hex.EncodeToString(digest[:]), Payload: payload}
-	out.SnapshotPath, err = e.keep(out.Hash+".raw", raw)
+	out.SnapshotPath, err = e.archive(out.Hash, raw)
 	return out, err
 }

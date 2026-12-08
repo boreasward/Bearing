@@ -204,8 +204,8 @@ func goParity(ctx context.Context, plan parityPlan, side paritySide) (collectpar
 	if err != nil {
 		return out, err
 	}
-	service, closeSources, err := marketdata.NewService(config.Config{DatabaseURL: side.url}, assistant,
-		plan.credentials)
+	service, closeSources, err := marketdata.NewService(config.Config{DatabaseURL: side.url},
+		func() (config.Assistant, config.Credentials, error) { return assistant, plan.credentials, nil })
 	if err != nil {
 		return out, err
 	}

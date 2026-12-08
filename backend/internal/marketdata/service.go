@@ -52,18 +52,16 @@ func (d *database) close() {
 	}
 }
 
-// NewService wires the real sources and database; the returned function releases them. Relative paths are taken from
-// the repository root, where the Python service runs.
-func NewService(cfg config.Config, assistant config.Assistant, credentials config.Credentials) (collect.Service, func(), error) {
+// Load reads the configuration and the credentials of one request.
+type Load func() (config.Assistant, config.Credentials, error)
+
+// NewService wires the real sources and database; the returned function releases them. load is asked at each request,
+// so a changed configuration file or credential takes effect without a restart. The repository's own files are found
+// from its root; configured directories are taken as written, a relative one from the working directory.
+func NewService(cfg config.Config, load Load) (collect.Service, func(), error) {
 	root, err := config.RepoRoot()
 	if err != nil {
 		return collect.Service{}, nil, err
-	}
-	under := func(path string) string {
-		if path == "" || filepath.IsAbs(path) {
-			return path
-		}
-		return filepath.Join(root, path)
 	}
 	market, err := yahoo.New(yahoo.Options{})
 	if err != nil {
@@ -79,6 +77,10 @@ func NewService(cfg config.Config, assistant config.Assistant, credentials confi
 		if err != nil {
 			return collect.Deps{}, err
 		}
+		_, credentials, err := load()
+		if err != nil {
+			return collect.Deps{}, err
+		}
 		out := collect.NewDeps(conn)
 		out.LoadUniverse, out.FREDAPIKey = loadUniverse, credentials.FREDAPIKey
 		return out, nil
@@ -91,6 +93,10 @@ func NewService(cfg config.Config, assistant config.Assistant, credentials confi
 		return d.Transaction(ctx, fn)
 	}
 	sources := func() (collect.Datasources, error) {
+		assistant, credentials, err := load()
+		if err != nil {
+			return collect.Datasources{}, err
+		}
 		return collect.Datasources{
 			Bars: market, News: market, Calendar: market,
 			StoredBars: collect.ReadStoredBars(transaction),
@@ -99,14 +105,16 @@ func NewService(cfg config.Config, assistant config.Assistant, credentials confi
 			SEC: sec.New(sec.Options{EvidenceDir: filepath.Join(root, ".local/us-workbench/sec-evidence"),
 				UserAgent: credentials.SECUserAgent}),
 			SectorGroups: collect.SectorGroupsFrom(root),
-			Texts: collect.TextSettings{Dir: under(assistant.FilingsDir),
-				MonitorStateDir: under(assistant.SECMonitorStateDir), Known: collect.ReadFiledTexts(transaction)},
+			Texts: collect.TextSettings{Dir: assistant.FilingsDir, MonitorStateDir: assistant.SECMonitorStateDir,
+				Known: collect.ReadFiledTexts(transaction)},
 			FRED:  &fred.Client{APIKey: credentials.FREDAPIKey},
 			Sleep: time.Sleep,
 		}, nil
 	}
-	service := collect.Service{Datasources: sources, Deps: deps,
-		Settings: collect.Settings{CollectWorkers: assistant.V3.CollectWorkers, SecWorkers: assistant.V3.SecWorkers}}
+	service := collect.Service{Datasources: sources, Deps: deps, ReadSettings: func() (collect.Settings, error) {
+		assistant, _, err := load()
+		return collect.Settings{CollectWorkers: assistant.V3.CollectWorkers, SecWorkers: assistant.V3.SecWorkers}, err
+	}}
 	return service, func() {
 		market.Close()
 		store.close()
