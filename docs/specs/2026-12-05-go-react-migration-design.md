@@ -491,3 +491,13 @@ flowchart LR
 17. Pi 的 MCP 配置改指 Go 工具面挪到第 5 期，第 4 期不改 Python 代码。
 18. 工具面写别的服务的表一律经归属服务的内部接口，不加新的直写例外。
 19. 真实 Pi 冒烟在合并后经用户同意再跑。
+
+### 13.5 修订：跨服务写入的工具保持单事务（2026-12-08）
+
+第 4 期 PRD 发现三个工具在 Python 里是一个事务写两个服务的表：`save_verdict`（结论、信号 `outcome`、作废待入场计划）、`save_plan`（计划与事件、信号 `outcome`）、`watchlist_remove`（作废计划、删关注项）。按 §13.4 第 18 条分别经内部接口写，会失去原子性，中途失败会留下半套数据。改为：
+
+- 每个工具由主表的归属服务开一个内部写接口，在一个事务里写完全部表；顺带写的另一方的表登记为 `OWNERSHIP.md` 的临时例外。
+- `save_verdict`、`watchlist_remove` 由 `research` 写，作废计划写到 `v3_plans`、`v3_plan_events`，沿用已登记的 research 写计划表例外；`save_plan` 由 `portfolio` 写，新登记 portfolio 写 `v3_signals.outcome` 的例外。
+- §13.4 第 18 条相应改为：工具面写别的服务的表默认经归属服务的内部接口；Python 里同一事务跨两个服务的写入，由主表的归属服务在一个事务里完成并登记例外。
+
+另外两处按 PRD 的默认做法：`get_concept` 的结果快照以当前 Python 重新导出的为准（仓库里的夹具少一张概念卡，`tests/` 不改）；`v3_holding_reviews` 归 `portfolio`，`v3_verdicts` 归 `research`。
