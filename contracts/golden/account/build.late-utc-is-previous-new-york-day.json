@@ -1,0 +1,11 @@
+{
+ "case": "build.late-utc-is-previous-new-york-day",
+ "fictional_account": true,
+ "input": {"splits": [{"day": "2026-10-05", "factor": "4"}], "trades": [{"executed_at": "2026-10-05T02:00:00+00:00", "fee": "0", "id": "b1", "price": "100", "quantity": "10", "side": "buy", "ticker": "NVDA", "voided_at": null}]},
+ "output": {
+  "closed": [],
+  "open": [{"buy_trade_id": "b1", "cost_per_share": "25", "opened_at": "2026-10-05T02:00:00+00:00", "quantity": "40"}],
+  "position": {"avg_cost": "25", "opened_at": "2026-10-05T02:00:00+00:00", "quantity": "40"}
+ },
+ "source": "investment_assistant.execution.positions.build"
+}

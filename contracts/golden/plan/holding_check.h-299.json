@@ -1,0 +1,48 @@
+{
+ "case": "holding_check.h-299",
+ "fictional_account": true,
+ "input": {
+  "atr": null,
+  "avg_cost": "101.500000",
+  "bar": {"close": "87.661998", "high": "94.379306", "low": "85.304427", "open": "87.299399"},
+  "base_quantity": 100,
+  "plan": {
+   "atr": "3.333333",
+   "confirmed_stop_order": null,
+   "entry_high": "104.250000",
+   "entry_low": "96.000000",
+   "initial_stop": "95.123456",
+   "kind": "planned",
+   "sell_instruction": "target",
+   "sell_quantity": null,
+   "shares": 1,
+   "stage": 3,
+   "start_session": "2026-10-01",
+   "stop": "92.000000",
+   "stop_hit_session": null,
+   "stop_quantity_stale": true,
+   "target1": "108.000000",
+   "target2": "112.345678",
+   "target3": "121.000000",
+   "tranche_shares": 33,
+   "valid_from": "2026-10-05",
+   "valid_until": "2026-10-09"
+  },
+  "quantity": 1,
+  "session": "2026-10-08",
+  "sold_since": -3,
+  "swing_low": null,
+  "trend_break": null
+ },
+ "output": {
+  "events": [{"after": {}, "before": {}, "event": "stop_hit", "reason": "最低 85.30 触及止损 92.00"}],
+  "sell_instruction": "target",
+  "sell_quantity": null,
+  "stage": 3,
+  "stop": "92.000000",
+  "tranche_shares": 33,
+  "tranche_unknown": false,
+  "unchecked": false
+ },
+ "source": "investment_assistant.execution.plan_line.holding_check"
+}

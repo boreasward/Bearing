@@ -1,0 +1,7 @@
+{
+ "case": "price_as_of.forward-decimal-1",
+ "fictional_account": true,
+ "input": {"day": "2026-11-02", "decimal": "98.000000", "splits": [{"day": "2026-11-03", "factor": "2"}]},
+ "output": "196.000000",
+ "source": "investment_assistant.execution.basis.price_as_of"
+}

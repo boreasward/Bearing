@@ -26,11 +26,16 @@ func day(t *testing.T, text string) time.Time {
 func dec(text string) decimal.Decimal { return decimal.RequireFromString(text) }
 
 func TestGoldenDecimalContext(t *testing.T) {
-	cases := golden.Load(t, module)
-	for name, op := range map[string]func(a, b decimal.Decimal) decimal.Decimal{
-		"div": indicators.Div, "add": indicators.Add, "sub": indicators.Sub, "mul": indicators.Mul,
+	for _, check := range []struct {
+		c  golden.Case
+		op func(a, b decimal.Decimal) decimal.Decimal
+	}{
+		{golden.One(t, "indicators", "indicators.decimal.div"), indicators.Div},
+		{golden.One(t, "indicators", "indicators.decimal.add"), indicators.Add},
+		{golden.One(t, "indicators", "indicators.decimal.sub"), indicators.Sub},
+		{golden.One(t, "indicators", "indicators.decimal.mul"), indicators.Mul},
 	} {
-		c := golden.Named(t, cases, "indicators.decimal."+name)
+		c, op := check.c, check.op
 		var pairs [][2]string
 		c.Decode(t, &pairs)
 		var got []string
@@ -40,7 +45,7 @@ func TestGoldenDecimalContext(t *testing.T) {
 		c.Check(t, got)
 	}
 
-	c := golden.Named(t, cases, "indicators.decimal.quantize")
+	c := golden.One(t, "indicators", "indicators.decimal.quantize")
 	var inputs [][2]any
 	c.Decode(t, &inputs)
 	var got [][2]string
@@ -53,7 +58,7 @@ func TestGoldenDecimalContext(t *testing.T) {
 	}
 	c.Check(t, got)
 
-	floats := golden.Named(t, cases, "indicators.decimal.from_float")
+	floats := golden.One(t, "indicators", "indicators.decimal.from_float")
 	var texts []string
 	floats.Decode(t, &texts)
 	var converted []string
@@ -78,29 +83,24 @@ func parse(t *testing.T, text string) decimal.Decimal {
 }
 
 func TestGoldenPrice(t *testing.T) {
-	cases := golden.Load(t, module)
-	for _, prefix := range []string{"agent.tools.indicators.", "indicators.agent."} {
-		for _, c := range golden.Prefixed(t, cases, prefix) {
-			var in struct{ Bars, SPY []indicators.Bar }
-			c.Decode(t, &in)
-			c.Check(t, indicators.Indicators(in.Bars, in.SPY))
-		}
+	for _, c := range append(golden.Cases(t, "indicators", "agent.tools.indicators."), golden.Cases(t, "indicators", "indicators.agent.")...) {
+		var in struct{ Bars, SPY []indicators.Bar }
+		c.Decode(t, &in)
+		c.Check(t, indicators.Indicators(in.Bars, in.SPY))
 	}
-	for _, prefix := range []string{"plans.atr14.", "indicators.atr14."} {
-		for _, c := range golden.Prefixed(t, cases, prefix) {
-			var in struct{ Bars []indicators.Bar }
-			c.Decode(t, &in)
-			var got any
-			if atr := indicators.ATR14(in.Bars); atr != nil {
-				got = indicators.Text(*atr)
-			}
-			c.Check(t, got)
+	for _, c := range append(golden.Cases(t, "indicators", "plans.atr14."), golden.Cases(t, "indicators", "indicators.atr14.")...) {
+		var in struct{ Bars []indicators.Bar }
+		c.Decode(t, &in)
+		var got any
+		if atr := indicators.ATR14(in.Bars); atr != nil {
+			got = indicators.Text(*atr)
 		}
+		c.Check(t, got)
 	}
 }
 
 func TestGoldenScreenMetrics(t *testing.T) {
-	c := golden.Named(t, golden.Load(t, module), "indicators.screen.nvda_real")
+	c := golden.One(t, "indicators", "indicators.screen.nvda_real")
 	var in struct{ Bars, Bench []indicators.Bar }
 	c.Decode(t, &in)
 	atrPct := indicators.ATRPct(in.Bars)
@@ -119,18 +119,15 @@ func TestGoldenScreenMetrics(t *testing.T) {
 }
 
 func TestGoldenBreadth(t *testing.T) {
-	cases := golden.Load(t, module)
-	for _, prefix := range []string{"regime.breadth.", "indicators.breadth."} {
-		for _, c := range golden.Prefixed(t, cases, prefix) {
-			var in struct {
-				ByTicker map[string][]indicators.Bar `json:"by_ticker"`
-				Session  string
-			}
-			c.Decode(t, &in)
-			c.Check(t, indicators.Breadth(in.ByTicker, day(t, in.Session)))
+	for _, c := range append(golden.Cases(t, "indicators", "regime.breadth."), golden.Cases(t, "indicators", "indicators.breadth.")...) {
+		var in struct {
+			ByTicker map[string][]indicators.Bar `json:"by_ticker"`
+			Session  string
 		}
+		c.Decode(t, &in)
+		c.Check(t, indicators.Breadth(in.ByTicker, day(t, in.Session)))
 	}
-	for _, c := range golden.Prefixed(t, cases, "regime.sector_strength.") {
+	for _, c := range golden.Cases(t, "indicators", "regime.sector_strength.") {
 		var in struct {
 			ETF, SPY []indicators.Bar
 			Session  string
@@ -138,7 +135,7 @@ func TestGoldenBreadth(t *testing.T) {
 		c.Decode(t, &in)
 		c.Check(t, indicators.SectorStrength(in.ETF, in.SPY, day(t, in.Session)))
 	}
-	for _, c := range golden.Prefixed(t, cases, "indicators.macro.") {
+	for _, c := range golden.Cases(t, "indicators", "indicators.macro.") {
 		var in struct{ Rows []indicators.MacroObservation }
 		c.Decode(t, &in)
 		c.Check(t, indicators.MacroSummary(in.Rows))
@@ -184,20 +181,17 @@ func reshaped(t *testing.T, value any) map[string]any {
 }
 
 func TestGoldenFiscal(t *testing.T) {
-	cases := golden.Load(t, module)
-	for _, name := range []string{"indicators.fiscal.two_years", "indicators.fiscal.limit"} {
-		c := golden.Named(t, cases, name)
+	for _, c := range []golden.Case{golden.One(t, "indicators", "indicators.fiscal.two_years"), golden.One(t, "indicators", "indicators.fiscal.limit")} {
 		var in fiscalInput
 		c.Decode(t, &in)
 		c.Check(t, compact(indicators.FinancialSeries(in.Rows, in.Limit)))
 	}
-	for _, name := range []string{"indicators.fiscal.evidence", "indicators.fiscal.empty"} {
-		c := golden.Named(t, cases, name)
+	for _, c := range []golden.Case{golden.One(t, "indicators", "indicators.fiscal.evidence"), golden.One(t, "indicators", "indicators.fiscal.empty")} {
 		var in fiscalInput
 		c.Decode(t, &in)
 		c.Check(t, indicators.FinancialSeries(in.Rows, in.Limit))
 	}
-	for _, c := range golden.Prefixed(t, cases, "indicators.valuation.") {
+	for _, c := range golden.Cases(t, "indicators", "indicators.valuation.") {
 		var in fiscalInput
 		c.Decode(t, &in)
 		view := reshaped(t, indicators.Valuation(indicators.FinancialSeries(in.Rows, 12), in.Market))
@@ -211,7 +205,7 @@ func TestGoldenFiscal(t *testing.T) {
 }
 
 func TestGoldenPerformance(t *testing.T) {
-	for _, c := range golden.Prefixed(t, golden.Load(t, module), "indicators.performance.") {
+	for _, c := range golden.Cases(t, "indicators", "indicators.performance.") {
 		var in struct {
 			Bars       []indicators.AdjustedPrice
 			Benchmarks map[string][]indicators.AdjustedPrice

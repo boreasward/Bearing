@@ -1,0 +1,1 @@
+{"case": "is_week_end.2026-12-14", "fictional_account": true, "input": {"session": "2026-12-14"}, "output": false, "source": "investment_assistant.execution.retrospect.is_week_end"}

@@ -1,0 +1,57 @@
+{
+ "case": "deviation_tags.tags-100",
+ "fictional_account": true,
+ "input": {
+  "bars": [
+   {"close": "110.127184", "high": "109.538661", "low": "107.604559", "open": "105.936940", "price_date": "2026-10-06"},
+   {"close": "105.605441", "high": "106.915260", "low": "103.985253", "open": "107.172717", "price_date": "2026-10-05"},
+   {"close": "103.220938", "high": "109.285751", "low": "102.247988", "open": "103.158045", "price_date": "2026-10-21"},
+   {"close": "101.642296", "high": "107.645474", "low": "99.792659", "open": "104.403503", "price_date": "2026-10-08"},
+   {"close": "108.465987", "high": "111.941991", "low": "103.961061", "open": "108.300703", "price_date": "2026-10-16"},
+   {"close": "103.907244", "high": "108.156687", "low": "102.140681", "open": "107.968630", "price_date": "2026-10-07"},
+   {"close": "109.607863", "high": "110.979525", "low": "109.607863", "open": "113.099578", "price_date": "2026-10-13"},
+   {"close": "106.032558", "high": "110.461094", "low": "105.777062", "open": "104.904475", "price_date": "2026-10-14"},
+   {"close": "105.575618", "high": "110.298266", "low": "103.119790", "open": "104.320051", "price_date": "2026-10-09"},
+   {"close": "105.405085", "high": "106.350723", "low": "104.266244", "open": "107.759226", "price_date": "2026-10-22"},
+   {"close": "105.149596", "high": "107.702731", "low": "101.691269", "open": "102.915012", "price_date": "2026-10-20"},
+   {"close": "111.871218", "high": "112.754472", "low": "108.879806", "open": "108.986692", "price_date": "2026-10-12"},
+   {"close": "101.972066", "high": "105.856110", "low": "99.714521", "open": "104.376809", "price_date": "2026-10-19"},
+   {"close": "107.850550", "high": "109.301792", "low": "104.984794", "open": "108.162905", "price_date": "2026-10-15"}
+  ],
+  "events": [
+   {"event": "stop_order_confirmed", "reason": "", "session": "2026-10-13"},
+   {"event": "deviation", "reason": "成交价 120 不在入场区间 99.00–101.00", "session": "2026-10-22"},
+   {"event": "deviation", "reason": "买入 30 股，多于计划的 10 股", "session": "2026-10-07"}
+  ],
+  "plan": {
+   "end_reason": null,
+   "ended_session": "2026-10-13",
+   "entry_high": "104.000000",
+   "entry_low": "96.000000",
+   "id": 100,
+   "initial_stop": "95.000000",
+   "kind": "planned",
+   "outcome": {},
+   "research_id": null,
+   "session": "2026-10-06",
+   "shares": 0,
+   "signal_kinds": ["range_breakout", "weakening", "new_kind"],
+   "status": "replaced",
+   "stop": "94.000000",
+   "target1": "106.000000",
+   "target2": null,
+   "target3": null,
+   "ticker": "AAPL",
+   "valid_from": "2026-10-07",
+   "valid_until": "2026-10-13"
+  },
+  "trades": [
+   {"executed_at": "2026-10-28T15:00:00+00:00", "fee": "0", "id": "1", "price": "97.444964", "quantity": "33.333333", "side": "buy", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-22T15:00:00+00:00", "fee": "0", "id": "2", "price": "104.898070", "quantity": "0.500000", "side": "sell", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-22T03:00:00+00:00", "fee": "0", "id": "3", "price": "107.135265", "quantity": "0.500000", "side": "buy", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-28T15:00:00+00:00", "fee": "0", "id": "4", "price": "96.585614", "quantity": "0.500000", "side": "sell", "ticker": "AAPL", "voided_at": null}
+  ]
+ },
+ "output": [{"code": "entry_out_of_zone", "sessions": null, "text": "买价出区间"}, {"code": "over_bought", "sessions": null, "text": "多买"}],
+ "source": "investment_assistant.execution.retrospect.deviation_tags"
+}

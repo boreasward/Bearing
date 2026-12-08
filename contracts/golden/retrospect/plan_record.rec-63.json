@@ -1,0 +1,77 @@
+{
+ "case": "plan_record.rec-63",
+ "fictional_account": true,
+ "input": {
+  "bars": [
+   {"close": "102.735253", "high": "103.365744", "low": "100.394120", "open": "103.171568", "price_date": "2026-10-05"},
+   {"close": "101.731628", "high": "105.270645", "low": "99.259014", "open": "100.399018", "price_date": "2026-10-07"},
+   {"close": "98.730130", "high": "98.332093", "low": "95.336824", "open": "95.903662", "price_date": "2026-10-06"},
+   {"close": "107.521614", "high": "107.888225", "low": "104.975117", "open": "106.018450", "price_date": "2026-10-14"},
+   {"close": "104.243790", "high": "108.416213", "low": "101.503344", "open": "101.445865", "price_date": "2026-10-13"},
+   {"close": "103.104259", "high": "106.483188", "low": "103.104259", "open": "102.098819", "price_date": "2026-10-09"},
+   {"close": "101.500484", "high": "103.071267", "low": "99.665444", "open": "105.465393", "price_date": "2026-10-12"},
+   {"close": "106.819223", "high": "110.379952", "low": "102.766990", "open": "103.117391", "price_date": "2026-10-08"}
+  ],
+  "candidate": null,
+  "context": {
+   "2026-10-05": {"atr": "2.500000", "swing_low": "95.022605", "swing_low_after_third": "113.962904"},
+   "2026-10-06": {"trend_break": "收盘跌破 50 日线"},
+   "2026-10-12": {"atr": "2.500000", "swing_low": "98.185266", "swing_low_after_third": "110.715252"},
+   "2026-10-13": {"atr": "2.500000", "swing_low": "105.608036", "swing_low_after_third": "109.156982"},
+   "2026-10-14": {"atr": "2.500000", "swing_low": "95.132888", "swing_low_after_third": "111.746188"}
+  },
+  "events": [{"event": "created", "reason": "", "session": "2026-10-20"}, {"event": "deviation", "reason": "买入后仓位占比 31% 高于上限 25%", "session": "2026-10-08"}],
+  "industry": "半导体",
+  "plan": {
+   "end_reason": null,
+   "ended_session": "2026-10-23",
+   "entry_high": "104.000000",
+   "entry_low": "99.000000",
+   "id": 63,
+   "initial_stop": "92.000000",
+   "kind": "planned",
+   "outcome": {"entry_in_zone": false, "exit_reason": "manual", "r_multiple": "1.50", "r_text": null, "realized_pct": "0.01", "realized_pnl": "12.500000", "stop_delay_sessions": 0},
+   "research_id": null,
+   "session": "2026-10-06",
+   "shares": 0,
+   "signal_kinds": null,
+   "status": "closed",
+   "stop": "94.000000",
+   "target1": "106.000000",
+   "target2": "112.000000",
+   "target3": null,
+   "ticker": "MSFT",
+   "valid_from": "2026-10-07",
+   "valid_until": "2026-10-13"
+  },
+  "trades": [
+   {"executed_at": "2026-10-21T15:00:00+00:00", "fee": "0", "id": "1", "price": "97.085024", "quantity": "10.000000", "side": "buy", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-11-02T15:00:00+00:00", "fee": "0", "id": "2", "price": "100.102053", "quantity": "0.500000", "side": "sell", "ticker": "AAPL", "voided_at": null}
+  ]
+ },
+ "output": {
+  "actual": {"first_buy": {"price": "97.085024", "quantity": "10", "session": "2026-10-21"}, "last_sell": {"price": "100.102053", "session": "2026-11-02"}, "quantity": "10.000000"},
+  "end_reason": null,
+  "ended_session": "2026-10-23",
+  "followed": false,
+  "groups": {"industry": null, "signal_kinds": []},
+  "hypothetical": null,
+  "kind": "planned",
+  "origin_kind": "rule",
+  "outcome": {"entry_in_zone": false, "exit_reason": "manual", "r_multiple": "1.50", "r_text": null, "realized_pct": "0.01", "realized_pnl": "12.500000", "stop_delay_sessions": 0},
+  "plan_id": 63,
+  "planned": {"entry_high": "104.000000", "entry_low": "99.000000", "initial_stop": "92.000000", "shares": 0, "target1": "106.000000", "target2": "112.000000", "target3": null, "valid_from": "2026-10-07", "valid_until": "2026-10-13"},
+  "r_multiple": "1.50",
+  "r_text": null,
+  "session": "2026-10-06",
+  "status": "closed",
+  "tags": [
+   {"code": "entry_out_of_zone", "sessions": null, "text": "买价出区间"},
+   {"code": "over_cap", "sessions": null, "text": "买入后超出仓位上限"},
+   {"code": "stop_order_missing", "sessions": null, "text": "止损未挂"},
+   {"code": "early_sell", "sessions": null, "text": "早卖"}
+  ],
+  "ticker": "MSFT"
+ },
+ "source": "investment_assistant.execution.retrospect.plan_record"
+}

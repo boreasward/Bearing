@@ -1,0 +1,86 @@
+{
+ "case": "plan_record.rec-24",
+ "fictional_account": true,
+ "input": {
+  "bars": [
+   {"close": "123.217888", "high": "124.651217", "low": "120.245675", "open": "119.300150", "price_date": "2026-10-19"},
+   {"close": "116.233393", "high": "119.222827", "low": "112.534091", "open": "113.315569", "price_date": "2026-10-15"},
+   {"close": "117.521738", "high": "121.012999", "low": "115.583111", "open": "113.723514", "price_date": "2026-10-16"},
+   {"close": "118.721066", "high": "118.651130", "low": "116.634478", "open": "119.704933", "price_date": "2026-10-14"},
+   {"close": "105.711108", "high": "105.764860", "low": "102.695237", "open": "107.595275", "price_date": "2026-10-08"},
+   {"close": "109.858983", "high": "111.785941", "low": "106.356798", "open": "109.856750", "price_date": "2026-10-07"},
+   {"close": "110.776584", "high": "112.046085", "low": "108.024556", "open": "111.634662", "price_date": "2026-10-12"},
+   {"close": "106.371618", "high": "105.532597", "low": "101.925234", "open": "105.663555", "price_date": "2026-10-09"},
+   {"close": "113.542088", "high": "116.502585", "low": "111.201478", "open": "111.787741", "price_date": "2026-10-13"}
+  ],
+  "candidate": {"industry": "半导体", "trigger_rules": ["trend_break", "new_filing"]},
+  "context": {
+   "2026-10-08": {"atr": "2.500000", "swing_low": "102.901468", "swing_low_after_third": "101.820035"},
+   "2026-10-09": {"atr": "2.500000", "swing_low": "104.512846", "swing_low_after_third": "106.893717"},
+   "2026-10-12": {"atr": "2.500000", "swing_low": "103.504739", "swing_low_after_third": "104.358455"},
+   "2026-10-14": {"atr": "2.500000", "swing_low": "95.551176", "swing_low_after_third": "107.222270"},
+   "2026-10-15": {"atr": "2.500000", "swing_low": "104.423505", "swing_low_after_third": "105.310932"},
+   "2026-10-19": {"atr": "2.500000", "swing_low": "107.274059", "swing_low_after_third": "106.383917"}
+  },
+  "events": [{"event": "stop_order_confirmed", "reason": "", "session": "2026-10-21"}],
+  "industry": "半导体",
+  "plan": {
+   "end_reason": "5 个交易日未买入",
+   "ended_session": "2026-10-20",
+   "entry_high": "104.000000",
+   "entry_low": "96.000000",
+   "id": 24,
+   "initial_stop": "92.000000",
+   "kind": "planned",
+   "outcome": {"entry_in_zone": true, "exit_reason": "trend_broken", "r_multiple": "2.33", "r_text": null, "realized_pct": "0.01", "realized_pnl": "12.500000", "stop_delay_sessions": 2},
+   "research_id": null,
+   "session": "2026-10-08",
+   "shares": 100,
+   "signal_kinds": ["pullback_end"],
+   "status": "closed",
+   "stop": "94.000000",
+   "target1": "109.000000",
+   "target2": "112.000000",
+   "target3": "116.000000",
+   "ticker": "MSFT",
+   "valid_from": "2026-10-09",
+   "valid_until": "2026-10-15"
+  },
+  "trades": [
+   {"executed_at": "2026-10-29T03:00:00+00:00", "fee": "0", "id": "1", "price": "102.087586", "quantity": "0.500000", "side": "buy", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-30T15:00:00+00:00", "fee": "0", "id": "2", "price": "106.348075", "quantity": "33.333333", "side": "sell", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-15T15:00:00+00:00", "fee": "0", "id": "3", "price": "95.908552", "quantity": "10.000000", "side": "buy", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-20T15:00:00+00:00", "fee": "0", "id": "4", "price": "108.114146", "quantity": "33.333333", "side": "sell", "ticker": "AAPL", "voided_at": null}
+  ]
+ },
+ "output": {
+  "actual": {"first_buy": {"price": "95.908552", "quantity": "10", "session": "2026-10-15"}, "last_sell": {"price": "106.348075", "session": "2026-10-30"}, "quantity": "10.500000"},
+  "end_reason": "5 个交易日未买入",
+  "ended_session": "2026-10-20",
+  "followed": false,
+  "groups": {"industry": "半导体", "signal_kinds": ["回调结束"]},
+  "hypothetical": null,
+  "kind": "planned",
+  "origin_kind": "signal",
+  "outcome": {"entry_in_zone": true, "exit_reason": "trend_broken", "r_multiple": "2.33", "r_text": null, "realized_pct": "0.01", "realized_pnl": "12.500000", "stop_delay_sessions": 2},
+  "plan_id": 24,
+  "planned": {
+   "entry_high": "104.000000",
+   "entry_low": "96.000000",
+   "initial_stop": "92.000000",
+   "shares": 100,
+   "target1": "109.000000",
+   "target2": "112.000000",
+   "target3": "116.000000",
+   "valid_from": "2026-10-09",
+   "valid_until": "2026-10-15"
+  },
+  "r_multiple": "2.33",
+  "r_text": null,
+  "session": "2026-10-08",
+  "status": "closed",
+  "tags": [{"code": "late_sell_after_stop", "sessions": 2, "text": "止损触及后晚卖 2 个交易日"}],
+  "ticker": "MSFT"
+ },
+ "source": "investment_assistant.execution.retrospect.plan_record"
+}

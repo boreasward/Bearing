@@ -126,7 +126,7 @@ func failureJSON(err error) map[string]any {
 }
 
 func TestBarsAdapterMatchesPython(t *testing.T) {
-	for _, c := range golden.Load(t, "adapters/bars") {
+	for _, c := range golden.Cases(t, "adapters/bars", "") {
 		t.Run(c.Name, func(t *testing.T) {
 			var in struct {
 				Target  string    `json:"target"`
@@ -162,7 +162,7 @@ func TestBarsAdapterMatchesPython(t *testing.T) {
 }
 
 func TestFilingNewsMatchesPython(t *testing.T) {
-	c := golden.Named(t, golden.Load(t, "adapters/news"), "filing_news.eight_k_only")
+	c := golden.One(t, "adapters/news", "filing_news.eight_k_only")
 	var in struct {
 		Metas []struct {
 			Ticker     string     `json:"ticker"`

@@ -1,0 +1,25 @@
+{
+ "case": "ledger.two-openings",
+ "fictional_account": true,
+ "input": {
+  "cash_flows": [
+   {"amount": "100", "effective_at": "2026-10-06T15:00:00+00:00", "id": 1, "kind": "opening", "note": "", "voided_at": null},
+   {"amount": "200", "effective_at": "2026-10-06T15:00:00+00:00", "id": 2, "kind": "opening", "note": "", "voided_at": null},
+   {"amount": "999", "effective_at": "2026-10-01T15:00:00+00:00", "id": 3, "kind": "opening", "note": "", "voided_at": null}
+  ],
+  "closes": {},
+  "splits": {},
+  "trades": []
+ },
+ "output": {
+  "cash": "200",
+  "cash_negative": false,
+  "equity": "200",
+  "market_value": "0",
+  "notes": [],
+  "opening": {"amount": "200", "effective_at": "2026-10-06T15:00:00+00:00", "id": 2, "kind": "opening", "note": "", "voided_at": null},
+  "positions": [],
+  "realized_pnl": "0"
+ },
+ "source": "investment_assistant.execution.account.ledger"
+}

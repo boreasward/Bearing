@@ -1,0 +1,33 @@
+{
+ "case": "close_outcome.o-33",
+ "fictional_account": true,
+ "input": {
+  "closed_lots": [],
+  "plan": {
+   "atr": "3.333333",
+   "confirmed_stop_order": "92.000000",
+   "entry_high": "104.250000",
+   "entry_low": "96.000000",
+   "initial_stop": null,
+   "kind": "planned",
+   "sell_instruction": "trend_broken",
+   "sell_quantity": null,
+   "shares": 2,
+   "stage": 2,
+   "start_session": "2026-10-05",
+   "stop": "100.000000",
+   "stop_hit_session": null,
+   "stop_quantity_stale": true,
+   "target1": "110.500000",
+   "target2": null,
+   "target3": null,
+   "tranche_shares": 3,
+   "valid_from": "2026-10-05",
+   "valid_until": "2026-10-09"
+  },
+  "sessions_since_stop_hit": null,
+  "trades": []
+ },
+ "output": {"entry_in_zone": null, "exit_reason": "trend_broken", "r_multiple": null, "r_text": null, "realized_pct": null, "realized_pnl": "0", "stop_delay_sessions": null},
+ "source": "investment_assistant.execution.plan_line.close_outcome"
+}

@@ -1,0 +1,32 @@
+{
+ "case": "ledger.random-7",
+ "fictional_account": true,
+ "input": {
+  "cash_flows": [
+   {"amount": "440090.802916", "effective_at": "2026-10-05T15:00:00+00:00", "id": 1, "kind": "opening", "note": "", "voided_at": null},
+   {"amount": "-23.433863", "effective_at": "2026-10-08T15:00:00+00:00", "id": 2, "kind": "withdrawal", "note": "", "voided_at": null},
+   {"amount": "6106.080761", "effective_at": "2026-10-29T15:00:00+00:00", "id": 3, "kind": "deposit", "note": "", "voided_at": null},
+   {"amount": "325.020228", "effective_at": "2026-10-10T15:00:00+00:00", "id": 4, "kind": "withdrawal", "note": "", "voided_at": null}
+  ],
+  "closes": {"AAPL": "29.380765"},
+  "splits": {},
+  "trades": [
+   {"executed_at": "2026-10-11T08:01:00+00:00", "fee": "0.939930", "id": "3", "price": "353.849040", "quantity": "135.403417", "side": "sell", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-18T15:46:00+00:00", "fee": "0", "id": "5", "price": "599.320711", "quantity": "378.806834", "side": "sell", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-04T19:46:00+00:00", "fee": "5.063190", "id": "1", "price": "104.995532", "quantity": "187", "side": "buy", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-10T04:57:00+00:00", "fee": "0.000000", "id": "2", "price": "284.245029", "quantity": "219.210251", "side": "buy", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-13T11:08:00+00:00", "fee": "0", "id": "4", "price": "155.169706", "quantity": "108", "side": "buy", "ticker": "AAPL", "voided_at": null}
+  ]
+ },
+ "output": {
+  "cash": "641765.755184116375",
+  "cash_negative": false,
+  "equity": "641765.755184116375",
+  "market_value": "0",
+  "notes": [],
+  "opening": {"amount": "440090.802916", "effective_at": "2026-10-05T15:00:00+00:00", "id": 1, "kind": "opening", "note": "", "voided_at": null},
+  "positions": [],
+  "realized_pnl": "176231.2301981163750000000000"
+ },
+ "source": "investment_assistant.execution.account.ledger"
+}

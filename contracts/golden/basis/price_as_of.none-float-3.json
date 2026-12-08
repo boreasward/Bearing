@@ -1,0 +1,1 @@
+{"case": "price_as_of.none-float-3", "fictional_account": true, "input": {"day": "2026-11-02", "float": 1234.567891, "splits": []}, "output": 1234.567891, "source": "investment_assistant.execution.basis.price_as_of"}

@@ -1,0 +1,64 @@
+{
+ "case": "deviation_tags.tags-53",
+ "fictional_account": true,
+ "input": {
+  "bars": [
+   {"close": "93.926713", "high": "94.632990", "low": "90.779584", "open": "93.754301", "price_date": "2026-10-06"},
+   {"close": "89.926618", "high": "94.674049", "low": "86.398588", "open": "90.396649", "price_date": "2026-10-20"},
+   {"close": "94.019444", "high": "95.448602", "low": "91.084345", "open": "94.215798", "price_date": "2026-10-13"},
+   {"close": "88.578814", "high": "88.999103", "low": "84.347076", "open": "88.833185", "price_date": "2026-10-19"},
+   {"close": "102.095343", "high": "105.377318", "low": "101.974732", "open": "103.432287", "price_date": "2026-10-27"},
+   {"close": "99.304675", "high": "103.000045", "low": "96.861816", "open": "97.659249", "price_date": "2026-10-28"},
+   {"close": "95.075470", "high": "98.873916", "low": "92.981886", "open": "99.493277", "price_date": "2026-11-02"},
+   {"close": "99.556948", "high": "100.422745", "low": "96.739952", "open": "102.028664", "price_date": "2026-10-22"},
+   {"close": "96.899146", "high": "96.420295", "low": "93.353800", "open": "94.915305", "price_date": "2026-10-30"},
+   {"close": "90.512406", "high": "94.313194", "low": "86.060651", "open": "87.346012", "price_date": "2026-10-14"},
+   {"close": "95.087471", "high": "100.061779", "low": "94.277431", "open": "97.822943", "price_date": "2026-11-03"},
+   {"close": "98.307242", "high": "100.797801", "low": "95.914724", "open": "101.802856", "price_date": "2026-11-04"},
+   {"close": "90.403669", "high": "90.477551", "low": "87.764088", "open": "91.306905", "price_date": "2026-10-16"},
+   {"close": "100.639875", "high": "103.008712", "low": "95.393352", "open": "95.960629", "price_date": "2026-10-26"},
+   {"close": "98.129086", "high": "99.246789", "low": "97.193306", "open": "96.951403", "price_date": "2026-10-23"},
+   {"close": "92.576584", "high": "98.934076", "low": "91.887385", "open": "95.058843", "price_date": "2026-10-12"},
+   {"close": "93.856744", "high": "92.860799", "low": "89.193469", "open": "89.900782", "price_date": "2026-10-07"},
+   {"close": "96.591498", "high": "102.931906", "low": "96.591498", "open": "97.389147", "price_date": "2026-10-08"},
+   {"close": "89.022406", "high": "91.663077", "low": "86.304583", "open": "85.360766", "price_date": "2026-10-15"},
+   {"close": "96.354985", "high": "98.885332", "low": "94.348969", "open": "97.812868", "price_date": "2026-10-09"},
+   {"close": "95.355520", "high": "99.556615", "low": "91.310211", "open": "92.723191", "price_date": "2026-10-05"},
+   {"close": "96.169294", "high": "97.439559", "low": "93.416136", "open": "95.383726", "price_date": "2026-10-29"},
+   {"close": "95.950443", "high": "98.379468", "low": "90.766165", "open": "94.229048", "price_date": "2026-10-21"}
+  ],
+  "events": [
+   {"event": "stop_hit", "reason": "最低触及", "session": "2026-10-22"},
+   {"event": "stop_order_confirmed", "reason": "", "session": "2026-10-13"},
+   {"event": "deviation", "reason": "买入 30 股，多于计划的 10 股", "session": "2026-10-15"}
+  ],
+  "plan": {
+   "end_reason": null,
+   "ended_session": "2026-10-20",
+   "entry_high": "101.000000",
+   "entry_low": "96.000000",
+   "id": 53,
+   "initial_stop": "92.000000",
+   "kind": "adopted",
+   "outcome": {},
+   "research_id": 3,
+   "session": "2026-10-02",
+   "shares": 100,
+   "signal_kinds": ["range_breakout", "weakening", "new_kind"],
+   "status": "replaced",
+   "stop": "94.000000",
+   "target1": "106.000000",
+   "target2": "112.000000",
+   "target3": "116.000000",
+   "ticker": "AAPL",
+   "valid_from": "2026-10-05",
+   "valid_until": "2026-10-07"
+  },
+  "trades": [
+   {"executed_at": "2026-10-06T15:00:00+00:00", "fee": "0", "id": "1", "price": "99.149771", "quantity": "0.500000", "side": "buy", "ticker": "AAPL", "voided_at": "2026-11-10T15:00:00+00:00"},
+   {"executed_at": "2026-10-09T15:00:00+00:00", "fee": "0", "id": "2", "price": "101.140614", "quantity": "10.000000", "side": "sell", "ticker": "AAPL", "voided_at": null}
+  ]
+ },
+ "output": [],
+ "source": "investment_assistant.execution.retrospect.deviation_tags"
+}

@@ -65,7 +65,7 @@ func defaultConfig(t *testing.T) config.Assistant {
 }
 
 func TestReviewMatchesPython(t *testing.T) {
-	cases := golden.Prefixed(t, golden.LoadContract(t, "scenarios"), "review.")
+	cases := golden.ContractCases(t, "scenarios", "review.")
 	for _, c := range cases {
 		t.Run(c.Name, func(t *testing.T) {
 			var in struct {
@@ -120,7 +120,7 @@ func TestReviewMatchesPython(t *testing.T) {
 // One plan whose writes fail rolls back only itself: the others are reviewed and the transaction stays usable
 // (test_one_plans_failure_does_not_crash_the_run).
 func TestReviewOnePlanFailureDoesNotStopTheRest(t *testing.T) {
-	c := golden.Named(t, golden.LoadContract(t, "scenarios"), "review.missing_bar_marks_holding_unchecked")
+	c := golden.ContractOne(t, "scenarios", "review.missing_bar_marks_holding_unchecked")
 	var in struct {
 		Calls []struct {
 			Session indicators.Date     `json:"session"`

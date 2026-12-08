@@ -9,7 +9,7 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/domain/account"
 	"github.com/boreasward/Bearing/backend/internal/domain/basis"
 	"github.com/boreasward/Bearing/backend/internal/domain/plan"
-	"github.com/boreasward/Bearing/backend/internal/platform/contracttest"
+	"github.com/boreasward/Bearing/backend/internal/platform/golden"
 )
 
 func day(t testing.TB, text string) time.Time {
@@ -115,32 +115,32 @@ func (a *earningsArg) earnings(t testing.TB) *plan.Earnings {
 }
 
 func TestGoldenRuleLevels(t *testing.T) {
-	for _, c := range contracttest.Cases(t, "plan", "rule_levels") {
+	for _, c := range golden.Cases(t, "plan", "rule_levels.") {
 		var args struct {
 			RefPrice string `json:"ref_price"`
 			Atr      string
 		}
 		c.Decode(t, &args)
 		got := plan.RuleLevels(basis.MustParse(args.RefPrice), basis.MustParse(args.Atr))
-		c.Check(t, map[string]any{"entry_low": basis.D(got.EntryLow), "entry_high": basis.D(got.EntryHigh),
+		c.CheckExact(t, map[string]any{"entry_low": basis.D(got.EntryLow), "entry_high": basis.D(got.EntryHigh),
 			"stop": basis.D(got.Stop), "target1": basis.D(got.Target1)})
 	}
 }
 
 func TestGoldenValidity(t *testing.T) {
-	for _, c := range contracttest.Cases(t, "plan", "validity") {
+	for _, c := range golden.Cases(t, "plan", "validity.") {
 		var args struct {
 			SignalDate string `json:"signal_date"`
 			Sessions   int
 		}
 		c.Decode(t, &args)
 		from, until := plan.Validity(day(t, args.SignalDate), args.Sessions)
-		c.Check(t, []string{iso(from), iso(until)})
+		c.CheckExact(t, []string{iso(from), iso(until)})
 	}
 }
 
 func TestGoldenEarningsFlags(t *testing.T) {
-	for _, c := range contracttest.Cases(t, "plan", "earnings_flags") {
+	for _, c := range golden.Cases(t, "plan", "earnings_flags.") {
 		var args struct {
 			Row        *earningsArg
 			SignalDate string `json:"signal_date"`
@@ -149,12 +149,12 @@ func TestGoldenEarningsFlags(t *testing.T) {
 		}
 		c.Decode(t, &args)
 		invalid, warnings := plan.EarningsFlags(args.Row.earnings(t), day(t, args.SignalDate), day(t, args.ValidFrom), day(t, args.ValidUntil))
-		c.Check(t, map[string]any{"invalid": invalid, "warnings": warnings})
+		c.CheckExact(t, map[string]any{"invalid": invalid, "warnings": warnings})
 	}
 }
 
 func TestGoldenSize(t *testing.T) {
-	for _, c := range contracttest.Cases(t, "plan", "size") {
+	for _, c := range golden.Cases(t, "plan", "size.") {
 		var args struct {
 			Snapshot *struct {
 				ID     *int64
@@ -184,7 +184,7 @@ func TestGoldenSize(t *testing.T) {
 		}
 		got, invalid, err := plan.Size(in)
 		if err != nil {
-			if c.Error == nil {
+			if c.Error == "" {
 				t.Errorf("%s: %v", c.Name, err)
 			}
 			continue
@@ -194,7 +194,7 @@ func TestGoldenSize(t *testing.T) {
 			text := iso(*got.SnapshotAsOf)
 			asOf = &text
 		}
-		c.Check(t, map[string]any{
+		c.CheckExact(t, map[string]any{
 			"sizing": map[string]any{
 				"equity": out(got.Equity), "snapshot_id": got.SnapshotID, "snapshot_as_of": asOf, "risk_pct": got.RiskPct,
 				"single_cap": got.SingleCap, "total_cap": got.TotalCap, "per_share_risk": basis.D(got.PerShareRisk),
@@ -207,7 +207,7 @@ func TestGoldenSize(t *testing.T) {
 }
 
 func TestGoldenPendingCheck(t *testing.T) {
-	for _, c := range contracttest.Cases(t, "plan", "pending_check") {
+	for _, c := range golden.Cases(t, "plan", "pending_check.") {
 		var args struct {
 			Plan     planArg
 			Bar      *barArg
@@ -220,12 +220,12 @@ func TestGoldenPendingCheck(t *testing.T) {
 		if hit != nil {
 			got = map[string]any{"event": hit.Event, "reason": hit.Reason}
 		}
-		c.Check(t, got)
+		c.CheckExact(t, got)
 	}
 }
 
 func TestGoldenHoldingCheck(t *testing.T) {
-	for _, c := range contracttest.Cases(t, "plan", "holding_check") {
+	for _, c := range golden.Cases(t, "plan", "holding_check.") {
 		var args struct {
 			Plan       planArg
 			Bar        *barArg
@@ -267,12 +267,12 @@ func TestGoldenHoldingCheck(t *testing.T) {
 		if !got.Unchecked {
 			result["tranche_unknown"] = got.TrancheUnknown
 		}
-		c.Check(t, result)
+		c.CheckExact(t, result)
 	}
 }
 
 func TestGoldenNextAction(t *testing.T) {
-	for _, c := range contracttest.Cases(t, "plan", "next_action") {
+	for _, c := range golden.Cases(t, "plan", "next_action.") {
 		var args struct {
 			Plan      planArg
 			Position  *struct{ Quantity string }
@@ -284,12 +284,12 @@ func TestGoldenNextAction(t *testing.T) {
 			quantity = dec(&args.Position.Quantity)
 		}
 		got := plan.NextAction(args.Plan.plan(t), quantity, args.Unchecked)
-		c.Check(t, got) // the JSON form of Action is the dict Python returns
+		c.CheckExact(t, got) // the JSON form of Action is the dict Python returns
 	}
 }
 
 func TestGoldenCloseOutcome(t *testing.T) {
-	for _, c := range contracttest.Cases(t, "plan", "close_outcome") {
+	for _, c := range golden.Cases(t, "plan", "close_outcome.") {
 		var args struct {
 			Plan       planArg
 			ClosedLots []struct {
@@ -324,12 +324,12 @@ func TestGoldenCloseOutcome(t *testing.T) {
 			}
 			trades = append(trades, trade)
 		}
-		c.Check(t, plan.CloseOutcome(args.Plan.plan(t), lots, trades, args.SessionsSinceStopHit))
+		c.CheckExact(t, plan.CloseOutcome(args.Plan.plan(t), lots, trades, args.SessionsSinceStopHit))
 	}
 }
 
 func TestGoldenSplitAdjust(t *testing.T) {
-	for _, c := range contracttest.Cases(t, "plan", "split_adjust") {
+	for _, c := range golden.Cases(t, "plan", "split_adjust.") {
 		var args struct {
 			Plan   planArg
 			Factor string
@@ -345,28 +345,28 @@ func TestGoldenSplitAdjust(t *testing.T) {
 				asColumns[key] = value
 			}
 		}
-		c.Check(t, map[string]any{"before": asColumns, "after": after})
+		c.CheckExact(t, map[string]any{"before": asColumns, "after": after})
 	}
 }
 
 func TestGoldenDeviations(t *testing.T) {
-	for _, c := range contracttest.Cases(t, "plan", "deviations") {
+	for _, c := range golden.Cases(t, "plan", "deviations.") {
 		var args struct {
 			Plan            planArg
 			Price, Quantity string
 		}
 		c.Decode(t, &args)
-		c.Check(t, plan.Deviations(args.Plan.plan(t), basis.MustParse(args.Price), basis.MustParse(args.Quantity)))
+		c.CheckExact(t, plan.Deviations(args.Plan.plan(t), basis.MustParse(args.Price), basis.MustParse(args.Quantity)))
 	}
 }
 
 func TestGoldenHeldSessions(t *testing.T) {
-	for _, c := range contracttest.Cases(t, "plan", "held_sessions") {
+	for _, c := range golden.Cases(t, "plan", "held_sessions.") {
 		var args struct {
 			StartSession string `json:"start_session"`
 			Session      string
 		}
 		c.Decode(t, &args)
-		c.Check(t, plan.HeldSessions(day(t, args.StartSession), day(t, args.Session)))
+		c.CheckExact(t, plan.HeldSessions(day(t, args.StartSession), day(t, args.Session)))
 	}
 }

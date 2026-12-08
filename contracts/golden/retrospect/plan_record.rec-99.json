@@ -1,0 +1,66 @@
+{
+ "case": "plan_record.rec-99",
+ "fictional_account": true,
+ "input": {
+  "bars": [
+   {"close": "92.571654", "high": "94.274371", "low": "92.571654", "open": "91.530449", "price_date": "2026-10-06"},
+   {"close": "92.800848", "high": "97.410570", "low": "92.431943", "open": "93.988581", "price_date": "2026-10-09"},
+   {"close": "91.787195", "high": "96.391487", "low": "89.823212", "open": "89.311244", "price_date": "2026-10-12"},
+   {"close": "93.520432", "high": "93.578699", "low": "92.784215", "open": "91.126303", "price_date": "2026-10-07"},
+   {"close": "99.027232", "high": "98.892403", "low": "96.817452", "open": "98.990432", "price_date": "2026-10-08"}
+  ],
+  "candidate": {"industry": null, "trigger_rules": null},
+  "context": {
+   "2026-10-08": {"atr": "2.500000", "swing_low": "107.350864", "swing_low_after_third": "101.284789", "trend_break": "收盘跌破 50 日线"},
+   "2026-10-09": {"atr": "2.500000", "swing_low": "100.412014", "swing_low_after_third": "101.773300"}
+  },
+  "events": [],
+  "industry": null,
+  "plan": {
+   "end_reason": "5 个交易日未买入",
+   "ended_session": "2026-10-15",
+   "entry_high": "101.000000",
+   "entry_low": "99.000000",
+   "id": 99,
+   "initial_stop": "92.000000",
+   "kind": "planned",
+   "outcome": {"entry_in_zone": false, "exit_reason": "trailing_stop", "r_multiple": "2.33", "r_text": null, "realized_pct": "0.01", "realized_pnl": "12.500000", "stop_delay_sessions": 2},
+   "research_id": null,
+   "session": "2026-10-07",
+   "shares": 100,
+   "signal_kinds": null,
+   "status": "closed",
+   "stop": "94.000000",
+   "target1": "109.000000",
+   "target2": null,
+   "target3": null,
+   "ticker": "MSFT",
+   "valid_from": "2026-10-08",
+   "valid_until": "2026-10-14"
+  },
+  "trades": [
+   {"executed_at": "2026-10-08T15:00:00+00:00", "fee": "0", "id": "1", "price": "109.927836", "quantity": "0.500000", "side": "buy", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-09T03:00:00+00:00", "fee": "0", "id": "2", "price": "105.437285", "quantity": "10.000000", "side": "sell", "ticker": "AAPL", "voided_at": null}
+  ]
+ },
+ "output": {
+  "actual": {"first_buy": {"price": "109.927836", "quantity": "0.5", "session": "2026-10-08"}, "last_sell": {"price": "105.437285", "session": "2026-10-08"}, "quantity": "0.500000"},
+  "end_reason": "5 个交易日未买入",
+  "ended_session": "2026-10-15",
+  "followed": false,
+  "groups": {"industry": null, "signal_kinds": []},
+  "hypothetical": null,
+  "kind": "planned",
+  "origin_kind": "rule",
+  "outcome": {"entry_in_zone": false, "exit_reason": "trailing_stop", "r_multiple": "2.33", "r_text": null, "realized_pct": "0.01", "realized_pnl": "12.500000", "stop_delay_sessions": 2},
+  "plan_id": 99,
+  "planned": {"entry_high": "101.000000", "entry_low": "99.000000", "initial_stop": "92.000000", "shares": 100, "target1": "109.000000", "target2": null, "target3": null, "valid_from": "2026-10-08", "valid_until": "2026-10-14"},
+  "r_multiple": "2.33",
+  "r_text": null,
+  "session": "2026-10-07",
+  "status": "closed",
+  "tags": [{"code": "entry_out_of_zone", "sessions": null, "text": "买价出区间"}, {"code": "stop_order_missing", "sessions": null, "text": "止损未挂"}, {"code": "late_sell_after_stop", "sessions": 2, "text": "止损触及后晚卖 2 个交易日"}],
+  "ticker": "MSFT"
+ },
+ "source": "investment_assistant.execution.retrospect.plan_record"
+}

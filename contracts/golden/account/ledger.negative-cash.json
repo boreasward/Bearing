@@ -1,0 +1,21 @@
+{
+ "case": "ledger.negative-cash",
+ "fictional_account": true,
+ "input": {
+  "cash_flows": [{"amount": "100.000000", "effective_at": "2026-10-01T15:00:00+00:00", "id": 1, "kind": "opening", "note": "", "voided_at": null}],
+  "closes": {"AAPL": "1.000000"},
+  "splits": {},
+  "trades": [{"executed_at": "2026-10-02T15:00:00+00:00", "fee": "0", "id": "2", "price": "1", "quantity": "200", "side": "buy", "ticker": "AAPL", "voided_at": null}]
+ },
+ "output": {
+  "cash": "-100.000000",
+  "cash_negative": true,
+  "equity": "100.000000",
+  "market_value": "200.000000",
+  "notes": ["现金为负，可能漏记入金"],
+  "opening": {"amount": "100.000000", "effective_at": "2026-10-01T15:00:00+00:00", "id": 1, "kind": "opening", "note": "", "voided_at": null},
+  "positions": [{"avg_cost": "1", "last_close": "1.000000", "market_value": "200.000000", "quantity": "200", "ticker": "AAPL", "unrealized_pct": "0.000000", "unrealized_pnl": "0.000000"}],
+  "realized_pnl": "0"
+ },
+ "source": "investment_assistant.execution.account.ledger"
+}

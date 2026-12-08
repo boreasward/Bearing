@@ -38,7 +38,7 @@ func same(t *testing.T, name string, want json.RawMessage, response *httptest.Re
 // contracts/scenarios/watchlist.live_checkup.json: only one stock has a stored check-up for the session, so the others
 // are computed here and must read as Python's pages do.
 func TestWatchlistComputesCheckupWithoutStoredRow(t *testing.T) {
-	c := golden.Named(t, golden.LoadContract(t, "scenarios"), "watchlist.live_checkup")
+	c := golden.ContractOne(t, "scenarios", "watchlist.live_checkup")
 	var in struct {
 		Cutoff time.Time           `json:"cutoff"`
 		Tables map[string][]string `json:"tables"`

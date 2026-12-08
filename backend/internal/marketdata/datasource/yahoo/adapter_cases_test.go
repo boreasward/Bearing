@@ -24,7 +24,7 @@ func TestTimeoutsAreTheirOwnNetworkKind(t *testing.T) {
 }
 
 func TestNewsMatchesPython(t *testing.T) {
-	for _, c := range golden.Prefixed(t, golden.Load(t, "adapters/news"), "news.") {
+	for _, c := range golden.Cases(t, "adapters/news", "news.") {
 		t.Run(c.Name, func(t *testing.T) {
 			var in struct {
 				Ticker string `json:"ticker"`
@@ -74,7 +74,7 @@ func TestNewsMatchesPython(t *testing.T) {
 }
 
 func TestCalendarMatchesPython(t *testing.T) {
-	for _, c := range golden.Prefixed(t, golden.Load(t, "adapters/earnings"), "calendar.") {
+	for _, c := range golden.Cases(t, "adapters/earnings", "calendar.") {
 		t.Run(c.Name, func(t *testing.T) {
 			var in struct {
 				Today string   `json:"today"`

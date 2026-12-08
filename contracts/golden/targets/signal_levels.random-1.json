@@ -1,0 +1,18 @@
+{
+ "case": "signal_levels.random-1",
+ "fictional_account": true,
+ "input": {"atr": "54.443640", "close": "726.919727", "level_text": {"gap_top": "缺口上沿", "ma20": "20 日线", "swing_high": "波段高点"}, "levels": [], "signal_stop": "638.5518"},
+ "output": {
+  "entry_high": "754.14",
+  "entry_low": "699.70",
+  "near_resistance": null,
+  "risk": "88.37",
+  "stop": "638.55",
+  "target1": "903.66",
+  "target2": "992.03",
+  "target3": "1080.40",
+  "target_sources": ["风险的 2 倍", "风险的 3 倍", "风险的 4 倍"],
+  "warnings": []
+ },
+ "source": "investment_assistant.execution.targets.signal_levels"
+}

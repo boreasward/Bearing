@@ -1,0 +1,7 @@
+{
+ "case": "sizing_snapshot.reconciliation",
+ "fictional_account": true,
+ "input": {"as_of": "2026-11-05", "equity": null, "has_opening": false, "latest": {"as_of": "2026-10-30", "equity": "12345.670000", "id": 7}},
+ "output": {"as_of": "2026-10-30", "equity": "12345.670000", "id": 7, "source": "reconciliation"},
+ "source": "investment_assistant.execution.account.sizing_snapshot"
+}

@@ -1,0 +1,31 @@
+{
+ "case": "ledger.random-14",
+ "fictional_account": true,
+ "input": {
+  "cash_flows": [
+   {"amount": "164192.884611", "effective_at": "2026-10-05T15:00:00+00:00", "id": 1, "kind": "opening", "note": "", "voided_at": null},
+   {"amount": "5566.499552", "effective_at": "2026-10-08T15:00:00+00:00", "id": 2, "kind": "withdrawal", "note": "", "voided_at": null},
+   {"amount": "2635.631149", "effective_at": "2026-10-16T15:00:00+00:00", "id": 3, "kind": "withdrawal", "note": "", "voided_at": null},
+   {"amount": "8111.519619", "effective_at": "2026-10-29T15:00:00+00:00", "id": 4, "kind": "deposit", "note": "", "voided_at": null}
+  ],
+  "closes": {},
+  "splits": {},
+  "trades": [
+   {"executed_at": "2026-10-08T00:07:00+00:00", "fee": "0", "id": "2", "price": "59.799953", "quantity": "291", "side": "buy", "ticker": "MSFT", "voided_at": null},
+   {"executed_at": "2026-10-11T06:50:00+00:00", "fee": "0.000000", "id": "3", "price": "452.46", "quantity": "132", "side": "buy", "ticker": "MSFT", "voided_at": null},
+   {"executed_at": "2026-10-04T21:10:00+00:00", "fee": "6.974046", "id": "1", "price": "180.065125", "quantity": "155", "side": "buy", "ticker": "MSFT", "voided_at": null},
+   {"executed_at": "2026-10-12T06:51:00+00:00", "fee": "0", "id": "4", "price": "506.30", "quantity": "161", "side": "buy", "ticker": "MSFT", "voided_at": null}
+  ]
+ },
+ "output": {
+  "cash": "5461.467206",
+  "cash_negative": false,
+  "equity": "5461.467206",
+  "market_value": "0",
+  "notes": [],
+  "opening": {"amount": "164192.884611", "effective_at": "2026-10-05T15:00:00+00:00", "id": 1, "kind": "opening", "note": "", "voided_at": null},
+  "positions": [{"avg_cost": "252.4463798971583220568335589", "last_close": null, "market_value": null, "quantity": "739", "ticker": "MSFT", "unrealized_pct": null, "unrealized_pnl": null}],
+  "realized_pnl": "0"
+ },
+ "source": "investment_assistant.execution.account.ledger"
+}

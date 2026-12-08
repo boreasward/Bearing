@@ -1,0 +1,30 @@
+{
+ "case": "build.fifo",
+ "fictional_account": true,
+ "input": {
+  "splits": [],
+  "trades": [
+   {"executed_at": "2026-10-01T15:00:00+00:00", "fee": "0", "id": "b1", "price": "100", "quantity": "10", "side": "buy", "ticker": "NVDA", "voided_at": null},
+   {"executed_at": "2026-10-02T15:00:00+00:00", "fee": "0", "id": "b2", "price": "110", "quantity": "10", "side": "buy", "ticker": "NVDA", "voided_at": null},
+   {"executed_at": "2026-10-03T15:00:00+00:00", "fee": "0", "id": "s1", "price": "120", "quantity": "15", "side": "sell", "ticker": "NVDA", "voided_at": null}
+  ]
+ },
+ "output": {
+  "closed": [
+   {
+    "buy_trade_id": "b1",
+    "closed_at": "2026-10-03T15:00:00+00:00",
+    "entry_cost_per_share": "100",
+    "exit_price": "120",
+    "opened_at": "2026-10-01T15:00:00+00:00",
+    "quantity": "10",
+    "realized_pnl": "200",
+    "sell_trade_id": "s1"
+   },
+   {"buy_trade_id": "b2", "closed_at": "2026-10-03T15:00:00+00:00", "entry_cost_per_share": "110", "exit_price": "120", "opened_at": "2026-10-02T15:00:00+00:00", "quantity": "5", "realized_pnl": "50", "sell_trade_id": "s1"}
+  ],
+  "open": [{"buy_trade_id": "b2", "cost_per_share": "110", "opened_at": "2026-10-02T15:00:00+00:00", "quantity": "5"}],
+  "position": {"avg_cost": "110", "opened_at": "2026-10-02T15:00:00+00:00", "quantity": "5"}
+ },
+ "source": "investment_assistant.execution.positions.build"
+}

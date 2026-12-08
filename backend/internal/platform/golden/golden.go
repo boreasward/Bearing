@@ -1,5 +1,6 @@
-// Package golden reads contracts/golden, the answers scripts/contracts/export_golden.py took from the Python
-// functions, and compares them with what Go computes. It is a test helper.
+// Package golden reads the one-case-per-file answers the scripts of scripts/contracts took from the Python functions
+// (contracts/golden, and the cases of the other contracts directories), and compares them with what Go computes. It is
+// a test helper.
 //
 // The rule: strings are equal verbatim (every Decimal is a string), numbers within a relative 1e-9 (the Python value
 // was a float), and null, booleans, key sets and array lengths exactly.
@@ -16,6 +17,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/boreasward/Bearing/backend/internal/platform/contracttest"
+
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
 )
 
@@ -30,6 +33,10 @@ type Case struct {
 	Name   string          `json:"case"`
 	Input  json.RawMessage `json:"input"`
 	Output json.RawMessage `json:"output"`
+	// Error is what Python raised; such a case has no Output.
+	Error string `json:"error"`
+	// FictionalAccount declares that the account data in the case is made up.
+	FictionalAccount bool `json:"fictional_account"`
 }
 
 // Dir is contracts/golden of the repository.
@@ -42,65 +49,65 @@ func Dir(t testing.TB) string {
 	return filepath.Join(root, "contracts", "golden")
 }
 
-// Load reads every case of contracts/golden/<module>; none at all fails the test.
-func Load(t testing.TB, module string) []Case {
+// Cases reads the cases of contracts/golden/<module> whose name starts with prefix ("" is all of them), sorted by
+// name; none at all fails the test.
+func Cases(t testing.TB, module, prefix string) []Case {
 	t.Helper()
-	return load(t, filepath.Join(Dir(t), module))
+	return read(t, filepath.Join(Dir(t), module), prefix)
 }
 
-// LoadContract reads the cases of contracts/<name>: the ones with made-up account data, which contracts/golden does
-// not hold.
-func LoadContract(t testing.TB, name string) []Case {
+// One reads one case of contracts/golden/<module>; a missing one fails the test.
+func One(t testing.TB, module, name string) Case {
 	t.Helper()
-	return load(t, filepath.Join(Dir(t), "..", name))
+	return one(t, filepath.Join(Dir(t), module), name)
 }
 
-func load(t testing.TB, directory string) []Case {
+// ContractCases is Cases for contracts/<directory>, beside contracts/golden.
+func ContractCases(t testing.TB, directory, prefix string) []Case {
+	t.Helper()
+	return read(t, filepath.Join(Dir(t), "..", directory), prefix)
+}
+
+// ContractOne is One for contracts/<directory>.
+func ContractOne(t testing.TB, directory, name string) Case {
+	t.Helper()
+	return one(t, filepath.Join(Dir(t), "..", directory), name)
+}
+
+func read(t testing.TB, directory, prefix string) []Case {
 	t.Helper()
 	paths, err := filepath.Glob(filepath.Join(directory, "*.json"))
-	if err != nil || len(paths) == 0 {
-		t.Fatalf("no golden files in %s (%v)", directory, err)
+	if err != nil {
+		t.Fatal(err)
 	}
 	var cases []Case
 	for _, path := range paths {
-		data, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
+		if strings.HasPrefix(filepath.Base(path), prefix) {
+			cases = append(cases, parse(t, path))
 		}
-		var c Case
-		if err := json.Unmarshal(data, &c); err != nil {
-			t.Fatalf("%s: %v", path, err)
-		}
-		cases = append(cases, c)
+	}
+	if len(cases) == 0 {
+		t.Fatalf("no golden case %s* in %s", prefix, directory)
 	}
 	return cases
 }
 
-// Named picks one case; a missing one fails the test.
-func Named(t testing.TB, cases []Case, name string) Case {
+func one(t testing.TB, directory, name string) Case {
 	t.Helper()
-	for _, c := range cases {
-		if c.Name == name {
-			return c
-		}
-	}
-	t.Fatalf("no golden case %s", name)
-	return Case{}
+	return parse(t, filepath.Join(directory, name+".json"))
 }
 
-// Prefixed returns the cases whose name starts with prefix; none fails the test.
-func Prefixed(t testing.TB, cases []Case, prefix string) []Case {
+func parse(t testing.TB, path string) Case {
 	t.Helper()
-	var out []Case
-	for _, c := range cases {
-		if strings.HasPrefix(c.Name, prefix) {
-			out = append(out, c)
-		}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if len(out) == 0 {
-		t.Fatalf("no golden case %s*", prefix)
+	var c Case
+	if err := json.Unmarshal(data, &c); err != nil {
+		t.Fatalf("%s: %v", path, err)
 	}
-	return out
+	return c
 }
 
 // Decode reads the case's input.
@@ -114,6 +121,10 @@ func (c Case) Decode(t testing.TB, into any) {
 // Check fails the test when got, written as JSON, differs from the case's output.
 func (c Case) Check(t testing.TB, got any) {
 	t.Helper()
+	if c.Error != "" {
+		t.Errorf("%s: Python raised %q, Go returned a result", c.Name, c.Error)
+		return
+	}
 	data, err := json.Marshal(got)
 	if err != nil {
 		t.Fatalf("%s: %v", c.Name, err)
@@ -128,6 +139,23 @@ func (c Case) Check(t testing.TB, got any) {
 			break
 		}
 		t.Errorf("%s: %s", c.Name, diff)
+	}
+}
+
+// CheckExact is Check with numbers compared exactly instead of to a relative 1e-9, for the cases of the execution
+// packages: their numbers are counts, and their amounts are strings.
+func (c Case) CheckExact(t testing.TB, got any) {
+	t.Helper()
+	if c.Error != "" {
+		t.Errorf("%s: Python raised %q, Go returned a result", c.Name, c.Error)
+		return
+	}
+	data, err := json.Marshal(got)
+	if err != nil {
+		t.Fatalf("%s: %v", c.Name, err)
+	}
+	if err := contracttest.Exact(c.Output, data); err != nil {
+		t.Errorf("%s:\n%v", c.Name, err)
 	}
 }
 

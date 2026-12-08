@@ -18,7 +18,7 @@ import (
 )
 
 func TestFilingTextsAreWrittenLikePython(t *testing.T) {
-	c := golden.Named(t, golden.LoadContract(t, "scenarios"), "collect.filing_texts")
+	c := golden.ContractOne(t, "scenarios", "collect.filing_texts")
 	var in struct {
 		Ticker string            `json:"ticker"`
 		Dumps  map[string]string `json:"dumps"`

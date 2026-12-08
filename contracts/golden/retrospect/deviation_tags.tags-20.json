@@ -1,0 +1,38 @@
+{
+ "case": "deviation_tags.tags-20",
+ "fictional_account": true,
+ "input": {
+  "bars": [],
+  "events": [{"event": "created", "reason": "", "session": "2026-10-06"}],
+  "plan": {
+   "end_reason": null,
+   "ended_session": "2026-10-27",
+   "entry_high": "101.000000",
+   "entry_low": "99.000000",
+   "id": 20,
+   "initial_stop": "92.000000",
+   "kind": "planned",
+   "outcome": {"entry_in_zone": true, "exit_reason": "trailing_stop", "r_multiple": "0.00", "r_text": null, "realized_pct": "0.01", "realized_pnl": "12.500000", "stop_delay_sessions": 2},
+   "research_id": null,
+   "session": "2026-10-06",
+   "shares": 100,
+   "signal_kinds": [],
+   "status": "closed",
+   "stop": "94.000000",
+   "target1": "109.000000",
+   "target2": null,
+   "target3": "116.000000",
+   "ticker": "AAPL",
+   "valid_from": "2026-10-07",
+   "valid_until": "2026-10-13"
+  },
+  "trades": [
+   {"executed_at": "2026-10-30T03:00:00+00:00", "fee": "0", "id": "1", "price": "107.660336", "quantity": "0.500000", "side": "buy", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-29T15:00:00+00:00", "fee": "0", "id": "2", "price": "104.170265", "quantity": "10.000000", "side": "sell", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-06T03:00:00+00:00", "fee": "0", "id": "3", "price": "102.086342", "quantity": "10.000000", "side": "buy", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-26T03:00:00+00:00", "fee": "0", "id": "4", "price": "96.939368", "quantity": "10.000000", "side": "sell", "ticker": "AAPL", "voided_at": null}
+  ]
+ },
+ "output": [{"code": "stop_order_missing", "sessions": null, "text": "止损未挂"}, {"code": "late_sell_after_stop", "sessions": 2, "text": "止损触及后晚卖 2 个交易日"}],
+ "source": "investment_assistant.execution.retrospect.deviation_tags"
+}

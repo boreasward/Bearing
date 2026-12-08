@@ -1,0 +1,54 @@
+{
+ "case": "deviation_tags.tags-46",
+ "fictional_account": true,
+ "input": {
+  "bars": [
+   {"close": "97.850873", "high": "101.558187", "low": "96.264748", "open": "99.070989", "price_date": "2026-10-01"},
+   {"close": "100.867418", "high": "104.715846", "low": "100.867418", "open": "103.096001", "price_date": "2026-10-09"},
+   {"close": "94.730213", "high": "96.215155", "low": "92.748734", "open": "95.813996", "price_date": "2026-10-02"},
+   {"close": "97.779238", "high": "103.430536", "low": "95.297079", "open": "96.033070", "price_date": "2026-10-07"},
+   {"close": "94.871549", "high": "100.228073", "low": "94.871549", "open": "94.847136", "price_date": "2026-10-20"},
+   {"close": "95.320152", "high": "98.246755", "low": "92.987849", "open": "92.402634", "price_date": "2026-10-21"},
+   {"close": "101.944699", "high": "104.719376", "low": "101.081304", "open": "100.094496", "price_date": "2026-10-14"},
+   {"close": "107.645179", "high": "110.949811", "low": "105.466871", "open": "104.648506", "price_date": "2026-10-12"},
+   {"close": "99.038622", "high": "99.076976", "low": "97.344728", "open": "95.060503", "price_date": "2026-10-16"},
+   {"close": "101.114408", "high": "103.226314", "low": "95.916364", "open": "99.048492", "price_date": "2026-10-15"},
+   {"close": "97.271220", "high": "96.432165", "low": "93.791519", "open": "96.511350", "price_date": "2026-10-06"},
+   {"close": "98.644687", "high": "101.216876", "low": "96.215308", "open": "94.560752", "price_date": "2026-10-08"},
+   {"close": "101.775189", "high": "104.499387", "low": "99.326809", "open": "100.228161", "price_date": "2026-10-13"},
+   {"close": "96.012823", "high": "95.966064", "low": "90.539622", "open": "95.811215", "price_date": "2026-10-19"},
+   {"close": "87.417834", "high": "91.248920", "low": "86.693918", "open": "88.329387", "price_date": "2026-10-23"},
+   {"close": "90.647154", "high": "90.732050", "low": "86.340438", "open": "91.536075", "price_date": "2026-10-05"},
+   {"close": "95.014698", "high": "97.840438", "low": "90.830301", "open": "95.115083", "price_date": "2026-10-22"}
+  ],
+  "events": [{"event": "stop_order_confirmed", "reason": "", "session": "2026-10-06"}],
+  "plan": {
+   "end_reason": "5 个交易日未买入",
+   "ended_session": "2026-10-21",
+   "entry_high": "104.000000",
+   "entry_low": "99.000000",
+   "id": 46,
+   "initial_stop": "95.000000",
+   "kind": "planned",
+   "outcome": {},
+   "research_id": null,
+   "session": "2026-10-02",
+   "shares": 2,
+   "signal_kinds": null,
+   "status": "cancelled",
+   "stop": "94.000000",
+   "target1": "106.000000",
+   "target2": null,
+   "target3": "116.000000",
+   "ticker": "MSFT",
+   "valid_from": "2026-10-05",
+   "valid_until": "2026-10-09"
+  },
+  "trades": [
+   {"executed_at": "2026-10-21T15:00:00+00:00", "fee": "0", "id": "1", "price": "98.444469", "quantity": "33.333333", "side": "buy", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-19T15:00:00+00:00", "fee": "0", "id": "2", "price": "108.999244", "quantity": "10.000000", "side": "sell", "ticker": "AAPL", "voided_at": null}
+  ]
+ },
+ "output": [],
+ "source": "investment_assistant.execution.retrospect.deviation_tags"
+}

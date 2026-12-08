@@ -23,7 +23,7 @@ type barsInput struct {
 }
 
 func TestGoldenRun(t *testing.T) {
-	for _, c := range golden.Prefixed(t, golden.Load(t, module), "checkup.run.") {
+	for _, c := range golden.Cases(t, "checkup", "checkup.run.") {
 		var in barsInput
 		c.Decode(t, &in)
 		c.Check(t, checkup.Run(in.Bars, signals.Default()))
@@ -31,7 +31,7 @@ func TestGoldenRun(t *testing.T) {
 }
 
 func TestGoldenWalk(t *testing.T) {
-	for _, c := range golden.Prefixed(t, golden.Load(t, module), "checkup.walk.") {
+	for _, c := range golden.Cases(t, "checkup", "checkup.walk.") {
 		var in barsInput
 		c.Decode(t, &in)
 		out := []any{}
@@ -45,10 +45,14 @@ func TestGoldenWalk(t *testing.T) {
 }
 
 func TestGoldenLevels(t *testing.T) {
-	sizes := map[string]int{"checkup.levels.gaps_and_big_bar": 4, "checkup.levels.no_atr": 2}
-	cases := golden.Load(t, module)
-	for name, n := range sizes {
-		c := golden.Named(t, cases, name)
+	for _, check := range []struct {
+		c golden.Case
+		n int
+	}{
+		{golden.One(t, "checkup", "checkup.levels.gaps_and_big_bar"), 4},
+		{golden.One(t, "checkup", "checkup.levels.no_atr"), 2},
+	} {
+		c, n := check.c, check.n
 		var in barsInput
 		c.Decode(t, &in)
 		levels := checkup.KeyLevels(in.Bars, swings.Find(in.Bars, 3), in.ATR, signals.Default())
@@ -57,7 +61,7 @@ func TestGoldenLevels(t *testing.T) {
 }
 
 func TestGoldenBackground(t *testing.T) {
-	for _, c := range golden.Prefixed(t, golden.Load(t, module), "checkup.background.") {
+	for _, c := range golden.Cases(t, "checkup", "checkup.background.") {
 		var in barsInput
 		c.Decode(t, &in)
 		quarters := indicators.FinancialSeries(in.Rows, 12)
@@ -67,6 +71,6 @@ func TestGoldenBackground(t *testing.T) {
 }
 
 func TestGoldenConstants(t *testing.T) {
-	golden.Named(t, golden.Load(t, module), "checkup.constants").
+	golden.One(t, "checkup", "checkup.constants").
 		Check(t, map[string]any{"trend": checkup.TrendText, "level": checkup.LevelText, "min_bars": checkup.MinBars})
 }

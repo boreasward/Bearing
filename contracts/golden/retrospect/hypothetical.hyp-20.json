@@ -1,0 +1,46 @@
+{
+ "case": "hypothetical.hyp-20",
+ "fictional_account": true,
+ "input": {
+  "bars": [],
+  "context": {},
+  "plan": {
+   "end_reason": null,
+   "ended_session": "2026-10-27",
+   "entry_high": "101.000000",
+   "entry_low": "99.000000",
+   "id": 20,
+   "initial_stop": "92.000000",
+   "kind": "planned",
+   "outcome": {"entry_in_zone": true, "exit_reason": "trailing_stop", "r_multiple": "0.00", "r_text": null, "realized_pct": "0.01", "realized_pnl": "12.500000", "stop_delay_sessions": 2},
+   "research_id": null,
+   "session": "2026-10-06",
+   "shares": 100,
+   "signal_kinds": [],
+   "status": "closed",
+   "stop": "94.000000",
+   "target1": "109.000000",
+   "target2": null,
+   "target3": "116.000000",
+   "ticker": "AAPL",
+   "valid_from": "2026-10-07",
+   "valid_until": "2026-10-13"
+  },
+  "zone_fill": true
+ },
+ "output": {
+  "exit_price": null,
+  "exit_reason": null,
+  "exit_session": null,
+  "fill_price": null,
+  "fill_session": null,
+  "r_multiple": null,
+  "reason": "never_in_zone",
+  "sells": [],
+  "sessions_held": null,
+  "stage": 0,
+  "status": "not_filled",
+  "void_session": null
+ },
+ "source": "investment_assistant.execution.retrospect.hypothetical"
+}

@@ -1,0 +1,50 @@
+{
+ "case": "ledger.random-28",
+ "fictional_account": true,
+ "input": {
+  "cash_flows": [{"amount": "217541.386931", "effective_at": "2026-10-04T15:00:00+00:00", "id": 1, "kind": "opening", "note": "", "voided_at": null}],
+  "closes": {"AAPL": "406.380458", "MSFT": "545.486233"},
+  "splits": {"AAPL": [{"day": "2026-10-18", "factor": "3.000000"}], "AMD": [{"day": "2026-10-03", "factor": "0.500000"}]},
+  "trades": [
+   {"executed_at": "2026-10-07T23:47:00+00:00", "fee": "0", "id": "9", "price": "322.537066", "quantity": "42.666667", "side": "sell", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-06T19:05:00+00:00", "fee": "0.000000", "id": "8", "price": "535.839217", "quantity": "128", "side": "buy", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-07T08:31:00+00:00", "fee": "11.644983", "id": "4", "price": "524.203770", "quantity": "249", "side": "buy", "ticker": "AMD", "voided_at": null},
+   {"executed_at": "2026-10-06T02:23:00+00:00", "fee": "14.895633", "id": "3", "price": "381.85", "quantity": "25.914800", "side": "sell", "ticker": "AMD", "voided_at": null},
+   {"executed_at": "2026-10-01T16:40:00+00:00", "fee": "7.489957", "id": "2", "price": "166.853899", "quantity": "155.488801", "side": "buy", "ticker": "AMD", "voided_at": null},
+   {"executed_at": "2026-10-17T15:33:00+00:00", "fee": "0", "id": "7", "price": "371.863834", "quantity": "293", "side": "sell", "ticker": "AMD", "voided_at": null},
+   {"executed_at": "2026-10-05T15:22:00+00:00", "fee": "7.581572", "id": "1", "price": "278.437293", "quantity": "90", "side": "buy", "ticker": "MSFT", "voided_at": null},
+   {"executed_at": "2026-10-11T09:42:00+00:00", "fee": "0.000000", "id": "5", "price": "239.579082", "quantity": "300.829600500000", "side": "sell", "ticker": "AMD", "voided_at": null},
+   {"executed_at": "2026-10-13T13:05:00+00:00", "fee": "9.412477", "id": "6", "price": "435.50", "quantity": "293", "side": "buy", "ticker": "AMD", "voided_at": null}
+  ]
+ },
+ "output": {
+  "cash": "70408.568248395763000000",
+  "cash_negative": false,
+  "equity": "223535.726060015305000000",
+  "market_value": "153127.157811619542000000",
+  "notes": [],
+  "opening": {"amount": "217541.386931", "effective_at": "2026-10-04T15:00:00+00:00", "id": 1, "kind": "opening", "note": "", "voided_at": null},
+  "positions": [
+   {
+    "avg_cost": "178.6130723333333333333333333",
+    "last_close": "406.380458",
+    "market_value": "104033.396841619542000000",
+    "quantity": "255.999999000000",
+    "ticker": "AAPL",
+    "unrealized_pct": "1.275199976637768190826540418",
+    "unrealized_pnl": "58308.45050289928100000000001"
+   },
+   {
+    "avg_cost": "278.5215326888888888888888889",
+    "last_close": "545.486233",
+    "market_value": "49093.760970",
+    "quantity": "90",
+    "ticker": "MSFT",
+    "unrealized_pct": "0.958506503011790956465599248",
+    "unrealized_pnl": "24026.82302800000000000000000"
+   }
+  ],
+  "realized_pnl": "-102292.3370565690750000000000"
+ },
+ "source": "investment_assistant.execution.account.ledger"
+}

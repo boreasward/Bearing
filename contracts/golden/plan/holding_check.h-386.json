@@ -1,0 +1,39 @@
+{
+ "case": "holding_check.h-386",
+ "fictional_account": true,
+ "input": {
+  "atr": "2.000000",
+  "avg_cost": "107.000000",
+  "bar": {"close": "111.760420", "high": "118.629344", "low": "110.531281", "open": "112.803279"},
+  "base_quantity": 100,
+  "plan": {
+   "atr": "3.333333",
+   "confirmed_stop_order": "130.000000",
+   "entry_high": "104.250000",
+   "entry_low": "96.000000",
+   "initial_stop": "95.123456",
+   "kind": "planned",
+   "sell_instruction": "thesis_broken",
+   "sell_quantity": "1.000000",
+   "shares": null,
+   "stage": 0,
+   "start_session": "2026-10-01",
+   "stop": "100.000000",
+   "stop_hit_session": "2026-10-09",
+   "stop_quantity_stale": false,
+   "target1": "108.000000",
+   "target2": "115.000000",
+   "target3": null,
+   "tranche_shares": null,
+   "valid_from": "2026-10-05",
+   "valid_until": "2026-10-09"
+  },
+  "quantity": 2,
+  "session": "2026-10-08",
+  "sold_since": -3,
+  "swing_low": null,
+  "trend_break": "收盘跌破 50 日线"
+ },
+ "output": {"events": [], "sell_instruction": "thesis_broken", "sell_quantity": "1.000000", "stage": 0, "stop": "100.000000", "tranche_shares": null, "tranche_unknown": false, "unchecked": false},
+ "source": "investment_assistant.execution.plan_line.holding_check"
+}

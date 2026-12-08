@@ -30,7 +30,7 @@ type scenario struct {
 // loadScenario is a schema holding the case's rows, with the config the exporter used.
 func loadScenario(t *testing.T, name string) scenario {
 	t.Helper()
-	s := scenario{Case: golden.Named(t, golden.LoadContract(t, "scenarios"), name), conn: emptySchema(t)}
+	s := scenario{Case: golden.ContractOne(t, "scenarios", name), conn: emptySchema(t)}
 	var in struct {
 		Session indicators.Date     `json:"session"`
 		Cutoff  time.Time           `json:"cutoff"`

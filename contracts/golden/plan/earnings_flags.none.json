@@ -1,0 +1,7 @@
+{
+ "case": "earnings_flags.none",
+ "fictional_account": true,
+ "input": {"row": null, "signal_date": "2026-11-02", "valid_from": "2026-11-03", "valid_until": "2026-11-09"},
+ "output": {"invalid": [], "warnings": ["earnings_unknown"]},
+ "source": "investment_assistant.execution.plan_levels.earnings_flags"
+}

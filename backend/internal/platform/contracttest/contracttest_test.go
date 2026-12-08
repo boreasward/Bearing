@@ -1,8 +1,6 @@
 package contracttest
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -104,46 +102,6 @@ func TestSnapshotsAreReadFromTheRepository(t *testing.T) {
 		t.Fatalf("%d empty-database snapshots, want 14", n)
 	}
 }
-
-func TestGoldenFailsWithoutFiles(t *testing.T) {
-	dir := t.TempDir()
-	probe := &fatalRecorder{TB: t}
-	readGolden(probe, dir)
-	if !probe.fatal {
-		t.Fatal("an empty golden directory passed")
-	}
-	probe = &fatalRecorder{TB: t}
-	readGolden(probe, filepath.Join(dir, "absent"))
-	if !probe.fatal {
-		t.Fatal("a missing golden directory passed")
-	}
-	if err := os.WriteFile(filepath.Join(dir, "b.json"), []byte(`{"input":{"a":"1.50"},"expected":"2.00"}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "a.json"), []byte(`{}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	cases := readGolden(t, dir)
-	if len(cases) != 2 || cases[0].Name != "a" || cases[1].Name != "b" {
-		t.Fatalf("cases = %+v", cases)
-	}
-	var decoded struct {
-		Input    map[string]string `json:"input"`
-		Expected string            `json:"expected"`
-	}
-	cases[1].Decode(t, &decoded)
-	if decoded.Input["a"] != "1.50" || decoded.Expected != "2.00" {
-		t.Fatalf("decoded = %+v", decoded)
-	}
-}
-
-type fatalRecorder struct {
-	testing.TB
-	fatal bool
-}
-
-func (f *fatalRecorder) Fatalf(string, ...any) { f.fatal = true }
-func (f *fatalRecorder) Helper()               {}
 
 // The seed script rebuilds a database that the Go side can read.
 func TestSeededDBHoldsTheSeedAndEmptyDBHoldsNothing(t *testing.T) {

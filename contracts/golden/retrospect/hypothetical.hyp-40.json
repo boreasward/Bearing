@@ -1,0 +1,54 @@
+{
+ "case": "hypothetical.hyp-40",
+ "fictional_account": true,
+ "input": {
+  "bars": [
+   {"close": "96.857712", "high": "99.016259", "low": "95.755826", "open": "98.481304", "price_date": "2026-10-15"},
+   {"close": "101.797633", "high": "103.101105", "low": "98.251328", "open": "104.582769", "price_date": "2026-10-19"},
+   {"close": "93.701469", "high": "96.811701", "low": "90.419036", "open": "93.163352", "price_date": "2026-10-14"},
+   {"close": "99.423278", "high": "98.738626", "low": "96.249993", "open": "99.550501", "price_date": "2026-10-16"},
+   {"close": "93.363104", "high": "99.304072", "low": "93.363104", "open": "95.919083", "price_date": "2026-10-12"},
+   {"close": "96.236325", "high": "94.851565", "low": "94.430124", "open": "92.297315", "price_date": "2026-10-13"},
+   {"close": "95.155930", "high": "97.844202", "low": "95.155930", "open": "96.489071", "price_date": "2026-10-09"}
+  ],
+  "context": {"2026-10-13": {"atr": "2.500000", "swing_low": "105.151266", "swing_low_after_third": "101.957374"}, "2026-10-16": {"atr": "2.500000", "swing_low": "100.399715", "swing_low_after_third": "108.403776"}},
+  "max_sessions": 3,
+  "plan": {
+   "end_reason": null,
+   "ended_session": "2026-10-12",
+   "entry_high": "104.000000",
+   "entry_low": "99.000000",
+   "id": 40,
+   "initial_stop": "92.000000",
+   "kind": "planned",
+   "outcome": {},
+   "research_id": null,
+   "session": "2026-10-08",
+   "shares": 10,
+   "signal_kinds": null,
+   "status": "cancelled",
+   "stop": "94.000000",
+   "target1": "106.000000",
+   "target2": "112.000000",
+   "target3": null,
+   "ticker": "MSFT",
+   "valid_from": "2026-10-09",
+   "valid_until": "2026-10-13"
+  }
+ },
+ "output": {
+  "exit_price": "92.000000",
+  "exit_reason": "initial_stop",
+  "exit_session": "2026-10-14",
+  "fill_price": "96.489071",
+  "fill_session": "2026-10-09",
+  "r_multiple": "-1.00",
+  "reason": null,
+  "sells": [{"price": "92.000000", "reason": "initial_stop", "session": "2026-10-14", "shares": 10}],
+  "sessions_held": 3,
+  "stage": 0,
+  "status": "exited",
+  "void_session": null
+ },
+ "source": "investment_assistant.execution.retrospect.hypothetical"
+}

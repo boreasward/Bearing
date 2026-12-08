@@ -125,7 +125,7 @@ func replay(responses map[string]answered, key func(*http.Request) string) round
 }
 
 func TestCollectionWritesLikePython(t *testing.T) {
-	c := golden.Named(t, golden.LoadContract(t, "scenarios"), "collect.writes")
+	c := golden.ContractOne(t, "scenarios", "collect.writes")
 	var in struct {
 		Watch   []string          `json:"watch"`
 		Members []string          `json:"members"`

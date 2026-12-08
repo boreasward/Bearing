@@ -6,13 +6,13 @@ import (
 	"time"
 
 	"github.com/boreasward/Bearing/backend/internal/domain/calendar"
-	"github.com/boreasward/Bearing/backend/internal/platform/contracttest"
+	"github.com/boreasward/Bearing/backend/internal/platform/golden"
 )
 
 func iso(d time.Time) string { return d.Format(time.DateOnly) }
 
 func TestGoldenHolidays(t *testing.T) {
-	for _, c := range contracttest.Cases(t, "plan", "nyse_holidays") {
+	for _, c := range golden.Cases(t, "plan", "nyse_holidays.") {
 		var args struct{ Year int }
 		c.Decode(t, &args)
 		got := []string{}
@@ -22,30 +22,30 @@ func TestGoldenHolidays(t *testing.T) {
 			}
 		}
 		sort.Strings(got)
-		c.Check(t, got)
+		c.CheckExact(t, got)
 	}
 }
 
 func TestGoldenAddTradingDays(t *testing.T) {
-	for _, c := range contracttest.Cases(t, "plan", "add_trading_days") {
+	for _, c := range golden.Cases(t, "plan", "add_trading_days.") {
 		var args struct {
 			Day string
 			N   int
 		}
 		c.Decode(t, &args)
-		c.Check(t, iso(calendar.AddTradingDays(day(t, args.Day), args.N)))
+		c.CheckExact(t, iso(calendar.AddTradingDays(day(t, args.Day), args.N)))
 	}
 }
 
 func TestGoldenLastCompletedTradingDay(t *testing.T) {
-	for _, c := range contracttest.Cases(t, "plan", "last_completed_trading_day") {
+	for _, c := range golden.Cases(t, "plan", "last_completed_trading_day.") {
 		var args struct{ Now string }
 		c.Decode(t, &args)
 		now, err := time.Parse(time.RFC3339, args.Now)
 		if err != nil {
 			t.Fatal(err)
 		}
-		c.Check(t, iso(calendar.LastCompletedTradingDay(now)))
+		c.CheckExact(t, iso(calendar.LastCompletedTradingDay(now)))
 	}
 }
 

@@ -109,22 +109,6 @@ HERMES_DASHBOARD_PORT=8797 INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://test@1
 
 脚本只接受本机 55433 端口上还没有任何表的库，跑 `migrations/*.sql` 后灌入与快照相同的种子。
 
-## 金样：`golden/<模块>/<函数>.json`
-
-Python 纯函数的输入与输出，Go 的 `internal/domain/<模块>` 逐条比对。
-
-```bash
-python -m scripts.contracts.export_golden        # 不连库、不联网
-python -m pytest -q scripts/contracts/test_export_golden.py   # 提交的文件与 Python 现在的结果一致
-```
-
-- 文件格式 `{"function": …, "cases": [{"name", "args", "want"}]}`；Python 抛 `ValueError` / `ArithmeticError` 的用例没有 `want`，改为 `error`（异常文本）。
-- Decimal 写成 `str(Decimal)`（尾零与科学计数法原样），日期与时刻用 `isoformat()`；Go 侧按字符串逐字相等，数字按数值相等。
-- `export_golden.py` 只做分发；用例写在各组自己的 `golden_*.py` 里（执行侧：`golden_execution.py`，固定种子生成的用例加手写边界）。
-- 改了 Python 的这些函数就重跑导出，再让 Go 跟上。
-- 每个文件都要有读取方：`internal/platform/contracttest` 的 `TestEveryGoldenFileIsRead` 在 `backend` 的 `Test*` 函数里找 `contracttest.Cases(t, "<模块>", "<函数>")`（两个名字写字面量），找不到就失败。
-- 不比对负零：`0 × 负数` 在 Python 是 `-0.0`，Go 的 decimal 没有负零；业务运算里不出现（金额取分得到的 `-0.00` 保留）。
-
 ## 工具定义：`mcp/tool_defs.json`
 
 `investment_assistant.toolsurface.dispatch.tool_defs` 的两组结果：`brief`（21 个）与 `chat`（32 个），顺序一致，每项 `{"name", "description", "input_schema"}`。不需要数据库和网络。
@@ -178,31 +162,43 @@ flowchart LR
 
 ## 金样：`golden/`
 
-分析侧纯函数的标准答案：线上 Python 函数在固定输入上的结果。Go 的 `backend/internal/domain/**` 测试读同一份文件。
+线上 Python 纯函数在固定输入上的结果，Go 的测试逐条比对。分析侧与执行侧同一种格式、同一个导出入口、同一种读取方式。
 
 ```bash
-.venv/bin/python -m scripts.contracts.export_golden                 # 全部模块
-.venv/bin/python -m scripts.contracts.export_golden --module rules  # 只导一个
+.venv/bin/python -m scripts.contracts.export_golden                    # 全部目录；不连库、不联网
+.venv/bin/python -m scripts.contracts.export_golden --module rules     # 只导一个（可重复）
 .venv/bin/python -m pytest -q scripts/contracts/test_export_golden.py  # 仓库里的文件与重新导出的一致
 ```
 
-- 不连数据库、不联网；输入取现有测试夹具与 `yahoo/` 的真实日线截取，不含账户数据。
-- 文件是 `golden/<Go 包>/<用例>.json`：`{"source": 导出它的 Python 函数, "case": 用例名, "input": …, "output": …}`。键排序、短对象一行、结尾换行，重复导出没有 diff；删掉或改名的用例不留旧文件。
-- 名字与 `tests/fixtures/numbers_snapshot.json` 的键相同的用例，导出时顺带与旧值比对，不一致的打印出来（不改 snapshot）。
-- `golden/collect/` 是采集记账（`data/tally.py`）的对照样本，`backend/internal/marketdata/collect` 的测试读它。
-- `golden/adapters/` 是采集适配器的对照样本，由 `scripts.contracts.export_adapter_cases` 导出。
+**格式**：一个用例一个文件 `golden/<目录>/<用例名>.json`。键排序、短对象一行、结尾换行，重复导出没有 diff；删掉或改名的用例不留旧文件。
+
+```json
+{"source": "导出它的 Python 函数", "case": "用例名（等于文件名）",
+ "fictional_account": true,
+ "input": {}, "output": {}}
+```
+
+- Python 抛 `ValueError` / `ArithmeticError` 的用例没有 `output`，改为 `"error": "异常文本"`。
+- Decimal 写成 `str(Decimal)`（尾零与科学计数法原样），日期与时刻用 `isoformat()`。
+- 不比对负零：`0 × 负数` 在 Python 是 `-0.0`，Go 的 decimal 没有负零；业务运算里不出现（金额取分得到的 `-0.00` 保留）。
+
+**账户数据**：金样不放任何真实账户数据。执行侧五个目录（`account`、`basis`、`plan`、`retrospect`、`targets`）的输入是代码里写死或固定种子生成的虚构账户，每个文件声明 `"fictional_account": true`；其他目录不声明。没有声明却出现账户字段（`cash_flow*`、`equity`、`positions`、`executed_at`、`realized_pnl`、`account`）的文件、以及在别的目录里声明虚构账户，都会让 `test_export_golden.py` 失败。
+
+**用例写在哪**：`scripts/contracts/golden_cases/<目录>.py`，导出时自动发现（`_` 开头的是公用代码），模块的 `cases()` 返回上面格式的字典列表。执行侧是固定种子生成的用例加手写边界；分析侧输入取现有测试夹具与 `yahoo/` 的真实日线截取。`golden_cases/adapters.py` 一个模块写到 `golden/adapters/<数据族>/`（采集适配器对照）；`golden/collect/` 是采集记账（`data/tally.py`）的对照样本。名字与 `tests/fixtures/numbers_snapshot.json` 的键相同的用例，导出时顺带与旧值比对，不一致的打印出来（不改 snapshot）。
+
+**读取**（`backend/internal/platform/golden`）：`golden.Cases(t, "<目录>", "<名字前缀>")`（前缀 `""` 是整个目录）或 `golden.One(t, "<目录>", "<用例名>")`，两个参数写字面量；一个都读不到时测试失败。每个金样文件都要有读取方：`TestEveryGoldenFileIsRead` 在 `backend` 的 `Test*` 函数里找这两种调用，漏掉任何一个文件就失败。
 
 比较规则（`backend/internal/platform/golden`）：
 
 | JSON 值 | 规则 |
 | --- | --- |
 | 字符串（Decimal 都写成字符串） | 逐字相等（`"1.50"` 与 `"1.5"` 不同） |
-| 数字（Python 里本来是 float 或 int） | 相对误差 1e-9；两个都小于 1e-12 时视为相等 |
+| 数字（Python 里本来是 float 或 int） | `Check`：相对误差 1e-9，两个都小于 1e-12 时视为相等；执行侧用 `CheckExact`：数值完全相等 |
 | `null`、布尔、键集合、数组长度与顺序 | 严格相等 |
 
-改动一个金样的值，或改动 Go 实现的舍入方式，对应的 domain 测试就会失败。
+改动一个金样的值，或改动 Go 实现的舍入方式，对应的测试就会失败。改了 Python 的这些函数就重跑导出，再让 Go 跟上。
 
-金样在 Go module（`backend/`）之外，`go test` 的结果缓存不跟踪它们；重新导出后要用 `go test -count=1 ./internal/domain/...`。
+金样在 Go module（`backend/`）之外，`go test` 的结果缓存不跟踪它们；重新导出后要用 `go test -count=1 ./...`。
 
 ### `numbers_snapshot.json` 59 个键的去向
 
@@ -216,7 +212,7 @@ flowchart LR
 
 ## 带虚构账户数据的用例：`brief/`、`scenarios/`
 
-`golden/` 不放任何账户数据（有测试守着），需要账户的对照放在这两处。数据全部是虚构的。
+需要整套账户行（数据库场景、简报视图）的对照放在这两处，数据全部是虚构的。Go 侧用同一个读取包：`golden.ContractCases` / `golden.ContractOne`。
 
 | 目录 | 内容 | 导出 |
 | --- | --- | --- |

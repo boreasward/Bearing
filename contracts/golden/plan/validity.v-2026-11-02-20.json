@@ -1,0 +1,7 @@
+{
+ "case": "validity.v-2026-11-02-20",
+ "fictional_account": true,
+ "input": {"sessions": 20, "signal_date": "2026-11-02"},
+ "output": ["2026-11-03", "2026-12-01"],
+ "source": "investment_assistant.execution.plan_levels.validity"
+}

@@ -1,0 +1,37 @@
+{
+ "case": "deviation_tags.tags-30",
+ "fictional_account": true,
+ "input": {
+  "bars": [
+   {"close": "98.348010", "high": "101.956896", "low": "93.023359", "open": "98.817007", "price_date": "2026-09-30"},
+   {"close": "98.238889", "high": "103.040516", "low": "97.450217", "open": "95.535276", "price_date": "2026-10-02"},
+   {"close": "103.243629", "high": "107.120922", "low": "101.815207", "open": "105.046768", "price_date": "2026-10-01"}
+  ],
+  "events": [{"event": "sell_instruction", "reason": "收盘跌破 50 日线", "session": "2026-10-07"}],
+  "plan": {
+   "end_reason": "5 个交易日未买入",
+   "ended_session": "2026-10-21",
+   "entry_high": "101.000000",
+   "entry_low": "96.000000",
+   "id": 30,
+   "initial_stop": "95.000000",
+   "kind": "planned",
+   "outcome": {},
+   "research_id": null,
+   "session": "2026-10-01",
+   "shares": 10,
+   "signal_kinds": ["range_breakout", "weakening", "new_kind"],
+   "status": "expired",
+   "stop": "94.000000",
+   "target1": "109.000000",
+   "target2": "112.000000",
+   "target3": null,
+   "ticker": "AAPL",
+   "valid_from": "2026-10-02",
+   "valid_until": "2026-10-08"
+  },
+  "trades": []
+ },
+ "output": [{"code": "not_bought_in_zone", "sessions": null, "text": "未买入：价格进过入场区间"}],
+ "source": "investment_assistant.execution.retrospect.deviation_tags"
+}

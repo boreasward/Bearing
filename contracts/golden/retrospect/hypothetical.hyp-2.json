@@ -1,0 +1,54 @@
+{
+ "case": "hypothetical.hyp-2",
+ "fictional_account": true,
+ "input": {
+  "bars": [
+   {"close": "105.694076", "high": "109.888097", "low": "102.572500", "open": "105.211248", "price_date": "2026-10-09"},
+   {"close": "105.956351", "high": "107.491936", "low": "102.099502", "open": "105.654452", "price_date": "2026-10-07"},
+   {"close": "103.966070", "high": "107.819375", "low": "100.583452", "open": "100.535647", "price_date": "2026-10-06"},
+   {"close": "104.604389", "high": "105.868581", "low": "102.503928", "open": "103.050594", "price_date": "2026-10-08"}
+  ],
+  "context": {
+   "2026-10-06": {"atr": "2.500000", "swing_low": "106.406123", "swing_low_after_third": "108.899926"},
+   "2026-10-08": {"atr": "2.500000", "swing_low": "99.020722", "swing_low_after_third": "114.166025"},
+   "2026-10-09": {"atr": "2.500000", "swing_low": "100.371358", "swing_low_after_third": "107.352551"}
+  },
+  "plan": {
+   "end_reason": "5 个交易日未买入",
+   "ended_session": "2026-10-08",
+   "entry_high": "101.000000",
+   "entry_low": "99.000000",
+   "id": 2,
+   "initial_stop": "92.000000",
+   "kind": "planned",
+   "outcome": {"entry_in_zone": null, "exit_reason": "manual", "r_multiple": "1.50", "r_text": null, "realized_pct": "0.01", "realized_pnl": "12.500000", "stop_delay_sessions": null},
+   "research_id": null,
+   "session": "2026-10-05",
+   "shares": 10,
+   "signal_kinds": ["range_breakout", "weakening", "new_kind"],
+   "status": "closed",
+   "stop": "94.000000",
+   "target1": "106.000000",
+   "target2": null,
+   "target3": "116.000000",
+   "ticker": "AAPL",
+   "valid_from": "2026-10-06",
+   "valid_until": "2026-10-12"
+  }
+ },
+ "output": {
+  "exit_price": "105.694076",
+  "exit_reason": null,
+  "exit_session": "2026-10-09",
+  "fill_price": "100.535647",
+  "fill_session": "2026-10-06",
+  "r_multiple": "0.51",
+  "reason": null,
+  "sells": [{"price": "103.050594", "reason": "target1", "session": "2026-10-08", "shares": 3}, {"price": "105.694076", "reason": null, "session": "2026-10-09", "shares": 7}],
+  "sessions_held": 3,
+  "stage": 1,
+  "status": "unfinished",
+  "void_session": null
+ },
+ "source": "investment_assistant.execution.retrospect.hypothetical"
+}

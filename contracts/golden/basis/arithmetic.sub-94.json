@@ -1,0 +1,1 @@
+{"case": "arithmetic.sub-94", "fictional_account": true, "input": {"a": "-64780.327535", "b": "4567.675498", "op": "sub"}, "output": "-69348.003033", "source": "investment_assistant.execution.basis (decimal)"}

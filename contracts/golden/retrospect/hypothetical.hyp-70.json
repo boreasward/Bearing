@@ -1,0 +1,69 @@
+{
+ "case": "hypothetical.hyp-70",
+ "fictional_account": true,
+ "input": {
+  "bars": [
+   {"close": "98.649144", "high": "101.514913", "low": "94.946301", "open": "99.919218", "price_date": "2026-10-14"},
+   {"close": "99.236040", "high": "100.954817", "low": "95.748240", "open": "96.612381", "price_date": "2026-10-07"},
+   {"close": "94.176395", "high": "95.526947", "low": "93.078144", "open": "94.381109", "price_date": "2026-10-13"},
+   {"close": "101.140366", "high": "101.558535", "low": "97.198365", "open": "99.067686", "price_date": "2026-10-15"},
+   {"close": "100.656730", "high": "103.561370", "low": "100.656730", "open": "101.047628", "price_date": "2026-10-22"},
+   {"close": "101.488673", "high": "104.043820", "low": "101.488673", "open": "102.041006", "price_date": "2026-10-06"},
+   {"close": "94.685236", "high": "97.612442", "low": "93.402507", "open": "93.884762", "price_date": "2026-10-16"},
+   {"close": "98.363921", "high": "99.193822", "low": "96.528481", "open": "98.172352", "price_date": "2026-10-12"},
+   {"close": "103.176487", "high": "104.092385", "low": "98.083270", "open": "101.593073", "price_date": "2026-10-19"},
+   {"close": "98.519115", "high": "100.914228", "low": "95.676054", "open": "98.796989", "price_date": "2026-10-08"},
+   {"close": "106.899073", "high": "110.041306", "low": "106.138770", "open": "106.158810", "price_date": "2026-10-20"},
+   {"close": "98.770717", "high": "103.619986", "low": "98.770717", "open": "100.477933", "price_date": "2026-10-09"},
+   {"close": "103.082033", "high": "105.887327", "low": "99.617482", "open": "105.202502", "price_date": "2026-10-21"}
+  ],
+  "context": {
+   "2026-10-06": {"atr": "2.500000", "swing_low": "103.125754", "swing_low_after_third": "103.170375"},
+   "2026-10-08": {"atr": "2.500000", "swing_low": "106.431751", "swing_low_after_third": "108.832834"},
+   "2026-10-13": {"atr": "2.500000", "swing_low": "101.187150", "swing_low_after_third": "112.099746"},
+   "2026-10-15": {"atr": "2.500000", "swing_low": "104.035662", "swing_low_after_third": "100.913475"},
+   "2026-10-16": {"atr": "2.500000", "swing_low": "97.966861", "swing_low_after_third": "111.992118"},
+   "2026-10-19": {"atr": "2.500000", "swing_low": "95.780902", "swing_low_after_third": "104.988632", "trend_break": "收盘跌破 50 日线"},
+   "2026-10-21": {"atr": "2.500000", "swing_low": "100.330878", "swing_low_after_third": "102.774086"}
+  },
+  "max_sessions": 8,
+  "plan": {
+   "end_reason": null,
+   "ended_session": "2026-10-12",
+   "entry_high": "101.000000",
+   "entry_low": "99.000000",
+   "id": 70,
+   "initial_stop": "95.000000",
+   "kind": "planned",
+   "outcome": {"entry_in_zone": null, "exit_reason": "manual", "r_multiple": "1.50", "r_text": null, "realized_pct": "0.01", "realized_pnl": "12.500000", "stop_delay_sessions": null},
+   "research_id": null,
+   "session": "2026-10-07",
+   "shares": 100,
+   "signal_kinds": null,
+   "status": "closed",
+   "stop": "94.000000",
+   "target1": "106.000000",
+   "target2": "112.000000",
+   "target3": null,
+   "ticker": "MSFT",
+   "valid_from": "2026-10-08",
+   "valid_until": "2026-10-14"
+  },
+  "zone_fill": true
+ },
+ "output": {
+  "exit_price": "94.381109",
+  "exit_reason": "initial_stop",
+  "exit_session": "2026-10-13",
+  "fill_price": "99.000000",
+  "fill_session": "2026-10-08",
+  "r_multiple": "-1.15",
+  "reason": null,
+  "sells": [{"price": "94.381109", "reason": "initial_stop", "session": "2026-10-13", "shares": 100}],
+  "sessions_held": 3,
+  "stage": 0,
+  "status": "exited",
+  "void_session": null
+ },
+ "source": "investment_assistant.execution.retrospect.hypothetical"
+}

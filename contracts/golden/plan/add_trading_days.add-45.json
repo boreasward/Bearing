@@ -1,0 +1,1 @@
+{"case": "add_trading_days.add-45", "fictional_account": true, "input": {"day": "2022-11-27", "n": 15}, "output": "2022-12-16", "source": "investment_assistant.data.calendar.add_trading_days"}

@@ -1,0 +1,1 @@
+{"case": "texts.t-11", "fictional_account": true, "input": {"value": "0.1"}, "output": {"money": "0.10", "price": "0.10", "price_text": "0.10", "quantity": "0.1"}, "source": "investment_assistant.core.texts"}

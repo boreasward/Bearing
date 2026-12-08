@@ -1,0 +1,79 @@
+{
+ "case": "plan_record.rec-11",
+ "fictional_account": true,
+ "input": {
+  "bars": [
+   {"close": "145.163257", "high": "149.333368", "low": "143.637408", "open": "144.295603", "price_date": "2026-10-27"},
+   {"close": "131.220805", "high": "136.123245", "low": "129.108167", "open": "133.775054", "price_date": "2026-10-16"},
+   {"close": "133.752947", "high": "137.141302", "low": "132.364671", "open": "133.995608", "price_date": "2026-10-19"},
+   {"close": "141.019935", "high": "145.808678", "low": "140.282566", "open": "141.808287", "price_date": "2026-10-26"},
+   {"close": "142.084125", "high": "141.841187", "low": "140.049036", "open": "140.520203", "price_date": "2026-10-22"},
+   {"close": "139.392361", "high": "143.335167", "low": "138.333913", "open": "142.337687", "price_date": "2026-10-23"},
+   {"close": "110.007359", "high": "111.206953", "low": "106.856487", "open": "108.578724", "price_date": "2026-10-09"},
+   {"close": "114.408294", "high": "117.002333", "low": "111.895565", "open": "113.856368", "price_date": "2026-10-13"},
+   {"close": "136.154149", "high": "137.415136", "low": "132.375707", "open": "136.718488", "price_date": "2026-10-20"},
+   {"close": "120.136282", "high": "123.648772", "low": "116.943626", "open": "123.008237", "price_date": "2026-10-14"},
+   {"close": "115.378722", "high": "115.872587", "low": "111.705722", "open": "117.895750", "price_date": "2026-10-12"},
+   {"close": "126.554343", "high": "128.811837", "low": "126.554343", "open": "128.095118", "price_date": "2026-10-15"},
+   {"close": "135.593939", "high": "135.949220", "low": "135.048994", "open": "138.036824", "price_date": "2026-10-21"}
+  ],
+  "candidate": null,
+  "context": {
+   "2026-10-09": {"trend_break": "收盘跌破 50 日线"},
+   "2026-10-12": {"atr": "2.500000", "swing_low": "100.199813", "swing_low_after_third": "103.843516"},
+   "2026-10-13": {"atr": "2.500000", "swing_low": "105.556807", "swing_low_after_third": "107.488671"},
+   "2026-10-14": {"atr": "2.500000", "swing_low": "98.495407", "swing_low_after_third": "105.563299"},
+   "2026-10-20": {"atr": "2.500000", "swing_low": "105.001456", "swing_low_after_third": "104.256534"},
+   "2026-10-26": {"atr": "2.500000", "swing_low": "103.403173", "swing_low_after_third": "109.319336"},
+   "2026-10-27": {"atr": "2.500000", "swing_low": "107.870928", "swing_low_after_third": "103.677526"}
+  },
+  "events": [{"event": "stop_hit", "reason": "最低触及", "session": "2026-10-05"}, {"event": "stop_order_confirmed", "reason": "", "session": "2026-10-07"}],
+  "industry": "半导体",
+  "plan": {
+   "end_reason": null,
+   "ended_session": "2026-10-26",
+   "entry_high": "104.000000",
+   "entry_low": "99.000000",
+   "id": 11,
+   "initial_stop": "95.000000",
+   "kind": "adopted",
+   "outcome": {},
+   "research_id": null,
+   "session": "2026-10-08",
+   "shares": 2,
+   "signal_kinds": null,
+   "status": "expired",
+   "stop": "94.000000",
+   "target1": "109.000000",
+   "target2": null,
+   "target3": null,
+   "ticker": "MSFT",
+   "valid_from": "2026-10-09",
+   "valid_until": "2026-10-15"
+  },
+  "trades": [
+   {"executed_at": "2026-10-16T15:00:00+00:00", "fee": "0", "id": "1", "price": "107.177287", "quantity": "0.500000", "side": "buy", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-20T15:00:00+00:00", "fee": "0", "id": "2", "price": "107.953684", "quantity": "10.000000", "side": "sell", "ticker": "AAPL", "voided_at": "2026-11-10T15:00:00+00:00"}
+  ]
+ },
+ "output": {
+  "actual": {"first_buy": {"price": "107.177287", "quantity": "0.5", "session": "2026-10-16"}, "last_sell": null, "quantity": "0.500000"},
+  "end_reason": null,
+  "ended_session": "2026-10-26",
+  "followed": true,
+  "groups": {"industry": null, "signal_kinds": []},
+  "hypothetical": null,
+  "kind": "adopted",
+  "origin_kind": "adopted",
+  "outcome": {},
+  "plan_id": 11,
+  "planned": {"entry_high": "104.000000", "entry_low": "99.000000", "initial_stop": "95.000000", "shares": 2, "target1": "109.000000", "target2": null, "target3": null, "valid_from": "2026-10-09", "valid_until": "2026-10-15"},
+  "r_multiple": null,
+  "r_text": null,
+  "session": "2026-10-08",
+  "status": "expired",
+  "tags": [],
+  "ticker": "MSFT"
+ },
+ "source": "investment_assistant.execution.retrospect.plan_record"
+}

@@ -1,0 +1,45 @@
+{
+ "case": "hypothetical.hyp-66",
+ "fictional_account": true,
+ "input": {
+  "bars": [],
+  "context": {},
+  "plan": {
+   "end_reason": null,
+   "ended_session": "2026-10-14",
+   "entry_high": "101.000000",
+   "entry_low": "96.000000",
+   "id": 66,
+   "initial_stop": "95.000000",
+   "kind": "planned",
+   "outcome": {},
+   "research_id": null,
+   "session": "2026-10-02",
+   "shares": null,
+   "signal_kinds": ["range_breakout", "weakening", "new_kind"],
+   "status": "invalidated",
+   "stop": "94.000000",
+   "target1": "109.000000",
+   "target2": "112.000000",
+   "target3": null,
+   "ticker": "AAPL",
+   "valid_from": "2026-10-05",
+   "valid_until": "2026-10-09"
+  }
+ },
+ "output": {
+  "exit_price": null,
+  "exit_reason": null,
+  "exit_session": null,
+  "fill_price": null,
+  "fill_session": null,
+  "r_multiple": null,
+  "reason": "never_in_zone",
+  "sells": [],
+  "sessions_held": null,
+  "stage": 0,
+  "status": "not_filled",
+  "void_session": null
+ },
+ "source": "investment_assistant.execution.retrospect.hypothetical"
+}

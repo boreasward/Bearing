@@ -1,0 +1,69 @@
+{
+ "case": "plan_record.rec-96",
+ "fictional_account": true,
+ "input": {
+  "bars": [
+   {"close": "96.713380", "high": "98.065192", "low": "94.605536", "open": "98.506383", "price_date": "2026-10-09"},
+   {"close": "94.828873", "high": "96.853502", "low": "90.112242", "open": "92.906839", "price_date": "2026-10-12"},
+   {"close": "94.332244", "high": "96.761683", "low": "93.329206", "open": "94.139299", "price_date": "2026-10-07"},
+   {"close": "97.315553", "high": "99.163995", "low": "94.183076", "open": "97.157583", "price_date": "2026-10-08"}
+  ],
+  "candidate": null,
+  "context": {"2026-10-08": {"trend_break": "收盘跌破 50 日线"}, "2026-10-09": {"trend_break": "收盘跌破 50 日线"}},
+  "events": [{"event": "deviation", "reason": "买入后仓位占比 31% 高于上限 25%", "session": "2026-10-12"}, {"event": "created", "reason": "", "session": "2026-10-14"}],
+  "industry": null,
+  "plan": {
+   "end_reason": "5 个交易日未买入",
+   "ended_session": "2026-10-20",
+   "entry_high": "104.000000",
+   "entry_low": "96.000000",
+   "id": 96,
+   "initial_stop": "95.000000",
+   "kind": "planned",
+   "outcome": {"entry_in_zone": true, "exit_reason": "initial_stop", "r_multiple": "-0.00", "r_text": null, "realized_pct": "0.01", "realized_pnl": "12.500000", "stop_delay_sessions": 0},
+   "research_id": 3,
+   "session": "2026-10-08",
+   "shares": 0,
+   "signal_kinds": [],
+   "status": "closed",
+   "stop": "94.000000",
+   "target1": "106.000000",
+   "target2": "112.000000",
+   "target3": "116.000000",
+   "ticker": "MSFT",
+   "valid_from": "2026-10-09",
+   "valid_until": "2026-10-13"
+  },
+  "trades": []
+ },
+ "output": {
+  "actual": {"first_buy": null, "last_sell": null, "quantity": "0"},
+  "end_reason": "5 个交易日未买入",
+  "ended_session": "2026-10-20",
+  "followed": false,
+  "groups": {"industry": "用户研究", "signal_kinds": ["用户研究"]},
+  "hypothetical": null,
+  "kind": "planned",
+  "origin_kind": "research",
+  "outcome": {"entry_in_zone": true, "exit_reason": "initial_stop", "r_multiple": "-0.00", "r_text": null, "realized_pct": "0.01", "realized_pnl": "12.500000", "stop_delay_sessions": 0},
+  "plan_id": 96,
+  "planned": {
+   "entry_high": "104.000000",
+   "entry_low": "96.000000",
+   "initial_stop": "95.000000",
+   "shares": 0,
+   "target1": "106.000000",
+   "target2": "112.000000",
+   "target3": "116.000000",
+   "valid_from": "2026-10-09",
+   "valid_until": "2026-10-13"
+  },
+  "r_multiple": "-0.00",
+  "r_text": null,
+  "session": "2026-10-08",
+  "status": "closed",
+  "tags": [{"code": "over_cap", "sessions": null, "text": "买入后超出仓位上限"}],
+  "ticker": "MSFT"
+ },
+ "source": "investment_assistant.execution.retrospect.plan_record"
+}

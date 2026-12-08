@@ -1,0 +1,43 @@
+{
+ "case": "deviation_tags.tags-37",
+ "fictional_account": true,
+ "input": {
+  "bars": [
+   {"close": "108.479861", "high": "112.149799", "low": "108.479861", "open": "105.951615", "price_date": "2026-10-19"},
+   {"close": "115.229074", "high": "117.876220", "low": "112.607822", "open": "110.419151", "price_date": "2026-10-15"},
+   {"close": "114.720299", "high": "116.919425", "low": "112.769243", "open": "114.992734", "price_date": "2026-10-14"},
+   {"close": "113.255285", "high": "114.073778", "low": "109.260363", "open": "110.298226", "price_date": "2026-10-16"},
+   {"close": "100.109096", "high": "104.372635", "low": "100.109096", "open": "99.265305", "price_date": "2026-10-07"},
+   {"close": "104.738767", "high": "110.002592", "low": "104.011398", "open": "106.673728", "price_date": "2026-10-08"},
+   {"close": "109.166980", "high": "109.672112", "low": "109.166980", "open": "109.532947", "price_date": "2026-10-12"},
+   {"close": "109.124852", "high": "113.114670", "low": "107.052413", "open": "111.115411", "price_date": "2026-10-09"},
+   {"close": "110.297182", "high": "115.670119", "low": "110.297182", "open": "113.033659", "price_date": "2026-10-13"}
+  ],
+  "events": [{"event": "deviation", "reason": "买入后仓位占比 31% 高于上限 25%", "session": "2026-10-08"}],
+  "plan": {
+   "end_reason": "5 个交易日未买入",
+   "ended_session": "2026-10-09",
+   "entry_high": "101.000000",
+   "entry_low": "99.000000",
+   "id": 37,
+   "initial_stop": "95.000000",
+   "kind": "planned",
+   "outcome": {"entry_in_zone": true, "exit_reason": "manual", "r_multiple": "-1.00", "r_text": null, "realized_pct": "0.01", "realized_pnl": "12.500000", "stop_delay_sessions": 2},
+   "research_id": null,
+   "session": "2026-10-06",
+   "shares": 1,
+   "signal_kinds": null,
+   "status": "closed",
+   "stop": "94.000000",
+   "target1": "106.000000",
+   "target2": null,
+   "target3": "116.000000",
+   "ticker": "AAPL",
+   "valid_from": "2026-10-07",
+   "valid_until": "2026-10-13"
+  },
+  "trades": [{"executed_at": "2026-10-23T03:00:00+00:00", "fee": "0", "id": "1", "price": "97.242816", "quantity": "0.500000", "side": "buy", "ticker": "AAPL", "voided_at": "2026-11-10T15:00:00+00:00"}]
+ },
+ "output": [{"code": "over_cap", "sessions": null, "text": "买入后超出仓位上限"}, {"code": "late_sell_after_stop", "sessions": 2, "text": "止损触及后晚卖 2 个交易日"}, {"code": "early_sell", "sessions": null, "text": "早卖"}],
+ "source": "investment_assistant.execution.retrospect.deviation_tags"
+}

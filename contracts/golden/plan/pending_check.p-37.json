@@ -1,0 +1,33 @@
+{
+ "case": "pending_check.p-37",
+ "fictional_account": true,
+ "input": {
+  "bar": {"close": "118.426534", "high": "120.024095", "low": "116.554482", "open": "118.432155"},
+  "earnings": {"earnings_date": "2026-10-19", "status": "known"},
+  "plan": {
+   "atr": "3.333333",
+   "confirmed_stop_order": "92.000000",
+   "entry_high": "104.250000",
+   "entry_low": "96.000000",
+   "initial_stop": "95.123456",
+   "kind": "planned",
+   "sell_instruction": "thesis_broken",
+   "sell_quantity": "3.000000",
+   "shares": 10,
+   "stage": 0,
+   "start_session": "2026-10-05",
+   "stop": null,
+   "stop_hit_session": null,
+   "stop_quantity_stale": true,
+   "target1": "108.000000",
+   "target2": "115.000000",
+   "target3": null,
+   "tranche_shares": 3,
+   "valid_from": "2026-10-05",
+   "valid_until": "2026-10-09"
+  },
+  "session": "2026-10-12"
+ },
+ "output": {"event": "expired", "reason": "5 个交易日未买入"},
+ "source": "investment_assistant.execution.plan_line.pending_check"
+}

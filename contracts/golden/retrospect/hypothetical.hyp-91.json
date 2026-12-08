@@ -1,0 +1,73 @@
+{
+ "case": "hypothetical.hyp-91",
+ "fictional_account": true,
+ "input": {
+  "bars": [
+   {"close": "110.347389", "high": "109.198218", "low": "106.008437", "open": "110.934981", "price_date": "2026-10-09"},
+   {"close": "107.859651", "high": "114.873115", "low": "106.172799", "open": "111.953856", "price_date": "2026-10-23"},
+   {"close": "100.289541", "high": "105.186383", "low": "97.369996", "open": "100.753795", "price_date": "2026-10-06"},
+   {"close": "118.225613", "high": "120.829617", "low": "114.578133", "open": "114.360924", "price_date": "2026-10-13"},
+   {"close": "113.608341", "high": "115.945704", "low": "113.608341", "open": "112.788149", "price_date": "2026-10-26"},
+   {"close": "98.385044", "high": "104.483176", "low": "96.578162", "open": "100.840879", "price_date": "2026-10-05"},
+   {"close": "103.461783", "high": "111.057220", "low": "101.710087", "open": "105.038717", "price_date": "2026-10-08"},
+   {"close": "118.587754", "high": "124.326656", "low": "118.587754", "open": "120.248006", "price_date": "2026-10-20"},
+   {"close": "118.137366", "high": "122.310867", "low": "117.112053", "open": "115.536844", "price_date": "2026-10-14"},
+   {"close": "99.096393", "high": "100.352405", "low": "96.599189", "open": "97.824804", "price_date": "2026-10-07"},
+   {"close": "119.536118", "high": "123.649807", "low": "116.946917", "open": "118.360541", "price_date": "2026-10-19"},
+   {"close": "116.390698", "high": "116.410244", "low": "112.686447", "open": "116.831725", "price_date": "2026-10-21"},
+   {"close": "119.357874", "high": "124.768981", "low": "119.357874", "open": "119.782919", "price_date": "2026-10-16"},
+   {"close": "112.661232", "high": "116.743713", "low": "110.686932", "open": "111.032593", "price_date": "2026-10-12"},
+   {"close": "123.576350", "high": "127.708008", "low": "120.889932", "open": "123.337644", "price_date": "2026-10-15"},
+   {"close": "111.510599", "high": "116.333136", "low": "111.318541", "open": "109.203323", "price_date": "2026-10-22"}
+  ],
+  "context": {
+   "2026-10-06": {"atr": "2.500000", "swing_low": "103.291097", "swing_low_after_third": "103.119478"},
+   "2026-10-07": {"atr": "2.500000", "swing_low": "95.680023", "swing_low_after_third": "111.160405"},
+   "2026-10-08": {"atr": "2.500000", "swing_low": "104.560775", "swing_low_after_third": "109.362531"},
+   "2026-10-12": {"atr": "2.500000", "swing_low": "104.686130", "swing_low_after_third": "107.398525"},
+   "2026-10-13": {"atr": "2.500000", "swing_low": "106.585436", "swing_low_after_third": "102.231838"},
+   "2026-10-14": {"atr": "2.500000", "swing_low": "95.733533", "swing_low_after_third": "112.257890"},
+   "2026-10-15": {"atr": "2.500000", "swing_low": "96.935976", "swing_low_after_third": "113.573289"},
+   "2026-10-21": {"atr": "2.500000", "swing_low": "100.872253", "swing_low_after_third": "108.610430"},
+   "2026-10-22": {"atr": "2.500000", "swing_low": "102.394715", "swing_low_after_third": "103.823480"}
+  },
+  "plan": {
+   "end_reason": "5 个交易日未买入",
+   "ended_session": "2026-10-21",
+   "entry_high": "104.000000",
+   "entry_low": "99.000000",
+   "id": 91,
+   "initial_stop": "92.000000",
+   "kind": "planned",
+   "outcome": {"entry_in_zone": null, "exit_reason": "manual", "r_multiple": "-1.00", "r_text": null, "realized_pct": "0.01", "realized_pnl": "12.500000", "stop_delay_sessions": 2},
+   "research_id": 3,
+   "session": "2026-10-06",
+   "shares": 10,
+   "signal_kinds": [],
+   "status": "closed",
+   "stop": "94.000000",
+   "target1": "106.000000",
+   "target2": null,
+   "target3": "116.000000",
+   "ticker": "AAPL",
+   "valid_from": "2026-10-07",
+   "valid_until": "2026-10-09"
+  },
+  "zone_fill": true
+ },
+ "output": {
+  "exit_price": "112.95",
+  "exit_reason": "trailing_stop",
+  "exit_session": "2026-10-21",
+  "fill_price": "99.000000",
+  "fill_session": "2026-10-07",
+  "r_multiple": "1.91",
+  "reason": null,
+  "sells": [{"price": "110.934981", "reason": "target1", "session": "2026-10-09", "shares": 3}, {"price": "112.95", "reason": "trailing_stop", "session": "2026-10-21", "shares": 7}],
+  "sessions_held": 10,
+  "stage": 3,
+  "status": "exited",
+  "void_session": null
+ },
+ "source": "investment_assistant.execution.retrospect.hypothetical"
+}

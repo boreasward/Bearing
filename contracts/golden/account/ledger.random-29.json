@@ -1,0 +1,40 @@
+{
+ "case": "ledger.random-29",
+ "fictional_account": true,
+ "input": {
+  "cash_flows": [
+   {"amount": "334656.138860", "effective_at": "2026-10-04T15:00:00+00:00", "id": 1, "kind": "opening", "note": "", "voided_at": null},
+   {"amount": "6837.803572", "effective_at": "2026-10-12T15:00:00+00:00", "id": 2, "kind": "deposit", "note": "", "voided_at": null}
+  ],
+  "closes": {"MSFT": "230.384868"},
+  "splits": {},
+  "trades": [
+   {"executed_at": "2026-10-18T12:42:00+00:00", "fee": "0", "id": "5", "price": "142.82", "quantity": "266.848285", "side": "buy", "ticker": "MSFT", "voided_at": null},
+   {"executed_at": "2026-10-07T01:44:00+00:00", "fee": "0.000000", "id": "2", "price": "440.82", "quantity": "27", "side": "buy", "ticker": "MSFT", "voided_at": null},
+   {"executed_at": "2026-10-12T04:48:00+00:00", "fee": "2.672569", "id": "3", "price": "588.17", "quantity": "289", "side": "sell", "ticker": "MSFT", "voided_at": null},
+   {"executed_at": "2026-10-02T19:53:00+00:00", "fee": "0", "id": "1", "price": "402.791594", "quantity": "262", "side": "buy", "ticker": "MSFT", "voided_at": null},
+   {"executed_at": "2026-10-15T11:26:00+00:00", "fee": "0.000000", "id": "4", "price": "31.56", "quantity": "11", "side": "buy", "ticker": "MSFT", "voided_at": "2026-11-10T15:00:00+00:00"}
+  ]
+ },
+ "output": {
+  "cash": "461458.98779930",
+  "cash_negative": false,
+  "equity": "522936.794715051380",
+  "market_value": "61477.806915751380",
+  "notes": [],
+  "opening": {"amount": "334656.138860", "effective_at": "2026-10-04T15:00:00+00:00", "id": 1, "kind": "opening", "note": "", "voided_at": null},
+  "positions": [
+   {
+    "avg_cost": "142.82",
+    "last_close": "230.384868",
+    "market_value": "61477.806915751380",
+    "quantity": "266.848285",
+    "ticker": "MSFT",
+    "unrealized_pct": "0.613113485506231620221257527",
+    "unrealized_pnl": "23366.534852051380"
+   }
+  ],
+  "realized_pnl": "52544.91980300000000000000003"
+ },
+ "source": "investment_assistant.execution.account.ledger"
+}

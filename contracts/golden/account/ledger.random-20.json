@@ -1,0 +1,52 @@
+{
+ "case": "ledger.random-20",
+ "fictional_account": true,
+ "input": {
+  "cash_flows": [
+   {"amount": "90689.144248", "effective_at": "2026-10-06T15:00:00+00:00", "id": 1, "kind": "opening", "note": "", "voided_at": null},
+   {"amount": "5722.032142", "effective_at": "2026-10-07T15:00:00+00:00", "id": 2, "kind": "deposit", "note": "", "voided_at": null},
+   {"amount": "7714.396928", "effective_at": "2026-10-27T15:00:00+00:00", "id": 3, "kind": "adjustment", "note": "", "voided_at": "2026-11-10T15:00:00+00:00"},
+   {"amount": "3377.190522", "effective_at": "2026-10-06T15:00:00+00:00", "id": 4, "kind": "adjustment", "note": "", "voided_at": null}
+  ],
+  "closes": {"AMD": "508.317566"},
+  "splits": {"AAPL": [{"day": "2026-10-20", "factor": "2.000000"}], "AMD": [{"day": "2026-10-07", "factor": "3.000000"}]},
+  "trades": [
+   {"executed_at": "2026-10-03T18:40:00+00:00", "fee": "0", "id": "3", "price": "183.090572", "quantity": "261", "side": "buy", "ticker": "AMD", "voided_at": null},
+   {"executed_at": "2026-10-02T15:23:00+00:00", "fee": "0", "id": "1", "price": "267.667376", "quantity": "201", "side": "buy", "ticker": "MSFT", "voided_at": null},
+   {"executed_at": "2026-10-18T10:24:00+00:00", "fee": "0.000000", "id": "11", "price": "136.31", "quantity": "43", "side": "buy", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-04T00:03:00+00:00", "fee": "0", "id": "2", "price": "527.082563", "quantity": "63", "side": "buy", "ticker": "MSFT", "voided_at": null},
+   {"executed_at": "2026-10-10T03:19:00+00:00", "fee": "5.409610", "id": "9", "price": "134.540557", "quantity": "143", "side": "buy", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-21T12:03:00+00:00", "fee": "0", "id": "12", "price": "380.487545", "quantity": "219.206380", "side": "buy", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-11T22:21:00+00:00", "fee": "7.744390", "id": "5", "price": "292.80", "quantity": "219.448635", "side": "buy", "ticker": "AMD", "voided_at": null},
+   {"executed_at": "2026-10-07T19:12:00+00:00", "fee": "0.000000", "id": "4", "price": "377.00", "quantity": "9", "side": "buy", "ticker": "AMD", "voided_at": null},
+   {"executed_at": "2026-10-02T22:45:00+00:00", "fee": "17.631964", "id": "7", "price": "94.394878", "quantity": "185", "side": "buy", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-12T07:14:00+00:00", "fee": "0", "id": "6", "price": "254.855193", "quantity": "24", "side": "buy", "ticker": "AMD", "voided_at": null},
+   {"executed_at": "2026-10-04T23:03:00+00:00", "fee": "0", "id": "8", "price": "278.845256", "quantity": "61.666667", "side": "sell", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-13T08:00:00+00:00", "fee": "0.000000", "id": "10", "price": "319.047146", "quantity": "88.777778", "side": "sell", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-24T13:04:00+00:00", "fee": "0", "id": "13", "price": "253.30", "quantity": "132", "side": "buy", "ticker": "AAPL", "voided_at": null}
+  ]
+ },
+ "output": {
+  "cash": "-87606.102374415512",
+  "cash_negative": true,
+  "equity": "438730.627486806898",
+  "market_value": "526336.729861222410",
+  "notes": ["现金为负，可能漏记入金"],
+  "opening": {"amount": "90689.144248", "effective_at": "2026-10-06T15:00:00+00:00", "id": 1, "kind": "opening", "note": "", "voided_at": null},
+  "positions": [
+   {"avg_cost": "183.2751381669382831110537007", "last_close": null, "market_value": null, "quantity": "792.317490000000", "ticker": "AAPL", "unrealized_pct": null, "unrealized_pnl": null},
+   {
+    "avg_cost": "117.3969084830557529297433474",
+    "last_close": "508.317566",
+    "market_value": "526336.729861222410",
+    "quantity": "1035.448635",
+    "ticker": "AMD",
+    "unrealized_pct": "3.329905894186021050648437636",
+    "unrealized_pnl": "404778.2612192224100000000000"
+   },
+   {"avg_cost": "329.5732728977272727272727273", "last_close": null, "market_value": null, "quantity": "264", "ticker": "MSFT", "unrealized_pct": null, "unrealized_pnl": null}
+  ],
+  "realized_pnl": "31304.23066769798145945945946"
+ },
+ "source": "investment_assistant.execution.account.ledger"
+}

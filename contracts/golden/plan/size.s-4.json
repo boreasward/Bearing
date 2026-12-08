@@ -1,0 +1,33 @@
+{
+ "case": "size.s-4",
+ "fictional_account": true,
+ "input": {
+  "cash": "27814.270230",
+  "entry_high": "214.35",
+  "params": {"risk_pct": 0.02, "single_cap": 0.25, "total_cap": 0.5},
+  "ref_price": "210.96",
+  "snapshot": {"as_of": "2026-11-02", "equity": "5000.000000", "id": null},
+  "stop": "181.82",
+  "ticker_value": "0",
+  "total_value": "20666.633465"
+ },
+ "output": {
+  "invalid": [],
+  "sizing": {
+   "applied_cap": "risk",
+   "equity": "5000.000000",
+   "per_share_risk": "29.14",
+   "risk_amount": "100.00000000",
+   "risk_pct": 0.02,
+   "shares": 3,
+   "short": true,
+   "short_amount": "18809.6834650",
+   "single_cap": 0.25,
+   "snapshot_as_of": "2026-11-02",
+   "snapshot_id": null,
+   "status": "sized",
+   "total_cap": 0.5
+  }
+ },
+ "source": "investment_assistant.execution.plan_levels.size"
+}

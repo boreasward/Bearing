@@ -8,7 +8,7 @@ import (
 	"github.com/shopspring/decimal"
 
 	"github.com/boreasward/Bearing/backend/internal/domain/basis"
-	"github.com/boreasward/Bearing/backend/internal/platform/contracttest"
+	"github.com/boreasward/Bearing/backend/internal/platform/golden"
 )
 
 type splitArg struct {
@@ -34,18 +34,18 @@ func splits(t testing.TB, args []splitArg) []basis.Split {
 }
 
 func TestGoldenFactorAfter(t *testing.T) {
-	for _, c := range contracttest.Cases(t, "basis", "factor_after") {
+	for _, c := range golden.Cases(t, "basis", "factor_after.") {
 		var args struct {
 			Splits []splitArg
 			Day    string
 		}
 		c.Decode(t, &args)
-		c.Check(t, basis.D(basis.FactorAfter(splits(t, args.Splits), day(t, args.Day))))
+		c.CheckExact(t, basis.D(basis.FactorAfter(splits(t, args.Splits), day(t, args.Day))))
 	}
 }
 
 func TestGoldenPriceAsOf(t *testing.T) {
-	for _, c := range contracttest.Cases(t, "basis", "price_as_of") {
+	for _, c := range golden.Cases(t, "basis", "price_as_of.") {
 		var args struct {
 			Splits  []splitArg
 			Day     string
@@ -55,9 +55,9 @@ func TestGoldenPriceAsOf(t *testing.T) {
 		c.Decode(t, &args)
 		s, d := splits(t, args.Splits), day(t, args.Day)
 		if args.Decimal != nil {
-			c.Check(t, basis.D(basis.PriceAsOf(basis.MustParse(*args.Decimal), s, d)))
+			c.CheckExact(t, basis.D(basis.PriceAsOf(basis.MustParse(*args.Decimal), s, d)))
 		} else {
-			c.Check(t, basis.PriceAsOfFloat(*args.Float, s, d))
+			c.CheckExact(t, basis.PriceAsOfFloat(*args.Float, s, d))
 		}
 	}
 }
@@ -97,7 +97,7 @@ func TestGoldenBarsAsOf(t *testing.T) {
 		v := basis.PyString(*p)
 		return &v
 	}
-	for _, c := range contracttest.Cases(t, "basis", "bars_as_of") {
+	for _, c := range golden.Cases(t, "basis", "bars_as_of.") {
 		var args struct {
 			Splits      []splitArg
 			Day         string
@@ -116,7 +116,7 @@ func TestGoldenBarsAsOf(t *testing.T) {
 			for _, b := range basis.BarsAsOf(bars, s, d) {
 				got = append(got, floatBar{b.PriceDate.Format("2006-01-02"), b.Open, b.High, b.Low, b.Close, b.AdjClose, b.Volume, b.SplitFactor})
 			}
-			c.Check(t, got)
+			c.CheckExact(t, got)
 			continue
 		}
 		bars := make([]basis.DecimalBar, len(args.DecimalBars))
@@ -128,7 +128,7 @@ func TestGoldenBarsAsOf(t *testing.T) {
 		for _, b := range basis.BarsAsOfDecimal(bars, s, d) {
 			got = append(got, decimalBar{b.PriceDate.Format("2006-01-02"), text(b.Open), text(b.High), text(b.Low), text(b.Close), b.Volume})
 		}
-		c.Check(t, got)
+		c.CheckExact(t, got)
 	}
 }
 
@@ -141,12 +141,12 @@ func TestBarsAsOfIsIdentityWithoutALaterSplit(t *testing.T) {
 }
 
 func TestGoldenArithmetic(t *testing.T) {
-	for _, c := range contracttest.Cases(t, "basis", "arithmetic") {
+	for _, c := range golden.Cases(t, "basis", "arithmetic.") {
 		var args struct{ Op, A, B string }
 		c.Decode(t, &args)
 		a := basis.MustParse(args.A)
 		if args.Op == "str" {
-			c.Check(t, basis.PyString(a))
+			c.CheckExact(t, basis.PyString(a))
 			continue
 		}
 		b := basis.MustParse(args.B)
@@ -167,7 +167,7 @@ func TestGoldenArithmetic(t *testing.T) {
 		default:
 			t.Fatalf("unknown op %q", args.Op)
 		}
-		c.Check(t, basis.PyString(out))
+		c.CheckExact(t, basis.PyString(out))
 	}
 }
 
@@ -178,14 +178,14 @@ func TestQuoByZeroIsAnError(t *testing.T) {
 }
 
 func TestGoldenFromJSONNumber(t *testing.T) {
-	for _, c := range contracttest.Cases(t, "basis", "from_json_number") {
+	for _, c := range golden.Cases(t, "basis", "from_json_number.") {
 		var args struct{ Literal string }
 		c.Decode(t, &args)
 		got, err := basis.FromJSONNumber(args.Literal)
 		if err != nil {
 			t.Fatalf("%s: %v", c.Name, err)
 		}
-		c.Check(t, basis.PyString(got))
+		c.CheckExact(t, basis.PyString(got))
 	}
 	for _, bad := range []string{"", "abc", "1e400"} {
 		if _, err := basis.FromJSONNumber(bad); err == nil {
@@ -195,11 +195,11 @@ func TestGoldenFromJSONNumber(t *testing.T) {
 }
 
 func TestGoldenTexts(t *testing.T) {
-	for _, c := range contracttest.Cases(t, "basis", "texts") {
+	for _, c := range golden.Cases(t, "basis", "texts.") {
 		var args struct{ Value string }
 		c.Decode(t, &args)
 		v := basis.MustParse(args.Value)
-		c.Check(t, map[string]any{
+		c.CheckExact(t, map[string]any{
 			"money": basis.MoneyValue(v), "price": basis.PriceValue(v),
 			"price_text": basis.PriceText(v), "quantity": basis.QuantityValue(v),
 		})

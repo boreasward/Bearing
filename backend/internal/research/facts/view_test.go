@@ -80,7 +80,7 @@ func sameJSON(t *testing.T, label string, want, got json.RawMessage) {
 }
 
 func TestBriefViewMatchesPython(t *testing.T) {
-	for _, c := range golden.Prefixed(t, golden.LoadContract(t, "scenarios"), "view.") {
+	for _, c := range golden.ContractCases(t, "scenarios", "view.") {
 		t.Run(c.Name, func(t *testing.T) {
 			var in struct {
 				Calls []viewCall `json:"calls"`

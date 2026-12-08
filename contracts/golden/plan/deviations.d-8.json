@@ -1,0 +1,32 @@
+{
+ "case": "deviations.d-8",
+ "fictional_account": true,
+ "input": {
+  "plan": {
+   "atr": "2.000000",
+   "confirmed_stop_order": "92.000000",
+   "entry_high": "102.000000",
+   "entry_low": null,
+   "initial_stop": "92.000000",
+   "kind": "adopted",
+   "sell_instruction": "target",
+   "sell_quantity": null,
+   "shares": null,
+   "stage": 2,
+   "start_session": "2026-10-02",
+   "stop": "92.000000",
+   "stop_hit_session": null,
+   "stop_quantity_stale": true,
+   "target1": "108.000000",
+   "target2": "115.000000",
+   "target3": null,
+   "tranche_shares": null,
+   "valid_from": "2026-10-05",
+   "valid_until": "2026-10-09"
+  },
+  "price": "120.5",
+  "quantity": "50.000000"
+ },
+ "output": [],
+ "source": "investment_assistant.execution.plan_line.deviations"
+}

@@ -108,7 +108,7 @@ func utc(t *time.Time) any {
 }
 
 func TestSECFilingsMatchPython(t *testing.T) {
-	for _, c := range golden.Load(t, "adapters/sec_filings") {
+	for _, c := range golden.Cases(t, "adapters/sec_filings", "") {
 		t.Run(c.Name, func(t *testing.T) {
 			var in secInput
 			c.Decode(t, &in)
@@ -149,7 +149,7 @@ func TestSECFilingsMatchPython(t *testing.T) {
 }
 
 func TestFundamentalsMatchPython(t *testing.T) {
-	for _, c := range golden.Load(t, "adapters/fundamentals") {
+	for _, c := range golden.Cases(t, "adapters/fundamentals", "") {
 		t.Run(c.Name, func(t *testing.T) {
 			var in secInput
 			c.Decode(t, &in)
@@ -182,7 +182,7 @@ func TestFundamentalsMatchPython(t *testing.T) {
 }
 
 func TestSectorMatchesPython(t *testing.T) {
-	for _, c := range golden.Load(t, "adapters/sector") {
+	for _, c := range golden.Cases(t, "adapters/sector", "") {
 		t.Run(c.Name, func(t *testing.T) {
 			var in secInput
 			c.Decode(t, &in)
@@ -221,11 +221,10 @@ func TestSECAdaptersStore(t *testing.T) {
 	conn := disposable(t)
 	deps := collect.NewDeps(conn)
 	deps.Sleep = func(time.Duration) {}
-	cases := golden.Load(t, "adapters/sec_filings")
 	var filings, facts, industry secInput
-	golden.Named(t, cases, "sec_filings.recent_and_archive").Decode(t, &filings)
-	golden.Named(t, golden.Load(t, "adapters/fundamentals"), "fundamentals.facts_and_conflicts").Decode(t, &facts)
-	golden.Named(t, golden.Load(t, "adapters/sector"), "sector.semiconductors").Decode(t, &industry)
+	golden.One(t, "adapters/sec_filings", "sec_filings.recent_and_archive").Decode(t, &filings)
+	golden.One(t, "adapters/fundamentals", "fundamentals.facts_and_conflicts").Decode(t, &facts)
+	golden.One(t, "adapters/sector", "sector.semiconductors").Decode(t, &industry)
 	if err := conn.Exec("INSERT INTO filings (ticker, form, filing_date, accession_number, primary_document, " +
 		"file_path, downloaded_at, created_at) VALUES ('SNDK', '10-Q', '2026-11-05', '0000002000-26-000003', " +
 		"'doc3.htm', 'x', now(), now())").Error; err != nil {

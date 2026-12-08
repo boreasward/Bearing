@@ -1,0 +1,14 @@
+{
+ "case": "adopted_targets.random-11",
+ "fictional_account": true,
+ "input": {
+  "atr": "7.018555",
+  "close": "156.305299",
+  "cost": "193.978162",
+  "level_text": {"gap_top": "缺口上沿", "ma20": "20 日线", "swing_high": "波段高点"},
+  "levels": [{"kind": "ma20", "price": "147.393727"}, {"kind": "gap_top", "price": "199.9782"}, {"kind": "ma200", "price": "164.12"}, {"kind": "ma200", "price": "167.1944"}, {"kind": "gap_top", "price": "172.489561"}],
+  "stop": "136.46"
+ },
+ "output": {"target1": "309.02", "target2": "366.54", "target3": "424.06", "target_sources": ["风险的 2 倍", "风险的 3 倍", "风险的 4 倍"]},
+ "source": "investment_assistant.execution.targets.adopted_targets"
+}

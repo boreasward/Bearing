@@ -1,0 +1,7 @@
+{
+ "case": "ledger.nothing",
+ "fictional_account": true,
+ "input": {"cash_flows": [], "closes": {}, "splits": {}, "trades": []},
+ "output": {"cash": null, "cash_negative": false, "equity": null, "market_value": "0", "notes": [], "opening": null, "positions": [], "realized_pnl": "0"},
+ "source": "investment_assistant.execution.account.ledger"
+}

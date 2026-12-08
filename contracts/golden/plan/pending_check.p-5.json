@@ -1,0 +1,33 @@
+{
+ "case": "pending_check.p-5",
+ "fictional_account": true,
+ "input": {
+  "bar": null,
+  "earnings": {"earnings_date": "2026-10-08", "status": "known"},
+  "plan": {
+   "atr": "3.333333",
+   "confirmed_stop_order": "92.000000",
+   "entry_high": "104.250000",
+   "entry_low": "96.000000",
+   "initial_stop": "92.000000",
+   "kind": "planned",
+   "sell_instruction": null,
+   "sell_quantity": null,
+   "shares": null,
+   "stage": 0,
+   "start_session": "2026-10-06",
+   "stop": "95.000000",
+   "stop_hit_session": null,
+   "stop_quantity_stale": false,
+   "target1": "110.500000",
+   "target2": "115.000000",
+   "target3": "121.000000",
+   "tranche_shares": null,
+   "valid_from": "2026-10-05",
+   "valid_until": "2026-10-09"
+  },
+  "session": "2026-10-05"
+ },
+ "output": {"event": "invalidated", "reason": "财报进入有效期"},
+ "source": "investment_assistant.execution.plan_line.pending_check"
+}

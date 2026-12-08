@@ -1,0 +1,32 @@
+{
+ "case": "next_action.a-50",
+ "fictional_account": true,
+ "input": {
+  "plan": {
+   "atr": "3.333333",
+   "confirmed_stop_order": null,
+   "entry_high": "102.000000",
+   "entry_low": "98.500000",
+   "initial_stop": "92.000000",
+   "kind": "planned",
+   "sell_instruction": "target",
+   "sell_quantity": "40.000000",
+   "shares": 10,
+   "stage": 2,
+   "start_session": "2026-10-05",
+   "stop": "100.000000",
+   "stop_hit_session": null,
+   "stop_quantity_stale": false,
+   "target1": "110.500000",
+   "target2": null,
+   "target3": "121.000000",
+   "tranche_shares": null,
+   "valid_from": "2026-10-05",
+   "valid_until": "2026-10-09"
+  },
+  "position": {"quantity": "12.000000"},
+  "unchecked": false
+ },
+ "output": {"kind": "target_sell", "reason": "目标位", "sell_quantity": "40.000000", "stop": null, "text": "下次开盘卖出 40 股（第 2 目标位）"},
+ "source": "investment_assistant.execution.plan_line.next_action"
+}

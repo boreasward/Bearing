@@ -59,13 +59,36 @@ func TestDifferencesNameThePath(t *testing.T) {
 	}
 }
 
-func TestLoadReadsTheExportedCases(t *testing.T) {
-	cases := Load(t, "calendar")
-	if len(cases) < 3 {
+func TestCasesReadsTheExportedFiles(t *testing.T) {
+	cases := Cases(t, "calendar", "")
+	if len(cases) < 3 || len(Cases(t, "calendar", "calendar.closed_weekdays.")) != 2 {
 		t.Fatalf("%d cases", len(cases))
 	}
-	one := Named(t, cases, "calendar.add_trading_days")
-	if one.Source != "investment_assistant.data.calendar.add_trading_days" || len(one.Input) == 0 || len(one.Output) == 0 {
+	one := One(t, "calendar", "calendar.add_trading_days")
+	if one.Source != "investment_assistant.data.calendar.add_trading_days" || len(one.Input) == 0 || len(one.Output) == 0 ||
+		one.Error != "" || one.FictionalAccount {
 		t.Errorf("%+v", one.Source)
+	}
+	if made := Cases(t, "account", "build.")[0]; !made.FictionalAccount {
+		t.Errorf("%s does not declare its account", made.Name)
+	}
+}
+
+type fatalRecorder struct {
+	testing.TB
+	fatal bool
+}
+
+func (f *fatalRecorder) Fatalf(string, ...any) { f.fatal = true }
+func (f *fatalRecorder) Helper()               {}
+
+// A test whose golden files are gone must fail, not pass on nothing.
+func TestCasesFailsWithoutFiles(t *testing.T) {
+	for _, directory := range []string{t.TempDir(), "absent"} {
+		probe := &fatalRecorder{TB: t}
+		read(probe, directory, "")
+		if !probe.fatal {
+			t.Errorf("%s: read nothing and passed", directory)
+		}
 	}
 }

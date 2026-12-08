@@ -27,7 +27,7 @@ func attempts(in []attempt) []httpx.Attempt {
 }
 
 func TestTallyRowMatchesPython(t *testing.T) {
-	for _, c := range golden.Load(t, "collect") {
+	for _, c := range golden.Cases(t, "collect", "") {
 		t.Run(c.Name, func(t *testing.T) {
 			var in struct {
 				Family  string         `json:"family"`

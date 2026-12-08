@@ -1,0 +1,24 @@
+{
+ "case": "signal_levels.half-atr-apart",
+ "fictional_account": true,
+ "input": {
+  "atr": "2",
+  "close": "100",
+  "level_text": {"gap_top": "缺口上沿", "ma20": "20 日线", "swing_high": "波段高点"},
+  "levels": [{"kind": "swing_high", "price": "105"}, {"kind": "gap_top", "price": "105.50"}, {"kind": "swing_high", "price": "110"}],
+  "signal_stop": "96"
+ },
+ "output": {
+  "entry_high": "101.00",
+  "entry_low": "99.00",
+  "near_resistance": null,
+  "risk": "4.00",
+  "stop": "96.00",
+  "target1": "105.00",
+  "target2": "110.00",
+  "target3": "112.00",
+  "target_sources": ["波段高点", "波段高点", "风险的 3 倍"],
+  "warnings": []
+ },
+ "source": "investment_assistant.execution.targets.signal_levels"
+}

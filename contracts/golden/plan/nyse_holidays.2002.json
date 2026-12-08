@@ -1,0 +1,7 @@
+{
+ "case": "nyse_holidays.2002",
+ "fictional_account": true,
+ "input": {"year": 2002},
+ "output": ["2002-01-01", "2002-01-21", "2002-02-18", "2002-03-29", "2002-05-27", "2002-07-04", "2002-09-02", "2002-11-28", "2002-12-25"],
+ "source": "investment_assistant.data.calendar.nyse_holidays"
+}

@@ -172,7 +172,7 @@ func (r *textRun) rows(filings []collect.TextFiling) []map[string]any {
 }
 
 func TestSECTextMatchesPython(t *testing.T) {
-	for _, c := range golden.Load(t, "adapters/sec_text") {
+	for _, c := range golden.Cases(t, "adapters/sec_text", "") {
 		t.Run(c.Name, func(t *testing.T) {
 			var in textInput
 			c.Decode(t, &in)
@@ -224,7 +224,7 @@ func TestSECTextStores(t *testing.T) {
 	deps := collect.NewDeps(conn)
 	deps.Sleep = func(time.Duration) {}
 	var in textInput
-	golden.Named(t, golden.Load(t, "adapters/sec_text"), "sec_text.selects_downloads_and_reuses").Decode(t, &in)
+	golden.One(t, "adapters/sec_text", "sec_text.selects_downloads_and_reuses").Decode(t, &in)
 	r := newTextRun(t, in)
 	sources := r.sources(t, in)
 	sources.Texts.Known = collect.ReadFiledTexts(deps.Transaction)
@@ -265,7 +265,7 @@ type fredInput struct {
 }
 
 func TestFREDMatchesPython(t *testing.T) {
-	for _, c := range golden.Load(t, "adapters/fred") {
+	for _, c := range golden.Cases(t, "adapters/fred", "") {
 		t.Run(c.Name, func(t *testing.T) {
 			var in fredInput
 			c.Decode(t, &in)

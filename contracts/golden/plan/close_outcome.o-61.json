@@ -1,0 +1,49 @@
+{
+ "case": "close_outcome.o-61",
+ "fictional_account": true,
+ "input": {
+  "closed_lots": [
+   {
+    "buy_trade_id": "1",
+    "closed_at": "2026-10-03T00:59:00+00:00",
+    "entry_cost_per_share": "223.0547047461538461538461538",
+    "exit_price": "270.61",
+    "opened_at": "2026-10-01T16:34:00+00:00",
+    "quantity": "43.333333",
+    "realized_pnl": "2060.729445148234915384615387",
+    "sell_trade_id": "2"
+   }
+  ],
+  "plan": {
+   "atr": "2.000000",
+   "confirmed_stop_order": "130.000000",
+   "entry_high": "104.250000",
+   "entry_low": null,
+   "initial_stop": "100.000000",
+   "kind": "planned",
+   "sell_instruction": "target",
+   "sell_quantity": null,
+   "shares": 100,
+   "stage": 2,
+   "start_session": "2026-10-06",
+   "stop": "95.123456",
+   "stop_hit_session": null,
+   "stop_quantity_stale": false,
+   "target1": "108.000000",
+   "target2": null,
+   "target3": "121.000000",
+   "tranche_shares": null,
+   "valid_from": "2026-10-05",
+   "valid_until": "2026-10-09"
+  },
+  "sessions_since_stop_hit": null,
+  "trades": [
+   {"executed_at": "2026-10-09T15:10:00+00:00", "fee": "0.000000", "id": "4", "price": "105.000000", "quantity": "54", "side": "buy", "ticker": "NVDA", "voided_at": "2026-11-10T15:00:00+00:00"},
+   {"executed_at": "2026-10-04T06:44:00+00:00", "fee": "18.310447", "id": "3", "price": "105.000000", "quantity": "200", "side": "buy", "ticker": "NVDA", "voided_at": null},
+   {"executed_at": "2026-10-03T00:59:00+00:00", "fee": "0.000000", "id": "2", "price": "97.000000", "quantity": "43.333333", "side": "sell", "ticker": "NVDA", "voided_at": null},
+   {"executed_at": "2026-10-01T16:34:00+00:00", "fee": "0.449637", "id": "1", "price": "105.000000", "quantity": "130", "side": "buy", "ticker": "NVDA", "voided_at": null}
+  ]
+ },
+ "output": {"entry_in_zone": null, "exit_reason": "manual", "r_multiple": "0.39", "r_text": null, "realized_pct": "0.2132001443680203495076266171", "realized_pnl": "2060.729445148234915384615387", "stop_delay_sessions": null},
+ "source": "investment_assistant.execution.plan_line.close_outcome"
+}

@@ -1,0 +1,1 @@
+{"case": "arithmetic.str-29", "fictional_account": true, "input": {"a": "9999999999999999999999999999", "op": "str"}, "output": "9999999999999999999999999999", "source": "investment_assistant.execution.basis (decimal)"}

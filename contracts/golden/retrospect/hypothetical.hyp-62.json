@@ -1,0 +1,53 @@
+{
+ "case": "hypothetical.hyp-62",
+ "fictional_account": true,
+ "input": {
+  "bars": [
+   {"close": "107.216372", "high": "108.167956", "low": "107.216372", "open": "108.225120", "price_date": "2026-10-15"},
+   {"close": "106.013329", "high": "109.959413", "low": "106.013329", "open": "108.545498", "price_date": "2026-10-19"},
+   {"close": "107.019128", "high": "111.717959", "low": "107.019128", "open": "108.848309", "price_date": "2026-10-14"},
+   {"close": "106.944489", "high": "112.744415", "low": "105.735754", "open": "109.658524", "price_date": "2026-10-16"},
+   {"close": "110.215383", "high": "112.093920", "low": "107.823133", "open": "113.832146", "price_date": "2026-10-13"},
+   {"close": "110.425345", "high": "115.845905", "low": "108.304683", "open": "110.591977", "price_date": "2026-10-12"},
+   {"close": "108.107939", "high": "109.233114", "low": "105.022698", "open": "105.718941", "price_date": "2026-10-09"}
+  ],
+  "context": {"2026-10-09": {"atr": "2.500000", "swing_low": "97.264404", "swing_low_after_third": "101.863857"}, "2026-10-13": {"atr": "2.500000", "swing_low": "98.688460", "swing_low_after_third": "105.380188"}},
+  "plan": {
+   "end_reason": "5 个交易日未买入",
+   "ended_session": "2026-10-14",
+   "entry_high": "101.000000",
+   "entry_low": "96.000000",
+   "id": 62,
+   "initial_stop": "95.000000",
+   "kind": "adopted",
+   "outcome": {},
+   "research_id": null,
+   "session": "2026-10-08",
+   "shares": 10,
+   "signal_kinds": null,
+   "status": "replaced",
+   "stop": "94.000000",
+   "target1": "106.000000",
+   "target2": null,
+   "target3": null,
+   "ticker": "MSFT",
+   "valid_from": "2026-10-09",
+   "valid_until": "2026-10-15"
+  }
+ },
+ "output": {
+  "exit_price": null,
+  "exit_reason": null,
+  "exit_session": null,
+  "fill_price": null,
+  "fill_session": null,
+  "r_multiple": null,
+  "reason": "never_in_zone",
+  "sells": [],
+  "sessions_held": null,
+  "stage": 0,
+  "status": "not_filled",
+  "void_session": null
+ },
+ "source": "investment_assistant.execution.retrospect.hypothetical"
+}

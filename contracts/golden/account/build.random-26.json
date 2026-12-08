@@ -1,0 +1,11 @@
+{
+ "case": "build.random-26",
+ "fictional_account": true,
+ "input": {"splits": [], "trades": [{"executed_at": "2026-10-01T21:07:00+00:00", "fee": "15.638464", "id": "1", "price": "517.985513", "quantity": "103.975517", "side": "buy", "ticker": "NVDA", "voided_at": null}]},
+ "output": {
+  "closed": [],
+  "open": [{"buy_trade_id": "1", "cost_per_share": "518.1359182535752238673648528", "opened_at": "2026-10-01T21:07:00+00:00", "quantity": "103.975517"}],
+  "position": {"avg_cost": "518.1359182535752238673648528", "opened_at": "2026-10-01T21:07:00+00:00", "quantity": "103.975517"}
+ },
+ "source": "investment_assistant.execution.positions.build"
+}

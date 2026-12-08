@@ -1,0 +1,1 @@
+{"case": "from_json_number.n-14", "fictional_account": true, "input": {"literal": "2.675"}, "output": "2.675", "source": "investment_assistant.core.texts"}

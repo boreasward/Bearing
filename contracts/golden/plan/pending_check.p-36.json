@@ -1,0 +1,33 @@
+{
+ "case": "pending_check.p-36",
+ "fictional_account": true,
+ "input": {
+  "bar": {"close": "106.162397", "high": "113.662043", "low": "105.636502", "open": "106.569872"},
+  "earnings": null,
+  "plan": {
+   "atr": "3.333333",
+   "confirmed_stop_order": "130.000000",
+   "entry_high": "104.250000",
+   "entry_low": "98.500000",
+   "initial_stop": "95.123456",
+   "kind": "adopted",
+   "sell_instruction": "thesis_broken",
+   "sell_quantity": null,
+   "shares": 2,
+   "stage": 0,
+   "start_session": "2026-10-05",
+   "stop": "95.000000",
+   "stop_hit_session": null,
+   "stop_quantity_stale": false,
+   "target1": "110.500000",
+   "target2": null,
+   "target3": null,
+   "tranche_shares": 33,
+   "valid_from": "2026-10-05",
+   "valid_until": "2026-10-09"
+  },
+  "session": "2026-10-08"
+ },
+ "output": null,
+ "source": "investment_assistant.execution.plan_line.pending_check"
+}

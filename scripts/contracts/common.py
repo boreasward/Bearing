@@ -6,6 +6,7 @@ connects, so neither this code nor anything it imports can reach the real databa
 
 from __future__ import annotations
 
+import json
 import ipaddress
 import os
 import socket
@@ -108,3 +109,18 @@ def deny_external_network() -> Iterator[None]:
         patch.object(socket.socket, "connect_ex", guard(socket.socket.connect_ex)),
     ):
         yield
+
+
+# what only the account's own records carry
+ACCOUNT_WORDS = ('"cash_flow', '"equity"', '"positions"', '"executed_at"', '"realized_pnl"', '"account"')
+
+
+def golden_account_violations(root: Path) -> list[str]:
+    """The golden files below ``root`` that hold account data without saying that it is made up."""
+    found = []
+    for path in sorted(root.rglob('*.json')):
+        text = path.read_text(encoding='utf-8')
+        if json.loads(text).get('fictional_account') is True:
+            continue
+        found += [f'{path.relative_to(root)}: {word}' for word in ACCOUNT_WORDS if word in text]
+    return found

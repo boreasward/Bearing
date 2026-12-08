@@ -1,0 +1,33 @@
+{
+ "case": "pending_check.p-32",
+ "fictional_account": true,
+ "input": {
+  "bar": {"close": "101.850563", "high": "106.603690", "low": "99.560440", "open": "101.109877"},
+  "earnings": {"earnings_date": "2026-10-01", "status": "known"},
+  "plan": {
+   "atr": "3.333333",
+   "confirmed_stop_order": "92.000000",
+   "entry_high": "102.000000",
+   "entry_low": "98.500000",
+   "initial_stop": "95.123456",
+   "kind": "planned",
+   "sell_instruction": "trend_broken",
+   "sell_quantity": "3.000000",
+   "shares": null,
+   "stage": 3,
+   "start_session": "2026-10-06",
+   "stop": "110.000000",
+   "stop_hit_session": null,
+   "stop_quantity_stale": false,
+   "target1": "110.500000",
+   "target2": null,
+   "target3": "121.000000",
+   "tranche_shares": null,
+   "valid_from": "2026-10-05",
+   "valid_until": "2026-10-09"
+  },
+  "session": "2026-10-08"
+ },
+ "output": {"event": "invalidated", "reason": "收盘 101.85 跌破止损 110.00，未买入"},
+ "source": "investment_assistant.execution.plan_line.pending_check"
+}

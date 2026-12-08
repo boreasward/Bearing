@@ -1,0 +1,13 @@
+{
+ "case": "build.oversell",
+ "error": "sell s1 exceeds the open position",
+ "fictional_account": true,
+ "input": {
+  "splits": [],
+  "trades": [
+   {"executed_at": "2026-10-01T15:00:00+00:00", "fee": "0", "id": "b1", "price": "100", "quantity": "1", "side": "buy", "ticker": "NVDA", "voided_at": null},
+   {"executed_at": "2026-10-02T15:00:00+00:00", "fee": "0", "id": "s1", "price": "100", "quantity": "2", "side": "sell", "ticker": "NVDA", "voided_at": null}
+  ]
+ },
+ "source": "investment_assistant.execution.positions.build"
+}

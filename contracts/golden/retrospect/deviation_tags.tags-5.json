@@ -1,0 +1,50 @@
+{
+ "case": "deviation_tags.tags-5",
+ "fictional_account": true,
+ "input": {
+  "bars": [
+   {"close": "101.886385", "high": "106.975722", "low": "99.203743", "open": "102.528012", "price_date": "2026-10-12"},
+   {"close": "102.016451", "high": "102.340636", "low": "99.004056", "open": "104.123847", "price_date": "2026-10-19"},
+   {"close": "101.834726", "high": "100.165281", "low": "96.647724", "open": "98.876261", "price_date": "2026-10-22"},
+   {"close": "106.336047", "high": "110.536777", "low": "102.943048", "open": "104.726612", "price_date": "2026-10-13"},
+   {"close": "96.783547", "high": "100.906279", "low": "96.783547", "open": "94.763131", "price_date": "2026-10-23"},
+   {"close": "105.387756", "high": "106.778308", "low": "103.102240", "open": "107.660466", "price_date": "2026-10-08"},
+   {"close": "103.736787", "high": "104.624668", "low": "103.736787", "open": "104.033663", "price_date": "2026-10-07"},
+   {"close": "101.837919", "high": "101.423607", "low": "99.376839", "open": "100.935258", "price_date": "2026-10-20"},
+   {"close": "102.348880", "high": "103.148025", "low": "99.673237", "open": "102.153860", "price_date": "2026-10-15"},
+   {"close": "103.578495", "high": "106.644966", "low": "102.911013", "open": "101.859143", "price_date": "2026-10-16"},
+   {"close": "98.577857", "high": "101.952614", "low": "98.577857", "open": "101.956704", "price_date": "2026-10-21"},
+   {"close": "103.638584", "high": "105.861571", "low": "102.611811", "open": "102.030760", "price_date": "2026-10-14"},
+   {"close": "101.497696", "high": "101.747442", "low": "98.879374", "open": "102.098686", "price_date": "2026-10-09"}
+  ],
+  "events": [],
+  "plan": {
+   "end_reason": "5 个交易日未买入",
+   "ended_session": "2026-10-22",
+   "entry_high": "104.000000",
+   "entry_low": "99.000000",
+   "id": 5,
+   "initial_stop": "92.000000",
+   "kind": "planned",
+   "outcome": {"entry_in_zone": null, "exit_reason": "trend_broken", "r_multiple": "-1.00", "r_text": null, "realized_pct": "0.01", "realized_pnl": "12.500000", "stop_delay_sessions": 0},
+   "research_id": null,
+   "session": "2026-10-08",
+   "shares": null,
+   "signal_kinds": ["range_breakout", "weakening", "new_kind"],
+   "status": "closed",
+   "stop": "94.000000",
+   "target1": "106.000000",
+   "target2": "112.000000",
+   "target3": null,
+   "ticker": "MSFT",
+   "valid_from": "2026-10-09",
+   "valid_until": "2026-10-15"
+  },
+  "trades": [
+   {"executed_at": "2026-10-26T03:00:00+00:00", "fee": "0", "id": "1", "price": "104.274658", "quantity": "0.500000", "side": "buy", "ticker": "AAPL", "voided_at": null},
+   {"executed_at": "2026-10-13T15:00:00+00:00", "fee": "0", "id": "2", "price": "107.546447", "quantity": "33.333333", "side": "sell", "ticker": "AAPL", "voided_at": "2026-11-10T15:00:00+00:00"}
+  ]
+ },
+ "output": [{"code": "stop_order_missing", "sessions": null, "text": "止损未挂"}],
+ "source": "investment_assistant.execution.retrospect.deviation_tags"
+}

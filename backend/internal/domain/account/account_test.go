@@ -9,7 +9,7 @@ import (
 
 	"github.com/boreasward/Bearing/backend/internal/domain/account"
 	"github.com/boreasward/Bearing/backend/internal/domain/basis"
-	"github.com/boreasward/Bearing/backend/internal/platform/contracttest"
+	"github.com/boreasward/Bearing/backend/internal/platform/golden"
 	"github.com/boreasward/Bearing/backend/internal/platform/pyapi"
 )
 
@@ -90,7 +90,7 @@ func optional(v *decimal.Decimal) *basis.Dec {
 }
 
 func TestGoldenBuild(t *testing.T) {
-	for _, c := range contracttest.Cases(t, "account", "build") {
+	for _, c := range golden.Cases(t, "account", "build.") {
 		var args struct {
 			Trades []tradeArg
 			Splits []splitArg
@@ -99,7 +99,7 @@ func TestGoldenBuild(t *testing.T) {
 		book, err := account.Build(trades(t, args.Trades), splits(t, args.Splits))
 		if err != nil {
 			var positionError *account.PositionError
-			if !errors.As(err, &positionError) || c.Error == nil || *c.Error != err.Error() {
+			if !errors.As(err, &positionError) || c.Error == "" || c.Error != err.Error() {
 				t.Errorf("%s: error %v", c.Name, err)
 			}
 			continue
@@ -123,12 +123,12 @@ func TestGoldenBuild(t *testing.T) {
 		if p := book.Position; p != nil {
 			position = map[string]any{"quantity": basis.D(p.Quantity), "avg_cost": basis.D(p.AvgCost), "opened_at": iso(p.OpenedAt)}
 		}
-		c.Check(t, map[string]any{"closed": closed, "open": open, "position": position})
+		c.CheckExact(t, map[string]any{"closed": closed, "open": open, "position": position})
 	}
 }
 
 func TestGoldenLedger(t *testing.T) {
-	for _, c := range contracttest.Cases(t, "account", "ledger") {
+	for _, c := range golden.Cases(t, "account", "ledger.") {
 		var args struct {
 			CashFlows []flowArg `json:"cash_flows"`
 			Trades    []tradeArg
@@ -166,7 +166,7 @@ func TestGoldenLedger(t *testing.T) {
 				"unrealized_pnl": optional(p.UnrealizedPnl), "unrealized_pct": optional(p.UnrealizedPct),
 			})
 		}
-		c.Check(t, map[string]any{
+		c.CheckExact(t, map[string]any{
 			"opening": opening, "cash": optional(view.Cash), "positions": positions, "market_value": basis.D(view.MarketValue),
 			"equity": optional(view.Equity), "realized_pnl": basis.D(view.RealizedPnl), "cash_negative": view.CashNegative,
 			"notes": view.Notes,
@@ -175,7 +175,7 @@ func TestGoldenLedger(t *testing.T) {
 }
 
 func TestGoldenSizingSnapshot(t *testing.T) {
-	for _, c := range contracttest.Cases(t, "account", "sizing_snapshot") {
+	for _, c := range golden.Cases(t, "account", "sizing_snapshot.") {
 		var args struct {
 			HasOpening bool    `json:"has_opening"`
 			Equity     *string `json:"equity"`
@@ -200,12 +200,12 @@ func TestGoldenSizingSnapshot(t *testing.T) {
 		if s := account.SizingSnapshot(view, latest, date(t, args.AsOf)); s != nil {
 			got = map[string]any{"id": s.ID, "as_of": s.AsOf.Format("2006-01-02"), "equity": basis.D(s.Equity), "source": s.Source}
 		}
-		c.Check(t, got)
+		c.CheckExact(t, got)
 	}
 }
 
 func TestGoldenReconcile(t *testing.T) {
-	for _, c := range contracttest.Cases(t, "account", "reconcile") {
+	for _, c := range golden.Cases(t, "account", "reconcile.") {
 		var args struct {
 			Reported string
 			Computed *string
@@ -217,6 +217,6 @@ func TestGoldenReconcile(t *testing.T) {
 			computed = &v
 		}
 		got := account.Reconcile(basis.MustParse(args.Reported), computed)
-		c.Check(t, map[string]any{"reported": basis.D(got.Reported), "computed": optional(got.Computed), "difference": optional(got.Difference)})
+		c.CheckExact(t, map[string]any{"reported": basis.D(got.Reported), "computed": optional(got.Computed), "difference": optional(got.Difference)})
 	}
 }
