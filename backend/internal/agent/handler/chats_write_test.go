@@ -19,8 +19,11 @@ import (
 
 	"github.com/boreasward/Bearing/backend/internal/agent"
 	"github.com/boreasward/Bearing/backend/internal/agent/runtime"
+	portfolioclient "github.com/boreasward/Bearing/backend/internal/clients/portfolio"
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
 	"github.com/boreasward/Bearing/backend/internal/platform/contracttest"
+	"github.com/boreasward/Bearing/backend/internal/portfolio"
+	"github.com/boreasward/Bearing/backend/internal/research"
 )
 
 type writeSnap struct {
@@ -49,6 +52,7 @@ var rowQueries = map[string]struct {
 	"v3_chats":    {"chat_id, title, runtime, provider, model, read_only", "id", false},
 	"v3_chat_messages": {"chat_id, seq, role, content, session, agent_session, status, error, usage, tool_refs",
 		"id", true},
+	"v3_tool_calls": {"agent_session, mode, session, seq, tool, args, result, result_sha256, error, truncated", "id", true},
 }
 
 var (
@@ -106,6 +110,18 @@ func stopAfterText(d *agent.Deps) {
 	}
 }
 
+// realTools is the dispatcher over the harness database, with the portfolio and research services beside it.
+func realTools(t *testing.T, d *agent.Deps) runtime.ToolCaller {
+	t.Helper()
+	owner := httptest.NewServer(portfolio.New(portfolio.Deps{DB: d.DB, Now: d.Now, Assistant: d.Assistant}))
+	t.Cleanup(owner.Close)
+	facts := httptest.NewServer(research.New(research.Deps{DB: d.DB, Now: d.Now, Assistant: d.Assistant,
+		Portfolio: portfolioclient.New(owner.URL, nil)}))
+	t.Cleanup(facts.Close)
+	d.MCP.PortfolioAddr, d.MCP.ResearchAddr = strings.TrimPrefix(owner.URL, "http://"), strings.TrimPrefix(facts.URL, "http://")
+	return agent.ToolCaller(*d)
+}
+
 func TestPostWritesMatchSnapshots(t *testing.T) {
 	root := contracttest.Root(t)
 	var paths []string
@@ -141,7 +157,7 @@ func TestPostWritesMatchSnapshots(t *testing.T) {
 						t.Fatal(err)
 					}
 					script.Delay = 0
-					tools := d.Tools
+					tools := realTools(t, d) // the rows of v3_tool_calls are the tool surface's
 					d.Runtimes = func(runtime.Spec) (runtime.Runtime, error) { return runtime.NewFake(script, tools), nil }
 				}
 			})
@@ -189,7 +205,7 @@ func TestPostWritesMatchSnapshots(t *testing.T) {
 			for table, want := range snap.Rows {
 				query, known := rowQueries[table]
 				if !known {
-					continue // v3_tool_calls: written by the tool surface, compared with the real one
+					t.Fatalf("rows of %s are not compared", table)
 				}
 				where := ""
 				if query.added {
