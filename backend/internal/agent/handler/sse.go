@@ -15,8 +15,8 @@ import (
 
 	"github.com/boreasward/Bearing/backend/internal/agent/runtime"
 	"github.com/boreasward/Bearing/backend/internal/agent/service"
-	"github.com/boreasward/Bearing/backend/internal/platform/toolapi"
 	"github.com/boreasward/Bearing/backend/internal/domain/pyjson"
+	"github.com/boreasward/Bearing/backend/internal/platform/toolapi"
 )
 
 // queue holds the events between a turn and its response without bound: a slow or vanished client never stalls the
