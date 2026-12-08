@@ -244,7 +244,7 @@ func TestTimeoutDuringToolCallKeepsAudit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	path, err := runtime.WriteMCPConfig(workdir, runtime.MCPInput{Session: basis.DateOf(day), Mode: "chat",
+	path, _, err := runtime.WriteMCPConfig(workdir, runtime.MCPInput{Session: basis.DateOf(day), Mode: "chat",
 		AgentSession: "timeout-1", DatabaseURL: rig.url, PortfolioAddr: strings.TrimPrefix(rig.portfolio.URL, "http://"),
 		ResearchAddr: strings.TrimPrefix(rig.research.URL, "http://"), ConfigPath: filepath.Join(rig.work, "none.json")})
 	if err != nil {

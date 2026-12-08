@@ -15,7 +15,7 @@ import (
 func configured(t *testing.T) RunInput {
 	t.Helper()
 	in := input(t)
-	if _, err := WriteMCPConfig(in.Workdir, MCPInput{Session: basis.DateOf(time.Date(2026, 11, 4, 0, 0, 0, 0, time.UTC)),
+	if _, _, err := WriteMCPConfig(in.Workdir, MCPInput{Session: basis.DateOf(time.Date(2026, 11, 4, 0, 0, 0, 0, time.UTC)),
 		Mode: "chat", AgentSession: "chat-x-3", DatabaseURL: "postgresql://u@h/db"}); err != nil {
 		t.Fatal(err)
 	}

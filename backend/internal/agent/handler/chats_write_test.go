@@ -374,7 +374,7 @@ func TestTurnPersistence(t *testing.T) {
 }
 
 func TestATurnThatCannotBeConfiguredWritesNothing(t *testing.T) {
-	h := newHarness(t, func(d *agent.Deps) { d.MCP.DatabaseURL = "postgresql://u:it's@h/db" })
+	h := newHarness(t, func(d *agent.Deps) { d.MCP.DatabaseURL = "postgresql://h/db?application_name=${HOME}" })
 	list := framesOf(t, h.say("hi"))
 	if got := events(list); !slices.Equal(got, []string{"error"}) ||
 		list[0].Data["text"] != "env_file_unsafe: INVESTMENT_ASSISTANT_DATABASE_URL" {

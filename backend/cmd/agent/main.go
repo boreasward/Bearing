@@ -22,6 +22,7 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
 	"github.com/boreasward/Bearing/backend/internal/platform/db"
 	"github.com/boreasward/Bearing/backend/internal/platform/httpserver"
+	"github.com/boreasward/Bearing/backend/internal/platform/runlock"
 )
 
 // piVariables are what the Pi process inherits from the repository's .env, where the Python services read them.
@@ -84,6 +85,7 @@ func run(ctx context.Context, cfg config.Config) error {
 	if err != nil {
 		return fmt.Errorf("the agent service needs agent/playbook.md of the repository: %w", err)
 	}
+	sweepEnvFiles(cfg)
 	turns := service.NewTurns()
 	engine := agent.New(agent.Deps{
 		DB:        conn,
@@ -106,4 +108,19 @@ func run(ctx context.Context, cfg config.Config) error {
 	turns.Wait(500 * time.Millisecond)
 	runtime.KillAll()
 	return err
+}
+
+// sweepEnvFiles removes what a process that was killed mid-run left of the database address. It never stops the start.
+func sweepEnvFiles(cfg config.Config) {
+	assistant, err := config.LoadAssistant(cfg.AssistantConfigPath)
+	if err != nil {
+		return // the requests that need the configuration report it
+	}
+	base, err := runlock.RuntimeBase(assistant)
+	if err == nil {
+		err = runtime.SweepEnvFiles(base)
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "agent: env files of earlier runs were not removed: %v\n", err)
+	}
 }

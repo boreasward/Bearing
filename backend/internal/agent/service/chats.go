@@ -107,9 +107,11 @@ func Turn(ctx context.Context, d TurnDeps, chatID, text string, emit func(runtim
 	workdir := filepath.Join(d.Base, "chats", chatID)
 	mcp := d.MCP
 	mcp.Session, mcp.Mode, mcp.AgentSession = latest.Session, "chat", agentSession
-	if _, err := runtime.WriteMCPConfig(workdir, mcp); err != nil {
+	_, cleanup, err := runtime.WriteMCPConfig(workdir, mcp)
+	if err != nil {
 		return err
 	}
+	defer cleanup() // the file with the database address goes with the turn
 	prompt := text
 	if seq == 1 { // the first turn carries the playbook
 		playbook, err := os.ReadFile(d.Playbook)

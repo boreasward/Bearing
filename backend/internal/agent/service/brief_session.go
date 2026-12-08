@@ -156,13 +156,17 @@ func RunBriefSession(ctx context.Context, d BriefDeps, session basis.Date) (agen
 		surface := d.MCP
 		surface.Session, surface.Mode = session, "brief"
 		surface.AgentSession = fmt.Sprintf("brief-%s-%d", session, result.Attempts)
-		if _, err := runtime.WriteMCPConfig(workdir, surface); err != nil {
+		_, cleanup, err := runtime.WriteMCPConfig(workdir, surface)
+		if err != nil {
 			return none, err
 		}
 		// each attempt is a new process with no stored conversation
-		answer, crashed := consume(ctx, d.Runtime, runtime.RunInput{
-			Prompt: prompt, Workdir: workdir, Timeout: min(remaining, d.Budget), Spec: d.Spec, EnvExtra: map[string]string{},
-		}, func(runtime.Event) {})
+		answer, crashed := func() (*reply, error) {
+			defer cleanup() // the file with the database address goes with the attempt
+			return consume(ctx, d.Runtime, runtime.RunInput{
+				Prompt: prompt, Workdir: workdir, Timeout: min(remaining, d.Budget), Spec: d.Spec, EnvExtra: map[string]string{},
+			}, func(runtime.Event) {})
+		}()
 		for key := range result.Usage {
 			result.Usage[key] += answer.usage[key]
 		}

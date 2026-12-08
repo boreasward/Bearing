@@ -138,3 +138,27 @@ func TestShutdownKillsRunningPi(t *testing.T) {
 		t.Errorf("answer row %s", status)
 	}
 }
+
+// A killed process cannot remove its env files; the service does when it next starts.
+func TestSweepEnvFilesOnStart(t *testing.T) {
+	url, _ := dbtest.SchemaURL(t)
+	scratch := t.TempDir()
+	t.Setenv("INVESTMENT_ASSISTANT_RUNTIME_BASE", filepath.Join(scratch, "runtime"))
+	left := filepath.Join(scratch, "runtime", "chats", "abc", ".pi", "ia.env")
+	write(t, left, "INVESTMENT_ASSISTANT_DATABASE_URL='x'\n")
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	done := make(chan error, 1)
+	go func() {
+		done <- run(ctx, config.Config{AgentAddr: freeAddress(t), DatabaseURL: url,
+			AssistantConfigPath: filepath.Join(scratch, "absent.json")})
+	}()
+	await(t, "the leftover to go", 10*time.Second, func() bool {
+		_, err := os.Stat(left)
+		return os.IsNotExist(err)
+	})
+	stop()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}

@@ -77,7 +77,7 @@ flowchart TB
 
 不带凭据的调用（第三方直接打 `/internal/brief/run`、`agent brief run`、对话）只能自己对 `pi.lock` 加锁，每日任务运行时一律得到忙。要冒用凭据得读到本用户的 0600 文件并在持有者存活期间使用，超出单用户本机的威胁模型（防的是误并发，不是恶意代码）。
 - **部署时 `INVESTMENT_ASSISTANT_RUNTIME_BASE` 必须设成绝对路径，并且与 Python 服务和定时任务用的是同一个目录**。两边解析出不同目录时锁互相看不见，两个 Pi 会话会同时跑。
-- 对话工作目录 `<运行时目录>/chats/<chat_id>/`，简报 `<运行时目录>/briefs/<交易日>/attempt-<n>/`；每个工作目录下的 `.pi/` 里有 `mcp.json` 与 `ia.env`（权限 0600，含数据库地址）。
+- 对话工作目录 `<运行时目录>/chats/<chat_id>/`，简报 `<运行时目录>/briefs/<交易日>/attempt-<n>/`；每个工作目录下的 `.pi/` 里有 `mcp.json`；`ia.env`（权限 0600，含数据库地址）只在该轮对话或该次尝试进行时存在。
 
 ## `agent mcp`
 
@@ -89,10 +89,47 @@ agent mcp --session 2026-11-04 --mode chat --agent-session <编号> --env-file <
 
 - `--session`、`--mode`（`brief` 21 个工具 / `chat` 32 个工具）、`--agent-session` 必填；参数错退出码 2。
 - 配置只来自进程环境与 `--env-file`，**不读仓库根 `.env`**（Pi 给子进程的环境是白名单，拿不到库地址，所以靠 env 文件）。
-- env 文件由 `agent` 写：数据库地址、助手配置路径、三个服务地址。取值含单引号、换行或 `${` 时拒绝启动会话（`env_file_unsafe: <变量名>`）。
+- env 文件由 `agent` 写：数据库地址、助手配置路径、三个服务地址。URL 形式的地址，用户名与密码按 libpq 的读法（Python 版就是这么连的）重新百分号编码，其余值里的单引号与反斜杠按 dotenv 转义；只有换行、以及密码之外出现的 `${`（dotenv 在单引号里也会展开）会拒绝启动会话（`env_file_unsafe: <变量名>`）。Go 各服务连库时用同一套读法，密码里写着裸 `#`、`?`、`$`、`'` 也能连。
+- 该轮对话或该次简报尝试结束（成功、失败、取消）即删除 `ia.env`；进程被杀留下的，`agent` 下次启动时清掉（锁被占着时不清，那个会话可能还没读）。
 - 连不上库时启动即退出。
 
 手工查问题时可以直接喂 JSON-RPC：`printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | agent mcp …`（用一次性库）。
+
+### 与 `mcpconfig.py` 的对应
+
+| 项 | Python | Go |
+| --- | --- | --- |
+| 服务器名 | `ia` | `ia` |
+| `command` | 仓库 `.venv` 的 `python` | 正在运行的 `agent` 可执行文件 |
+| 前导参数 | `-m investment_assistant.toolsurface` | `mcp` |
+| `--session` `--mode` `--agent-session` | 交易日、`brief`/`chat`、会话编号 | 相同 |
+| `--env-file` | 每日任务给的文件，否则仓库 `.env` | 本次运行写的 `.pi/ia.env` |
+| `cwd` | 仓库根 | 仓库根 |
+| `exposure` | `direct` | `direct` |
+
+测试：`internal/agent/runtime` 的 `TestMCPConfigMatchesPython`。
+
+### 线上切换后 Pi 走哪条链路
+
+切换后定时简报与页面对话都由 Go `agent` 发起，Pi 调的是 `agent mcp`；`investment_assistant/toolsurface` 不再被任何进程启动（第 6 期删除）。
+
+```mermaid
+flowchart TB
+  subgraph 定时简报
+    T[LaunchAgent 定时] --> D[ia daily run<br/>持 pi.lock 与凭据]
+    D -->|POST /internal/brief/run + lease| A1[agent :8794]
+  end
+  subgraph 页面对话
+    B[浏览器] --> G[gateway :8787] -->|POST /api/chats/…/messages| A2[agent :8794<br/>自己拿 pi.lock]
+  end
+  A1 --> PG[agent pi-guard] --> PI[Pi]
+  A2 --> PG
+  PI -->|按 .pi/mcp.json 启动| M[agent mcp]
+  M -->|POST /internal/tools| PF[portfolio :8793]
+  M -->|POST /internal/tools| R[research :8792]
+  R -->|POST /internal/collect| MD[marketdata :8791]
+  M & PF & R --> DB[(PostgreSQL)]
+```
 
 ## 简报会话
 
@@ -138,7 +175,7 @@ dropdb -h 127.0.0.1 -p 55433 -U test p4_smoke
 
 ## 第 5 期切换要改的地方
 
-- **Pi 的 MCP 配置**：Python 的 `investment_assistant/runtime/mcpconfig.py` 现在让 Pi 起 `python -m investment_assistant.toolsurface`。切换后会话全部由 Go `agent` 发起（它自己写指向 `agent mcp` 的配置）；过渡期若仍有 Python 发起的会话要用 Go 工具面，改这个文件指向 `agent mcp`。
+- **Pi 的 MCP 配置**：见上文「线上切换后 Pi 走哪条链路」。切换步骤见 [go-cutover](go-cutover.md)。
 - **定时任务**：`scheduler`（本期没建）在事实任务之后调 `POST /internal/brief/run`，草稿、定稿简报入库、推送与周报要一并移植（现在在 `daily/job.py`）。
 - **入口**：`gateway` 接管 8787，去掉到 Python 的兜底与 `IA_PYTHON_UPSTREAM`。
 - **部署模板**：LaunchAgent / systemd / 容器里为五个服务各一份；`INVESTMENT_ASSISTANT_RUNTIME_BASE` 写绝对路径；构建 `agent` 时**不要**带 `-tags fakescript`。
