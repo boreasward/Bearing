@@ -6,6 +6,7 @@ package service
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"gorm.io/gorm"
 
@@ -166,9 +167,13 @@ func VoidRecord(db *gorm.DB, env Env, body pyapi.Object) (any, error) {
 		return preview("将作废" + kindText + "记录 " + target.String() + why + "。确认后写入。")
 	}
 	return write(db, func(tx *gorm.DB) (any, error) {
-		replayed, err := repository.VoidByRequest(tx, requestID)
-		if err != nil {
-			return nil, err
+		// no stored request id holds a NUL, and Python compares them in memory: such an id is not asked of the database
+		var replayed *model.Void
+		if !strings.ContainsRune(requestID, 0) {
+			var err error
+			if replayed, err = repository.VoidByRequest(tx, requestID); err != nil {
+				return nil, err
+			}
 		}
 		if replayed != nil {
 			out := Voided{Void: *replayed, Replay: true}

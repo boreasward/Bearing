@@ -340,3 +340,21 @@ func TestInstantsOutOfRangeBookNothing(t *testing.T) {
 		t.Errorf("rows %q, were %q", after, before)
 	}
 }
+
+// Python compares the request id of a void in memory, so one the database cannot hold finds nothing there and the call
+// goes on to look for the target; it fails only where the id would be written (AC-60).
+func TestVoidWithARequestIDTheDatabaseCannotHold(t *testing.T) {
+	s := newStack(t)
+	e := surfaceEnv("chat", "nul-void", config.DefaultAssistant())
+	void := func(kind, target string) string {
+		return s.call(e, "void_record", `{"kind":"`+kind+`","target_id":`+target+`,"request_id":"a\u0000b","confirmed":true}`).Error
+	}
+	for _, kind := range []string{"trade", "cash_flow"} {
+		if got := void(kind, "999"); got != "unknown_target" {
+			t.Errorf("%s: %q", kind, got)
+		}
+	}
+	if got := void("cash_flow", "1"); got != "invalid_argument: PostgreSQL text fields cannot contain NUL (0x00) bytes" {
+		t.Errorf("a target that exists: %q", got)
+	}
+}
