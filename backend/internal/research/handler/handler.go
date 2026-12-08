@@ -3,7 +3,6 @@ package handler
 
 import (
 	"database/sql"
-	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -16,12 +15,11 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/research/view"
 )
 
-// Handler holds what the routes share. Python is the proxy to the Python service, or nil.
+// Handler holds what the routes share.
 type Handler struct {
 	DB        *gorm.DB
 	Clock     view.Clock
 	Portfolio portfolioclient.Client
-	Python    http.Handler
 }
 
 // unavailable is the answer when the portfolio service cannot be asked.
@@ -53,17 +51,4 @@ func answer(c *gin.Context, body any, err error) {
 func upstream(c *gin.Context, err error) error {
 	fmt.Fprintf(os.Stderr, "research: %s %s: %v\n", c.Request.Method, c.Request.URL.Path, err)
 	return unavailable
-}
-
-// forward hands the whole request to Python (view.ErrNeedsCheckup).
-func (h *Handler) forward(c *gin.Context) {
-	if h.Python == nil {
-		answer(c, nil, errors.New("no Python upstream for a check-up computed on the fly"))
-		return
-	}
-	// gin's writer claims http.CloseNotifier whatever it wraps; hide it from the proxy, which uses the request context
-	h.Python.ServeHTTP(struct {
-		http.ResponseWriter
-		http.Flusher
-	}{c.Writer, c.Writer}, c.Request)
 }

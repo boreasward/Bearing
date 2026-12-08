@@ -6,6 +6,7 @@ package facts
 // strings in every row.
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -499,10 +500,33 @@ func CheckupFor(conn *gorm.DB, ticker, role string, asOf AsOf, industry map[stri
 		Background: around}, nil
 }
 
+// BenchmarkBars are the benchmark's bars a check-up measures the industry against.
+func BenchmarkBars(conn *gorm.DB, asOf AsOf) ([]indicators.Bar, error) {
+	return repository.Bars(conn, benchmark, asOf.Session, asOf.Cutoff, spyBars)
+}
+
+// RunIndustry is the industry table of the session's latest run, empty when there is none.
+func RunIndustry(conn *gorm.DB, session time.Time) (map[string]*Industry, error) {
+	run, err := repository.LatestRun(conn, &session)
+	if err != nil || run == nil || len(run.Factors) == 0 {
+		return map[string]*Industry{}, err
+	}
+	var factors struct {
+		Industry map[string]*Industry `json:"industry"`
+	}
+	if err := json.Unmarshal(run.Factors, &factors); err != nil {
+		return nil, fmt.Errorf("factors of the run: %w", err)
+	}
+	if factors.Industry == nil {
+		factors.Industry = map[string]*Industry{}
+	}
+	return factors.Industry, nil
+}
+
 // BuildCheckups is the check-up of every target, by ticker. One stock failing leaves its own row (status
 // "insufficient" with the reason) and does not touch the others.
 func BuildCheckups(conn *gorm.DB, asOf AsOf, industry map[string]*Industry) ([]Checkup, error) {
-	spy, err := repository.Bars(conn, benchmark, asOf.Session, asOf.Cutoff, spyBars)
+	spy, err := BenchmarkBars(conn, asOf)
 	if err != nil {
 		return nil, err
 	}

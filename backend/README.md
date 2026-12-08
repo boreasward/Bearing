@@ -226,13 +226,12 @@ flowchart LR
   G -->|"关注 · 信号统计 · 市场 · 回测 · 运行记录"| RS[research]
   PF -->|"/internal/signals/today"| RS
   RS -->|"/internal/plan-context · /internal/plans/{id}"| PF
-  RS -->|需要现场体检的关注请求| PY[Python]
   PF --> DB[(PostgreSQL)]
   RS --> DB
 ```
 
 - `portfolio` 是唯一写库的服务，只写 [OWNERSHIP.md](OWNERSHIP.md) 里归它的六张表；每个写请求一个事务，重复的 `request_id` 回放第一次的结果。写接口先收 `confirmed: false` 返回复述，`confirmed: true` 才写。请求体必须声明为 JSON（`Content-Type: application/json`），否则 400，与 Python 相同；浏览器免预检的跨站请求因此写不进来。
-- `research` 只读。关注列表与个股页里需要现场计算体检的情形（当天没有存好的体检行）暂时整个转给 Python（`IA_PYTHON_UPSTREAM`），体检函数移植后改为本地计算。
+- `research` 的页面接口只读。关注列表与个股页里当天没有存好体检的股票（每日任务之后才加的）现场计算、不入库。
 
 ## Yahoo 取数与 `ia yahoo-compare`
 

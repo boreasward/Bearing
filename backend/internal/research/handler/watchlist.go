@@ -37,10 +37,6 @@ func (h *Handler) Watchlist(c *gin.Context) {
 		out, err = view.ReadOverview(tx, env, plans)
 		return err
 	})
-	if errors.Is(err, view.ErrNeedsCheckup) {
-		h.forward(c)
-		return
-	}
 	answer(c, out, err)
 }
 
@@ -57,11 +53,7 @@ func (h *Handler) WatchlistDetail(c *gin.Context) {
 		out, err = view.ReadDetail(tx, env, plans, ticker)
 		return err
 	})
-	switch {
-	case errors.Is(err, view.ErrNeedsCheckup):
-		h.forward(c)
-		return
-	case errors.Is(err, view.ErrUnknownTicker):
+	if errors.Is(err, view.ErrUnknownTicker) {
 		err = pyapi.New("unknown_ticker")
 	}
 	if err == nil && out.Item.PlanID != nil {

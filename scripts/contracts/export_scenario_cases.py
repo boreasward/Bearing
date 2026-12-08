@@ -593,8 +593,43 @@ def seed_full_day(conn) -> dict:
             'checkups': facts_checkups.build(conn, industry={}, **KW)}
 
 
+def seed_watch_live(conn) -> None:
+    """The check-up stocks on a day whose run stored only AAAA's check-up: the page computes the others."""
+    from investment_assistant.facts import checkup_repo
+
+    seed_checkups(conn)
+    conn.execute('UPDATE v3_plans SET created_at = %s', (SEEN,))  # the card shows it; the dumped rows carry SEEN
+    industry = {'semis': {'tier': 'favorable'}}
+    facts_repo.insert_run(conn, {
+        'run_id': 'live', 'session': SESSION, 'trigger': 'scheduled', 'status': 'ok', 'error': None,
+        'market': {'label': 'neutral'}, 'factors': {'industry': industry}, 'coverage': {}, 'holdings': [],
+        'dropped': [], 'draft_md': '', 'started_at': SEEN, 'finished_at': SEEN,
+    })
+    body = facts_checkups.checkup_for(conn, 'AAAA', 'watch', industry=industry, **KW)
+    checkup_repo.insert_checkups(conn, 'live', [
+        {'session': SESSION, 'ticker': 'AAAA', 'role': 'watch', 'status': body['status'], 'trend': body['trend'],
+         'body': body}
+    ])
+
+
+def run_watch_live(conn, args: dict) -> dict:
+    """What GET /api/watchlist and GET /api/watchlist/{ticker} answer."""
+    from investment_assistant.api.routes.plans import plan_card
+    from investment_assistant.facts import watchlist as watchlist_view
+
+    env = SimpleNamespace(session=SESSION, cutoff_at=NOW, cfg=CFG)
+    overview = watchlist_view.overview(conn, **KW)
+    details = {}
+    for item in overview['items']:
+        found = watchlist_view.detail(conn, item['ticker'], **KW)
+        plan = found['plan']
+        details[item['ticker']] = {**found, 'plan': None if plan is None else plan_card(conn, env, plan)}
+    return {'overview': overview, 'details': details}
+
+
 SCENARIOS: dict[str, tuple[Callable, Callable, dict]] = {
     'checkups.mixed': (seed_checkups, run_checkups, {'industry': {'semis': {'tier': 'favorable'}}}),
+    'watchlist.live_checkup': (seed_watch_live, run_watch_live, {}),
 }
 
 

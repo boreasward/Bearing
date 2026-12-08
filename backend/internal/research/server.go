@@ -5,7 +5,6 @@ package research
 
 import (
 	"net/http"
-	"net/url"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -13,20 +12,17 @@ import (
 
 	portfolioclient "github.com/boreasward/Bearing/backend/internal/clients/portfolio"
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
-	"github.com/boreasward/Bearing/backend/internal/platform/httpserver"
 	"github.com/boreasward/Bearing/backend/internal/platform/pyapi"
 	"github.com/boreasward/Bearing/backend/internal/research/handler"
 	"github.com/boreasward/Bearing/backend/internal/research/view"
 )
 
-// Deps is what the service is built from. Now and Assistant are read once per request. PythonUpstream answers the
-// watchlist requests that need a check-up computed on the fly, until that function is ported.
+// Deps is what the service is built from. Now and Assistant are read once per request.
 type Deps struct {
-	DB             *gorm.DB
-	Now            func() time.Time
-	Assistant      func() (config.Assistant, error)
-	Portfolio      portfolioclient.Client
-	PythonUpstream *url.URL
+	DB        *gorm.DB
+	Now       func() time.Time
+	Assistant func() (config.Assistant, error)
+	Portfolio portfolioclient.Client
 }
 
 // New builds the engine.
@@ -39,9 +35,6 @@ func New(d Deps) *gin.Engine {
 		c.Abort()
 	}))
 	h := &handler.Handler{DB: d.DB, Clock: view.Clock{Now: d.Now, Assistant: d.Assistant}, Portfolio: d.Portfolio}
-	if d.PythonUpstream != nil {
-		h.Python = httpserver.NewProxy(d.PythonUpstream)
-	}
 
 	engine.GET("/internal/healthz", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) })
 	engine.GET("/api/watchlist", h.Watchlist)

@@ -3,7 +3,6 @@ package main
 import (
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"regexp"
 	"testing"
 	"time"
@@ -33,24 +32,12 @@ func clock() time.Time { return contracttest.SeedNow }
 
 func assistant() (config.Assistant, error) { return config.DefaultAssistant(), nil }
 
-// engine is the research service with a real portfolio service behind its client; the Python upstream must not be
-// reached by the seeded data.
+// engine is the research service with a real portfolio service behind its client.
 func engine(t *testing.T, conn *gorm.DB) http.Handler {
 	t.Helper()
 	other := httptest.NewServer(portfolio.New(portfolio.Deps{DB: conn, Now: clock, Assistant: assistant}))
 	t.Cleanup(other.Close)
-	python := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		t.Errorf("the request was forwarded to Python: %s %s", r.Method, r.URL)
-		w.WriteHeader(http.StatusTeapot)
-	}))
-	t.Cleanup(python.Close)
-	upstream, err := url.Parse(python.URL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return research.New(research.Deps{
-		DB: conn, Now: clock, Assistant: assistant, Portfolio: portfolioclient.New(other.URL, nil), PythonUpstream: upstream,
-	})
+	return research.New(research.Deps{DB: conn, Now: clock, Assistant: assistant, Portfolio: portfolioclient.New(other.URL, nil)})
 }
 
 func compare(t *testing.T, conn *gorm.DB, dir string) {
