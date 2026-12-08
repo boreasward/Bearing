@@ -13,6 +13,7 @@ import (
 
 	"github.com/boreasward/Bearing/backend/internal/clients"
 	"github.com/boreasward/Bearing/backend/internal/domain/basis"
+	"github.com/boreasward/Bearing/backend/internal/platform/toolapi"
 )
 
 // Client reads the portfolio service. An answer other than 200 is a *clients.StatusError.
@@ -21,6 +22,8 @@ type Client interface {
 	// PlanCard is the card of GET /api/plans, as JSON so it can be embedded exactly as the service wrote it.
 	PlanCard(ctx context.Context, id int64, session basis.Date, cutoff time.Time) (json.RawMessage, error)
 	Plan(ctx context.Context, id int64) (Plan, error)
+	// Tool runs a tool of the service (POST /internal/tools/{name}); a call without an answer is toolapi.ErrUnavailable.
+	Tool(ctx context.Context, name string, req toolapi.Request) (toolapi.Result, error)
 }
 
 type client struct {
@@ -34,6 +37,11 @@ func New(base string, hc *http.Client) Client {
 		hc = &http.Client{Timeout: 30 * time.Second}
 	}
 	return &client{base: strings.TrimRight(base, "/"), http: hc}
+}
+
+// Tool asks the service to run the tool.
+func (c *client) Tool(ctx context.Context, name string, req toolapi.Request) (toolapi.Result, error) {
+	return toolapi.Call(ctx, c.http, c.base, name, req)
 }
 
 func at(session basis.Date, cutoff time.Time) string {

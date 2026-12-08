@@ -30,7 +30,6 @@ import (
 const (
 	adoptedThesis         = "补录持仓，没有入场论点"
 	legacyMaxHoldSessions = 20 // v3_plans.max_hold_sessions is still NOT NULL; nothing sells on it
-	pageAgentSession      = "web"
 )
 
 var (
@@ -402,7 +401,7 @@ func adopt(tx *gorm.DB, env Env, ticker, requestID string, avgCost decimal.Decim
 	validFrom, validUntil := plan.Validity(env.Session.Time(), env.Cfg.V3.ValidSessions)
 	fields := repository.NewPlan{
 		Session: env.Session, ValidFrom: basis.DateOf(validFrom), ValidUntil: basis.DateOf(validUntil), Ticker: ticker,
-		Thesis: adoptedThesis, AgentSession: pageAgentSession, MaxHoldSessions: legacyMaxHoldSessions,
+		Thesis: adoptedThesis, AgentSession: env.AgentSession, MaxHoldSessions: legacyMaxHoldSessions,
 	}
 	if err := adoptedLevels(env, bars, avgCost, &fields); err != nil {
 		return nil, err

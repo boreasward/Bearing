@@ -53,6 +53,7 @@ func New(d Deps) *gin.Engine {
 	engine.GET("/internal/plan-context", h.PlanContext)
 	engine.GET("/internal/plans/:plan_id", h.PlanRow)
 	engine.GET("/internal/plans/:plan_id/card", h.PlanCard)
+	engine.POST("/internal/tools/:name", h.Tool)
 	engine.NoRoute(func(c *gin.Context) { c.JSON(http.StatusNotFound, gin.H{"detail": "Not Found"}) })
 	return engine
 }

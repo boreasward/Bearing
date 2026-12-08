@@ -19,6 +19,7 @@
 | `v3_voids` | portfolio | 作废记录；同上 |
 | `v3_plans` | portfolio | 交易计划；迁移期 Python（每日事实任务、聊天工具）仍写 |
 | `v3_plan_events` | portfolio | 计划事件；同上 |
+| `v3_holding_reviews` | portfolio | 持仓复查，每个 (计划, 交易日) 一行；同上 |
 | `price_bars` | marketdata | 只追加新 revision（值没变不写） |
 | `news_items` | marketdata | 首次见到的 (source, url) 为准 |
 | `news_item_tickers` | marketdata | 随 news_items 一起写 |
@@ -50,6 +51,7 @@
 | --- | --- | --- | --- | --- |
 | `v3_plans` | research（事实任务的计划复查） | portfolio | 只更新复查得出的列 | 第 5 期改为调 `portfolio` 接口 |
 | `v3_plan_events` | research（事实任务的计划复查） | portfolio | 只追加 `source = 'host'` 的记录 | 第 5 期改为调 `portfolio` 接口 |
+| `v3_signals` | portfolio（工具 `save_plan`） | research | 存成计划时记 `outcome = planned`（带 `plan_id`），被拒时记 `unknown`（原因是拒绝文字）；与计划同一个库事务（拒绝是另一个事务） | 第 5 期之后视 research 接口再议 |
 | `v3_signals` | 目前还有 Python 的对话与简报流程在改 `outcome` | research | — | 那些写入迁到 Go 时（第 4、5 期）改为调 `research` 接口 |
 
 ## 跨领域直读
@@ -61,9 +63,11 @@
 | `price_bars` | research | marketdata | 市场页观察行的最近两根收盘；marketdata 还没有读接口 |
 | `v3_briefs` | research | 简报任务（仍在 Python） | 任务记录页按交易日连简报结果，只读 |
 | `sector_classifications` | research | marketdata | 回测历史参照按股票行业分组；marketdata 还没有读接口 |
-| `v3_signals` | portfolio | research | 周复盘的信号计数与结果 |
+| `v3_signals` | portfolio | research | 周复盘的信号计数与结果；`compute_plan_levels` / `save_plan` 认当天记录在案的买入信号 |
 | `v3_candidates` | portfolio | research | 没有信号类型的旧计划按保存当天的筛选行分组 |
 | `watchlist_items` | portfolio | research | 复盘按行业分组 |
+| `v3_verdicts` | portfolio | research | `save_plan` 要当天的 `confirm` 结论 |
+| `earnings_dates` | portfolio | marketdata | 计划有效期内有没有财报；marketdata 还没有读接口 |
 | `price_bars` | research | marketdata | 事实任务要按 `cutoff_at` 读历史修订、一次读几百只股票，经接口代价过大；Python 本来就直读，SQL 一致 |
 | `sector_classifications` | research | marketdata | 事实任务要按 `cutoff_at` 读历史修订、一次读几百只股票，经接口代价过大；Python 本来就直读，SQL 一致 |
 | `macro_observations` | research | marketdata | 事实任务要按 `cutoff_at` 读历史修订、一次读几百只股票，经接口代价过大；Python 本来就直读，SQL 一致 |
@@ -86,3 +90,7 @@
 `/api/today` 归 portfolio（操作、账户条与计数都是账本侧的数据），当天买入信号经 `internal/clients/research` 取。
 
 页面的写接口（成交、出入金、对账、作废、挂单确认、上调止损、取消计划）都在 portfolio，只写自己的六张表，每个请求一个事务。
+
+## 工具内部接口归属
+
+`POST /internal/tools/{name}`（协议见 `internal/platform/toolapi`）由 agent 调用。归 portfolio 的工具：`get_plans`、`get_account`、`compute_plan_levels`、`save_plan`、`save_holding_review`、`record_trade`、`record_cash_flow`、`record_equity`、`confirm_stop_order`、`raise_stop`、`cancel_plan`、`void_record`。一次工具调用一个库事务；`save_plan` 被拒时给信号记结果是第二个事务（与 Python 一致）。

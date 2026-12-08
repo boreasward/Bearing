@@ -249,8 +249,12 @@ flowchart LR
   RS --> DB
 ```
 
-- `portfolio` 是唯一写库的服务，只写 [OWNERSHIP.md](OWNERSHIP.md) 里归它的六张表；每个写请求一个事务，重复的 `request_id` 回放第一次的结果。写接口先收 `confirmed: false` 返回复述，`confirmed: true` 才写。请求体必须声明为 JSON（`Content-Type: application/json`），否则 400，与 Python 相同；浏览器免预检的跨站请求因此写不进来。
+- `portfolio` 写 [OWNERSHIP.md](OWNERSHIP.md) 里归它的账本与计划表；页面的每个写请求一个事务，重复的 `request_id` 回放第一次的结果。写接口先收 `confirmed: false` 返回复述，`confirmed: true` 才写。请求体必须声明为 JSON（`Content-Type: application/json`），否则 400，与 Python 相同；浏览器免预检的跨站请求因此写不进来。
 - `research` 的页面接口只读。关注列表与个股页里当天没有存好体检的股票（每日任务之后才加的）现场计算、不入库。
+
+### 工具内部接口（`POST /internal/tools/{name}`）
+
+agent 的工具由拥有数据的服务执行。请求体 `{ctx: {session, cutoff_at, mode, origin, agent_session, known_refs}, args}`；业务拒绝也回 200（`{"error": "代码[: 说明]", "detail"?}`），成功回 `{"data": …}`，数据库不可用回 503，不认识的工具回 404。调用方用 `internal/platform/toolapi`：连不上、超时与非 200 都是 `ErrUnavailable`。工具名、参数名与类型、可用模式由调用方（agent）检查。
 
 ## `agent`（默认 `127.0.0.1:8794`）
 

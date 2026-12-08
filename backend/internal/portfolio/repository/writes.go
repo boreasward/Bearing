@@ -188,3 +188,36 @@ func InsertAdoptedPlan(tx *gorm.DB, p NewPlan) (model.Plan, error) {
 	}
 	return *row, nil
 }
+
+// SignalPlan is the row save_plan writes for a buy signal: a pending plan with the host's levels. The prices are
+// decimal texts; Sizing, Warnings, Refs, TargetSources and SignalKinds are JSON texts.
+type SignalPlan struct {
+	Session, ValidFrom, ValidUntil                       basis.Date
+	Ticker, Origin, EntryType                            string
+	EntryLow, EntryHigh, Stop, Target1, Target2, Target3 string
+	Atr                                                  string
+	MaxHoldSessions                                      int
+	Shares                                               *int64
+	Sizing, Warnings, Refs, TargetSources, SignalKinds   string
+	Thesis, Invalidation, Counter, AgentSession          string
+}
+
+// InsertSignalPlan records the plan.
+func InsertSignalPlan(tx *gorm.DB, p SignalPlan) (model.Plan, error) {
+	row, err := one[model.Plan](tx,
+		"INSERT INTO v3_plans (session, ticker, origin, entry_type, entry_low, entry_high, stop, target1, initial_stop, "+
+			"atr, levels_source, max_hold_sessions, valid_from, valid_until, shares, sizing, warnings, thesis, invalidation, "+
+			`counter, refs, agent_session, status, kind, "trailing", outcome, target2, target3, target_sources, stage, `+
+			"signal_kinds) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'host', ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?, ?, ?, ?::jsonb, ?, "+
+			"'pending', 'planned', false, '{}'::jsonb, ?, ?, ?::jsonb, 0, ?::jsonb) RETURNING "+planColumns,
+		p.Session, p.Ticker, p.Origin, p.EntryType, p.EntryLow, p.EntryHigh, p.Stop, p.Target1, p.Stop, p.Atr,
+		p.MaxHoldSessions, p.ValidFrom, p.ValidUntil, p.Shares, p.Sizing, p.Warnings, p.Thesis, p.Invalidation, p.Counter,
+		p.Refs, p.AgentSession, p.Target2, p.Target3, p.TargetSources, p.SignalKinds)
+	if err != nil {
+		return model.Plan{}, err
+	}
+	if row == nil {
+		return model.Plan{}, gorm.ErrRecordNotFound
+	}
+	return *row, nil
+}

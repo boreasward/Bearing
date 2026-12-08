@@ -34,10 +34,26 @@ type Error struct {
 	Detail    any
 	HasDetail bool
 
+	// message is the ValueError message New was given; explicit says the detail was given beside it (a ToolError).
+	message  string
+	explicit bool
+
 	fields []FieldError
 	// set by Passthrough
 	contentType string
 	raw         []byte // the failed parameters of a validation error
+}
+
+// Refusal is the error the way a tool answers it (toolsurface.dispatch): the whole message of the ValueError, and the
+// detail only when the error carries one of its own.
+func (e *Error) Refusal() (message string, detail any, hasDetail bool) {
+	if e.message == "" {
+		return e.Code, e.Detail, e.HasDetail
+	}
+	if !e.explicit {
+		return e.message, nil, false
+	}
+	return e.message, e.Detail, true
 }
 
 func (e *Error) Error() string {
@@ -62,7 +78,7 @@ func (e *Error) Body() map[string]any {
 func New(message string) *Error {
 	code, rest, _ := strings.Cut(message, ":")
 	code = identity.Strip(code)
-	e := &Error{Status: http.StatusBadRequest, Code: code}
+	e := &Error{Status: http.StatusBadRequest, Code: code, message: message}
 	if NotFoundCodes[code] {
 		e.Status = http.StatusNotFound
 	}
@@ -75,7 +91,7 @@ func New(message string) *Error {
 // WithDetail is New(code) with an explicit, possibly structured, detail (a ToolError that carries one).
 func WithDetail(code string, detail any) *Error {
 	e := New(code)
-	e.Detail, e.HasDetail = detail, true
+	e.Detail, e.HasDetail, e.explicit = detail, true, true
 	return e
 }
 

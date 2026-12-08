@@ -14,6 +14,7 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/domain/basis"
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
 	"github.com/boreasward/Bearing/backend/internal/platform/contracttest"
+	"github.com/boreasward/Bearing/backend/internal/platform/toolapi"
 	"github.com/boreasward/Bearing/backend/internal/portfolio"
 )
 
@@ -113,4 +114,24 @@ func TestUnreachableAndFailingServices(t *testing.T) {
 func notFound(err error) bool {
 	var answered *clients.StatusError
 	return errors.As(err, &answered) && answered.Status == http.StatusNotFound
+}
+
+func TestTool(t *testing.T) {
+	got, err := serve(t).Tool(context.Background(), "get_plans", toolapi.Request{
+		Ctx: toolapi.Ctx{Session: "2026-11-04", CutoffAt: "2026-11-05T03:30:00Z", Mode: "chat", Origin: "chat", AgentSession: "a"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var data struct {
+		Plans []struct {
+			Ticker string `json:"ticker"`
+		} `json:"plans"`
+	}
+	if err := json.Unmarshal(got.Data, &data); err != nil || len(data.Plans) != 3 || got.Error != "" {
+		t.Fatalf("get_plans = %s %q (%v)", got.Data, got.Error, err)
+	}
+	if _, err := serve(t).Tool(context.Background(), "nope", toolapi.Request{}); !errors.Is(err, toolapi.ErrUnavailable) {
+		t.Fatalf("unknown tool: %v", err)
+	}
 }

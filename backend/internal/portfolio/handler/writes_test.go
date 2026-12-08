@@ -20,6 +20,7 @@ type app struct {
 	t    *testing.T
 	conn *gorm.DB
 	http http.Handler
+	last []byte // the body of the latest post
 }
 
 func newApp(t *testing.T, conn *gorm.DB) *app {
@@ -37,6 +38,7 @@ func (a *app) post(path, body string) (int, map[string]any) {
 	request := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
 	request.Header.Set("Content-Type", "application/json")
 	a.http.ServeHTTP(recorder, request)
+	a.last = recorder.Body.Bytes()
 	var out map[string]any
 	_ = json.Unmarshal(recorder.Body.Bytes(), &out)
 	return recorder.Code, out

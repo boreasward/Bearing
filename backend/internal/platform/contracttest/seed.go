@@ -31,6 +31,12 @@ func SeededDB(t *testing.T) *gorm.DB {
 	return seed(t, EmptyDB(t))
 }
 
+// MCPSeededDB is EmptyDB plus contracts/mcp/seed.sql: the database of the tool surface cases.
+func MCPSeededDB(t *testing.T) *gorm.DB {
+	t.Helper()
+	return run(t, EmptyDB(t), "mcp")
+}
+
 // SeededDBIn is SeededDB on connections whose session TimeZone is zone, as a server configured that way would give.
 // The zone the process writes instants in is UTC again when the test ends.
 func SeededDBIn(t *testing.T, zone string) *gorm.DB {
@@ -61,7 +67,12 @@ func SeededDBIn(t *testing.T, zone string) *gorm.DB {
 
 func seed(t *testing.T, conn *gorm.DB) *gorm.DB {
 	t.Helper()
-	script, err := os.ReadFile(filepath.Join(Root(t), "contracts", "http", "seed.sql"))
+	return run(t, conn, "http")
+}
+
+func run(t *testing.T, conn *gorm.DB, dir string) *gorm.DB {
+	t.Helper()
+	script, err := os.ReadFile(filepath.Join(Root(t), "contracts", dir, "seed.sql"))
 	if err != nil {
 		t.Fatal(err)
 	}
