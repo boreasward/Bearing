@@ -1,0 +1,691 @@
+{
+ "calls": [
+  {
+   "tool": "get_market",
+   "args": {}
+  },
+  {
+   "tool": "get_watchlist",
+   "args": {}
+  },
+  {
+   "tool": "get_plans",
+   "args": {}
+  },
+  {
+   "tool": "get_positions",
+   "args": {}
+  },
+  {
+   "tool": "get_account",
+   "args": {}
+  },
+  {
+   "tool": "get_price_bars",
+   "args": {
+    "ticker": "AAPL",
+    "lookback": 3
+   }
+  },
+  {
+   "tool": "get_indicators",
+   "args": {
+    "ticker": "AAPL"
+   }
+  },
+  {
+   "tool": "get_checkup",
+   "args": {
+    "ticker": "MSFT"
+   }
+  },
+  {
+   "tool": "compute_plan_levels",
+   "args": {
+    "ticker": "MSFT"
+   }
+  },
+  {
+   "tool": "get_concept",
+   "args": {
+    "concept_id": "indicator.nope"
+   }
+  },
+  {
+   "tool": "get_concept",
+   "args": {},
+   "tool_result_max_bytes": 200
+  },
+  {
+   "tool": "no_such_tool",
+   "args": {
+    "名称": "中文参数"
+   }
+  },
+  {
+   "tool": "get_concept",
+   "args": {
+    "concept_id": "indicator.nope"
+   },
+   "tool_result_max_bytes": 10
+  }
+ ],
+ "rows": [
+  {
+   "seq": 1,
+   "tool": "get_market",
+   "args": {},
+   "result": {
+    "label": "neutral",
+    "macro": {
+     "DGS10": {
+      "value": 4.1,
+      "change": 0.1,
+      "obs_date": "2026-11-04",
+      "change_from": "2026-10-05"
+     }
+    },
+    "breadth": {
+     "pct_50": 0.5,
+     "pct_200": 0.5,
+     "tickers": 100,
+     "above_50": 45,
+     "new_lows": 2,
+     "above_200": 40,
+     "new_highs": 4,
+     "eligible_50": 90,
+     "eligible_200": 80,
+     "eligible_52w": 70
+    },
+    "session": "2026-11-04",
+    "etf_table": [
+     {
+      "etf": "XLK",
+      "rs20": 0.01,
+      "rs60": null,
+      "ret20": 0.02,
+      "state": "mixed"
+     }
+    ],
+    "spy_ret20": 0.01,
+    "regime_tier": "neutral",
+    "calc_version": "regime-v3"
+   },
+   "result_sha256": "36d026291d16d04655e52f4ab139117811a3ad39afd4b7be0bf3b5768bb8c350",
+   "error": null,
+   "truncated": false
+  },
+  {
+   "seq": 2,
+   "tool": "get_watchlist",
+   "args": {},
+   "result": {
+    "cap": 30,
+    "items": [
+     {
+      "role": "watch",
+      "today": {
+       "kind": "signal",
+       "text": "回调结束"
+      },
+      "trend": "up",
+      "status": "ok",
+      "thesis": "云业务扩张",
+      "ticker": "MSFT",
+      "nearest": {
+       "above": {
+        "pct": "0.0066",
+        "text": "缺口下沿",
+        "price": "151.50"
+       },
+       "below": {
+        "pct": "-0.0033",
+        "text": "缺口上沿",
+        "price": "150.00"
+       }
+      },
+      "plan_id": null,
+      "industry": "软件",
+      "chain_note": "办公与云平台",
+      "trend_text": "上升"
+     },
+     {
+      "role": "holding",
+      "today": {
+       "kind": "none",
+       "text": null
+      },
+      "trend": "insufficient",
+      "status": "insufficient",
+      "thesis": "",
+      "ticker": "AAPL",
+      "nearest": {
+       "above": null,
+       "below": null
+      },
+      "plan_id": 1,
+      "industry": null,
+      "chain_note": null,
+      "trend_text": "数据不足"
+     }
+    ],
+    "session": "2026-11-04"
+   },
+   "result_sha256": "ceda3ba15b1dc91c0ef95f4c291242595aef62a7beb3b88a0e49cbc89f299a0d",
+   "error": null,
+   "truncated": false
+  },
+  {
+   "seq": 3,
+   "tool": "get_plans",
+   "args": {},
+   "result": {
+    "plans": [
+     {
+      "id": 2,
+      "atr": "2.000000",
+      "kind": "planned",
+      "refs": [],
+      "stop": "96.000000",
+      "stage": 0,
+      "events": [],
+      "origin": "brief",
+      "shares": null,
+      "sizing": {},
+      "status": "pending",
+      "thesis": "论点",
+      "ticker": "NVDA",
+      "counter": "",
+      "outcome": {},
+      "session": "2026-11-03",
+      "target1": "108.000000",
+      "target2": null,
+      "target3": null,
+      "trailing": false,
+      "warnings": [],
+      "entry_low": "99.000000",
+      "created_at": "<ts>",
+      "end_reason": null,
+      "entry_high": "101.000000",
+      "entry_type": "zone_limit",
+      "updated_at": "<ts>",
+      "valid_from": "2026-10-28",
+      "valid_until": "2026-11-09",
+      "initial_stop": "96.000000",
+      "invalidation": "作废条件",
+      "signal_kinds": null,
+      "agent_session": "seed",
+      "ended_session": null,
+      "levels_source": "host",
+      "sell_quantity": null,
+      "start_session": null,
+      "target_sources": null,
+      "tranche_shares": null,
+      "reviewed_through": null,
+      "sell_instruction": null,
+      "stop_hit_session": null,
+      "target_hit_session": null,
+      "stop_quantity_stale": false,
+      "confirmed_stop_order": null
+     },
+     {
+      "id": 1,
+      "atr": "2.000000",
+      "kind": "planned",
+      "refs": [],
+      "stop": "96.000000",
+      "stage": 0,
+      "events": [],
+      "origin": "chat",
+      "shares": 10,
+      "sizing": {},
+      "status": "open",
+      "thesis": "",
+      "ticker": "AAPL",
+      "counter": "",
+      "outcome": {},
+      "session": "2026-11-04",
+      "target1": "108.000000",
+      "target2": null,
+      "target3": null,
+      "trailing": false,
+      "warnings": [],
+      "entry_low": "99.000000",
+      "created_at": "<ts>",
+      "end_reason": null,
+      "entry_high": "101.000000",
+      "entry_type": "zone_limit",
+      "updated_at": "<ts>",
+      "valid_from": "2026-11-04",
+      "valid_until": "2026-11-04",
+      "initial_stop": "96.000000",
+      "invalidation": "",
+      "signal_kinds": null,
+      "agent_session": "seed",
+      "ended_session": null,
+      "levels_source": "host",
+      "sell_quantity": null,
+      "start_session": "2026-11-04",
+      "target_sources": null,
+      "tranche_shares": null,
+      "reviewed_through": null,
+      "sell_instruction": null,
+      "stop_hit_session": null,
+      "target_hit_session": null,
+      "stop_quantity_stale": false,
+      "confirmed_stop_order": null
+     }
+    ]
+   },
+   "result_sha256": "d2ba46b01f8b67d43cae87b73b89fb6fb397c1a7a7c22cffb5fc7c39c141d3a7",
+   "error": null,
+   "truncated": false
+  },
+  {
+   "seq": 4,
+   "tool": "get_positions",
+   "args": {},
+   "result": [
+    {
+     "kind": "planned",
+     "stop": "96.000000",
+     "stage": 0,
+     "review": null,
+     "ticker": "AAPL",
+     "plan_id": 1,
+     "pnl_pct": 0.0,
+     "avg_cost": "100.000000",
+     "quantity": "10.000000",
+     "trailing": false,
+     "last_close": 100.0,
+     "next_action": {
+      "kind": "stop_order",
+      "stop": "96.00",
+      "text": "未确认止损单",
+      "reason": null,
+      "sell_quantity": null,
+      "stale_quantity": false
+     },
+     "next_target": {
+      "pct": 0.08000000000000007,
+      "price": "108.000000",
+      "number": 1
+     },
+     "to_stop_pct": 0.04,
+     "held_sessions": null,
+     "unrealized_pnl": 0.0,
+     "stop_order_status": "none"
+    }
+   ],
+   "result_sha256": "049f964fdfd7020aa0f40c61ae0d97ba205969dbcac21b6fa6eac08aebd726b1",
+   "error": null,
+   "truncated": false
+  },
+  {
+   "seq": 5,
+   "tool": "get_account",
+   "args": {},
+   "result": {
+    "ledger": {
+     "cash": "9000.000000000000",
+     "notes": [],
+     "equity": "10000.000000000000",
+     "opening": {
+      "id": 1,
+      "kind": "opening",
+      "note": "",
+      "amount": "10000.00",
+      "voided_at": null,
+      "created_at": "<ts>",
+      "request_id": "o-1",
+      "effective_at": "<ts>"
+     },
+     "positions": [
+      {
+       "ticker": "AAPL",
+       "avg_cost": "100.000000",
+       "quantity": "10.000000",
+       "last_close": "100.0",
+       "market_value": "1000.0000000",
+       "unrealized_pct": "0",
+       "unrealized_pnl": "0E-12"
+      }
+     ],
+     "market_value": "1000.0000000",
+     "realized_pnl": "0",
+     "cash_negative": false
+    },
+    "exposure": {
+     "cap": "0.8",
+     "pct": "0.1000",
+     "room": "7000.00",
+     "incomplete": false
+    },
+    "latest_equity": null,
+    "reconciliation": null,
+    "recent_outcomes": [],
+    "sizing_snapshot": {
+     "id": null,
+     "as_of": "2026-11-04",
+     "equity": "10000.000000000000",
+     "source": "ledger"
+    }
+   },
+   "result_sha256": "7b31434c84dc2b499b5728ed3c5540308ec551bfc6998f792a3210665ba9cfb6",
+   "error": null,
+   "truncated": false
+  },
+  {
+   "seq": 6,
+   "tool": "get_price_bars",
+   "args": {
+    "ticker": "AAPL",
+    "lookback": 3
+   },
+   "result": [
+    {
+     "low": 99.0,
+     "date": "2026-11-02",
+     "high": 101.0,
+     "open": 100.0,
+     "close": 100.0,
+     "volume": 1000
+    },
+    {
+     "low": 99.0,
+     "date": "2026-11-03",
+     "high": 101.0,
+     "open": 100.0,
+     "close": 100.0,
+     "volume": 1000
+    },
+    {
+     "low": 99.0,
+     "date": "2026-11-04",
+     "high": 101.0,
+     "open": 100.0,
+     "close": 100.0,
+     "volume": 1000
+    }
+   ],
+   "result_sha256": "c64eeca001928487eb0219f06343bcf3947b00bb3886c932e5eafae739119304",
+   "error": null,
+   "truncated": false
+  },
+  {
+   "seq": 7,
+   "tool": "get_indicators",
+   "args": {
+    "ticker": "AAPL"
+   },
+   "result": {
+    "ma20": 100.0,
+    "ma50": null,
+    "rs20": null,
+    "rs60": null,
+    "atr14": 2.0,
+    "ma200": null,
+    "low_20": 99.0,
+    "high_20": 101.0,
+    "low_252": null,
+    "high_252": null,
+    "last_close": 100.0,
+    "volume_ratio": 1.0,
+    "avg_volume_20": 1000.0
+   },
+   "result_sha256": "661d42b12f97ad68e9f61530f3e875d9ffac1fb530ff756d5a1902ae9e468f1a",
+   "error": null,
+   "truncated": false
+  },
+  {
+   "seq": 8,
+   "tool": "get_checkup",
+   "args": {
+    "ticker": "MSFT"
+   },
+   "result": {
+    "atr": "2.35",
+    "role": "watch",
+    "close": "150.50",
+    "trend": "up",
+    "levels": {
+     "above": [
+      {
+       "date": "2026-10-30",
+       "kind": "gap_bottom",
+       "text": "缺口下沿",
+       "price": "151.50"
+      },
+      {
+       "date": "2026-10-30",
+       "kind": "gap_top",
+       "text": "缺口上沿",
+       "price": "152.50"
+      },
+      {
+       "date": "2026-10-29",
+       "kind": "gap_bottom",
+       "text": "缺口下沿",
+       "price": "153.50"
+      },
+      {
+       "date": "2026-10-29",
+       "kind": "gap_top",
+       "text": "缺口上沿",
+       "price": "154.50"
+      }
+     ],
+     "below": [
+      {
+       "date": "2026-11-04",
+       "kind": "gap_top",
+       "text": "缺口上沿",
+       "price": "150.00"
+      },
+      {
+       "date": "2026-11-04",
+       "kind": "gap_bottom",
+       "text": "缺口下沿",
+       "price": "147.50"
+      },
+      {
+       "date": null,
+       "kind": "ma20",
+       "text": "20 日线",
+       "price": "146.68"
+      },
+      {
+       "date": "2026-10-21",
+       "kind": "gap_top",
+       "text": "缺口上沿",
+       "price": "146.50"
+      }
+     ]
+    },
+    "status": "ok",
+    "ticker": "MSFT",
+    "reasons": [
+     "收盘在 50 日线上方，50 日线向上",
+     "最近两个波段高点抬高，最近两个波段低点抬高",
+     "回调结束：2026-10-28 波段高点 155.50 之后缩量回调，2026-11-03 最低 146.50，靠近 20 日线 146.35；今日放量阳线收在昨日最高之上，量比 2.36"
+    ],
+    "session": "2026-11-04",
+    "signals": [
+     {
+      "kind": "pullback_end",
+      "stop": "145.91",
+      "text": "回调结束",
+      "facts": {
+       "atr": "2.3500",
+       "high": "155.5000",
+       "support": "ma20",
+       "high_date": "2026-10-28",
+       "pullback_low": "146.5000",
+       "volume_ratio": "2.3622",
+       "pullback_date": "2026-11-03",
+       "support_price": "146.3500",
+       "prior_swing_low": "138.5000",
+       "run_up_avg_volume": "1500.0000",
+       "pullback_avg_volume": "600.0000"
+      }
+     }
+    ],
+    "background": {
+     "pe": {
+      "pe": null,
+      "low": null,
+      "high": null,
+      "status": "no_data",
+      "position": null
+     },
+     "earnings": {
+      "growth": [],
+      "last_gap": null,
+      "next_date": null,
+      "sessions_to": null
+     },
+     "industry": {
+      "rs20": "0.0451",
+      "rs60": "0.3225",
+      "tier": "insufficient",
+      "group": null
+     }
+    },
+    "trend_text": "上升"
+   },
+   "result_sha256": "06a36726d02fe2bdd9a61e5a59248bbf2e92fbe22ec5a0b5b32ee23fa6855f6e",
+   "error": null,
+   "truncated": false
+  },
+  {
+   "seq": 9,
+   "tool": "compute_plan_levels",
+   "args": {
+    "ticker": "MSFT"
+   },
+   "result": {
+    "atr": "2.35",
+    "risk": "4.59",
+    "close": "150.50",
+    "short": false,
+    "levels": {
+     "stop": "145.91",
+     "target1": "155.50",
+     "target2": "159.68",
+     "target3": "164.27",
+     "entry_low": "149.33",
+     "entry_high": "151.68"
+    },
+    "shares": 16,
+    "sizing": {
+     "short": false,
+     "equity": "10000.000000000000",
+     "shares": 16,
+     "status": "capped",
+     "risk_pct": 0.01,
+     "total_cap": 0.8,
+     "single_cap": 0.25,
+     "applied_cap": "single",
+     "risk_amount": "100.00000000000000",
+     "snapshot_id": null,
+     "short_amount": null,
+     "per_share_risk": "4.59",
+     "snapshot_as_of": "2026-11-04"
+    },
+    "ticker": "MSFT",
+    "invalid": [],
+    "session": "2026-11-04",
+    "signals": [
+     {
+      "kind": "pullback_end",
+      "stop": "145.91",
+      "text": "回调结束"
+     }
+    ],
+    "exposure": {
+     "cap": "0.8",
+     "pct": "0.1000",
+     "room": "7000.00",
+     "incomplete": false
+    },
+    "warnings": [
+     "earnings_unknown",
+     "上方 151.50 处有近阻力"
+    ],
+    "valid_from": "2026-11-05",
+    "entry_types": [
+     "zone_limit",
+     "breakout_stop",
+     "next_open",
+     "pullback"
+    ],
+    "valid_until": "2026-11-11",
+    "short_amount": null,
+    "signal_kinds": [
+     "pullback_end"
+    ],
+    "target_sources": [
+     "波段高点",
+     "风险的 2 倍",
+     "风险的 3 倍"
+    ],
+    "near_resistance": "151.50"
+   },
+   "result_sha256": "0ba85261c78d149ce53a26368f5013d9b3f2f8437b71f0148b4411f6e871f3bf",
+   "error": null,
+   "truncated": false
+  },
+  {
+   "seq": 10,
+   "tool": "get_concept",
+   "args": {
+    "concept_id": "indicator.nope"
+   },
+   "result": {
+    "error": "invalid_argument: 未知概念 indicator.nope，不给 id 可取全部列表"
+   },
+   "result_sha256": null,
+   "error": "invalid_argument: 未知概念 indicator.nope，不给 id 可取全部列表",
+   "truncated": false
+  },
+  {
+   "seq": 11,
+   "tool": "get_concept",
+   "args": {},
+   "result": {
+    "bytes": 3106,
+    "truncated": true
+   },
+   "result_sha256": "bc1ad4231cb93ece097a4f3d63a0d9fa109261a808b7c7d3bc40b7b22481838a",
+   "error": null,
+   "truncated": true
+  },
+  {
+   "seq": 12,
+   "tool": "no_such_tool",
+   "args": {
+    "名称": "中文参数"
+   },
+   "result": {
+    "error": "unknown_tool"
+   },
+   "result_sha256": null,
+   "error": "unknown_tool",
+   "truncated": false
+  },
+  {
+   "seq": 13,
+   "tool": "get_concept",
+   "args": {
+    "concept_id": "indicator.nope"
+   },
+   "result": {
+    "bytes": 89,
+    "truncated": true
+   },
+   "result_sha256": null,
+   "error": "invalid_argument: 未知概念 indicator.nope，不给 id 可取全部列表",
+   "truncated": true
+  }
+ ]
+}

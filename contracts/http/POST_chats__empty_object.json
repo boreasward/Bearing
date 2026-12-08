@@ -1,0 +1,33 @@
+{
+  "body": {
+    "chat_id": "<id>",
+    "read_only": false
+  },
+  "request": {
+    "body": {},
+    "method": "POST",
+    "path": "/api/chats",
+    "query": {}
+  },
+  "rows": {
+    "v3_chats": [
+      {
+        "chat_id": "<uuid>",
+        "model": "example-model",
+        "provider": "example",
+        "read_only": false,
+        "runtime": "fake",
+        "title": "示例对话"
+      },
+      {
+        "chat_id": "<id>",
+        "model": "example-model",
+        "provider": "example",
+        "read_only": false,
+        "runtime": "fake",
+        "title": ""
+      }
+    ]
+  },
+  "status": 200
+}

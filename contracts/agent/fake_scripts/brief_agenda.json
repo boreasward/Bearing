@@ -1,0 +1,10 @@
+{"delay_seconds": 0, "items": [
+  {"call": "get_agenda", "args": {}},
+  {"call": "get_checkup", "args": {"ticker": "MSFT"}},
+  {"call": "save_verdict", "args": {"ticker": "MSFT", "verdict": "confirm", "reasons": "回调结束的形态成立", "refs": ["call:2"]}},
+  {"call": "save_plan", "args": {"ticker": "MSFT", "thesis": "回调结束后入场", "invalidation": "收盘跌破止损", "refs": ["call:2"]}},
+  {"call": "save_holding_review", "args": {"plan_id": 1, "verdict": "holds", "reasons": "论点仍然成立", "refs": ["call:1"]}},
+  {"call": "save_summary", "args": {"text": "MSFT 出了计划，AAPL 继续持有。"}},
+  {"kind": "usage", "usage": {"input": 100, "output": 20, "total": 120}},
+  {"kind": "done"}
+]}

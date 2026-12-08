@@ -1,0 +1,85 @@
+{
+  "cancel_after_text": true,
+  "events": [
+    {
+      "data": {
+        "agent_session": "chat-00000000-0000-4000-8000-000000000001-3",
+        "kind": "start"
+      },
+      "event": "start"
+    },
+    {
+      "data": {
+        "kind": "text",
+        "ref": "",
+        "text": "开始。",
+        "tool": "",
+        "usage": {}
+      },
+      "event": "text"
+    },
+    {
+      "data": {
+        "kind": "cancelled",
+        "ref": "",
+        "text": "",
+        "tool": "",
+        "usage": {}
+      },
+      "event": "cancelled"
+    }
+  ],
+  "request": {
+    "body": {
+      "text": "现在的持仓怎么样？"
+    },
+    "method": "POST",
+    "path": "/api/chats/00000000-0000-4000-8000-000000000001/messages",
+    "query": {}
+  },
+  "rows": {
+    "v3_chat_messages": [
+      {
+        "agent_session": null,
+        "chat_id": "<uuid>",
+        "content": "现在的持仓怎么样？",
+        "error": null,
+        "role": "user",
+        "seq": 3,
+        "session": "2026-11-04",
+        "status": "ok",
+        "tool_refs": [],
+        "usage": {}
+      },
+      {
+        "agent_session": "chat-00000000-0000-4000-8000-000000000001-3",
+        "chat_id": "<uuid>",
+        "content": "开始。",
+        "error": null,
+        "role": "assistant",
+        "seq": 4,
+        "session": "2026-11-04",
+        "status": "cancelled",
+        "tool_refs": [],
+        "usage": {
+          "input": 0,
+          "output": 0,
+          "total": 0
+        }
+      }
+    ],
+    "v3_chats": [
+      {
+        "chat_id": "<uuid>",
+        "model": "example-model",
+        "provider": "example",
+        "read_only": false,
+        "runtime": "fake",
+        "title": "示例对话"
+      }
+    ],
+    "v3_tool_calls": []
+  },
+  "script": "chat_cancel",
+  "status": 200
+}

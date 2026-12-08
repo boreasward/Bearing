@@ -113,7 +113,7 @@ def test_export_writes_stable_snapshots_a_seed_script_and_the_empty_set(db_url, 
     assert tree() == first  # two exports are byte for byte the same
     assert contract_schemas(db_url) == before
     assert "GET_removed.json" not in first
-    files = {name: content for name, content in first.items() if "/" not in name and name.endswith(".json")}
+    files = {name: content for name, content in first.items() if name.startswith("GET_") and name.endswith(".json")}
     assert {name.removesuffix(".json") for name in files} == EXPECTED
     assert {name.removeprefix("empty/").removesuffix(".json") for name in first if name.startswith("empty/")} == EMPTY
     assert first["seed.sql"].startswith(b"-- Seed rows of the HTTP snapshots")

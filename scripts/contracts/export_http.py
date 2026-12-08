@@ -1,5 +1,6 @@
-"""Snapshot the GET interfaces of the Python service over one fixed seed, as the answer the Go services and the React
-tests are compared with.
+"""Snapshot the interfaces of the Python service over one fixed seed, as the answer the Go services and the React
+tests are compared with: the GET interfaces, and the writes of the chat and settings pages (POST /api/chats*,
+PUT /api/settings) with the rows each leaves behind.
 
 Run from the repository root:
 
@@ -19,7 +20,8 @@ import re
 import sys
 import tempfile
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
+from dataclasses import dataclass
 from datetime import datetime, timedelta, tzinfo
 from importlib import import_module
 from pathlib import Path
@@ -42,10 +44,11 @@ from investment_assistant.db import apply_pending_migrations
 from investment_assistant.facts import checkup_repo, plan_repo
 from investment_assistant.facts import checkups as facts_checkups
 from investment_assistant.facts import repo as facts_repo
+from investment_assistant.runtime import lock as runtime_lock
 from investment_assistant.runtime import settings as runtime_settings
 from investment_assistant.runtime.base import RuntimeSpec
 from investment_assistant.toolsurface import env as tool_env
-from scripts.contracts import common, seed_sql
+from scripts.contracts import common, fake_runtime, seed_sql
 
 VOLATILE_KEYS = ("generated_at", "now")
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.IGNORECASE)
@@ -215,8 +218,8 @@ def file_name(method: str, path: str, label: str | None = None) -> str:
 
 @contextmanager
 def isolated_environment() -> Iterator[Path]:
-    """An environment with nothing inherited: no database or API credentials, no .env, a default configuration and a
-    made-up Pi directory."""
+    """An environment with nothing inherited: no database or API credentials, no .env, a default configuration, a
+    made-up Pi directory and launcher (it knows no login) and a runtime directory of its own."""
     with tempfile.TemporaryDirectory(prefix="contracts-") as scratch:
         directory = Path(scratch)
         pi_dir = directory / "pi"
@@ -226,11 +229,16 @@ def isolated_environment() -> Iterator[Path]:
         )
         (directory / "config.json").write_text("{}", encoding="utf-8")
         (directory / "empty.pgpass").touch(mode=0o600)
+        launcher = directory / "pi-bin"
+        launcher.write_text("""#!/bin/sh\necho '{"status": "missing"}'\n""", encoding="utf-8")
+        launcher.chmod(0o700)
         environment = {
             "HOME": str(directory),
             "PGPASSFILE": str(directory / "empty.pgpass"),
             "INVESTMENT_ASSISTANT_CONFIG": str(directory / "config.json"),
             "INVESTMENT_ASSISTANT_PI_DIR": str(pi_dir),
+            "INVESTMENT_ASSISTANT_PI_BIN": str(launcher),
+            "INVESTMENT_ASSISTANT_RUNTIME_BASE": str(directory / "runtime"),
             "SEC_USER_AGENT": "contracts contact@example.invalid",
         }
         with patch.dict(os.environ, environment, clear=True), patch("dotenv.load_dotenv", lambda *a, **k: False):
@@ -310,6 +318,210 @@ def empty_targets() -> list[Target]:
     ]
 
 
+HEX_ID = re.compile(r"[0-9a-f]{32}")
+CHAT_SESSION = re.compile(r"chat-[0-9a-f]{32}-(\d+)")
+MISSING_CHAT = "00000000-0000-4000-8000-000000000099"
+# table → (its compared columns, the order, only the rows the request added)
+ROWS: dict[str, tuple[str, str, bool]] = {
+    "v3_settings": ("key, value", "key", False),
+    "v3_chats": ("chat_id, title, runtime, provider, model, read_only", "id", False),
+    "v3_chat_messages": (
+        "chat_id, seq, role, content, session, agent_session, status, error, usage, tool_refs", "id", True,
+    ),
+    "v3_tool_calls": (
+        "agent_session, mode, session, seq, tool, args, result, result_sha256, error, truncated", "id", True,
+    ),
+}  # fmt: skip
+
+
+@dataclass(frozen=True)
+class Write:
+    """One snapshotted write: its request, the database it meets (``setup`` over the seed), what holds the runtime
+    lock, the script of the runtime and the tables recorded afterwards."""
+
+    method: str
+    path: str
+    status: int
+    label: str | None = None
+    body: Any = None  # a JSON body; None sends no body
+    raw: str | None = None  # a body that is not JSON
+    setup: tuple[str, ...] = ()
+    lock: str | None = None
+    script: str | None = None
+    cancel_after_text: bool = False
+    tables: tuple[str, ...] = ()
+
+
+def write_targets() -> list[Write]:
+    chat = f"/api/chats/{CHAT_ID}"
+    messages = f"{chat}/messages"
+    chats = ("v3_chats",)
+    settings = ("v3_settings", "v3_chats")
+    turn = ("v3_chat_messages", "v3_tool_calls", "v3_chats")
+    hello = {"text": "现在的持仓怎么样？"}
+    long_question = {"text": "  帮我看看现在的持仓和今天的市场环境，顺便说一下 MSFT 的体检结果，谢谢。  "}
+
+    def choose(runtime: str, provider: str, model: str) -> dict:
+        return {"runtime": runtime, "provider": provider, "model": model}
+
+    def send(label: str, status: int, **given) -> Write:
+        given.setdefault("body", hello)
+        return Write("POST", given.pop("path", messages), status, label, tables=turn, **given)
+
+    return [
+        Write("POST", "/api/chats", 200, tables=chats),
+        Write("POST", "/api/chats", 200, "empty_object", body={}, tables=chats),
+        Write("POST", "/api/chats", 400, "not_json", raw="{oops", tables=chats),
+        Write("POST", "/api/chats", 400, "no_settings", setup=("DELETE FROM v3_settings",), tables=chats),
+        Write("PUT", "/api/settings", 200, body=choose("fake", "example", "other-model"), tables=settings),
+        Write("PUT", "/api/settings", 200, "switch_to_pi", body=choose("pi", "example", "example-model"), tables=settings),
+        Write("PUT", "/api/settings", 400, "missing_all", body={}, tables=settings),
+        Write("PUT", "/api/settings", 400, "missing_some", body=choose("fake", "  ", ""), tables=settings),
+        Write("PUT", "/api/settings", 400, "unknown_runtime", body=choose("gpt", "example", "m"), tables=settings),
+        Write("PUT", "/api/settings", 400, "pi_unavailable", body=choose("pi", "missing", "m"), tables=settings),
+        Write("PUT", "/api/settings", 400, "not_json", raw="not json", tables=settings),
+        Write("POST", f"{chat}/cancel", 200),
+        Write("POST", f"/api/chats/{MISSING_CHAT}/cancel", 200),
+        send("ok", 200, script="chat_tools"),
+        send(
+            "first_turn", 200, script="chat_tools", body=long_question,
+            setup=("DELETE FROM v3_chat_messages", "DELETE FROM v3_tool_calls"),
+        ),
+        send("cancelled", 200, script="chat_cancel", cancel_after_text=True),
+        send("no_chat", 404, path=f"/api/chats/{MISSING_CHAT}/messages"),
+        send("chat_read_only", 409, setup=("UPDATE v3_chats SET read_only = TRUE",)),
+        send("no_run", 404, setup=("UPDATE v3_runs SET status = 'error', error = 'seeded failure'",)),
+        send("text_missing", 400, body={}),
+        send("text_blank", 400, body={"text": "  \n "}),
+        send("brief_running", 409, lock="brief"),
+        send("chat_running", 409, lock="chat"),
+        send("not_json", 400, body=None, raw="text=hi"),
+    ]  # fmt: skip
+
+
+def mask_write(value: Any, key: str = "") -> Any:
+    """``normalize`` plus what only a write makes anew: chat ids, their agent sessions and elapsed time."""
+    if isinstance(value, dict):
+        return {name: mask_write(item, name) for name, item in value.items()}
+    if isinstance(value, list):
+        return [mask_write(item, key) for item in value]
+    if key == "elapsed_seconds" and value is not None:
+        return "<elapsed>"
+    if isinstance(value, str):
+        if HEX_ID.fullmatch(value):
+            return "<id>"
+        if CHAT_SESSION.fullmatch(value):
+            return CHAT_SESSION.sub(r"chat-<id>-\1", value)
+    return normalize(value, key)
+
+
+class _CancelAfterText:
+    """The user presses stop once the first text has arrived."""
+
+    name = "fake"
+
+    def __init__(self, inner) -> None:
+        self.inner = inner
+
+    def run(self, **arguments):
+        for event in self.inner.run(**arguments):
+            yield event
+            if event.kind == "text":
+                arguments["cancel"].set()
+
+
+def _rows(conn: psycopg.Connection, table: str, after_id: int) -> list[dict]:
+    columns, order, added_only = ROWS[table]
+    where = f"WHERE id > {after_id}" if added_only else ""
+    query = f"SELECT to_jsonb(t) FROM (SELECT {columns} FROM {table} {where} ORDER BY {order}) t"
+    return [row[0] for row in conn.execute(query).fetchall()]  # type: ignore[arg-type] - the parts are constants
+
+
+def _last_id(conn: psycopg.Connection, table: str) -> int:
+    if not ROWS[table][2]:
+        return 0
+    return conn.execute(sql.SQL("SELECT COALESCE(max(id), 0) FROM {}").format(sql.Identifier(table))).fetchone()[0]
+
+
+def _events(stream: str) -> list[dict]:
+    found = []
+    for frame in stream.split("\n\n"):
+        if frame:
+            name, data = frame.split("\n", 1)
+            found.append({"event": name.removeprefix("event: "), "data": json.loads(data.removeprefix("data: "))})
+    return found
+
+
+def perform(conn: psycopg.Connection, write: Write) -> dict:
+    """The snapshot of one write sent to the application over ``conn`` (a freshly seeded database)."""
+
+    @contextmanager
+    def connection():
+        yield conn
+
+    conn.execute("SET TIME ZONE 'UTC'")
+    for statement in write.setup:
+        conn.execute(statement)  # type: ignore[arg-type]
+    last = {table: _last_id(conn, table) for table in write.tables}
+    conn.commit()
+    runtime = None
+    if write.script is not None:
+        path = fake_runtime.SCRIPTS / f"{write.script}.json"
+        runtime = fake_runtime.ScriptedRuntime(path, delay=0)
+        if write.cancel_after_text:
+            runtime = _CancelAfterText(runtime)
+    request: dict[str, Any] = {"method": write.method, "path": write.path, "query": {}}
+    content = write.raw
+    if write.raw is not None:
+        request["raw"] = write.raw
+    elif write.body is not None:
+        request["body"] = write.body
+        content = json.dumps(write.body, ensure_ascii=False)
+    with (
+        patch.object(core_tx, "connection", connection),
+        patch.object(auth, "AUTH_PASSWORD", ""),
+        frozen_page_clock(from_tests("seed_support").NOW),
+        fake_runtime.injected(runtime) if runtime is not None else nullcontext(),
+        runtime_lock.acquire(write.lock) if write.lock is not None else nullcontext(),
+        TestClient(create_app()) as client,
+    ):
+        headers = {} if content is None else {"Content-Type": "application/json"}
+        response = client.request(write.method, write.path, content=content, headers=headers)
+    if response.status_code != write.status:
+        raise SystemExit(
+            f"{write.method} {write.path} ({write.label}) answered {response.status_code}, "
+            f"expected {write.status}: {response.text}"
+        )
+    snapshot: dict[str, Any] = {"request": request, "status": response.status_code}
+    if write.setup:
+        snapshot["setup"] = list(write.setup)
+    if write.lock is not None:
+        snapshot["lock"] = write.lock
+    if write.script is not None:
+        snapshot["script"] = write.script
+    if write.cancel_after_text:
+        snapshot["cancel_after_text"] = True
+    if response.headers["content-type"].startswith("text/event-stream"):
+        snapshot["events"] = mask_write(_events(response.text))
+    else:
+        snapshot["body"] = mask_write(response.json())
+    if write.tables:
+        snapshot["rows"] = {table: mask_write(_rows(conn, table, last[table])) for table in write.tables}
+    return snapshot
+
+
+def collect_writes(url: str, seed_text: str) -> dict[str, dict]:
+    """File name → snapshot of every write, each on its own database rebuilt from seed.sql."""
+    result = {}
+    for write in write_targets():
+        with common.temp_schema(url) as (conn, _schema):
+            migrate_everything(conn)
+            conn.execute(seed_text)
+            conn.commit()
+            result[file_name(write.method, write.path, write.label)] = perform(conn, write)
+    return result
+
+
 def migrate_everything(conn: psycopg.Connection) -> None:
     """Every ``migrations/*.sql`` in the current schema, as ``ia migrate`` leaves a real database."""
     apply_pending_migrations(conn, common.ROOT / "migrations")
@@ -363,15 +575,16 @@ def build(url: str) -> tuple[dict[str, dict], dict[str, dict], str]:
     with common.temp_schema(url) as (conn, _schema):
         migrate_everything(conn)
         empty = collect(conn, empty_targets())
-    return direct, empty, seed_text
+    return {**direct, **collect_writes(url, seed_text)}, empty, seed_text
 
 
 def write(output: Path, snapshots: dict[str, dict], empty: dict[str, dict], seed_text: str) -> None:
     output.mkdir(parents=True, exist_ok=True)
     (output / "empty").mkdir(exist_ok=True)
     for directory in (output, output / "empty"):
-        for stale in directory.glob("GET_*.json"):
-            stale.unlink()
+        for method in ("GET", "POST", "PUT"):
+            for stale in directory.glob(f"{method}_*.json"):
+                stale.unlink()
     for directory, files in ((output, snapshots), (output / "empty", empty)):
         for name, snapshot in files.items():
             text = json.dumps(snapshot, ensure_ascii=False, indent=2, sort_keys=True)

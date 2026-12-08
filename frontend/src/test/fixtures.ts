@@ -26,7 +26,8 @@ const keyOf = (method: string, url: string) => {
 function snapshots(): Map<string, Reply> {
   const table = new Map<string, Reply>()
   for (const file of fs.readdirSync(DIR)) {
-    if (!file.endsWith('.json')) continue
+    // Only the reads answer by default: the snapshots of the writes are variants of one request (see contracts/README).
+    if (!file.startsWith('GET_') || !file.endsWith('.json')) continue
     const { request, status, body } = read(file)
     const query = new URLSearchParams(request.query).toString()
     table.set(keyOf(request.method, `${request.path}${query ? `?${query}` : ''}`), { status, body })

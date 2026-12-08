@@ -1,0 +1,678 @@
+[
+ {
+  "mode": "chat",
+  "tool": "no_such_tool",
+  "args": {},
+  "envelope": {
+   "ref": "call:N",
+   "error": "unknown_tool"
+  }
+ },
+ {
+  "mode": "brief",
+  "tool": "record_trade",
+  "args": {},
+  "envelope": {
+   "ref": "call:N",
+   "error": "not_available_in_mode"
+  }
+ },
+ {
+  "mode": "brief",
+  "tool": "ensure_data",
+  "args": {
+   "ticker": "NFLX"
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "not_available_in_mode"
+  }
+ },
+ {
+  "mode": "chat",
+  "tool": "get_market",
+  "args": {
+   "extra": 1
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "unknown_argument: extra"
+  }
+ },
+ {
+  "mode": "chat",
+  "tool": "get_checkup",
+  "args": {},
+  "envelope": {
+   "ref": "call:N",
+   "error": "missing_argument: ticker"
+  }
+ },
+ {
+  "mode": "chat",
+  "tool": "get_price_bars",
+  "args": {
+   "ticker": "AAPL",
+   "lookback": "60"
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "invalid_argument: lookback 的类型需为 integer"
+  }
+ },
+ {
+  "mode": "chat",
+  "tool": "get_price_bars",
+  "args": {
+   "ticker": "AAPL",
+   "lookback": 1.5
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "invalid_argument: lookback 的类型需为 integer"
+  }
+ },
+ {
+  "mode": "chat",
+  "tool": "get_plans",
+  "args": {
+   "plan_id": true
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "invalid_argument: plan_id 的类型需为 integer"
+  }
+ },
+ {
+  "mode": "chat",
+  "tool": "record_cash_flow",
+  "args": {
+   "kind": "deposit",
+   "amount": "5",
+   "request_id": "r",
+   "confirmed": true
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "invalid_argument: amount 的类型需为 number"
+  }
+ },
+ {
+  "mode": "chat",
+  "tool": "record_cash_flow",
+  "args": {
+   "kind": "deposit",
+   "amount": 5,
+   "request_id": "r",
+   "confirmed": "yes"
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "invalid_argument: confirmed 的类型需为 boolean"
+  }
+ },
+ {
+  "mode": "chat",
+  "tool": "save_verdict",
+  "args": {
+   "ticker": "MSFT",
+   "verdict": "confirm",
+   "reasons": "r",
+   "refs": "call:1"
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "invalid_argument: refs 的类型需为 array"
+  }
+ },
+ {
+  "mode": "chat",
+  "tool": "get_market",
+  "args": [],
+  "envelope": {
+   "ref": "call:N",
+   "error": "invalid_argument: arguments 必须是对象"
+  }
+ },
+ {
+  "mode": "chat",
+  "tool": "save_plan",
+  "args": {
+   "ticker": "MSFT",
+   "thesis": "t",
+   "invalidation": "i",
+   "stop": 90
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "invalid_argument: stop 由宿主计算，agent 不能指定"
+  }
+ },
+ {
+  "mode": "chat",
+  "tool": "save_plan",
+  "args": {
+   "ticker": "MSFT",
+   "thesis": "t",
+   "invalidation": "i",
+   "target2": 120
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "invalid_argument: target2 由宿主计算，agent 不能指定"
+  }
+ },
+ {
+  "mode": "chat",
+  "tool": "get_checkup",
+  "args": {
+   "ticker": "not a ticker"
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "invalid_ticker"
+  }
+ },
+ {
+  "mode": "chat",
+  "tool": "get_indicators",
+  "args": {
+   "ticker": "ZZZZ"
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "no_bars"
+  }
+ },
+ {
+  "mode": "chat",
+  "tool": "get_concept",
+  "args": {
+   "concept_id": "indicator.nope"
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "invalid_argument: 未知概念 indicator.nope，不给 id 可取全部列表"
+  }
+ },
+ {
+  "mode": "chat",
+  "tool": "get_backtest_reference",
+  "args": {
+   "kind": "nope"
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "invalid_argument: kind 必须是 pullback_end、range_breakout、oversold_base 之一"
+  }
+ },
+ {
+  "mode": "chat",
+  "tool": "compute_plan_levels",
+  "args": {
+   "ticker": "AAPL"
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "no_signal: 当天没有记录在案的买入信号（只认关注名单与持仓上、每日任务记下的信号）"
+  }
+ },
+ {
+  "mode": "brief",
+  "tool": "save_verdict",
+  "args": {
+   "ticker": "MSFT",
+   "verdict": "maybe",
+   "reasons": "r"
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "invalid_verdict"
+  }
+ },
+ {
+  "mode": "brief",
+  "tool": "save_verdict",
+  "args": {
+   "ticker": "MSFT",
+   "verdict": "confirm",
+   "reasons": "r"
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "invalid_refs"
+  }
+ },
+ {
+  "mode": "brief",
+  "tool": "save_verdict",
+  "args": {
+   "ticker": "MSFT",
+   "verdict": "confirm",
+   "reasons": "",
+   "refs": [
+    "call:99"
+   ]
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "invalid_argument: reasons 需为 1–2000 字"
+  }
+ },
+ {
+  "mode": "brief",
+  "tool": "save_verdict",
+  "args": {
+   "ticker": "ZZZZ",
+   "verdict": "unknown",
+   "reasons": "r"
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "out_of_scope"
+  }
+ },
+ {
+  "mode": "brief",
+  "tool": "save_plan",
+  "args": {
+   "ticker": "MSFT",
+   "thesis": "t",
+   "invalidation": "i"
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "no_confirm_verdict"
+  }
+ },
+ {
+  "mode": "brief",
+  "tool": "save_plan",
+  "args": {
+   "ticker": "ZZZZ",
+   "thesis": "t",
+   "invalidation": "i"
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "out_of_scope"
+  }
+ },
+ {
+  "mode": "brief",
+  "tool": "save_holding_review",
+  "args": {
+   "plan_id": 999999,
+   "verdict": "holds",
+   "reasons": "r"
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "unknown_plan"
+  }
+ },
+ {
+  "mode": "brief",
+  "tool": "save_holding_review",
+  "args": {
+   "plan_id": 2,
+   "verdict": "holds",
+   "reasons": "r"
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "not_open"
+  }
+ },
+ {
+  "mode": "brief",
+  "tool": "save_holding_review",
+  "args": {
+   "plan_id": 1,
+   "verdict": "broken",
+   "reasons": "r"
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "invalid_refs"
+  }
+ },
+ {
+  "mode": "brief",
+  "tool": "save_holding_review",
+  "args": {
+   "plan_id": 1,
+   "verdict": "sell",
+   "reasons": "r"
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "invalid_verdict"
+  }
+ },
+ {
+  "mode": "brief",
+  "tool": "save_summary",
+  "args": {
+   "text": ""
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "invalid_argument: text 需为 1–300 字"
+  }
+ },
+ {
+  "mode": "chat",
+  "tool": "record_cash_flow",
+  "args": {
+   "kind": "opening",
+   "amount": 1,
+   "request_id": "r",
+   "confirmed": true
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "opening_exists: 已有有效期初现金，要重记先作废旧的"
+  }
+ },
+ {
+  "mode": "chat",
+  "tool": "record_cash_flow",
+  "args": {
+   "kind": "gift",
+   "amount": 1,
+   "request_id": "r",
+   "confirmed": true
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "invalid_kind: kind 需为 opening / deposit / withdrawal / adjustment"
+  }
+ },
+ {
+  "mode": "chat",
+  "tool": "record_cash_flow",
+  "args": {
+   "kind": "deposit",
+   "amount": -1,
+   "request_id": "r",
+   "confirmed": true
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "invalid_argument: amount 必须大于零"
+  }
+ },
+ {
+  "mode": "chat",
+  "tool": "confirm_stop_order",
+  "args": {
+   "plan_id": 1,
+   "price": 1,
+   "request_id": "r",
+   "confirmed": true
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "stop_mismatch: 挂单价需等于当前止损 96.000000"
+  }
+ },
+ {
+  "mode": "chat",
+  "tool": "confirm_stop_order",
+  "args": {
+   "plan_id": 999999,
+   "price": 1,
+   "request_id": "r",
+   "confirmed": false
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "unknown_plan"
+  }
+ },
+ {
+  "mode": "chat",
+  "tool": "raise_stop",
+  "args": {
+   "plan_id": 1,
+   "stop": 1,
+   "request_id": "r",
+   "confirmed": true
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "stop_not_higher: 止损只上调，不下调"
+  }
+ },
+ {
+  "mode": "chat",
+  "tool": "raise_stop",
+  "args": {
+   "plan_id": 1,
+   "stop": 100000,
+   "request_id": "r",
+   "confirmed": true
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "stop_above_close: 止损需低于最新收盘 100.0"
+  }
+ },
+ {
+  "mode": "chat",
+  "tool": "raise_stop",
+  "args": {
+   "plan_id": 2,
+   "stop": 1,
+   "request_id": "r",
+   "confirmed": true
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "not_open"
+  }
+ },
+ {
+  "mode": "chat",
+  "tool": "cancel_plan",
+  "args": {
+   "plan_id": 1,
+   "request_id": "r",
+   "confirmed": true
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "not_pending"
+  }
+ },
+ {
+  "mode": "chat",
+  "tool": "cancel_plan",
+  "args": {
+   "plan_id": 1,
+   "request_id": "",
+   "confirmed": true
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "invalid_argument: request_id 必须是非空字符串"
+  }
+ },
+ {
+  "mode": "chat",
+  "tool": "void_record",
+  "args": {
+   "kind": "cash_flow",
+   "target_id": 999999,
+   "request_id": "r",
+   "confirmed": true
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "unknown_target"
+  }
+ },
+ {
+  "mode": "chat",
+  "tool": "void_record",
+  "args": {
+   "kind": "trade",
+   "target_id": 999999,
+   "request_id": "r",
+   "confirmed": true
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "unknown_target"
+  }
+ },
+ {
+  "mode": "chat",
+  "tool": "void_record",
+  "args": {
+   "kind": "plan",
+   "target_id": 1,
+   "request_id": "r",
+   "confirmed": true
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "invalid_kind: kind 需为 trade 或 cash_flow"
+  }
+ },
+ {
+  "mode": "chat",
+  "tool": "watchlist_add",
+  "args": {
+   "ticker": "TSLA",
+   "request_id": "r",
+   "confirmed": true
+  },
+  "v3": {
+   "watch_cap": 1
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "watch_cap: 关注名单已满（1 只）"
+  }
+ },
+ {
+  "mode": "chat",
+  "tool": "watchlist_add",
+  "args": {
+   "ticker": "??",
+   "request_id": "r",
+   "confirmed": true
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "invalid_ticker"
+  }
+ },
+ {
+  "mode": "chat",
+  "tool": "watchlist_remove",
+  "args": {
+   "ticker": "AAPL",
+   "request_id": "r",
+   "confirmed": true
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "holding_exists: 这只股票有持仓，不能移出关注名单"
+  }
+ },
+ {
+  "mode": "chat",
+  "tool": "watchlist_remove",
+  "args": {
+   "ticker": "AAPL",
+   "request_id": "r",
+   "confirmed": false
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "holding_exists: 这只股票有持仓，不能移出关注名单"
+  }
+ },
+ {
+  "mode": "chat",
+  "tool": "record_equity",
+  "args": {
+   "equity": 0,
+   "request_id": "r",
+   "confirmed": true
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "invalid_argument: equity 必须大于零"
+  }
+ },
+ {
+  "mode": "chat",
+  "tool": "record_equity",
+  "args": {
+   "equity": 1,
+   "request_id": "r",
+   "confirmed": true,
+   "as_of": "2026/11/04"
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "invalid_argument: as_of 必须是 YYYY-MM-DD"
+  }
+ },
+ {
+  "mode": "chat",
+  "tool": "record_trade",
+  "args": {
+   "ticker": "AAPL",
+   "side": "sell",
+   "quantity": 100000,
+   "price": 100,
+   "executed_at": "2026-11-04T15:00:00+00:00",
+   "request_id": "r",
+   "confirmed": true
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "position_invalid: sell None exceeds the open position"
+  }
+ },
+ {
+  "mode": "chat",
+  "tool": "record_trade",
+  "args": {
+   "ticker": "AAPL",
+   "side": "buy",
+   "quantity": 1,
+   "price": 100,
+   "plan_id": 2,
+   "executed_at": "2026-11-04T15:00:00+00:00",
+   "request_id": "r",
+   "confirmed": true
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "plan_ticker_mismatch: plan_id 2 属于 NVDA，与成交标的 AAPL 不符"
+  }
+ },
+ {
+  "mode": "chat",
+  "tool": "record_trade",
+  "args": {
+   "ticker": "AAPL",
+   "side": "buy",
+   "quantity": 1,
+   "price": 100,
+   "executed_at": "2026-11-04T15:00:00",
+   "request_id": "r",
+   "confirmed": true
+  },
+  "envelope": {
+   "ref": "call:N",
+   "error": "invalid_argument: executed_at 需带时区"
+  }
+ }
+]

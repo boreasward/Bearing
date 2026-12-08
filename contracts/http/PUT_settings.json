@@ -1,0 +1,44 @@
+{
+  "body": {
+    "model": "other-model",
+    "provider": "example",
+    "runtime": "fake"
+  },
+  "request": {
+    "body": {
+      "model": "other-model",
+      "provider": "example",
+      "runtime": "fake"
+    },
+    "method": "PUT",
+    "path": "/api/settings",
+    "query": {}
+  },
+  "rows": {
+    "v3_chats": [
+      {
+        "chat_id": "<uuid>",
+        "model": "example-model",
+        "provider": "example",
+        "read_only": false,
+        "runtime": "fake",
+        "title": "示例对话"
+      }
+    ],
+    "v3_settings": [
+      {
+        "key": "model",
+        "value": "other-model"
+      },
+      {
+        "key": "provider",
+        "value": "example"
+      },
+      {
+        "key": "runtime",
+        "value": "fake"
+      }
+    ]
+  },
+  "status": 200
+}

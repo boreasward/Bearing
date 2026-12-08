@@ -1,0 +1,13 @@
+{"delay_seconds": 0.5, "items": [
+  {"kind": "text", "text": "开始。"},
+  {"kind": "text", "text": "还在算（1）。"},
+  {"kind": "text", "text": "还在算（2）。"},
+  {"kind": "text", "text": "还在算（3）。"},
+  {"kind": "text", "text": "还在算（4）。"},
+  {"kind": "text", "text": "还在算（5）。"},
+  {"kind": "text", "text": "还在算（6）。"},
+  {"kind": "text", "text": "还在算（7）。"},
+  {"kind": "text", "text": "还在算（8）。"},
+  {"kind": "text", "text": "还在算（9）。"},
+  {"kind": "done"}
+]}

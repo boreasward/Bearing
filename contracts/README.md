@@ -52,7 +52,7 @@ Python 迁移执行器在空 schema 里跑完 `migrations/*.sql` 后的目录快
 
 ## 接口快照：`http/`
 
-固定种子数据上，Python 服务（经 `create_app()`）对 51 个 GET 请求的响应，另有空库的 14 个（`http/empty/`）。React 测试与 Go 接口对照读它们。
+固定种子数据上，Python 服务（经 `create_app()`）对 51 个 GET 请求的响应，另有空库的 14 个（`http/empty/`），以及对话与设置页的 24 个写请求（`POST_*`、`PUT_*`，见下面「agent 接口与工具面」）。React 测试与 Go 接口对照读它们。
 
 ```bash
 .venv/bin/python -m scripts.contracts.export_http
@@ -108,6 +108,77 @@ HERMES_DASHBOARD_PORT=8797 INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://test@1
 ```
 
 脚本只接受本机 55433 端口上还没有任何表的库，跑 `migrations/*.sql` 后灌入与快照相同的种子。
+
+## agent 接口与工具面
+
+对话、设置页的写接口和 MCP 工具面的「标准答案」。两条导出命令（都需要 `INVESTMENT_ASSISTANT_TEST_DATABASE_URL`）：
+
+```bash
+.venv/bin/python -m scripts.contracts.export_http        # contracts/http/ 里的 POST_*、PUT_*（与 GET 快照同一次导出）
+.venv/bin/python -m scripts.contracts.export_mcp_cases   # contracts/mcp/（tool_defs.json 与 writes/sequence.json 除外）
+```
+
+```mermaid
+flowchart LR
+  FS["agent/fake_scripts/*.json"] --> FR["scripts/contracts/fake_runtime.py<br/>注入 Python"]
+  FS --> GF["Go fake 运行时<br/>-tags fakescript"]
+  FR --> H["http/POST_*、PUT_*"]
+  SEED["mcp/seed.sql"] --> M["mcp/ 各用例文件"]
+```
+
+### 假运行时脚本：`agent/fake_scripts/`
+
+Python 与 Go 的 `fake` 运行时读同一批文件（手工维护）：
+
+```json
+{"delay_seconds": 0, "items": [
+  {"kind": "text", "text": "看一下市场。"},
+  {"call": "get_market", "args": {}},
+  {"kind": "usage", "usage": {"input": 10, "output": 5, "total": 15}},
+  {"kind": "done"}]}
+```
+
+语义是 `runtime/fake.py` 的 `FakeRuntime.run`：每项前查取消与超时、`delay_seconds` 每项前等待；`call` 项产生 `tool_start` → 调工具 → `tool_end(ref)`，信封带 `error` 时再补一条 `text`「[工具 失败] 原因」；没有终点事件时补 `done`。
+
+| 脚本 | 用途 |
+| --- | --- |
+| `chat_tools.json` | 一轮对话：两个成功的读工具、一个被拒绝的调用、两段用量 |
+| `chat_cancel.json` | 慢速长回答，用来在中途停止 |
+| `brief_agenda.json` | 把 `mcp/seed.sql` 当天的议程逐项做完 |
+
+Python 侧的注入不改 Python 源码：`fake_runtime.injected(runtime)` 在进程内替换 `api.routes.chats._runtime_for` 与 `runtime.settings.build`；工具调用的会话从宿主刚写好的 `<workdir>/.pi/mcp.json` 读（交易日、模式、`agent_session`）。
+
+### 写请求快照：`http/POST_*`、`http/PUT_*`
+
+每个请求跑在一个单独的库上：全部迁移 → `http/seed.sql` → 该文件的 `setup`。时钟固定在种子时刻，运行时目录、Pi 目录和 `pi` 可执行文件都是临时的（假 `pi` 对任何 `auth check` 回 `{"status":"missing"}`）。
+
+```json
+{"request": {"method": "POST", "path": "/api/chats/<id>/messages", "query": {}, "body": {"text": "…"}},
+ "setup": ["UPDATE v3_chats SET read_only = TRUE"], "lock": "brief", "script": "chat_tools",
+ "status": 200,
+ "events": [{"event": "start", "data": {}}],
+ "rows": {"v3_chat_messages": [], "v3_tool_calls": [], "v3_chats": []}}
+```
+
+- `request.body` 是 JSON 请求体；非 JSON 体改记 `request.raw`；两者都没有表示不带请求体。`setup`、`lock`（请求时谁持有 `pi.lock`）、`script`、`cancel_after_text`（第一段文字到达后按停止）只在用到时出现。
+- 响应是 SSE 时记 `events`，否则记 `body`。`rows` 是请求之后的表：`v3_chat_messages`、`v3_tool_calls` 只记本次新增的行，`v3_chats`、`v3_settings` 记全表；自增 id 与时间列不记。
+- 前端测试的缺省应答只用 `GET_*`；写请求的快照是同一请求的多种分支，用到哪个由测试自己指定。
+
+抹平规则（在 GET 快照规则之上）：32 位十六进制的新对话号 → `"<id>"`，由它派生的会话号 → `"chat-<id>-N"`，`elapsed_seconds` → `"<elapsed>"`；种子对话的固定 UUID 按 UUID 规则抹成 `"<uuid>"`，但 `agent_session` 里嵌着的保持原样。`v3_tool_calls.result_sha256` 与截断记录里的字节数**不抹**：Go 要算出同样的值。
+
+### 工具面：`mcp/`
+
+| 文件 | 内容 |
+| --- | --- |
+| `seed.sql` | `scripts/dev/export_tool_fixtures.py` 的种子（与 `http/seed.sql` 内容不同，所以单独一份），写法同 `http/seed.sql` |
+| `results/get_concept.json` | 当前概念卡目录（`tests/fixtures/tool_results/get_concept.json` 落后于概念卡，其余 31 个工具以那批夹具为准） |
+| `jsonrpc.json` | `[{"name","mode","lines":[请求行原文],"replies":[回复对象]}]`；`tools/call` 的回复里 `content[0].text` 是 JSON 文本，按解析后的值比较 |
+| `refusals.json` | `[{"mode","tool","args","v3"?,"envelope"}]`：按文件顺序在同一个库上执行；`ref` 抹成 `call:N`；`v3` 是该条覆盖的 `V3Config` 字段 |
+| `tool_calls.json` | `{"calls":[{"tool","args","tool_result_max_bytes"?}],"rows":[…]}`：这些调用写下的 `v3_tool_calls` 行（含截断与哈希） |
+| `writes/sequence.json` | **手工维护**的写序列：`setup_sql` 与 `steps`（`name`、`mode`、`tool`、`kind`、`args`，个别步骤带自己的 `setup_sql`）；`kind` 是 `read` / `preview` / `write` / `replay` / `refusal` / `settle`（被拒但仍要落一笔信号结果） |
+| `writes/expected.json` | 每步的信封与改动过的表（`v3_verdicts`、`v3_signals`、`v3_plans`、`v3_plan_events`、`v3_holding_reviews`、`v3_briefs`、`v3_trades`、`v3_cash_flows`、`v3_equity`、`v3_voids`、`watchlist_items`；行的写法同 `writes/`） |
+
+除 `seed.sql` 外都在「全部迁移 + `seed.sql`」的库上取得，会话时区 UTC，交易日 2026-11-04、数据截止时点 2026-11-05 03:30 UTC。`writes/sequence.json` 里每种模式用一个固定的会话号 `parity-<mode>`，所以步骤可以用 `call:N` 引用本会话先前的调用。
 
 ## 工具定义：`mcp/tool_defs.json`
 
