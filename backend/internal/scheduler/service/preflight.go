@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 
 	"github.com/boreasward/Bearing/backend/internal/clients"
@@ -11,6 +12,9 @@ import (
 // portfolio are there, and every service that answers is on the same database. The agent and marketdata may be away:
 // the session then fails, and the facts run works with what is stored.
 func (d Deps) preflight(ctx context.Context, collect bool) error {
+	if d.DB == nil {
+		return &Unavailable{Reason: cmp.Or(d.DBMissing, "数据库不可达")}
+	}
 	own, err := db.Fingerprint(d.DB.WithContext(ctx))
 	if err != nil {
 		return &Unavailable{Reason: "数据库不可达"} // never the address

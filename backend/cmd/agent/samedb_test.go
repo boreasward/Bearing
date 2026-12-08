@@ -23,7 +23,7 @@ import (
 // otherDatabase is a second database of the disposable cluster, migrated, dropped when the test ends.
 func otherDatabase(t *testing.T) (string, *gorm.DB) {
 	t.Helper()
-	const name = "p4_other"
+	const name = "p5_other"
 	admin, _ := dbtest.Schema(t)
 	drop := "DROP DATABASE IF EXISTS " + name + " WITH (FORCE)"
 	for _, statement := range []string{drop, "CREATE DATABASE " + name} {

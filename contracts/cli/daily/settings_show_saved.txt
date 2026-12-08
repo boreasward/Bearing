@@ -1,0 +1,4 @@
+exit: 0
+--- stdout
+{"runtime": "fake", "provider": "prov-a", "model": "model-a1"}
+--- stderr

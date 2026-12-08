@@ -1,0 +1,4 @@
+exit: 2
+--- stdout
+--- stderr
+提供方 nope 未登录也未定义（pi auth check 不是 ready）

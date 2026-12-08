@@ -105,3 +105,23 @@ for port in 8791 8792 8793 8794 8795; do curl -fsS "http://127.0.0.1:$port/inter
 ## 测试用开关
 
 只有 `-tags fakescript` 构建的二进制认 `IA_DAILY_NOW`（运行时刻，RFC 3339）和 `IA_NOTIFY_SINK`（消息写进这个文件，不发出去）。默认构建忽略它们并在 stderr 说一句。
+
+## 命令行
+
+```bash
+ia daily run [--no-collect] [--runtime pi|fake --provider … --model …] [--env-file 文件]
+ia daily settings show | options | set --runtime … --provider … --model …
+```
+
+参数、stdout 与退出码同 `python -m investment_assistant.daily`（对照用例在 `contracts/cli/daily/`，由 `scripts/contracts/export_cli_daily.py` 从 Python 版生成）。`run` 打印一行结果 JSON；退出码 0 有简报、1 事实任务出错或某步失败、2 参数或数据库、3 已有会话在跑。
+
+和 Python 版不同的地方：
+
+- stderr 另有 `daily: step=…` 步骤日志；
+- 参数错误的用法行写的是 `ia …`，`error:` 后面的句子相同。
+
+`--env-file` 与仓库 `.env` 的用法同 `load_dotenv`：进程环境里已有的变量优先。`settings set` 只写三个键，不像设置页那样把别的运行时的对话改成只读（Python 命令行也不改）。
+
+## 与 Python 版互斥
+
+两版用同一把锁。Go 每日任务持锁时：经 `gateway` 或 Python 页面服务发对话得到 409 `brief_running`，Python `daily run`、第二个 `ia daily run`、触发接口都是忙，没有 lease 的 `/internal/brief/run` 与 `agent brief run` 被拒。Python 持锁时 `ia daily run` 退出 3，什么都不写。发起进程被杀后锁由内核释放，`agent` 随请求断开结束会话与 Pi。两个方向的自动化测试在 `backend/cmd/ia/daily_lock_test.go`（要一次性库与 `IA_TEST_PYTHON`）。

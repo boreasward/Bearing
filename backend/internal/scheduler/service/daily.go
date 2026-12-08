@@ -53,6 +53,8 @@ type RunResult struct {
 // Deps are what the job works with.
 type Deps struct {
 	DB *gorm.DB
+	// DBMissing says why there is no DB; the run then ends as Unavailable once it has the lock.
+	DBMissing string
 	// Base is the runtime base of pi.lock (runlock.RuntimeBase), BriefsDir where <session>.md goes.
 	Base, BriefsDir string
 	Config          config.Assistant

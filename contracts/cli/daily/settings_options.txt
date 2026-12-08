@@ -1,0 +1,4 @@
+exit: 0
+--- stdout
+{"runtimes": ["pi", "fake"], "providers": ["alpha", "beta", "zeta", "中文"], "models": {"zeta": ["z-1", "7"], "alpha": [], "中文": ["<模型>&"]}}
+--- stderr

@@ -81,6 +81,33 @@ func DefaultAssistant() Assistant {
 	}
 }
 
+// LoadDotenv puts the variables of envFile (the repository's .env when empty) into the process environment, where
+// they are not set already: Python's load_dotenv, for a command that behaves as the Python one does.
+func LoadDotenv(envFile string) error {
+	if envFile == "" {
+		root, err := RepoRoot()
+		if err != nil {
+			return nil // started outside the repository: there is no .env to read
+		}
+		envFile = filepath.Join(root, ".env")
+	}
+	content, err := os.ReadFile(envFile)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read %s: %w", envFile, err)
+	}
+	for key, value := range parseDotenv(string(content), os.LookupEnv) {
+		if _, set := os.LookupEnv(key); !set {
+			if err := os.Setenv(key, value); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // Environment is how one variable is read: as Load reads them, for what is not part of Config.
 func Environment(envFile string) (func(string) string, error) { return environment(envFile) }
 
