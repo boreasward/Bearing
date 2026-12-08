@@ -29,6 +29,7 @@ const (
 	// the agenda decides the scope, not the agent
 	taskHeader      = "交易日 %s；先调 `get_agenda`，按它逐项完成；每项完成后再调一次确认"
 	budgetExhausted = "预算耗尽"
+	leaseLost       = "lease_lost" // the caller no longer holds the runtime lock
 	// the pause between attempts keeps a runtime that fails at once from spinning through the budget
 	backoffStart = 500 * time.Millisecond
 	backoffCap   = 30 * time.Second
@@ -49,6 +50,9 @@ type BriefDeps struct {
 	AgentDir string // agent/ of the repository: instructions.md and playbook.md
 	Research AgendaSource
 	Turns    *Turns // so that a shutdown stops the session
+	// Lease, when set, is the caller's lease on the runtime lock: the session takes no lock of its own and starts an
+	// attempt only while the lease holds.
+	Lease string
 
 	Now  func() time.Time
 	Wait func(ctx context.Context, d time.Duration) // nil: sleeps, or returns when ctx ends
@@ -97,14 +101,17 @@ func briefPrompt(agentDir string, session basis.Date) (string, error) {
 }
 
 // RunBriefSession runs attempts until the agenda is complete or the budget is gone. Error is the last attempt's reason,
-// or that the budget ran out. The runtime lock is held throughout; *runlock.Busy means another session has it.
+// or that the budget ran out. The runtime lock is held throughout, by this session or by the caller whose lease it
+// runs under; *runlock.Busy means another session has it.
 func RunBriefSession(ctx context.Context, d BriefDeps, session basis.Date) (agentclient.BriefResult, error) {
 	none := agentclient.BriefResult{}
-	release, err := runlock.Acquire(d.Base, "brief")
-	if err != nil {
-		return none, err
+	if d.Lease == "" {
+		release, err := runlock.Acquire(d.Base, "brief")
+		if err != nil {
+			return none, err
+		}
+		defer release()
 	}
-	defer release()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	if d.Turns != nil {
@@ -135,6 +142,10 @@ func RunBriefSession(ctx context.Context, d BriefDeps, session basis.Date) (agen
 			if result.Error == nil {
 				failure(budgetExhausted)
 			}
+			break
+		}
+		if d.Lease != "" && !runlock.VerifyLease(d.Base, d.Lease) {
+			failure(leaseLost)
 			break
 		}
 		result.Attempts++
@@ -198,12 +209,25 @@ type BriefHost struct {
 	Turns     *Turns
 }
 
+// BriefRequest is one asked-for brief session.
+type BriefRequest struct {
+	Session basis.Date
+	Lease   string         // the caller's lease on the runtime lock, if it holds one
+	Spec    *runtime.Spec  // instead of the settings page's selection
+	Budget  *time.Duration // instead of the configured one
+	Now     func() time.Time
+}
+
 // RunSelectedBrief runs a brief session with the runtime of the settings page and the budget of the configuration.
 // Without a selection, or while another session holds the lock, nothing starts and the error is the refusal to answer.
-func RunSelectedBrief(ctx context.Context, h BriefHost, session basis.Date) (agentclient.BriefResult, error) {
+// A lease that does not verify counts as none.
+func RunSelectedBrief(ctx context.Context, h BriefHost, req BriefRequest) (agentclient.BriefResult, error) {
 	none := agentclient.BriefResult{}
-	spec, err := selectedRuntime(h.DB.WithContext(ctx))
-	if err != nil {
+	var spec runtime.Spec
+	var err error
+	if req.Spec != nil {
+		spec = *req.Spec
+	} else if spec, err = selectedRuntime(h.DB.WithContext(ctx)); err != nil {
 		return none, err
 	}
 	cfg, err := h.Assistant()
@@ -214,18 +238,30 @@ func RunSelectedBrief(ctx context.Context, h BriefHost, session basis.Date) (age
 	if err != nil {
 		return none, err
 	}
+	lease := req.Lease
+	if !runlock.VerifyLease(base, lease) {
+		lease = ""
+	}
 	busy := func(holder string) error { return &pyapi.Error{Status: http.StatusConflict, Code: BusyCode(holder)} }
-	if holder, held := runlock.Holder(base); held {
+	if holder, held := runlock.Holder(base); held && lease == "" {
 		return none, busy(holder)
 	}
 	run, err := h.Runtimes(spec)
 	if err != nil {
 		return none, err
 	}
+	budget := time.Duration(cfg.V3.BriefBudgetMinutes) * time.Minute
+	if req.Budget != nil {
+		budget = *req.Budget
+	}
+	now := req.Now
+	if now == nil {
+		now = time.Now
+	}
 	result, err := RunBriefSession(ctx, BriefDeps{
-		Base: base, Budget: time.Duration(cfg.V3.BriefBudgetMinutes) * time.Minute, Runtime: run, Spec: spec,
-		MCP: h.MCP, AgentDir: h.AgentDir, Research: h.Research, Turns: h.Turns, Now: time.Now,
-	}, session)
+		Base: base, Budget: budget, Runtime: run, Spec: spec, Lease: lease,
+		MCP: h.MCP, AgentDir: h.AgentDir, Research: h.Research, Turns: h.Turns, Now: now,
+	}, req.Session)
 	var taken *runlock.Busy
 	if errors.As(err, &taken) { // taken between the look and the lock
 		holder, _ := runlock.Holder(base)

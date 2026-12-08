@@ -101,7 +101,17 @@ agent brief run --session 2026-11-04          # 在本进程里跑，要求 rese
 curl -sS -X POST 127.0.0.1:8794/internal/brief/run -d '{"session":"2026-11-04"}'
 ```
 
-两个入口同一套逻辑：运行时用设置页选的那一套；打印 / 返回 `{attempts, complete, usage, elapsed_seconds, error, agenda}`。命令行议程完成退出 0、未完成或被拒 1（`{"error":…}`）、参数错 2。接口只在回环上、不经 `gateway`，同步返回，调用方断开即取消。草稿、定稿与推送仍由 Python 每日任务做。
+两个入口同一套逻辑：运行时用设置页选的那一套；打印 / 返回 `{attempts, complete, usage, elapsed_seconds, error, agenda}`。命令行议程完成退出 0、未完成或被拒 1（`{"error":…}`）、参数错 2。接口只在回环上、不经 `gateway`，同步返回，调用方断开即取消。
+
+接口还接受三个可选字段（每日任务用）：
+
+| 字段 | 说明 |
+| --- | --- |
+| `lease` | 调用方持有的锁凭据（见上节）。验证通过时在调用方的锁下运行，每次尝试开始前再验一次，失效则停下、`error` 记 `lease_lost`；没给或验不过一律按自己拿锁处理 |
+| `spec` | `{"runtime","provider","model"}`，三项都给；代替设置页的选择 |
+| `budget_seconds` | 代替 `v3.brief_budget_minutes` |
+
+草稿、定稿与推送由每日任务做（见 [go-daily](go-daily.md)）。
 
 ## 真实 Pi 冒烟：`backend/scripts/pi-smoke.sh`
 

@@ -306,3 +306,59 @@ func TestBriefSessionStops(t *testing.T) {
 		}
 	})
 }
+
+// R4-A3: under the caller's lease the session takes no lock of its own, and starts no further attempt once the lease
+// is gone.
+func TestBriefRunLease(t *testing.T) {
+	quiet := func(started *int) runtime.Runtime {
+		return attempt(func(_ context.Context, _ runtime.RunInput, out chan<- runtime.Event) error {
+			*started++
+			out <- runtime.Event{Kind: "done"}
+			return nil
+		})
+	}
+	t.Run("runs under the lease", func(t *testing.T) {
+		b := newBriefs(t)
+		lease, release, err := runlock.AcquireLease(b.deps.Base)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer release()
+		started := 0
+		b.deps.Lease, b.deps.Runtime, b.deps.Budget = lease.Token, quiet(&started), time.Second
+		result := b.run()
+		if started == 0 || result.Attempts != started {
+			t.Errorf("%d started, result %+v", started, result)
+		}
+		if kind, held := runlock.Holder(b.deps.Base); !held || kind != "brief" {
+			t.Errorf("the caller's lock was let go: %q %v", kind, held)
+		}
+		if !runlock.VerifyLease(b.deps.Base, lease.Token) {
+			t.Error("the lease no longer verifies")
+		}
+	})
+	t.Run("lease lost between two attempts", func(t *testing.T) {
+		b := newBriefs(t)
+		lease, release, err := runlock.AcquireLease(b.deps.Base)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer release()
+		started := 0
+		b.deps.Lease, b.deps.Runtime = lease.Token, quiet(&started)
+		b.deps.Wait = func(context.Context, time.Duration) { release() }
+		result := b.run()
+		if started != 1 || result.Attempts != 1 || text(result.Error) != "lease_lost" || result.Complete {
+			t.Errorf("%d started, result %+v error %s", started, result, text(result.Error))
+		}
+	})
+	t.Run("a lease that does not verify starts nothing", func(t *testing.T) {
+		b := newBriefs(t)
+		started := 0
+		b.deps.Lease, b.deps.Runtime = "not-a-token", quiet(&started)
+		result := b.run()
+		if started != 0 || result.Attempts != 0 || text(result.Error) != "lease_lost" {
+			t.Errorf("%d started, result %+v error %s", started, result, text(result.Error))
+		}
+	})
+}

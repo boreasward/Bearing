@@ -36,7 +36,7 @@ func TestBriefRunEndpoint(t *testing.T) {
 	day := basis.DateOf(time.Date(2026, 11, 4, 0, 0, 0, 0, time.UTC))
 	refusal := func(status int, body string) {
 		t.Helper()
-		_, err := client.BriefRun(context.Background(), day)
+		_, err := client.BriefRun(context.Background(), agentclient.BriefRunRequest{Session: day})
 		var refused *clients.StatusError
 		var compact bytes.Buffer
 		if errors.As(err, &refused) {
@@ -60,7 +60,7 @@ func TestBriefRunEndpoint(t *testing.T) {
 	if started != 0 {
 		t.Errorf("a refused request started a runtime %d times", started)
 	}
-	result, err := client.BriefRun(context.Background(), day)
+	result, err := client.BriefRun(context.Background(), agentclient.BriefRunRequest{Session: day})
 	if err != nil {
 		t.Fatal(err)
 	}

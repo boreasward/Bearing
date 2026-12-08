@@ -66,7 +66,7 @@ func runBriefCommand(ctx context.Context, args []string, out, errOut io.Writer) 
 	}
 	defer closeDB()
 	defer runtime.KillAll()
-	result, err := service.RunSelectedBrief(ctx, host, basis.DateOf(day))
+	result, err := service.RunSelectedBrief(ctx, host, service.BriefRequest{Session: basis.DateOf(day)})
 	if err != nil {
 		return fail(err)
 	}
