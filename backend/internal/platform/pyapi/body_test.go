@@ -96,9 +96,14 @@ func TestDecodeObjectBodyAnswersLikeFastAPI(t *testing.T) {
 		`{"a":tru}`:               jsonInvalid(5, value),
 		`{"a":[1,]}`:              jsonInvalid(8, value),
 		"{\"a\":\"\xff\"}":        "There was an error parsing the body",
-		"true":                    notADict + "True}",
-		"[]":                      notADict + "[]}",
-		`"x"`:                     notADict + "'x'}",
+		// the C scanner of CPython wants a character after the four hex digits
+		`"\u0041`:  jsonInvalid(2, `'Invalid \\uXXXX escape'`),
+		`"s\u0041`: jsonInvalid(3, `'Invalid \\uXXXX escape'`),
+		"-0":       notADict + "0}",
+		"-0.0":     notADict + "-0.0}",
+		"true":     notADict + "True}",
+		"[]":       notADict + "[]}",
+		`"x"`:      notADict + "'x'}",
 	} {
 		_, refused := pyapi.DecodeObjectBody(request(body, "application/json"))
 		if got := answerOf(refused); got != want {

@@ -173,6 +173,9 @@ func (s *scanner) str(start int) (int, *DecodeError) {
 				i++
 				continue
 			}
+			if i+6 >= len(s.text) { // CPython's scanner wants something after the four digits
+				return i, s.fail(`Invalid \uXXXX escape`, i+1)
+			}
 			for k := i + 2; k < i+6; k++ {
 				if !strings.ContainsRune("0123456789abcdefABCDEF", s.at(k)) {
 					return i, s.fail(`Invalid \uXXXX escape`, i+1)

@@ -277,6 +277,9 @@ func pyRepr(value any) string {
 			}
 			return pyFloatRepr(f)
 		}
+		if text == "-0" { // an int has no negative zero
+			return "0"
+		}
 		return strings.TrimPrefix(text, "+")
 	case []any:
 		parts := make([]string, len(v))
