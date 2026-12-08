@@ -74,7 +74,10 @@ func observed(d time.Time) time.Time {
 	return d
 }
 
-func isHoliday(d time.Time) bool {
+// IsHoliday reports whether the NYSE is closed on d for a holiday or an exceptional closure (weekends are not
+// holidays; d is judged against the holidays of its own year, as Python's nyse_holidays(d.year) does).
+func IsHoliday(d time.Time) bool {
+	d = Day(d)
 	year := d.Year()
 	// The NYSE does not observe a Saturday New Year on the preceding Friday.
 	if newYear := Date(year, 1, 1); newYear.Weekday() != time.Saturday && d.Equal(observed(newYear)) {
@@ -104,7 +107,7 @@ func IsTradingDay(d time.Time) bool {
 	if weekday := d.Weekday(); weekday == time.Saturday || weekday == time.Sunday {
 		return false
 	}
-	return !isHoliday(d)
+	return !IsHoliday(d)
 }
 
 // AddTradingDays moves n sessions from d; n = 0 returns d itself.

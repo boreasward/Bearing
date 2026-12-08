@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/shopspring/decimal"
+
+	"github.com/boreasward/Bearing/backend/internal/domain/basis"
 )
 
 // Decode reads JSON keeping each number's literal, which decides whether Python would hold an int or a float.
@@ -295,16 +297,8 @@ func quote(b *strings.Builder, s string) {
 	b.WriteByte('"')
 }
 
-func layout(t time.Time, separator string) string {
-	out := t.Format("2006-01-02" + separator + "15:04:05")
-	if micros := t.Nanosecond() / 1000; micros != 0 {
-		out += fmt.Sprintf(".%06d", micros)
-	}
-	return out + t.Format("-07:00")
-}
-
 // Isoformat is datetime.isoformat() of an aware datetime.
-func Isoformat(t time.Time) string { return layout(t, "T") }
+func Isoformat(t time.Time) string { return basis.Isoformat(t) }
 
 // Str is str(datetime) of an aware datetime.
-func Str(t time.Time) string { return layout(t, " ") }
+func Str(t time.Time) string { return strings.Replace(basis.Isoformat(t), "T", " ", 1) }

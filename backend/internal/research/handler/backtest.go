@@ -11,7 +11,7 @@ import (
 
 	portfolioclient "github.com/boreasward/Bearing/backend/internal/clients/portfolio"
 	"github.com/boreasward/Bearing/backend/internal/domain/basis"
-	"github.com/boreasward/Bearing/backend/internal/domain/plan"
+	"github.com/boreasward/Bearing/backend/internal/domain/calendar"
 	"github.com/boreasward/Bearing/backend/internal/platform/pyapi"
 	"github.com/boreasward/Bearing/backend/internal/research/view"
 )
@@ -29,7 +29,7 @@ func (h *Handler) backtestEnv(c *gin.Context) (view.Env, error) {
 		return view.Env{}, err
 	}
 	now := h.Clock.Now().UTC()
-	return view.Env{Session: basis.DateOf(plan.LastCompletedTradingDay(now)), CutoffAt: now, Cfg: cfg}, nil
+	return view.Env{Session: basis.DateOf(calendar.LastCompletedTradingDay(now)), CutoffAt: now, Cfg: cfg}, nil
 }
 
 var tickerShape = regexp.MustCompile(`^[A-Z][A-Z0-9.\-]{0,9}$`)

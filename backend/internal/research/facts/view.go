@@ -22,6 +22,7 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/domain/signals"
 	"github.com/boreasward/Bearing/backend/internal/research/facts/brief"
 	"github.com/boreasward/Bearing/backend/internal/research/model"
+	"github.com/boreasward/Bearing/backend/internal/research/reference"
 	"github.com/boreasward/Bearing/backend/internal/research/repository"
 )
 
@@ -390,7 +391,7 @@ func annotateHoldings(conn *gorm.DB, asOf AsOf, rows []brief.Holding, active []m
 
 // shortAmount is sizing["short_amount"] when it says something.
 func shortAmount(sizing json.RawMessage) (*decimal.Decimal, error) {
-	values, err := decodeObject(sizing)
+	values, err := reference.DecodeObject(sizing)
 	if err != nil {
 		return nil, err
 	}
@@ -451,14 +452,14 @@ func pendingPlans(conn *gorm.DB, asOf AsOf, active []model.Plan) ([]brief.Pendin
 			EntryLow: plan.EntryLow, EntryHigh: plan.EntryHigh, Stop: plan.Stop, Target1: plan.Target1,
 			Target2: plan.Target2, Target3: plan.Target3, Shares: plan.Shares, ValidUntil: indicators.Date(plan.ValidUntil),
 			MissingBar:  len(bars) == 0 || !bars[len(bars)-1].Date.Equal(asOf.Session),
-			SignalKinds: []string{}, ShortAmount: short, Reference: newReference("no_run", "", nil)}
+			SignalKinds: []string{}, ShortAmount: short, Reference: noReference()}
 		for _, kind := range kinds {
-			row.SignalKinds = append(row.SignalKinds, kindText(kind))
+			row.SignalKinds = append(row.SignalKinds, signals.NameOf(kind))
 		}
 		if err := guarded(conn, func(tx *gorm.DB) error {
-			reference, err := planReference(tx, plan, kinds, asOf, *run)
+			found, err := planReference(tx, plan, kinds, asOf, *run)
 			if err == nil {
-				row.Reference = reference
+				row.Reference = found
 			}
 			return err
 		}); err != nil {
@@ -473,7 +474,7 @@ func footerOf(saved *model.Brief) (brief.Footer, error) {
 	if saved == nil {
 		return brief.Footer{}, nil
 	}
-	usage, err := decodeObject(saved.Usage)
+	usage, err := reference.DecodeObject(saved.Usage)
 	if err != nil {
 		return brief.Footer{}, fmt.Errorf("v3_briefs.usage: %w", err)
 	}
@@ -613,4 +614,12 @@ func BriefView(conn *gorm.DB, asOf AsOf, run RunFacts) (brief.View, error) {
 		view.Summary = saved.Summary
 	}
 	return view, nil
+}
+
+// text is nil for an empty string.
+func text(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }

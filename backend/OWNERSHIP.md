@@ -80,17 +80,3 @@
 `/api/today` 归 portfolio（操作、账户条与计数都是账本侧的数据），当天买入信号经 `internal/clients/research` 取。
 
 页面的写接口（成交、出入金、对账、作废、挂单确认、上调止损、取消计划）都在 portfolio，只写自己的六张表，每个请求一个事务。
-
-## 临时副本
-
-两个迁移分期并行时，后一期需要、但归另一期移植的代码，先在自己目录里写副本，在这里登记；合并时换回归属包。
-
-| 副本 | 归属包 | 内容 | 合并时的处理 |
-| --- | --- | --- | --- |
-| `internal/domain/plan/calendar.go`（第 1+2 期） | `internal/domain/calendar` | 交易日历 | 换成归属包 |
-| `internal/domain/retrospect` 的信号类型文字表、`internal/portfolio/service/plancard.go` 的 `signalText`（第 1+2 期） | `internal/domain/signals` | 信号类型的中文名 | 换成归属包 |
-| `internal/portfolio/analysis/{signals,swings,atr,levels}.go`（第 1+2 期） | `internal/domain/{signals,checkup,swings,indicators}` | 页面算计划价位用到的分析侧函数 | 换成归属包 |
-| `internal/research/view/texts.go`（第 1+2 期） | `internal/domain/{signals,checkup}` | 页面文字表 | 换成归属包 |
-| `internal/research/view/backtest_stats.go` 与 `backtest.go` 里的环境文字（第 1+2 期） | `internal/domain/{backtest,signals}` | 历史参照的取样、对照、市场环境、信号参数默认值 | 换成归属包 |
-
-两期在 2026-12-08 合并进 `go-react-migration` 时只解决了冲突，上面的副本还没换掉，排在第 4 期最先做。

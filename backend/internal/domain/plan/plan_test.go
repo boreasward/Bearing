@@ -359,3 +359,14 @@ func TestGoldenDeviations(t *testing.T) {
 		c.Check(t, plan.Deviations(args.Plan.plan(t), basis.MustParse(args.Price), basis.MustParse(args.Quantity)))
 	}
 }
+
+func TestGoldenHeldSessions(t *testing.T) {
+	for _, c := range contracttest.Cases(t, "plan", "held_sessions") {
+		var args struct {
+			StartSession string `json:"start_session"`
+			Session      string
+		}
+		c.Decode(t, &args)
+		c.Check(t, plan.HeldSessions(day(t, args.StartSession), day(t, args.Session)))
+	}
+}

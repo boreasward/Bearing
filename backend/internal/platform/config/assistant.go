@@ -17,6 +17,7 @@ import (
 	"time"
 )
 
+// defaultAssistantPath is investment_assistant/runtime_paths.DEFAULT_CONFIG_PATH.
 const defaultAssistantPath = "/opt/hermes-investment-assistant/config/investment-assistant.json"
 
 // Workbench is the position sizing of a trade plan.

@@ -26,3 +26,56 @@
 | 拆股调整 `split_adjust` 的返回类型 | 任意 | `map[string]any`，原样十进制 | `map[string]basis.Dec` | 股数改前是 int，其余 Decimal（写库时归一） | 归属包不变，`research/facts/ledger.go` 的 `splitValues` 按 Python 的类型还原后再写事件 |
 | 逐日持仓事件里的价格 | 抬止损事件 | 原样十进制（写库时归一） | `basis.Dec`（保留小数位） | Decimal（写库时归一） | 调用方用 `plainValues` 转回十进制 |
 | 股数为 0 的买入 | `quantity = 0` | 进程 panic | 返回 `PositionError` | 抛异常 | 用归属包。库约束下不出现 |
+
+## 分析侧（T3）
+
+| 原副本 | 归属 | 备注 |
+| --- | --- | --- |
+| `domain/plan/calendar.go` | `domain/calendar`（新增导出 `IsHoliday`） | 日历金样测试一起搬到 `domain/calendar` |
+| `portfolio/analysis/{signals,swings,atr,levels}.go` | `signals.On`、`signals.Default().With`、`swings.LowSince`、`indicators.ATR14`、`checkup.KeyLevels`、`checkup.LevelText`、`checkup.SignalReason` | 两份 Python 对照数据搬到 `domain/checkup/testdata/` |
+| `portfolio/service/plancard.go`、`domain/retrospect` 的信号中文名 | `signals.Text`、`signals.NameOf`、`signals.Kinds` | |
+| `research/view/texts.go`、`backtest_stats.go`、`facts/reference.go` 的历史参照 | `backtest.Pick`、`research/reference`（页面、简报、工具共用）、`regime.Text` | 页面和事实任务各写过一份「历史参照」，合成 `research/reference` |
+| `research/view.SignalStats` 自带的 SQL | `research/repository.SignalStats` | 同一服务里的两份查询 |
+| `domain/indicators` 的十进制加减乘除与文本 | `domain/basis` | `indicators` 保留原有函数名，只做转发；`basis` 补上了短数的快速路径 |
+| `domain/pyjson` 的时间格式化 | `basis.Isoformat` | |
+
+读助手配置：`portfolio/service/env.go`、`research/view/session.go` 在合并分支时已经只经 `config.LoadAssistant`，没有另读文件的代码；本次只把重复的默认路径常量合成一个。
+
+### 方法
+
+删除之前各跑一次临时差分测试（不提交）：`portfolio/analysis` 与归属函数在 600 条随机日线上（578 次命中趋势破坏）**没有差异**；两套十进制函数与两份时间格式化各 10 万组随机输入**没有差异**。归属包由 Python 金样验证。
+
+### 两份行为不一致处与取舍
+
+| 函数 | 输入 | 副本（改之前） | 归属包（改之前） | Python | 取舍 |
+| --- | --- | --- | --- | --- | --- |
+| 信号参数覆盖 | `v3.signals` 里有不存在的键 | `portfolio/analysis` 忽略；页面的回测参数比较当作「参数已变」 | 返回错误 | `dataclasses.replace` 抛 `TypeError` | 用归属包：报错 |
+| 信号参数覆盖 | 整数参数给负数 | `portfolio/analysis` 英文报错 | 接受 | 接受（`SignalParams` 不校验整数范围） | 用归属包 |
+| 回测历史参照的对照组 | 单元格或对照组的 `avg_r` 缺失 | 页面给 `null` | `backtest.Pick` panic | 取不到就是 `None` | `backtest.Control` 的 `AvgR`、`EdgeR` 改为可空；`backtest.TestPickOnAStoredSummaryMatchesPython` 固定 |
+| 回测历史参照的数字 | 库里存的单元格多键或缺键 | 页面原样透传 | `backtest.Stats` 按固定字段重写 | 原样透传 | `backtest.Stats` 读入时保留原文、写出时原样写 |
+| `backtest.start` 不是日期 | 配置错误 | 页面当「参数已变」 | 事实任务报错 | 抛 `ValueError` | 报错 |
+
+## 重复实现的检索方法与结果（AC-2）
+
+在仓库根目录执行：
+
+```bash
+grep -rln 'execport\|portfolio/analysis\|plan\.Calendar\|signalText' backend --include='*.go'
+grep -rhoE '^func (\([^)]*\) )?[A-Z][A-Za-z0-9_]*' backend/internal --include='*.go' --exclude='*_test.go' | sed -E 's/^func (\([^)]*\) )?//' | sort | uniq -d
+grep -rn '回调结束\|整理突破\|超跌企稳' backend/internal --include='*.go' --exclude='*_test.go'
+grep -rln 'investment-assistant.json\|INVESTMENT_ASSISTANT_CONFIG' backend/internal --include='*.go' --exclude='*_test.go'
+```
+
+另用脚本列出出现在两个以上非测试文件里的中文字符串字面量。
+
+结果与判定：
+
+1. 第一条：无结果。
+2. 同名导出函数：
+   - 两个服务各自仓储层的 SQL 读写（`ActivePlan`、`CashFlows`、`Events`、`InsertEvent`、`LatestEarnings`、`LatestEquity`、`PlansByStatus`、`SplitEvents`、`Trades`、`UpdatePlan`、`WatchIndustries`、`SignalsOn`）：跨服务各读各的，不算重复业务函数。
+   - `domain/indicators` 与 `domain/basis` 的 `Add`/`Sub`/`Mul`/`Sum`/`PriceValue`/`PriceText`：转发或参数类型不同的包装，运算只在 `basis`。
+   - `Compare`/`Differences`/`Read`/`Render`（`research/shadow`、`marketdata/collectparity`）：两个对照工具比的是不同的产物。
+   - 其余（`Date`、`Default`、`Int`、`Invalid`、`Load`、`New`、`Normalize`、`Parse`、`Plan`、`Run`、`Summarize`、`Targets`、`Text`、`TickerTrades`、`SignalStats`、各类型的方法）：同名不同职责。
+3. 信号中文名只在 `domain/signals`；`domain/checkup` 里的两处是整句的信号说明模板。
+4. 读配置只有 `platform/config`。
+5. 重复的中文字面量：剩下的是 Python 里本来就分开且内容不同的表（成交结束原因、回测退出原因、卖出原因各有自己的键集）和单个常用词（「无」「通过」「数据不足」、错误提示）。

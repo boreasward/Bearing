@@ -11,20 +11,10 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/domain/account"
 	"github.com/boreasward/Bearing/backend/internal/domain/basis"
 	"github.com/boreasward/Bearing/backend/internal/domain/plan"
+	"github.com/boreasward/Bearing/backend/internal/domain/signals"
 	"github.com/boreasward/Bearing/backend/internal/portfolio/model"
 	"github.com/boreasward/Bearing/backend/internal/portfolio/repository"
 )
-
-// signalText is analysis.signals.SIGNAL_TEXT.
-//
-// 合并时待去重→internal/domain/signals
-var signalText = map[string]string{
-	"pullback_end":   "回调结束",
-	"range_breakout": "整理突破",
-	"oversold_base":  "超跌企稳",
-	"trend_break":    "趋势破坏",
-	"weakening":      "形态走弱",
-}
 
 // CardLevels are the price levels of a card, as stored.
 type CardLevels struct {
@@ -216,11 +206,7 @@ func PlanCard(tx *gorm.DB, env Env, row model.Plan) (Card, error) {
 		return Card{}, err
 	}
 	for _, kind := range card.SignalKinds {
-		text, ok := signalText[kind]
-		if !ok {
-			text = kind
-		}
-		card.SignalKindTexts = append(card.SignalKindTexts, text)
+		card.SignalKindTexts = append(card.SignalKindTexts, signals.NameOf(kind))
 	}
 	var sizing map[string]json.RawMessage
 	if len(row.Sizing) > 0 && json.Unmarshal(row.Sizing, &sizing) == nil {

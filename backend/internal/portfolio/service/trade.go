@@ -14,11 +14,15 @@ import (
 
 	"github.com/boreasward/Bearing/backend/internal/domain/account"
 	"github.com/boreasward/Bearing/backend/internal/domain/basis"
+	"github.com/boreasward/Bearing/backend/internal/domain/calendar"
+	"github.com/boreasward/Bearing/backend/internal/domain/checkup"
+	"github.com/boreasward/Bearing/backend/internal/domain/indicators"
 	"github.com/boreasward/Bearing/backend/internal/domain/plan"
 	"github.com/boreasward/Bearing/backend/internal/domain/retrospect"
+	"github.com/boreasward/Bearing/backend/internal/domain/signals"
+	"github.com/boreasward/Bearing/backend/internal/domain/swings"
 	"github.com/boreasward/Bearing/backend/internal/domain/targets"
 	"github.com/boreasward/Bearing/backend/internal/platform/pyapi"
-	"github.com/boreasward/Bearing/backend/internal/portfolio/analysis"
 	"github.com/boreasward/Bearing/backend/internal/portfolio/model"
 	"github.com/boreasward/Bearing/backend/internal/portfolio/repository"
 )
@@ -253,7 +257,7 @@ func bought(tx *gorm.DB, env Env, active *model.Plan, trade model.Trade, built a
 		sentences := plan.Deviations(DomainPlan(*active), trade.Price.Decimal(), trade.Quantity.Decimal())
 		updated, err := repository.UpdatePlan(tx, active.ID,
 			repository.Field{Column: "status", Value: "open"},
-			repository.Field{Column: "start_session", Value: basis.DateOf(trade.ExecutedAt.Time().In(newYork))},
+			repository.Field{Column: "start_session", Value: basis.DateOf(trade.ExecutedAt.Time().In(calendar.NewYork()))},
 			repository.Field{Column: "reviewed_through", Value: nil})
 		if err != nil {
 			return nil, err
@@ -414,17 +418,18 @@ func adoptedLevels(env Env, bars []retrospect.Bar, avgCost decimal.Decimal, fiel
 	if len(bars) == 0 {
 		return nil
 	}
-	atr, err := analysis.ATR14(bars)
-	if err != nil || atr == nil || atr.Sign() <= 0 {
-		return err
+	history := indicatorBars(bars)
+	atr := indicators.ATR14(history)
+	if atr == nil || atr.Sign() <= 0 {
+		return nil
 	}
-	params, err := analysis.ParamsFrom(env.Cfg.V3.Signals)
+	params, err := signals.Default().With(env.Cfg.V3.Signals)
 	if err != nil {
 		return refused(err.Error())
 	}
-	levels, err := analysis.KeyLevels(bars, params)
-	if err != nil {
-		return err
+	var levels []targets.Level
+	for _, level := range checkup.KeyLevels(history, swings.Find(history, params.SwingK), atr, params) {
+		levels = append(levels, targets.Level{Price: level.Price.D(), Kind: level.Kind})
 	}
 	closing := bars[len(bars)-1].Close
 	rules := plan.RuleLevels(closing, *atr)
@@ -432,7 +437,7 @@ func adoptedLevels(env Env, bars []retrospect.Bar, avgCost decimal.Decimal, fiel
 	if avgCost.Sign() > 0 {
 		cost = avgCost
 	}
-	picked := targets.AdoptedTargets(cost, closing, rules.Stop, *atr, levels, analysis.LevelText)
+	picked := targets.AdoptedTargets(cost, closing, rules.Stop, *atr, levels, checkup.LevelText)
 	// a table constraint: the entry band lies below the first target
 	entryHigh := decimal.Min(rules.EntryHigh, basis.Cent(basis.Sub(picked.Target1, basis.MustParse("0.01"))))
 	text := func(d decimal.Decimal) *string {

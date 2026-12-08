@@ -11,6 +11,7 @@ import (
 
 	"github.com/boreasward/Bearing/backend/internal/domain/account"
 	"github.com/boreasward/Bearing/backend/internal/domain/basis"
+	"github.com/boreasward/Bearing/backend/internal/domain/calendar"
 	"github.com/boreasward/Bearing/backend/internal/domain/plan"
 	"github.com/boreasward/Bearing/backend/internal/platform/pyapi"
 	"github.com/boreasward/Bearing/backend/internal/portfolio/model"
@@ -278,7 +279,7 @@ func voidTrade(tx *gorm.DB, env Env, targetID int64, requestID, reason string) (
 func closeOutcome(row model.Plan, closed []account.Closed, trades []account.Trade, env Env) (plan.Outcome, string, error) {
 	var sinceStop *int // trading days from the day after the stop was hit to the session
 	if row.StopHitSession != nil {
-		days := len(plan.TradingDaysBetween(row.StopHitSession.Time().AddDate(0, 0, 1), env.Session.Time()))
+		days := len(calendar.TradingDaysBetween(row.StopHitSession.Time().AddDate(0, 0, 1), env.Session.Time()))
 		sinceStop = &days
 	}
 	out := plan.CloseOutcome(DomainPlan(row), closed, trades, sinceStop)

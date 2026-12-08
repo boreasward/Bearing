@@ -23,6 +23,7 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/domain/signals"
 	"github.com/boreasward/Bearing/backend/internal/platform/httpx"
 	"github.com/boreasward/Bearing/backend/internal/research/facts"
+	"github.com/boreasward/Bearing/backend/internal/research/reference"
 	"github.com/boreasward/Bearing/backend/internal/research/repository"
 )
 
@@ -119,7 +120,7 @@ func (b Backtest) Run(ctx context.Context, now time.Time) (result Result, err er
 	if err != nil {
 		return result, fmt.Errorf("backtest.start: %w", err)
 	}
-	r := &run{Backtest: b, params: b.params(), signals: sp, start: facts.FirstSession(configured),
+	r := &run{Backtest: b, params: b.params(), signals: sp, start: reference.FirstSession(configured),
 		groups: map[string]*string{}, report: report{Failed: []string{}, MarketMissing: []string{}, Tickers: []string{},
 			Errors: map[string]string{}, Behind: []string{}}}
 	if err := b.tx(ctx, false, func(conn *gorm.DB) error { return r.open(conn, now) }); err != nil {

@@ -11,22 +11,15 @@ import (
 	"sort"
 	"strings"
 	"time"
-	_ "time/tzdata" // New York must not depend on the host having zoneinfo
 
 	"github.com/shopspring/decimal"
 
 	"github.com/boreasward/Bearing/backend/internal/domain/account"
 	"github.com/boreasward/Bearing/backend/internal/domain/basis"
+	"github.com/boreasward/Bearing/backend/internal/domain/calendar"
 	"github.com/boreasward/Bearing/backend/internal/domain/plan"
+	"github.com/boreasward/Bearing/backend/internal/domain/signals"
 )
-
-var newYork = func() *time.Location {
-	loc, err := time.LoadLocation("America/New_York")
-	if err != nil {
-		panic(err)
-	}
-	return loc
-}()
 
 // deviationCodes are the tags that count as a deviation; notFilled is not one of them.
 var deviationCodes = map[string]bool{
@@ -46,16 +39,6 @@ var tagText = map[string]string{
 	"late_sell_after_instruction": "卖出指令后晚卖 %s 个交易日",
 	"early_sell":                  "早卖",
 	"over_cap":                    "买入后超出仓位上限",
-}
-
-// signalKinds is the signal types in the order the weekly summary lists them; the texts equal
-// analysis.signals.SIGNAL_TEXT.
-var signalKinds = []struct{ Kind, Text string }{
-	{"pullback_end", "回调结束"},
-	{"range_breakout", "整理突破"},
-	{"oversold_base", "超跌企稳"},
-	{"trend_break", "趋势破坏"},
-	{"weakening", "形态走弱"},
 }
 
 const nominalShares = 3 // a plan without a share count is simulated with three shares, to show the thirds
@@ -140,12 +123,12 @@ func ordered(trades []account.Trade, side string) []account.Trade {
 	return out
 }
 
-func newYorkDate(t time.Time) time.Time { return plan.Day(t.In(newYork)) }
+func newYorkDate(t time.Time) time.Time { return calendar.Day(t.In(calendar.NewYork())) }
 
 // ValidityWindow runs from the session after the plan was saved to its final valid_until (an extension overwrites
 // valid_from).
 func ValidityWindow(session, validUntil time.Time) (time.Time, time.Time) {
-	return plan.AddTradingDays(session, 1), plan.Day(validUntil)
+	return calendar.AddTradingDays(session, 1), calendar.Day(validUntil)
 }
 
 var errNoZone = errors.New("the plan has no entry zone")
@@ -210,10 +193,10 @@ func instructionDelay(events []Event, sells []account.Trade) (int, bool) {
 		return 0, false
 	}
 	y := newYorkDate(sells[len(sells)-1].ExecutedAt)
-	if !basis.DayBefore(plan.AddTradingDays(*x, 1), y) {
+	if !basis.DayBefore(calendar.AddTradingDays(*x, 1), y) {
 		return 0, false
 	}
-	sessions := len(plan.TradingDaysBetween(plan.AddTradingDays(*x, 2), y))
+	sessions := len(calendar.TradingDaysBetween(calendar.AddTradingDays(*x, 2), y))
 	return sessions, sessions >= 1
 }
 
@@ -549,15 +532,6 @@ type RecordInput struct {
 	Industry  *string
 }
 
-func signalText(kind string) string {
-	for _, k := range signalKinds {
-		if k.Kind == kind {
-			return k.Text
-		}
-	}
-	return kind
-}
-
 func opt(p *decimal.Decimal) *basis.Dec {
 	if p == nil {
 		return nil
@@ -627,7 +601,7 @@ func PlanRecord(in RecordInput) (Record, error) {
 	case len(p.SignalKinds) > 0:
 		kinds := make([]string, len(p.SignalKinds))
 		for i, kind := range p.SignalKinds {
-			kinds[i] = signalText(kind)
+			kinds[i] = signals.NameOf(kind)
 		}
 		record.OriginKind, record.Groups = "signal", Groups{SignalKinds: kinds, Industry: in.Industry}
 	case p.ResearchID != nil && *p.ResearchID != 0:

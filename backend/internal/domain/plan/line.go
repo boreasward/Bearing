@@ -10,6 +10,7 @@ import (
 
 	"github.com/boreasward/Bearing/backend/internal/domain/account"
 	"github.com/boreasward/Bearing/backend/internal/domain/basis"
+	"github.com/boreasward/Bearing/backend/internal/domain/calendar"
 	"github.com/boreasward/Bearing/backend/internal/domain/targets"
 )
 
@@ -108,7 +109,7 @@ func PendingCheck(p Plan, bar *Bar, earnings *Earnings, session time.Time) *Hit 
 		return &Hit{"invalidated", "财报进入有效期"}
 	}
 	if !basis.DayBefore(session, p.ValidUntil) {
-		return &Hit{"expired", fmt.Sprintf("%d 个交易日未买入", len(TradingDaysBetween(p.ValidFrom, p.ValidUntil)))}
+		return &Hit{"expired", fmt.Sprintf("%d 个交易日未买入", len(calendar.TradingDaysBetween(p.ValidFrom, p.ValidUntil)))}
 	}
 	return nil
 }
@@ -463,7 +464,7 @@ func SplitAdjust(p Plan, factor decimal.Decimal) (before, after map[string]basis
 
 // HeldSessions counts the trading sessions strictly after the start session through session.
 func HeldSessions(startSession, session time.Time) int {
-	return len(TradingDaysBetween(Day(startSession).AddDate(0, 0, 1), session))
+	return len(calendar.TradingDaysBetween(calendar.Day(startSession).AddDate(0, 0, 1), session))
 }
 
 // Deviations is one sentence per recorded-trade deviation from the plan (spec §6.5).

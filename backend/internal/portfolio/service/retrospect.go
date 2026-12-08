@@ -8,17 +8,20 @@ import (
 	"fmt"
 	"slices"
 	"time"
-	_ "time/tzdata"
 
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
 
 	"github.com/boreasward/Bearing/backend/internal/domain/account"
 	"github.com/boreasward/Bearing/backend/internal/domain/basis"
+	"github.com/boreasward/Bearing/backend/internal/domain/calendar"
+	"github.com/boreasward/Bearing/backend/internal/domain/checkup"
+	"github.com/boreasward/Bearing/backend/internal/domain/indicators"
 	"github.com/boreasward/Bearing/backend/internal/domain/plan"
 	"github.com/boreasward/Bearing/backend/internal/domain/retrospect"
+	"github.com/boreasward/Bearing/backend/internal/domain/signals"
+	"github.com/boreasward/Bearing/backend/internal/domain/swings"
 	"github.com/boreasward/Bearing/backend/internal/platform/pyapi"
-	"github.com/boreasward/Bearing/backend/internal/portfolio/analysis"
 	"github.com/boreasward/Bearing/backend/internal/portfolio/model"
 	"github.com/boreasward/Bearing/backend/internal/portfolio/repository"
 )
@@ -31,16 +34,8 @@ const (
 
 var ruleKeys = []string{"signal_kinds", "industry"}
 
-var newYork = func() *time.Location {
-	loc, err := time.LoadLocation("America/New_York")
-	if err != nil {
-		panic(err)
-	}
-	return loc
-}()
-
 // newYorkDay is value.astimezone(NY).date().
-func newYorkDay(t time.Time) time.Time { return plan.Day(t.In(newYork)) }
+func newYorkDay(t time.Time) time.Time { return calendar.Day(t.In(calendar.NewYork())) }
 
 func timeOf(d *basis.Date) *time.Time {
 	if d == nil {
@@ -86,7 +81,7 @@ func attributed(trades []model.Trade, planID int64, events []model.PlanEvent) ([
 
 // retroBars reads the plan's bars to the end of its own window, as Decimals, in the basis of its levels.
 func retroBars(tx *gorm.DB, env Env, row model.Plan, session time.Time, splits []basis.Split) ([]retrospect.Bar, error) {
-	end := plan.AddTradingDays(row.ValidUntil.Time(), holdTailSessions+2)
+	end := calendar.AddTradingDays(row.ValidUntil.Time(), holdTailSessions+2)
 	if session.Before(end) {
 		end = session
 	}
@@ -115,23 +110,35 @@ func retroBars(tx *gorm.DB, env Env, row model.Plan, session time.Time, splits [
 	return out, nil
 }
 
+// indicatorBars are the bars as the analysis owners read them.
+func indicatorBars(bars []retrospect.Bar) []indicators.Bar {
+	out := make([]indicators.Bar, len(bars))
+	for i, bar := range bars {
+		out[i] = indicators.Bar{Date: bar.Date, Open: bar.Open, High: bar.High, Low: bar.Low, Close: bar.Close,
+			Volume: bar.Volume}
+	}
+	return out
+}
+
 // signalContext gives the day's trend break, the swing low after the third target and the ATR, as the daily review reads
 // them. The trend break's no-repeat look-back stops at the fill day.
-func signalContext(p analysis.Params) retrospect.ContextFunc {
+func signalContext(p signals.Params) retrospect.ContextFunc {
 	return func(history []retrospect.Bar, since *time.Time, start time.Time) (retrospect.Context, error) {
 		var repeatSince *time.Time
 		if !start.IsZero() {
 			repeatSince = &start
 		}
-		trendBreak, err := analysis.TrendBreak(history, p, repeatSince)
-		if err != nil {
-			return retrospect.Context{}, err
+		bars := indicatorBars(history)
+		var trendBreak *string
+		for _, signal := range signals.On(bars, p, repeatSince) {
+			if signal.Kind == "trend_break" {
+				reason := checkup.SignalReason(signal)
+				trendBreak = &reason
+				break
+			}
 		}
-		atr, err := analysis.ATR14(history)
-		if err != nil {
-			return retrospect.Context{}, err
-		}
-		return retrospect.Context{TrendBreak: trendBreak, SwingLow: analysis.SwingLowSince(history, since, p.SwingK), ATR: atr}, nil
+		return retrospect.Context{TrendBreak: trendBreak, SwingLow: swings.LowSince(bars, since, p.SwingK),
+			ATR: indicators.ATR14(bars)}, nil
 	}
 }
 
@@ -149,7 +156,7 @@ func retroPlan(row model.Plan) (retrospect.Plan, error) {
 
 // records is one row per ended plan, newest first, replayed with bars up to session.
 func records(tx *gorm.DB, env Env, session time.Time) ([]retrospect.Record, error) {
-	params, err := analysis.ParamsFrom(env.Cfg.V3.Signals)
+	params, err := signals.Default().With(env.Cfg.V3.Signals)
 	if err != nil {
 		return nil, pyapi.New(err.Error())
 	}
@@ -262,7 +269,7 @@ func asofLedger(tx *gorm.DB, env Env, session, through time.Time) (account.Ledge
 			}
 			closes[ticker] = basis.PriceAsOf(last, known, through)
 		}
-		splits[ticker] = slices.DeleteFunc(known, func(s basis.Split) bool { return plan.Day(s.Day).After(through) })
+		splits[ticker] = slices.DeleteFunc(known, func(s basis.Split) bool { return calendar.Day(s.Day).After(through) })
 	}
 	return account.Ledger(DomainCashFlows(flows), DomainTrades(trades), closes, splits)
 }
@@ -275,11 +282,11 @@ func weeklyView(tx *gorm.DB, env Env, weekEnd time.Time) (retrospect.Summary, er
 	}
 	// the start snapshot is cut before the week's first trading day: flows and trades up to the day before it
 	// (weekends and holidays included), closes of the previous session
-	days := plan.TradingDaysBetween(weekStart, weekEnd)
+	days := calendar.TradingDaysBetween(weekStart, weekEnd)
 	if len(days) == 0 {
 		return retrospect.Summary{}, fmt.Errorf("no trading day between %s and %s", weekStart, weekEnd)
 	}
-	start, err := asofLedger(tx, env, plan.AddTradingDays(days[0], -1), days[0].AddDate(0, 0, -1))
+	start, err := asofLedger(tx, env, calendar.AddTradingDays(days[0], -1), days[0].AddDate(0, 0, -1))
 	if err != nil {
 		return retrospect.Summary{}, err
 	}
@@ -309,12 +316,12 @@ func weeklyView(tx *gorm.DB, env Env, weekEnd time.Time) (retrospect.Summary, er
 
 // WeekEndOf is the last trading day of the calendar week of day.
 func WeekEndOf(day time.Time) (time.Time, error) {
-	day = plan.Day(day)
+	day = calendar.Day(day)
 	monday := day.AddDate(0, 0, -((int(day.Weekday()) + 6) % 7))
 	sunday := monday.AddDate(0, 0, 6)
 	var days []time.Time
 	if sunday.Year() <= 9999 {
-		days = plan.TradingDaysBetween(monday, sunday)
+		days = calendar.TradingDaysBetween(monday, sunday)
 	}
 	if len(days) == 0 {
 		return time.Time{}, pyapi.New("invalid_argument: " + day.Format("2006-01-02") + " 所在的日历周无法归一（越出日历或没有交易日）")

@@ -1,21 +1,23 @@
-package plan_test
+package calendar_test
 
 import (
 	"sort"
 	"testing"
 	"time"
 
-	"github.com/boreasward/Bearing/backend/internal/domain/plan"
+	"github.com/boreasward/Bearing/backend/internal/domain/calendar"
 	"github.com/boreasward/Bearing/backend/internal/platform/contracttest"
 )
+
+func iso(d time.Time) string { return d.Format(time.DateOnly) }
 
 func TestGoldenHolidays(t *testing.T) {
 	for _, c := range contracttest.Cases(t, "plan", "nyse_holidays") {
 		var args struct{ Year int }
 		c.Decode(t, &args)
 		got := []string{}
-		for d := time.Date(args.Year, 1, 1, 0, 0, 0, 0, time.UTC); d.Year() == args.Year; d = d.AddDate(0, 0, 1) {
-			if plan.IsHoliday(d) {
+		for d := calendar.Date(args.Year, 1, 1); d.Year() == args.Year; d = d.AddDate(0, 0, 1) {
+			if calendar.IsHoliday(d) {
 				got = append(got, iso(d))
 			}
 		}
@@ -31,18 +33,7 @@ func TestGoldenAddTradingDays(t *testing.T) {
 			N   int
 		}
 		c.Decode(t, &args)
-		c.Check(t, iso(plan.AddTradingDays(day(t, args.Day), args.N)))
-	}
-}
-
-func TestGoldenHeldSessions(t *testing.T) {
-	for _, c := range contracttest.Cases(t, "plan", "held_sessions") {
-		var args struct {
-			StartSession string `json:"start_session"`
-			Session      string
-		}
-		c.Decode(t, &args)
-		c.Check(t, plan.HeldSessions(day(t, args.StartSession), day(t, args.Session)))
+		c.Check(t, iso(calendar.AddTradingDays(day(t, args.Day), args.N)))
 	}
 }
 
@@ -54,20 +45,20 @@ func TestGoldenLastCompletedTradingDay(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		c.Check(t, iso(plan.LastCompletedTradingDay(now)))
+		c.Check(t, iso(calendar.LastCompletedTradingDay(now)))
 	}
 }
 
 func TestTradingDaysBetween(t *testing.T) {
 	// the Thanksgiving week of 2026: Thursday is closed
-	got := plan.TradingDaysBetween(day(t, "2026-11-23"), day(t, "2026-11-29"))
+	got := calendar.TradingDaysBetween(day(t, "2026-11-23"), day(t, "2026-11-29"))
 	if len(got) != 4 || iso(got[3]) != "2026-11-27" {
 		t.Fatalf("got %v", got)
 	}
-	if len(plan.TradingDaysBetween(day(t, "2026-11-24"), day(t, "2026-11-23"))) != 0 {
+	if len(calendar.TradingDaysBetween(day(t, "2026-11-24"), day(t, "2026-11-23"))) != 0 {
 		t.Fatal("end before start is empty")
 	}
-	if !plan.IsTradingDay(day(t, "2026-11-27")) || plan.IsTradingDay(day(t, "2026-11-28")) {
+	if !calendar.IsTradingDay(day(t, "2026-11-27")) || calendar.IsTradingDay(day(t, "2026-11-28")) {
 		t.Fatal("IsTradingDay")
 	}
 }

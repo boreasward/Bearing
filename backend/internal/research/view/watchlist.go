@@ -13,6 +13,7 @@ import (
 
 	portfolioclient "github.com/boreasward/Bearing/backend/internal/clients/portfolio"
 	"github.com/boreasward/Bearing/backend/internal/domain/basis"
+	"github.com/boreasward/Bearing/backend/internal/domain/signals"
 )
 
 // ErrNeedsCheckup means a stock of the page has no stored check-up for the session (added after the daily run): Python
@@ -171,7 +172,7 @@ func (p page) today(ticker string, body checkupBody) Today {
 		return Today{"instruction", &text}
 	}
 	if weakening {
-		text := signalText["weakening"]
+		text := signals.Text["weakening"]
 		return Today{"warning", &text}
 	}
 	return Today{Kind: "none"}

@@ -46,8 +46,6 @@ const (
 	defaultMarketdataAddr = "127.0.0.1:8791"
 	defaultPortfolioAddr  = "127.0.0.1:8793"
 	defaultResearchAddr   = "127.0.0.1:8792"
-	// defaultAssistantConfig is investment_assistant/runtime_paths.DEFAULT_CONFIG_PATH.
-	defaultAssistantConfig = "/opt/hermes-investment-assistant/config/investment-assistant.json"
 )
 
 // Load reads envFile (the repository's .env when empty; a missing file is not an error). A variable set in the
@@ -113,7 +111,7 @@ func Load(envFile string) (Config, error) {
 	}
 	// The assistant configuration file is where Python looks: INVESTMENT_ASSISTANT_CONFIG, else the deployment path
 	// (investment_assistant/runtime_paths.py). A file that does not exist is the defaults, so no repository root is needed.
-	assistantPath := or(get("INVESTMENT_ASSISTANT_CONFIG"), defaultAssistantConfig)
+	assistantPath := or(get("INVESTMENT_ASSISTANT_CONFIG"), defaultAssistantPath)
 
 	port := defaultPort
 	if raw := get("IA_SERVER_PORT"); raw != "" {

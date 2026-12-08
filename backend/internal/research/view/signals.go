@@ -8,6 +8,9 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/boreasward/Bearing/backend/internal/domain/basis"
+	"github.com/boreasward/Bearing/backend/internal/domain/signals"
+	"github.com/boreasward/Bearing/backend/internal/research/facts"
+	"github.com/boreasward/Bearing/backend/internal/research/repository"
 )
 
 // Horizon is the score of one signal kind that many days after it.
@@ -31,50 +34,39 @@ type Stats struct {
 	Kinds []KindStats `json:"kinds"`
 }
 
-// horizonColumns are the scored returns of v3_signals.
-var horizonColumns = []struct {
-	days   int
-	column string
-}{{5, "ret5"}, {10, "ret10"}, {20, "ret20"}}
-
 // SignalStats is facts.watchlist.signal_stats: the buy kinds always, a hold kind once it has occurred.
 func SignalStats(tx *gorm.DB, horizons []int, minSample int) (Stats, error) {
+	rows, err := repository.SignalStats(tx)
+	if err != nil {
+		return Stats{}, err
+	}
 	type found struct {
 		count    int
 		horizons map[int]Horizon
 	}
 	kinds := map[string]*found{}
-	for _, h := range horizonColumns {
-		var rows []struct {
-			Kind  string
-			Count int
-			N     int
-			Wins  int
-			Mean  *basis.Dec
+	for _, row := range rows {
+		item := kinds[row.Kind]
+		if item == nil {
+			item = &found{count: row.Count, horizons: map[int]Horizon{}}
+			kinds[row.Kind] = item
 		}
-		err := tx.Raw("SELECT kind, count(*) AS count, count(" + h.column + ") AS n, count(*) FILTER (WHERE " + h.column +
-			" > 0) AS wins, avg(" + h.column + ") AS mean FROM v3_signals GROUP BY kind").Scan(&rows).Error
-		if err != nil {
-			return Stats{}, err
+		score := Horizon{N: row.N, Wins: row.Wins}
+		if row.Mean != nil {
+			mean := basis.D(*row.Mean)
+			score.Mean = &mean
 		}
-		for _, row := range rows {
-			item := kinds[row.Kind]
-			if item == nil {
-				item = &found{count: row.Count, horizons: map[int]Horizon{}}
-				kinds[row.Kind] = item
-			}
-			item.horizons[h.days] = Horizon{N: row.N, Wins: row.Wins, Mean: row.Mean}
-		}
+		item.horizons[row.Horizon] = score
 	}
-	shown := slices.Clone(buyKinds)
-	for _, kind := range holdKinds {
+	shown := slices.Clone(signals.BuyKinds)
+	for _, kind := range signals.HoldKinds {
 		if kinds[kind] != nil {
 			shown = append(shown, kind)
 		}
 	}
 	out := Stats{Kinds: []KindStats{}}
 	for _, kind := range shown {
-		row := KindStats{Kind: kind, Text: signalText[kind], Horizons: map[string]Horizon{}}
+		row := KindStats{Kind: kind, Text: signals.NameOf(kind), Horizons: map[string]Horizon{}}
 		item := kinds[kind]
 		if item != nil {
 			row.Count = item.count
@@ -146,14 +138,14 @@ func SignalsToday(tx *gorm.DB, session basis.Date) ([]TodaySignal, error) {
 		}
 		for _, s := range found {
 			row.Kinds = append(row.Kinds, s.Kind)
-			row.KindTexts = append(row.KindTexts, signalText[s.Kind])
+			row.KindTexts = append(row.KindTexts, signals.Text[s.Kind])
 		}
 		if first.Stop != nil {
 			stop := basis.PriceText(first.Stop.Decimal())
 			row.Stop = &stop
 		}
 		if first.Outcome != nil && *first.Outcome != "" {
-			if text, ok := outcomeText[*first.Outcome]; ok {
+			if text, ok := facts.OutcomeText[*first.Outcome]; ok {
 				row.OutcomeText = &text
 			}
 		}

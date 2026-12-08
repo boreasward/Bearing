@@ -1,15 +1,19 @@
+// Package plan is the arithmetic of a trade plan: rule levels, validity, earnings flags and sizing
+// (execution/plan_levels.py), and the plan line — pending review, staged-exit holding checks, next-session actions, close
+// outcomes, split adjustment and deviations (execution/plan_line.py). Pure functions; dates are time.Time values whose
+// calendar day is what counts, amounts are Decimal.
 package plan
 
 import (
 	"errors"
 	"math/big"
 	"time"
-	_ "time/tzdata" // New York must not depend on the host having zoneinfo
 
 	"github.com/shopspring/decimal"
 
 	"github.com/boreasward/Bearing/backend/internal/domain/account"
 	"github.com/boreasward/Bearing/backend/internal/domain/basis"
+	"github.com/boreasward/Bearing/backend/internal/domain/calendar"
 )
 
 var (
@@ -44,7 +48,7 @@ func RuleLevels(refPrice, atr decimal.Decimal) Levels {
 
 // Validity is the window a plan may fill in: from T+1 through T+sessions, trading days only.
 func Validity(signalDate time.Time, sessions int) (time.Time, time.Time) {
-	return AddTradingDays(signalDate, 1), AddTradingDays(signalDate, sessions)
+	return calendar.AddTradingDays(signalDate, 1), calendar.AddTradingDays(signalDate, sessions)
 }
 
 // Earnings is the next earnings date known at the cutoff.
@@ -68,7 +72,7 @@ func EarningsFlags(row *Earnings, signalDate, validFrom, validUntil time.Time) (
 		return []string{"earnings_in_validity"}, []string{}
 	case basis.DayBefore(day, signalDate):
 		return []string{}, []string{"earnings_unknown"}
-	case !basis.DayBefore(AddTradingDays(signalDate, earningsWarnSessions), day):
+	case !basis.DayBefore(calendar.AddTradingDays(signalDate, earningsWarnSessions), day):
 		return []string{}, []string{"earnings_within_10d"}
 	}
 	return []string{}, []string{}

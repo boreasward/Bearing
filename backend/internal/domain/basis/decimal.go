@@ -26,6 +26,9 @@ import (
 // (ROUND_HALF_EVEN).
 const Prec = 28
 
+// bitsWithinPrec: every integer of at most this many bits has at most Prec digits (2^93 < 10^28).
+const bitsWithinPrec = 93
+
 var (
 	ten       = big.NewInt(10)
 	oneBig    = big.NewInt(1)
@@ -103,6 +106,9 @@ const (
 // fix rounds a result with more than Prec significant digits to Prec (ROUND_HALF_EVEN), as every Python Decimal
 // arithmetic result is.
 func fix(c *big.Int, neg bool, exp int32) decimal.Decimal {
+	if c.BitLen() <= bitsWithinPrec {
+		return join(c, neg, exp)
+	}
 	if digits := digitCount(c); digits > Prec {
 		drop := digits - Prec
 		c = roundDrop(c, drop, HalfEven)
