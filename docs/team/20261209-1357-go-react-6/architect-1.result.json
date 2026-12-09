@@ -1,0 +1,8 @@
+{
+  "status": "done",
+  "summary": "第 6 期架构与实施计划已写成，共 15 个任务：T1–T10 先修第 5 期遗留，并在 Python 还在时完成迁移空操作演练、Python 对照冻结、夹具搬迁、--legacy-root 与手册演练；T11 删除 Python 与 Svelte；T12–T15 改文档、加链接检查并收尾。AC-1–58 全部有任务覆盖；编排者对 PRD 5.1 的裁决已并入，R5-S1 推翻了第 5 期「agent 不在照样定稿推送」的约定，R5-S5 选择记为残余风险。",
+  "outputs": [
+    "/Users/chenjianrui/Library/CloudStorage/OneDrive-个人/笔记库/06-specs/go-react-migration/2026-12-09-go-react-6-plan.md",
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261209-1357-go-react-6/docs/team/20261209-1357-go-react-6/tasks.json"
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "status": "done",
+  "summary": "T1–T15 全部完成，每个任务一个提交（c705a802 … 971aa842，共 15 个），未合并、未推送，线上与主检出未改动。Go（含 fakescript）、前端、无 Python 环境下的 Go 全量都通过，完整每日任务与「持锁时对话 409」两项端到端通过。保留项：没有独立 code review（禁止派生 agent）；真实 launchctl、真实 Pi、带采集的完整每日任务、真实 Discord 未做；收尾核对时对 ~/.pi-ia 误做过一次 ls（只看到目录自身，未读内容），已如实记在 final-verification.md。",
+  "outputs": [
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261209-1357-go-react-6/docs/team/20261209-1357-go-react-6/03-coding-1.md",
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261209-1357-go-react-6/docs/team/20261209-1357-go-react-6/deploy-verification.md",
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261209-1357-go-react-6/docs/team/20261209-1357-go-react-6/migrations-noop.md",
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261209-1357-go-react-6/docs/team/20261209-1357-go-react-6/python-tests.md",
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261209-1357-go-react-6/docs/team/20261209-1357-go-react-6/testdata.md",
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261209-1357-go-react-6/docs/team/20261209-1357-go-react-6/shadow-legacy-root.md",
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261209-1357-go-react-6/docs/team/20261209-1357-go-react-6/cutover-rollback-rehearsal.md",
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261209-1357-go-react-6/docs/team/20261209-1357-go-react-6/review-carryover.md",
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261209-1357-go-react-6/docs/team/20261209-1357-go-react-6/removal.md",
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261209-1357-go-react-6/docs/team/20261209-1357-go-react-6/docs-check.md",
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261209-1357-go-react-6/docs/team/20261209-1357-go-react-6/final-verification.md",
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261209-1357-go-react-6/docs/team/20261209-1357-go-react-6/coder-1.result.json"
+  ]
+}

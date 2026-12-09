@@ -1,0 +1,261 @@
+[
+  {
+    "id": "T1",
+    "title": "部署模板（R5-D1、D7、S3）：render.sh 加 --http-proxy/--https-proxy/--no-proxy，只把代理注入 agent 的 plist 与 systemd 单元（模板里加 __PROXY_ENV__ 标记行，未给则删掉），.env 不动；compose 的 agent 显式设 INVESTMENT_ASSISTANT_PI_BIN=/usr/local/bin/pi、PI_DIR、HOME；go-daily.service 加对六个服务单元的 After=/Wants=；尝试 docker build 并记录；先存 AC-56 基线到 .local/baseline/",
+    "files": [
+      "deploy/render.sh",
+      "deploy/launchd/local.investment-assistant.go.agent.plist",
+      "deploy/systemd/investment-assistant-go-agent.service",
+      "deploy/systemd/investment-assistant-go-daily.service",
+      "deploy/docker-compose.yml",
+      "deploy/README.md",
+      "docs/operations/go-daily.md",
+      "backend/scripts/deploy_render_test.go",
+      "docs/team/20261209-1357-go-react-6/deploy-verification.md"
+    ],
+    "ac": ["AC-1", "AC-9", "AC-10"]
+  },
+  {
+    "id": "T2",
+    "title": "新建切换手册函数库 deploy/cutover-lib.sh（ia_fetch、ia_wait_ready 30 秒每秒重试、ia_compare 先要求两边 200 再 jq 规范化 diff、ia_loaded/ia_wait_gone/ia_check_loaded、ia_remove/ia_install/ia_reinstall 出错即停、ia_check_accepted 核对 ACCEPTED_SHA），Go 测试用假 launchctl 与假 HTTP 服务在 bash 与 zsh 下驱动（R5-D2 核对、D3、D4、D6）",
+    "files": [
+      "deploy/cutover-lib.sh",
+      "backend/scripts/cutover_lib_test.go"
+    ],
+    "ac": ["AC-3", "AC-4", "AC-5", "AC-7"]
+  },
+  {
+    "id": "T3",
+    "title": "pi-smoke.sh 加 --live：须显式给出线上 INVESTMENT_ASSISTANT_RUNTIME_BASE，编译与启动前用 perl flock 探测 <base>/pi.lock，被占用时打印持有者并退出 1、不启动 Pi；非线上模式不变；go-agent.md 冒烟一节同步（R5-D5）",
+    "files": [
+      "backend/scripts/pi-smoke.sh",
+      "backend/scripts/devscript_test.go",
+      "docs/operations/go-agent.md"
+    ],
+    "ac": ["AC-6"]
+  },
+  {
+    "id": "T4",
+    "title": "agent 不可用（传输错误、任何非 200、200+cancelled）时 scheduler 返回 AgentUnavailable：退出 1、不关信号不定稿不推送，重跑补推一次；agent 关停回 503 agent_shutting_down；带坏 lease 回 409 lease_invalid 且不自己拿锁；agent 与 scheduler 的 /internal/healthz 报 runtime_base，preflight 比对不一致退出 1（R5-S1、S4）",
+    "files": [
+      "backend/internal/scheduler/service/daily.go",
+      "backend/internal/scheduler/service/errors.go",
+      "backend/internal/scheduler/service/preflight.go",
+      "backend/internal/scheduler/service/daily_test.go",
+      "backend/internal/scheduler/service/preflight_test.go",
+      "backend/internal/scheduler/service/fakes_test.go",
+      "backend/internal/scheduler/server.go",
+      "backend/internal/agent/service/brief_session.go",
+      "backend/internal/agent/service/brief_session_test.go",
+      "backend/internal/agent/service/turns.go",
+      "backend/internal/agent/handler/internal.go",
+      "backend/internal/agent/handler/brief_run_test.go",
+      "backend/internal/agent/server.go",
+      "backend/internal/clients/dbid.go",
+      "docs/operations/go-daily.md"
+    ],
+    "ac": ["AC-11", "AC-12", "AC-13", "AC-14", "AC-16"]
+  },
+  {
+    "id": "T5",
+    "title": "每日任务总时限：Options.Timeout（默认 45m+简报预算+15m，ia daily run --timeout 与 IA_DAILY_TIMEOUT 可改），FactsRun/RenderBrief/CloseUnprocessed/Weekly/BriefRun 各带超时，推送在 WithoutCancel 下发完一条消息；agendaOf 带 10 秒超时；go-daily.md 写超时时的落库与推送行为，并把 R5-S5 记为已知残余风险（R5-S2、S5）",
+    "files": [
+      "backend/internal/scheduler/service/daily.go",
+      "backend/internal/scheduler/service/push.go",
+      "backend/internal/scheduler/service/setup.go",
+      "backend/internal/scheduler/service/daily_test.go",
+      "backend/internal/scheduler/handler/daily.go",
+      "backend/internal/scheduler/handler/daily_test.go",
+      "backend/cmd/ia/daily.go",
+      "backend/cmd/ia/daily_test.go",
+      "backend/internal/agent/service/brief_session.go",
+      "backend/internal/agent/service/brief_session_test.go",
+      "docs/operations/go-daily.md"
+    ],
+    "ac": ["AC-15", "AC-17"]
+  },
+  {
+    "id": "T6",
+    "title": "git mv migrations → backend/migrations（41 个文件 100% 重命名），config.RepoRoot 改为找含 backend/migrations 的目录、IA_MIGRATIONS_DIR 默认随之改，所有代码、测试、Dockerfile、plist 注释改新路径；新增仓库布局测试证明 agent/、config/、docs/knowledge 路径存在；在 68e8a440 临时 worktree 上用 Python 迁到最新后跑新路径 ia migrate，演练空操作并记录",
+    "files": [
+      "backend/migrations/",
+      "backend/internal/platform/config/config.go",
+      "backend/internal/platform/config/layout_test.go",
+      "backend/cmd/ia/migrate.go",
+      "backend/cmd/ia/shadow_daily.go",
+      "backend/cmd/ia/collect_parity.go",
+      "backend/cmd/ia/daily_lock_test.go",
+      "backend/cmd/ia/daily_test.go",
+      "backend/cmd/agent/mcp_test.go",
+      "backend/cmd/agent/samedb_test.go",
+      "backend/cmd/agent/guard_test.go",
+      "backend/cmd/agent/brief_test.go",
+      "backend/cmd/agent/shutdown_test.go",
+      "backend/internal/platform/contracttest/contracttest.go",
+      "backend/internal/platform/db/migrate_test.go",
+      "backend/internal/agent/runtime/helpers_test.go",
+      "backend/internal/platform/runlock/runlock_test.go",
+      "backend/scripts/devscript_test.go",
+      "Dockerfile",
+      "deploy/launchd/local.investment-assistant.go.agent.plist",
+      "backend/README.md",
+      "docs/team/20261209-1357-go-react-6/migrations-noop.md"
+    ],
+    "ac": ["AC-21", "AC-22", "AC-23", "AC-24", "AC-25", "AC-26"]
+  },
+  {
+    "id": "T7",
+    "title": "依赖 Python 的 Go 测试改写：先用 IA_TEST_PYTHON 把现有对照跑一次并冻结期望值；新建 runlock/locktest（按 lock.py 语义持锁的 Go 子进程）顶替 Python 持锁，briefs_dir 与 mcpconfig 对照冻结为夹具，删掉 proxy 与 Python 页面服务/每日任务的对照；删除 ia collect-parity、ia yahoo-compare 与 collectparity 包；写 python-tests.md 清单",
+    "files": [
+      "backend/internal/platform/runlock/locktest/locktest.go",
+      "backend/internal/platform/runlock/runlock_test.go",
+      "backend/cmd/ia/daily_lock_test.go",
+      "backend/internal/platform/httpx/proxy_test.go",
+      "backend/internal/agent/runtime/mcpconfig_test.go",
+      "backend/internal/agent/runtime/testdata/mcpconfig_python.json",
+      "backend/cmd/ia/main.go",
+      "backend/cmd/ia/collect_parity.go",
+      "backend/cmd/ia/collect_parity_test.go",
+      "backend/cmd/ia/yahoo_compare.go",
+      "backend/cmd/ia/yahoo_compare_test.go",
+      "backend/internal/marketdata/collectparity/",
+      "backend/internal/archtest/archtest_test.go",
+      "docs/team/20261209-1357-go-react-6/python-tests.md"
+    ],
+    "ac": ["AC-29", "AC-30", "AC-31", "AC-36"]
+  },
+  {
+    "id": "T8",
+    "title": "git mv contracts/{agent,brief,cli,golden,http,mcp,scenarios,schema,writes,yahoo} → backend/testdata/，tests/fixtures/{tool_results,pi_events} → backend/testdata/fixtures/（内容不变）；contracttest 加 Testdata()，Go 测试、pi-smoke.sh、frontend 夹具改读新路径；contracts/README.md 并入 backend/testdata/README.md 并写冻结规则（提交信息 testdata: 行、需重新导出时用 68e8a440 worktree），README 命令逐条跑过并记录",
+    "files": [
+      "backend/testdata/",
+      "backend/testdata/README.md",
+      "contracts/README.md",
+      "backend/internal/platform/contracttest/contracttest.go",
+      "backend/internal/platform/contracttest/seed.go",
+      "backend/internal/platform/golden/golden.go",
+      "backend/internal/platform/golden/readers_test.go",
+      "backend/internal/platform/db/migrate_test.go",
+      "backend/cmd/agent/tools_test.go",
+      "backend/cmd/agent/writes_test.go",
+      "backend/internal/agent/handler/chats_write_test.go",
+      "backend/internal/agent/mcp/helpers_test.go",
+      "backend/internal/agent/runtime/pi_test.go",
+      "backend/internal/research/tools/reads_test.go",
+      "backend/internal/portfolio/handler/tools_test.go",
+      "backend/internal/marketdata/datasource/yahoo/parity_test.go",
+      "backend/cmd/ia/daily_lock_test.go",
+      "backend/scripts/pi-smoke.sh",
+      "frontend/src/test/fixtures.ts",
+      "frontend/src/api/types.ts",
+      "frontend/README.md",
+      "docs/team/20261209-1357-go-react-6/testdata.md"
+    ],
+    "ac": ["AC-27", "AC-28"]
+  },
+  {
+    "id": "T9",
+    "title": "ia shadow-run（含 --daily、--seed）加 --legacy-root：在任何连库与起进程之前校验（缺参数或缺 investment_assistant/、scripts/shadow/py_facts.py|py_daily.py|build_input.py 时中文报错退出 2），Python 驱动脚本、工作目录、PYTHONPATH 取自 legacy 检出，rollback.sql 内嵌进 cmd/ia；p6 库名断言；在 68e8a440 临时 worktree 与 seed.sql 生成的种子 dump 上跑通事实任务与每日任务影子对照及自检；go-shadow-run.md 写用法",
+    "files": [
+      "backend/cmd/ia/shadow.go",
+      "backend/cmd/ia/shadow_daily.go",
+      "backend/cmd/ia/shadow_rollback.sql",
+      "backend/cmd/ia/shadow_test.go",
+      "backend/cmd/ia/shadow_daily_test.go",
+      "backend/cmd/ia/disposable_test.go",
+      "backend/scripts/devscript_test.go",
+      "docs/operations/go-shadow-run.md",
+      "docs/team/20261209-1357-go-react-6/shadow-legacy-root.md"
+    ],
+    "ac": ["AC-33", "AC-34", "AC-35", "AC-37", "AC-38"]
+  },
+  {
+    "id": "T10",
+    "title": "改写 go-cutover.md：开头写明 main 仍是 Python、Go 从钉在 ACCEPTED_SHA 的 worktree 运行并记 PRE_MERGE_SHA；第 1 步只读线上两个 plist 的代理、.env 不改；各步改用 cutover-lib 函数（重试、先比状态码、出错即停、删旧 worktree 最后做）、冒烟用 --live；新增合并后回滚与附录（Python LaunchAgent 样子与重载命令、合并后清理清单含 gateway Python 上游）；加手册内容与路径存在测试；在 .local 假环境里演练回滚；写第 5 期遗留台账",
+    "files": [
+      "docs/operations/go-cutover.md",
+      "backend/scripts/cutover_manual_test.go",
+      "docs/team/20261209-1357-go-react-6/cutover-rollback-rehearsal.md",
+      "docs/team/20261209-1357-go-react-6/review-carryover.md"
+    ],
+    "ac": ["AC-2", "AC-3", "AC-8", "AC-18", "AC-39", "AC-40", "AC-41", "AC-42"]
+  },
+  {
+    "id": "T11",
+    "title": "删除 Python 与 Svelte：investment_assistant/、tests/、web/、整个 scripts/、requirements.txt、pyproject.toml、start.command、deploy/legacy-python/、frontend/src/web-parity.test.ts、frontend/scripts/page-parity.mjs；清理 .gitignore、.dockerignore、Dockerfile 注释、deploy/README.md 的 legacy 行；核对 git ls-files '*.py' '*.svelte' 为空；写 removal.md（Go 如何引用 agent/、config/、docs/knowledge）",
+    "files": [
+      "investment_assistant/",
+      "tests/",
+      "web/",
+      "scripts/",
+      "requirements.txt",
+      "pyproject.toml",
+      "start.command",
+      "deploy/legacy-python/",
+      "frontend/src/web-parity.test.ts",
+      "frontend/scripts/page-parity.mjs",
+      "frontend/package.json",
+      ".gitignore",
+      ".dockerignore",
+      "Dockerfile",
+      "deploy/README.md",
+      "docs/team/20261209-1357-go-react-6/removal.md"
+    ],
+    "ac": ["AC-19", "AC-20", "AC-21"]
+  },
+  {
+    "id": "T12",
+    "title": "运维文档：daily-run、migrations-and-backup、v3-facts、backtest 原文归档到 docs/archive/v3/operations/ 并在原位置写 Go 版（ia daily、ia migrate、ia facts、ia facts backtest-*），local-service、pi-unattended 只归档（文件头注明日期与原因）；go-agent、go-daily、go-yfinance-parity 去掉 Python 命令；docs/README.md 索引同步",
+    "files": [
+      "docs/operations/daily-run.md",
+      "docs/operations/migrations-and-backup.md",
+      "docs/operations/v3-facts.md",
+      "docs/operations/backtest.md",
+      "docs/operations/local-service.md",
+      "docs/operations/pi-unattended.md",
+      "docs/archive/v3/operations/",
+      "docs/operations/go-agent.md",
+      "docs/operations/go-daily.md",
+      "docs/operations/go-yfinance-parity.md",
+      "docs/README.md",
+      "docs/team/20261209-1357-go-react-6/docs-check.md"
+    ],
+    "ac": ["AC-43", "AC-46"]
+  },
+  {
+    "id": "T13",
+    "title": "其余文档改为 Go / React：README.md 与 getting-started.md（在干净 worktree 上逐条照做并记录）、design-system.md 组件路径换成 frontend 的 React 组件并核对清单、roadmap 第 12 步状态、CHANGELOG 新增第 6 期条目、CLAUDE.md 只改测试分级、backend/OWNERSHIP.md 去掉 Python 仍在写并改写单事务例外理由、backend/frontend/deploy README 同步",
+    "files": [
+      "README.md",
+      "docs/getting-started.md",
+      "docs/design-system.md",
+      "docs/roadmap.md",
+      "CHANGELOG.md",
+      "CLAUDE.md",
+      "backend/README.md",
+      "backend/OWNERSHIP.md",
+      "frontend/README.md",
+      "deploy/README.md",
+      "docs/team/20261209-1357-go-react-6/docs-check.md"
+    ],
+    "ac": ["AC-43", "AC-44", "AC-45", "AC-47", "AC-53"]
+  },
+  {
+    "id": "T14",
+    "title": "新增 Go 文档链接检查 backend/scripts/docslinks_test.go（README.md、docs 下除 specs/plans/team/archive、backend/frontend/deploy 下 .md，跳过围栏与行内代码、外链与锚点）及负面测试，修好报出的坏链接；残留检索 investment_assistant|.venv|pytest|python -m|svelte|web/，能改的改，有意保留的逐条记入 docs-check.md",
+    "files": [
+      "backend/scripts/docslinks_test.go",
+      "docs/team/20261209-1357-go-react-6/docs-check.md"
+    ],
+    "ac": ["AC-49", "AC-50", "AC-52"]
+  },
+  {
+    "id": "T15",
+    "title": "收尾：带一次性库跑 go vet / go test / go test -tags fakescript 与 frontend npm test && npm run build（数据库测试不跳过），在无 python 的 PATH 下再跑后端三条；archtest、AutoMigrate、decimal 核对；种子数据上完整每日任务端到端与持锁时对话 409；AC-48/56/57/58 核对；写 final-verification.md",
+    "files": [
+      "docs/team/20261209-1357-go-react-6/final-verification.md",
+      "docs/team/20261209-1357-go-react-6/python-tests.md"
+    ],
+    "ac": ["AC-29", "AC-32", "AC-48", "AC-51", "AC-54", "AC-55", "AC-56", "AC-57", "AC-58"]
+  }
+]
