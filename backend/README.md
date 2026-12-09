@@ -1,6 +1,6 @@
-# backend（Go，迁移中）
+# backend（Go）
 
-v4 迁移的 Go 后端：gin + gorm，单仓单 module，**按领域拆成多个服务**（每个服务一个进程），逐期取代 `investment_assistant/` 下的各个 Python 入口。整体方案见 [迁移设计](../docs/specs/2026-12-05-go-react-migration-design.md)（服务划分在 §11），第 0 期的实施步骤见 [plan](../docs/plans/2026-12-05-go-react-migration.md)。线上仍是 Python 版。
+v4 迁移的 Go 后端：gin + gorm，单仓单 module，**按领域拆成多个服务**（每个服务一个进程）。整体方案见 [迁移设计](../docs/specs/2026-12-05-go-react-migration-design.md)（服务划分在 §11），第 0 期的实施步骤见 [plan](../docs/plans/2026-12-05-go-react-migration.md)。第 0 – 6 期已完成，待用户验收与切换（[切换手册](../docs/operations/go-cutover.md)）。
 
 ## 要求
 
@@ -233,13 +233,13 @@ cd backend
 go run ./cmd/ia shadow-run --dump <pg_dump -Fc 文件> --session <交易日> --python <装好依赖的 python>
 ```
 
-同一份 dump 还原到两个一次性库，Python 与 Go 各跑一次事实任务（可加回测）再比对。构造输入、读报告、抹平规则，以及合并后用真实库 dump 的做法见 [`docs/operations/go-shadow-run.md`](../docs/operations/go-shadow-run.md)。
+同一份 dump 还原到两个一次性库，保留 Python 的检出（提交 `68e8a440`）与 Go 各跑一次事实任务（可加回测）再比对。构造输入、读报告、抹平规则，以及合并后用真实库 dump 的做法见 [`docs/operations/go-shadow-run.md`](../docs/operations/go-shadow-run.md)。
 
 整个每日任务的对照（`--daily`，含离线种子 `--seed`）见 [`docs/operations/go-daily.md`](../docs/operations/go-daily.md#影子运行)。
 
 ## 每日任务：`scheduler`（默认 `127.0.0.1:8795`）与 `ia daily`
 
-同一个流程两个入口：定时器跑 `ia daily run`（参数、stdout 与退出码同 `python -m investment_assistant.daily`），手工触发用 `scheduler` 的 `POST /internal/daily/run`。步骤、锁、开跑前检查、推送与影子运行见 [go-daily](../docs/operations/go-daily.md)；部署模板见 [deploy](../deploy/README.md)，从 Python 版切换见 [go-cutover](../docs/operations/go-cutover.md)。
+同一个流程两个入口：定时器跑 `ia daily run`（参数、stdout 与退出码沿用 Python 版 `daily run`），手工触发用 `scheduler` 的 `POST /internal/daily/run`。步骤、锁、开跑前检查、推送与影子运行见 [go-daily](../docs/operations/go-daily.md)；部署模板见 [deploy](../deploy/README.md)，从 Python 版切换见 [go-cutover](../docs/operations/go-cutover.md)。
 
 ## `portfolio`（默认 `127.0.0.1:8793`）与 `research`（默认 `127.0.0.1:8792`）
 
@@ -338,7 +338,7 @@ agent brief run --session 2026-11-04
 
 - 接口同步返回；调用方断开即取消会话。锁被占 409 `{"error":"chat_running"}` / `{"error":"brief_running"}`，设置页没选运行时 400 `{"error":"no_runtime_selected"}`。
 - 命令行在自己的进程里跑（只要求 `research`、`portfolio` 在运行），打印一行 JSON；议程完成退出 0、未完成 1、参数错 2。
-- 草稿、定稿、推送仍由 Python 每日任务做，本期没有调用方。
+- 草稿、定稿、推送由 `ia daily run` 的其他步骤做，这条命令只跑简报会话。
 
 ## Yahoo 取数
 

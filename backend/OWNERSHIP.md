@@ -5,19 +5,19 @@
 - 同一个 PostgreSQL、同一套 `backend/migrations/`，只有 `ia migrate` 改库结构；不按服务拆库或拆 schema。
 - **一张表只归一个服务写**。服务第一次写某张表时，在下面登记归属。
 - 跨领域读默认走归属服务的内部接口（经 `internal/clients/<服务>`）；确有必要直接读库的只读查询，必须在「跨领域直读」里登记，写明原因。
-- 迁移期间 Python 仍在写的表照常由 Python 写；某张表的写入切到 Go 时才在这里登记。
+- 表的写入全部在 Go 服务里；某个服务第一次写某张表时在这里登记。
 
-第 0 期没有任何 Go 服务读写业务表。第 1+2 期起 portfolio 与 research 服务开始读业务表（portfolio 同时写账本与计划表）。第 3 期起 marketdata 写采集到的数据：切换前 Python 的定时任务仍在写同一批表，两边遵守同样的去重规则与咨询锁（Go 版只在一次性库上运行，直到切换）。
+各表由哪个服务写，见下面的登记；切换到 Go 之前线上仍是 Python 在写同一批表（切换手册要求先停掉 Python 的两个 LaunchAgent，见 [go-cutover](../docs/operations/go-cutover.md)），两边遵守同样的去重规则与咨询锁。
 
 ## 写归属
 
 | 表 | 归属服务 | 说明 |
 | --- | --- | --- |
-| `v3_trades` | portfolio | 成交账本；迁移期 Python（聊天与页面工具）仍写 |
+| `v3_trades` | portfolio | 成交账本 |
 | `v3_cash_flows` | portfolio | 出入金；同上 |
 | `v3_equity` | portfolio | 对账权益；同上 |
 | `v3_voids` | portfolio | 作废记录；同上 |
-| `v3_plans` | portfolio | 交易计划；迁移期 Python（每日事实任务、聊天工具）仍写 |
+| `v3_plans` | portfolio | 交易计划；复查与两个工具的作废由 research 写，见下面的临时例外 |
 | `v3_plan_events` | portfolio | 计划事件；同上 |
 | `v3_holding_reviews` | portfolio | 持仓复查，每个 (计划, 交易日) 一行；同上 |
 | `price_bars` | marketdata | 只追加新 revision（值没变不写） |
@@ -33,16 +33,16 @@
 | `v3_runs` | research | 事实任务每次运行一行，只追加 |
 | `v3_checkups` | research | 每个 (run_id, 股票) 一行，只追加 |
 | `v3_signals` | research | 每个 (股票, 交易日, 种类) 插一次，之后只补空着的后续涨跌；工具 `save_verdict` 给当天还没结果的买入信号记 `vetoed` / `unknown` |
-| `v3_verdicts` | research | 每个 (交易日, 股票) 一行复核结论；迁移期 Python 工具面仍写 |
+| `v3_verdicts` | research | 每个 (交易日, 股票) 一行复核结论 |
 | `v3_backtest_bars` | research | 回测自己的日线，按股票整段替换 |
 | `v3_backtest_runs` | research | 只有 `done` 的运行对外可见 |
 | `v3_backtest_trades` | research | 随运行写入 |
 | `watchlist_items` | research | 关注名单 |
-| `v3_chats` | agent | 对话；迁移期 Python 页面服务仍写 |
+| `v3_chats` | agent | 对话 |
 | `v3_chat_messages` | agent | 对话消息；同上 |
-| `v3_tool_calls` | agent | 每次工具调用一行，只追加；迁移期 Python 工具面仍写 |
-| `v3_briefs` | scheduler | 每个交易日一行简报，每日任务写全部列；迁移期 Python 每日任务仍写 |
-| `v3_settings` | agent | 运行时设置三个键；迁移期 Python 页面与命令行仍写 |
+| `v3_tool_calls` | agent | 每次工具调用一行，只追加 |
+| `v3_briefs` | scheduler | 每个交易日一行简报，每日任务写全部列 |
+| `v3_settings` | agent | 运行时设置三个键；页面与 `ia daily settings` 都经 agent 写 |
 
 ### 临时例外
 
@@ -50,12 +50,12 @@
 
 | 表 | 写入方 | 归属服务 | 写什么 | 结论 |
 | --- | --- | --- | --- | --- |
-| `v3_plans` | research（事实任务的计划复查；工具 `save_verdict` veto 作废待入场计划、`watchlist_remove` 作废待入场计划） | portfolio | 复查只更新复查得出的列；两个工具只把 `pending` 计划改成 `invalidated`（带结束交易日与原因），和自己的写入同一个库事务 | 保留：计划复查与当天的体检、信号在同一个事务里（Python 亦然），两个工具的作废也要和自己的写入一起成功或一起不写 |
+| `v3_plans` | research（事实任务的计划复查；工具 `save_verdict` veto 作废待入场计划、`watchlist_remove` 作废待入场计划） | portfolio | 复查只更新复查得出的列；两个工具只把 `pending` 计划改成 `invalidated`（带结束交易日与原因），和自己的写入同一个库事务 | 保留：事实任务里计划复查、体检、信号在同一个事务里写；拆到两个服务会让一次事实任务半途失败时留下只写了一半的计划与信号，两个工具的作废也要和自己的写入一起成功或一起不写 |
 | `v3_plan_events` | research（同上） | portfolio | 复查追加 `source = 'host'`；`save_verdict` 追加 `agent`、`watchlist_remove` 追加 `user` 的作废记录（带引用） | 同上 |
 | `v3_signals` | portfolio（工具 `save_plan`） | research | 存成计划时记 `outcome = planned`（带 `plan_id`），被拒时记 `unknown`（原因是拒绝文字）；与计划同一个库事务（拒绝是另一个事务） | 保留：计划与信号结果要一起成功或一起不写 |
-| `v3_briefs` | agent（工具 `save_summary`） | scheduler | 只写 `summary` 与 `updated_at`；当天还没有简报行时先插一个空的草稿行 | 保留：总结与工具调用记录在同一个事务里（Python 相同） |
+| `v3_briefs` | agent（工具 `save_summary`） | scheduler | 只写 `summary` 与 `updated_at`；当天还没有简报行时先插一个空的草稿行 | 保留：总结与工具调用记录在同一个事务里，拆开会让一次保存半途失败时留下有总结没记录（或反之） |
 
-Go 侧对话与简报对 `v3_signals.outcome` 的写入经 research 的工具接口（`save_verdict`），上表里 portfolio 的 `save_plan` 是唯一例外；迁移期 Python 仍直接写这张表。
+Go 侧对话与简报对 `v3_signals.outcome` 的写入经 research 的工具接口（`save_verdict`），上表里 portfolio 的 `save_plan` 是唯一例外。
 
 每日任务的信号收尾（当天没人处理的买入信号记 `unprocessed`）由 `scheduler` 调 research 的 `POST /internal/signals/close-unprocessed`，是归属服务自己写自己的表，不是例外。
 
@@ -73,12 +73,12 @@ Go 侧对话与简报对 `v3_signals.outcome` 的写入经 research 的工具接
 | `watchlist_items` | portfolio | research | 复盘按行业分组 |
 | `v3_verdicts` | portfolio | research | `save_plan` 要当天的 `confirm` 结论 |
 | `earnings_dates` | portfolio | marketdata | 计划有效期内有没有财报；marketdata 还没有读接口 |
-| `price_bars` | research | marketdata | 事实任务要按 `cutoff_at` 读历史修订、一次读几百只股票，经接口代价过大；Python 本来就直读，SQL 一致 |
-| `sector_classifications` | research | marketdata | 事实任务要按 `cutoff_at` 读历史修订、一次读几百只股票，经接口代价过大；Python 本来就直读，SQL 一致 |
-| `macro_observations` | research | marketdata | 事实任务要按 `cutoff_at` 读历史修订、一次读几百只股票，经接口代价过大；Python 本来就直读，SQL 一致 |
-| `earnings_dates` | research | marketdata | 事实任务要按 `cutoff_at` 读历史修订、一次读几百只股票，经接口代价过大；Python 本来就直读，SQL 一致 |
-| `filings` | research | marketdata | 事实任务要按 `cutoff_at` 读历史修订、一次读几百只股票，经接口代价过大；Python 本来就直读，SQL 一致 |
-| `us_research_observations` | research | marketdata | 事实任务要按 `cutoff_at` 读历史修订、一次读几百只股票，经接口代价过大；Python 本来就直读，SQL 一致 |
+| `price_bars` | research | marketdata | 事实任务要按 `cutoff_at` 读历史修订、一次读几百只股票，经接口代价过大；这套读法在影子运行里与 Python 版逐项对过 |
+| `sector_classifications` | research | marketdata | 事实任务要按 `cutoff_at` 读历史修订、一次读几百只股票，经接口代价过大；这套读法在影子运行里与 Python 版逐项对过 |
+| `macro_observations` | research | marketdata | 事实任务要按 `cutoff_at` 读历史修订、一次读几百只股票，经接口代价过大；这套读法在影子运行里与 Python 版逐项对过 |
+| `earnings_dates` | research | marketdata | 事实任务要按 `cutoff_at` 读历史修订、一次读几百只股票，经接口代价过大；这套读法在影子运行里与 Python 版逐项对过 |
+| `filings` | research | marketdata | 事实任务要按 `cutoff_at` 读历史修订、一次读几百只股票，经接口代价过大；这套读法在影子运行里与 Python 版逐项对过 |
+| `us_research_observations` | research | marketdata | 事实任务要按 `cutoff_at` 读历史修订、一次读几百只股票，经接口代价过大；这套读法在影子运行里与 Python 版逐项对过 |
 | `v3_trades` | research | portfolio | 事实任务与简报要读账户和计划，和事实任务的写入在同一个事务里（拆成调 `portfolio` 接口会读到别的快照），保留 |
 | `v3_voids` | research | portfolio | 事实任务与简报要读账户和计划，和事实任务的写入在同一个事务里（拆成调 `portfolio` 接口会读到别的快照），保留 |
 | `v3_cash_flows` | research | portfolio | 事实任务与简报要读账户和计划，和事实任务的写入在同一个事务里（拆成调 `portfolio` 接口会读到别的快照），保留 |
@@ -88,7 +88,7 @@ Go 侧对话与简报对 `v3_signals.outcome` 的写入经 research 的工具接
 | `v3_holding_reviews` | research | portfolio | 事实任务与简报要读账户和计划，和事实任务的写入在同一个事务里（拆成调 `portfolio` 接口会读到别的快照），保留 |
 | `v3_briefs` | research | scheduler | 终稿渲染要读当天简报行（总结、用量、议程），只读 |
 | `schema_migrations` | research | `ia migrate` | 事实任务先确认迁移 040 已执行 |
-| `news_items` | research | marketdata | 工具 `get_news` 按 `cutoff_at` 读，SQL 与 Python 一致 |
+| `news_items` | research | marketdata | 工具 `get_news` 按 `cutoff_at` 读，按 `cutoff_at` 读，与每日流程的读法一致 |
 | `news_item_tickers` | research | marketdata | 同上 |
 | `v3_runs` | agent | research | 定对话的交易日（最新一次成功运行）与简报页的市场块，只读 `run_id`、`session`、`status`、`market` |
 | `v3_settings` | scheduler | agent | agent 调不通时每日任务也要能判断今天有没有选定模型，只读三个键 |

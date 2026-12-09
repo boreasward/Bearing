@@ -2,6 +2,31 @@
 
 版本号与 roadmap 版本对应，见 [roadmap](docs/roadmap.md)。
 
+## [4.0.0 第 6 期] - 未发布
+
+v4 迁移第 6 期（[设计](docs/specs/2026-12-05-go-react-migration-design.md) 的第六期；本期的设计与实施 plan 在笔记库）：先修完第 5 期独立审查的遗留，再在分支里删除 Python 与 Svelte、把迁移文件与测试夹具搬进 `backend/`、让 Go 测试不再需要 Python，交付带 `--legacy-root` 的影子工具与演练过的切换手册，文档全部换成 Go / React。**只在分支里，没有合并回 `main`，没有上线，线上仍是 Python 版**；第 0 – 6 期完成，待用户验收与切换（[切换手册](docs/operations/go-cutover.md)）。
+
+### 路径变化（删除与搬迁）
+
+- **删除**：`investment_assistant/`、`tests/`、`web/`（Svelte）、整个 `scripts/`、`deploy/legacy-python/`、`requirements.txt`、`pyproject.toml`、`start.command`、`frontend/src/web-parity.test.ts`、`frontend/scripts/page-parity.mjs`。Python 的最后版本是 `68e8a440`，影子工具与合并后的回滚都从那里取。
+- **迁移文件**：`migrations/` → `backend/migrations/`（41 个文件 100% 重命名，内容未改）；`config.RepoRoot()` 改认含 `backend/migrations/` 的目录。
+- **契约产物与测试夹具**：`contracts/*` → `backend/testdata/*`，`tests/fixtures/{tool_results,pi_events}` → `backend/testdata/fixtures/`；夹具冻结，改它们的提交要在信息里写 `testdata: <为什么改>`（规则见 `backend/testdata/README.md`）。
+- **运维文档**：`daily-run`、`migrations-and-backup`、`v3-facts`、`backtest` 原位置改写为 Go 版，Python 版原文与 `local-service.md`、`pi-unattended.md` 归档到 `docs/archive/v3/operations/`；文档链接检查由 `tests/test_docs_links.py` 换成 `backend/scripts/docslinks_test.go`。
+- **`CLAUDE.md`** 的测试分级改为 `go vet`、`go test`、`go test -tags fakescript`、前端 `npm test && npm run build`。
+
+### 新增与改动
+
+- **`ia shadow-run --legacy-root`**：Python 一侧的驱动脚本取自保留 Python 的检出（`git worktree add --detach <目录> 68e8a440`），回退 SQL 内嵌在 `ia` 里，一次运行写到输出目录；`ia collect-parity`、`ia yahoo-compare` 随 Python 删除。
+- **依赖 Python 的 Go 测试不再要 Python**：跨语言的 `pi.lock` 互斥改用按 `lock.py` 语义持锁的 Go 子进程（`internal/platform/runlock/locktest`），Python 一侧的结果冻结成夹具；各次 Python 对照的记录在运行目录。
+- **切换手册**（`docs/operations/go-cutover.md`）：钉在验收的提交 `ACCEPTED_SHA`、代理只给 agent、出错即停与带重试的就绪检查（`deploy/cutover-lib.sh`）、第 8 步先核对再合并且旧 worktree 最后删、合并后的回滚、Python 两个 LaunchAgent 的附录；在假 HOME、假 `launchctl` 的临时仓库里照原文演练过（演练发现 zsh 不拆 `${x:+--f "v"}`，已改）。
+
+### 第 5 期审查遗留的修复
+
+- **部署模板**：`render.sh --http-proxy/--https-proxy/--no-proxy` 只把代理写进 agent 的 plist 与 systemd 单元（线上只有对话走代理，每日任务直连）；compose 显式设 Pi 路径与 `HOME`；每日任务的 systemd 单元依赖六个服务单元（R5-D1、D7、S3）。
+- **`pi-smoke.sh --live`**：用线上运行时目录、拿同一把 `pi.lock`，被占时不启动 Pi（R5-D5）。
+- **每日任务**：agent 不可用时退出 1、不定稿不推送，恢复后重跑补推；lease 校验失败回 409 `lease_invalid`；开跑前核对 agent 与本进程的运行时目录；整次运行有可配置的总时限（`--timeout` / `IA_DAILY_TIMEOUT`），推送不被切成半截（R5-S1、S2、S4）。R5-S5（`SIGKILL` 后 agent 收尾窗口）记为已知残余风险，不修（[go-daily](docs/operations/go-daily.md#已知残余风险)）。逐条台账在运行目录的 `review-carryover.md`。
+- **不改**：`gateway` 对 Python 上游的反向代理（`PythonUpstream`、`IA_PYTHON_UPSTREAM`）本期保留，合并并观察结束后另行决定是否清理。
+
 ## [3.6.0] - 未发布
 
 回测（[设计 spec](docs/specs/2026-11-20-v3.6-backtest-design.md)、[实施 plan](docs/plans/2026-11-20-v3.6-backtest.md)、[运维说明](docs/operations/backtest.md)）。v3.5 的三个买入信号和三个目标位的卖法取值都是事先定的，没有验证过，信号计分头几周又是空的；用户要的是买入计划旁边有一段「同类情形在历史上的表现」作参照，由自己决定跟不跟。单只股票每种信号 15 个月里只出现 0 到 5 次，得不出胜率，所以参照来自别的股票上相似的情形，按信号类型、市场环境、行业分组。**代码与测试已提交到 `main`（2026-11-20）；同日晚上上线第 1–5 步已在真实库与页面服务上执行（迁移 041、补回测日线、回测运行、重建前端并重载页面服务，见本条的「上线记录」）；发布没有宣布：第 6 步要等下一次定时简报（2026-11-21 11:30）与模型提供方恢复后的对话工具核对。三套全量测试与整个改动的终审已做，结果见本条的「测试」。**

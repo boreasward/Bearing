@@ -41,7 +41,7 @@ deploy/render.sh --repo "$PWD" --home "$HOME"        # 默认写到 .local/deplo
 - 模板里只有地址、端口、运行时目录和 `PATH`，没有任何密钥。数据库地址、账号、推送地址、SEC 标识等都在仓库根 `.env`（所以工作目录必须是仓库根）。
 - **代理按服务注入，不写进 `.env`**：线上只有页面服务（对话，带给 Pi）走代理，每日任务与其余服务直连；把代理写进 `.env` 会让所有服务一起走那个会抖的代理。渲染时用 `render.sh --http-proxy <地址> --https-proxy <地址> --no-proxy <列表>`（都可选）只给 `agent` 的 plist 与 systemd 单元加 `HTTP_PROXY`、`HTTPS_PROXY`、`NO_PROXY`；没给就一个都不加，其余模板永远不加。值里不能有引号、反斜杠或换行；systemd 单元里的 `%` 会写成 `%%`。没有任何代理变量时，macOS 上推送与 Nasdaq、SEC、FRED 采集走系统代理，Yahoo 与 Pi 直连；Linux 与容器里直连。规则见 [go-daily](../docs/operations/go-daily.md)「代理」。
 - `INVESTMENT_ASSISTANT_RUNTIME_BASE` 由模板给出，全部进程相同：锁、简报文件都在它下面。
-- macOS 的 `gateway` 模板固定只听 `127.0.0.1`（和它接替的 `start.command` 一样，盖过 `.env` 的 `HERMES_DASHBOARD_HOST`）；systemd 与容器按 `.env`。
+- macOS 的 `gateway` 模板固定只听 `127.0.0.1`（盖过 `.env` 的 `HERMES_DASHBOARD_HOST`；它接替的 Python 版 `start.command` 也是强制本机）；systemd 与容器按 `.env`。
 
 ## systemd（用户单元）
 
@@ -55,7 +55,7 @@ docker compose -f deploy/docker-compose.yml up -d          # 六个常驻服务
 docker compose -f deploy/docker-compose.yml run --rm daily # 跑一次每日任务
 ```
 
-- 变量文件默认 `/root/investment-assistant.env`（`IA_ENV_FILE` 可改），卷与此前的 Python 版部署相同。
+- 变量文件默认 `/root/investment-assistant.env`（`IA_ENV_FILE` 可改），卷沿用线上已有的目录。
 - `agent` 服务显式设了 `INVESTMENT_ASSISTANT_PI_BIN=/usr/local/bin/pi`、`INVESTMENT_ASSISTANT_PI_DIR=/home/ubuntu/.pi/agent`、`HOME=/home/ubuntu`：以 `user: "1000:1001"` 运行时没有 HOME，不写这三项 Pi 会落到 `/.local/bin/pi` 与 `/.pi-ia`。
 - systemd 的 `investment-assistant-go-daily.service` 用 `After=` 与 `Wants=` 依赖六个常驻服务单元，`Persistent=true` 的开机补跑不会赶在服务起来之前退出 2。
 - `network_mode: host`：只有 `gateway` 按配置对外监听，领域服务仍只听 `127.0.0.1`。

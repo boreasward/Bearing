@@ -31,7 +31,7 @@
         <string>127.0.0.1:8794</string>
         <key>IA_SCHEDULER_ADDR</key>
         <string>127.0.0.1:8795</string>
-        <!-- 只听本机，和它接替的 start.command 一样；进程环境盖过 .env -->
+        <!-- 只听本机（接替的 Python 版也强制本机）；进程环境盖过 .env -->
         <key>HERMES_DASHBOARD_HOST</key>
         <string>127.0.0.1</string>
         <key>IA_SERVER_PORT</key>
