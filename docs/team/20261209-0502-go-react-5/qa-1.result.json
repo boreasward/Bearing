@@ -1,0 +1,7 @@
+{
+  "status": "fail",
+  "summary": "76 条验收标准 74 条通过，失败 AC-40、AC-73。AC-40：Go 的推送代理只读环境变量与 .env，不像 Python 那样回退到 macOS 系统代理（本机开着系统代理，同样配置下 Python 走代理、Go 直连）。AC-73：本期新增的 TestServeGivesUpAfterTheGrace 不稳定，13 次 Go 全量里 2 次因清理时数据库死锁失败（drain_test.go:112），是测试缺陷。每日任务与 Python 的端到端对照、真实 dump 影子对照均零差异。修改建议见报告第 3 节。",
+  "outputs": [
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261209-0502-go-react-5/docs/team/20261209-0502-go-react-5/04-qa-1.md"
+  ]
+}

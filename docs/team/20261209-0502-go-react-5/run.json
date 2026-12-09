@@ -1,0 +1,75 @@
+{
+  "id": "20261209-0502-go-react-5",
+  "flow": "dev",
+  "title": "go-react-5",
+  "repo": "/Users/chenjianrui/workspaces/investment-assistant/.claude/worktrees/go-react-migration",
+  "worktree": "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261209-0502-go-react-5",
+  "base": "b137432d423faa42aee5d301b5d1a4fa77772cf5",
+  "created": "2026-12-08T21:02:00.951Z",
+  "short": "kx7zia",
+  "dir": "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261209-0502-go-react-5/docs/team/20261209-0502-go-react-5",
+  "qaRounds": 3,
+  "stages": [
+    {
+      "id": "pm",
+      "role": "pm",
+      "status": "passed",
+      "attempt": 1,
+      "terminals": [
+        "t55"
+      ],
+      "outputs": [
+        "01-prd.md"
+      ],
+      "feedback": []
+    },
+    {
+      "id": "architect",
+      "role": "architect",
+      "status": "passed",
+      "attempt": 1,
+      "terminals": [
+        "t56"
+      ],
+      "outputs": [
+        "02-architecture.md",
+        "tasks.json"
+      ],
+      "feedback": []
+    },
+    {
+      "id": "coder",
+      "role": "coder",
+      "status": "passed",
+      "attempt": 4,
+      "terminals": [
+        "t5f"
+      ],
+      "outputs": [
+        "03-coding-4.md"
+      ],
+      "feedback": [
+        "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261209-0502-go-react-5/docs/team/20261209-0502-go-react-5/04-qa-1.md",
+        "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261209-0502-go-react-5/docs/team/20261209-0502-go-react-5/04-qa-2.md",
+        "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261209-0502-go-react-5/docs/team/20261209-0502-go-react-5/04-qa-3.md"
+      ]
+    },
+    {
+      "id": "qa",
+      "role": "qa",
+      "status": "passed",
+      "attempt": 4,
+      "terminals": [
+        "t5g"
+      ],
+      "outputs": [
+        "04-qa-4.md"
+      ],
+      "feedback": []
+    }
+  ],
+  "specs": {
+    "dir": "/Users/chenjianrui/Library/CloudStorage/OneDrive-个人/笔记库/06-specs/go-react-migration",
+    "prefix": "2026-12-09-go-react-5"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "status": "done",
+  "summary": "第 5 期 PRD 已写（11 个用户故事、AC-1 – AC-76）。审批请先看 5.1：真实 dump 按定时安排应是当天任务跑完后取的，影子工具默认在两个还原库上做相同回退，否则比不到推送；另有保留 research 写计划表例外、服务不可达时不推送等默认处理。",
+  "outputs": [
+    "/Users/chenjianrui/Library/CloudStorage/OneDrive-个人/笔记库/06-specs/go-react-migration/2026-12-09-go-react-5-design.md"
+  ]
+}

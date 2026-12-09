@@ -1,0 +1,13 @@
+{
+  "status": "done",
+  "summary": "T1–T15 全部完成，每个任务一个提交（acf5a81c … 4c5e71df），未合并、未推送，线上未改动。Go（含 fakescript）、前端、scripts、Python 离线与一次性库全量通过，Python 两套与基线相同。保留项：AC-50 Docker 构建未验证、AC-49 缺 systemd-analyze；指定交易日 2026-12-07 无工具调用可重放（另跑两天零差异，真实数据未重放到 save_verdict、save_plan）；带采集的完整任务、launchctl、真实 Pi 未跑；因禁止派生 agent，收尾只做了自审，没有独立审查。",
+  "outputs": [
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261209-0502-go-react-5/docs/team/20261209-0502-go-react-5/03-coding-1.md",
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261209-0502-go-react-5/docs/team/20261209-0502-go-react-5/final-verification.md",
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261209-0502-go-react-5/docs/team/20261209-0502-go-react-5/shadow-daily.md",
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261209-0502-go-react-5/docs/team/20261209-0502-go-react-5/cutover-rehearsal.md",
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261209-0502-go-react-5/docs/team/20261209-0502-go-react-5/deploy-verification.md",
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261209-0502-go-react-5/docs/team/20261209-0502-go-react-5/page-parity.md",
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261209-0502-go-react-5/docs/team/20261209-0502-go-react-5/review-carryover.md"
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "status": "done",
+  "summary": "已写第 5 期架构与实施计划（兼作 02-architecture.md，已并入编排者对 PRD 5.1/5.2 的裁决）和 15 个任务的 tasks.json，AC-1 到 AC-76 全部覆盖。R4-A3 的方案：每日任务进程持 pi.lock 并持有一个加了 flock 的凭据（lease），agent 校验凭据后在调用方的锁下跑简报会话；不带凭据的调用只能撞锁，因此 AC-30 绕不过去。另外 v3_briefs 改归 scheduler 写，Pi 由 pi-guard 托管，防止留下孤儿进程。",
+  "outputs": [
+    "/Users/chenjianrui/Library/CloudStorage/OneDrive-个人/笔记库/06-specs/go-react-migration/2026-12-09-go-react-5-plan.md",
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261209-0502-go-react-5/docs/team/20261209-0502-go-react-5/tasks.json"
+  ]
+}
