@@ -65,5 +65,5 @@ plan 要求收尾时由审查子代理做一次全量审查；本次任务禁止
 - 真实 Pi 从未经 Go 版跑过；
 - `launchctl` 的行为（加载、保活、定时触发、`AbandonProcessGroup`）没有实测；
 - 带采集的完整每日任务没有跑过（对照与演练一律 `--no-collect`），真实 Discord 与代理链路没有走过；
-- Go 不读 macOS 系统代理，要靠 `.env` 里的代理变量（手册第 1 步有检查）；
+- 系统代理：第 1 轮 QA 指出 Go 不读 macOS 系统代理（AC-40），第 2 轮已修，规则见 `docs/operations/go-daily.md`「代理」；
 - Docker 与 systemd 模板见上。

@@ -99,7 +99,7 @@ web() {
   - 两个 plist 里出现的变量，Go 模板里没有的（常见是代理变量、`INVESTMENT_ASSISTANT_CONFIG`）已经写在 `.env` 里。
   - `v3.briefs_dir` 没设置，或是**绝对路径**。是相对路径的话两版会解析出不同的 `pi.lock`，改成绝对路径并重启 Python 页面服务后再往下做；其他相对的目录项同样处理。
   - `.env` 里没有 `IA_PYTHON_UPSTREAM`、`IA_*_ADDR`；`HERMES_DASHBOARD_PORT` 没设或为 8787。
-  - **代理**：Python 会自动用 macOS 的系统代理，Go 不会。`scutil` 显示开了系统代理而 `.env` 里没有 `HTTPS_PROXY` 时，把它写进 `.env`（否则采集与推送是直连）。
+  - **代理**：推送、Nasdaq、SEC、FRED 两版取法相同（见 [go-daily](go-daily.md)「代理」）：没有任何代理变量时用 macOS 系统代理，`scutil` 开着就不用另配。Yahoo 与 Pi 两版都不读系统代理；Go 的 Yahoo 客户端只认 `HTTPS_PROXY` / `https_proxy`，现在靠 `ALL_PROXY` 等别的变量访问 Yahoo 的话，在 `.env` 里补上 `HTTPS_PROXY`。
 - **回滚**：本步只读、只复制，不需要。
 
 ## 第 2 步：构建与渲染 plist

@@ -1,13 +1,18 @@
 package service_test
 
 import (
+	"context"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
+	"github.com/boreasward/Bearing/backend/internal/platform/httpx"
+	"github.com/boreasward/Bearing/backend/internal/scheduler/notify"
 	"github.com/boreasward/Bearing/backend/internal/scheduler/service"
 )
 
@@ -28,6 +33,42 @@ func TestSetupFromConfiguration(t *testing.T) {
 		deps.Services["agent"] != "http://127.0.0.1:3" || deps.Services["marketdata"] != "http://127.0.0.1:4" ||
 		deps.Research == nil || deps.Portfolio == nil || deps.Agent == nil || deps.Notify == nil {
 		t.Errorf("%+v", deps)
+	}
+}
+
+// AC-40: with no proxy variable a push goes through the system's proxy, as requests sends it.
+func TestSetupPushesThroughTheSystemProxy(t *testing.T) {
+	for _, entry := range os.Environ() {
+		if name, _, _ := strings.Cut(entry, "="); strings.HasSuffix(strings.ToLower(name), "_proxy") {
+			t.Setenv(name, "")
+		}
+	}
+	var asked string
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = r.URL.String()
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer proxy.Close()
+	before := httpx.System
+	defer func() { httpx.System = before }()
+	httpx.System = func() httpx.SystemSettings { return httpx.SystemSettings{HTTP: proxy.URL} }
+	t.Setenv("IA_NOTIFY_SINK", "")
+	dir := t.TempDir()
+	path := filepath.Join(dir, "assistant.json")
+	const webhook = "http://discord.invalid/api/webhooks/1/not-a-token"
+	if err := os.WriteFile(path, []byte(`{"v3": {"briefs_dir": "`+dir+`/run/briefs"}, `+
+		`"notify": {"webhooks": {"signals": "`+webhook+`"}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	deps, err := service.Setup(config.Config{AssistantConfigPath: path}, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := deps.Notify.Send(context.Background(), notify.Signals, map[string]any{"content": "x"}); err != nil {
+		t.Fatal(err)
+	}
+	if asked != webhook {
+		t.Errorf("the proxy was asked for %q", asked)
 	}
 }
 

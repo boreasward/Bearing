@@ -30,11 +30,11 @@ func Setup(cfg config.Config, log io.Writer) (Deps, error) {
 	}
 	sender, ok := SinkOverride(log)
 	if !ok {
-		env, err := config.Environment("")
+		variables, err := config.Variables("")
 		if err != nil {
 			return out, err
 		}
-		sender = notify.NewDiscord(notify.WebhooksFrom(assistant, env), time.Sleep)
+		sender = notify.NewDiscord(notify.WebhooksFrom(assistant, variables), time.Sleep)
 	}
 	services := map[string]string{"research": "http://" + cfg.ResearchAddr, "portfolio": "http://" + cfg.PortfolioAddr,
 		"agent": "http://" + cfg.AgentAddr, "marketdata": "http://" + cfg.MarketdataAddr}

@@ -40,7 +40,7 @@ deploy/render.sh --repo "$PWD" --home "$HOME"        # 默认写到 .local/deplo
 ## 各进程从哪里读配置
 
 - 模板里只有地址、端口、运行时目录和 `PATH`，没有任何密钥。数据库地址、账号、推送地址、SEC 标识等都在仓库根 `.env`（所以工作目录必须是仓库根）。
-- 代理变量写在 `.env` 里即可：`marketdata`（采集）、`agent`（带给 Pi）、推送与 `ia daily` 都会读。Go 程序不读 macOS 的系统代理设置，`.env` 和进程环境里都没有代理变量时就是直连。
+- 代理变量写在 `.env` 里即可：`marketdata`（采集）、`agent`（带给 Pi）、推送与 `ia daily` 都会读。一个代理变量都没有时，macOS 上推送与 Nasdaq、SEC、FRED 采集走系统代理，Yahoo 与 Pi 直连；Linux 与容器里直连。规则见 [go-daily](../docs/operations/go-daily.md)「代理」。
 - `INVESTMENT_ASSISTANT_RUNTIME_BASE` 由模板给出，全部进程相同：锁、简报文件都在它下面。
 - macOS 的 `gateway` 模板固定只听 `127.0.0.1`（和它接替的 `start.command` 一样，盖过 `.env` 的 `HERMES_DASHBOARD_HOST`）；systemd 与容器按 `.env`。
 

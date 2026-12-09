@@ -97,10 +97,26 @@ for port in 8791 8792 8793 8794 8795; do curl -fsS "http://127.0.0.1:$port/inter
 
 ## 推送
 
-- 地址：配置文件 `notify.webhooks` 优先，其次环境变量 `DISCORD_WEBHOOK_SIGNALS`、`DISCORD_WEBHOOK_EARNINGS`；经 `HTTPS_PROXY` 等代理变量。
+- 地址：配置文件 `notify.webhooks` 优先，其次环境变量 `DISCORD_WEBHOOK_SIGNALS`、`DISCORD_WEBHOOK_EARNINGS`；代理取法见下。
 - 超过 1900 字的消息按行分段。某段失败时已发出的段不撤回，本条不记为已推，下次运行从第一段重发。
 - 只有发出去了才记 `pushed_error_at` / `pushed_final_at` / `pushed_weekly_at`；记过的不再推。
 - 推送失败：stderr `推送失败：<种类>：<原因>`，退出 1，不打印结果。简报推送失败时本次不出周报。
+
+### 代理
+
+推送与 Nasdaq、SEC、FRED 采集按 Python `requests` 的规则选代理（`backend/internal/platform/httpx/proxy.go`）：
+
+```mermaid
+flowchart TB
+  V{"进程环境与 .env 里有非空的<br/>任何 *_proxy 变量？"}
+  V -- 有 --> E["只用变量：小写名优先，all_proxy 兜底，no_proxy 例外<br/>（只设了 no_proxy 就是直连）"]
+  V -- 没有 --> M{"macOS？"}
+  M -- 是 --> S["scutil --proxy 的 HTTP / HTTPS 代理与例外列表<br/>每个请求读一次"]
+  M -- 否 --> D["直连"]
+```
+
+- 回环地址一律直连（Python 只按例外列表判断；发往本机的只有测试）。
+- Yahoo 与 Pi 不读系统代理，两版相同。Go 的 Yahoo 客户端只认 `HTTPS_PROXY` / `https_proxy`。
 
 ## 测试用开关
 

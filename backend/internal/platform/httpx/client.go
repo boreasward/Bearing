@@ -12,10 +12,10 @@ import (
 )
 
 // NewClient is a standard client that follows policy: connect and total timeouts (the total covers reading the
-// body), the proxy of the environment (HTTP_PROXY / HTTPS_PROXY / NO_PROXY) and no hidden retries.
+// body), the proxy requests would take (see Proxy) and no hidden retries.
 func NewClient(policy Policy) *http.Client {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.Proxy = http.ProxyFromEnvironment
+	transport.Proxy = Proxy(processVariables())
 	transport.DialContext = (&net.Dialer{Timeout: policy.Connect, KeepAlive: 30 * time.Second}).DialContext
 	transport.TLSHandshakeTimeout = policy.Connect
 	return &http.Client{Transport: transport, Timeout: policy.Total}

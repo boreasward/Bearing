@@ -108,8 +108,28 @@ func LoadDotenv(envFile string) error {
 	return nil
 }
 
-// Environment is how one variable is read: as Load reads them, for what is not part of Config.
-func Environment(envFile string) (func(string) string, error) { return environment(envFile) }
+// Variables is the whole environment as Load reads it, name to value: envFile (the repository's .env when empty) with
+// the process environment over it. For what has to know which variables there are, as the proxy choice does.
+func Variables(envFile string) (map[string]string, error) {
+	if envFile == "" {
+		root, err := RepoRoot()
+		if err != nil {
+			return nil, err
+		}
+		envFile = filepath.Join(root, ".env")
+	}
+	out, err := ReadEnvFile(envFile)
+	if errors.Is(err, fs.ErrNotExist) {
+		out = map[string]string{}
+	} else if err != nil {
+		return nil, fmt.Errorf("read %s: %w", envFile, err)
+	}
+	for _, entry := range os.Environ() {
+		name, value, _ := strings.Cut(entry, "=")
+		out[name] = value
+	}
+	return out, nil
+}
 
 // environment reads like Load: the process environment wins over envFile (the repository's .env when empty).
 func environment(envFile string) (func(string) string, error) {

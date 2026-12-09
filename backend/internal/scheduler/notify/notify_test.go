@@ -17,6 +17,7 @@ import (
 
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
 	"github.com/boreasward/Bearing/backend/internal/platform/golden"
+	"github.com/boreasward/Bearing/backend/internal/platform/httpx"
 )
 
 // the only address these tests may send to
@@ -228,25 +229,48 @@ func TestWebhooksPrecedence(t *testing.T) {
 		"DISCORD_WEBHOOK_SIGNALS": "http://env-signals", "DISCORD_WEBHOOK_EARNINGS": "http://env-earnings",
 		"HTTPS_PROXY": "http://upper:1", "no_proxy": "example.test", "HTTP_PROXY": "http://plain:2", "https_proxy": "http://lower:3",
 	}
-	get := func(key string) string { return environment[key] }
-	w := WebhooksFrom(cfg, get)
+	w := WebhooksFrom(cfg, environment)
 	if w.Signals != "http://configured" || w.Earnings != "http://env-earnings" {
 		t.Errorf("%+v", w)
 	}
 	// as requests reads the proxies: the lower-case name wins
-	if w.Proxy.HTTPSProxy != "http://lower:3" || w.Proxy.HTTPProxy != "http://plain:2" || w.Proxy.NoProxy != "example.test" {
-		t.Errorf("%+v", w.Proxy)
+	if got := proxyOf(t, w, "https://discord.com/x"); got != "http://lower:3" {
+		t.Errorf("https through %q", got)
 	}
-	empty := WebhooksFrom(config.DefaultAssistant(), get)
+	if got := proxyOf(t, w, "http://discord.com/x"); got != "http://plain:2" {
+		t.Errorf("http through %q", got)
+	}
+	if got := proxyOf(t, w, "https://example.test/x"); got != "" {
+		t.Errorf("no_proxy host through %q", got)
+	}
+	empty := WebhooksFrom(config.DefaultAssistant(), environment)
 	if empty.Signals != "http://env-signals" {
 		t.Errorf("%+v", empty)
 	}
-	all := WebhooksFrom(config.DefaultAssistant(), func(key string) string {
-		return map[string]string{"ALL_PROXY": "http://all:4"}[key]
-	})
-	if all.Proxy.HTTPSProxy != "http://all:4" || all.Proxy.HTTPProxy != "http://all:4" {
-		t.Errorf("%+v", all.Proxy)
+	// with no proxy variable at all the system's settings are taken, as requests does on macOS
+	before := httpx.System
+	defer func() { httpx.System = before }()
+	httpx.System = func() httpx.SystemSettings { return httpx.SystemSettings{HTTPS: "http://system:4"} }
+	system := WebhooksFrom(config.DefaultAssistant(), map[string]string{"DISCORD_WEBHOOK_SIGNALS": "https://discord.com/x"})
+	if got := proxyOf(t, system, "https://discord.com/x"); got != "http://system:4" {
+		t.Errorf("https through %q", got)
 	}
+}
+
+func proxyOf(t *testing.T, w Webhooks, address string) string {
+	t.Helper()
+	request, err := http.NewRequest(http.MethodPost, address, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proxy, err := w.Proxy(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if proxy == nil {
+		return ""
+	}
+	return proxy.String()
 }
 
 func TestSinksWriteSegments(t *testing.T) {

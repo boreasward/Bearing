@@ -10,8 +10,6 @@ import (
 	"net/url"
 	"time"
 
-	"golang.org/x/net/http/httpproxy"
-
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
 	"github.com/boreasward/Bearing/backend/internal/platform/httpx"
 )
@@ -19,35 +17,23 @@ import (
 // Webhooks is where the channels are and how they are reached. The addresses carry credentials: never log them.
 type Webhooks struct {
 	Signals, Earnings string
-	Proxy             httpproxy.Config
+	Proxy             func(*http.Request) (*url.URL, error) // nil: direct
 }
 
 // WebhooksFrom takes notify.webhooks of the configuration, else DISCORD_WEBHOOK_SIGNALS / DISCORD_WEBHOOK_EARNINGS.
-// env reads the process environment with the repository's .env behind it, as Python's load_dotenv leaves it; the
-// proxy variables are read from it too, the lower-case name first, as requests does.
-func WebhooksFrom(cfg config.Assistant, env func(string) string) Webhooks {
+// variables is the process environment with the repository's .env behind it, as Python's load_dotenv leaves it; the
+// proxy is chosen from it as requests chooses (httpx.Proxy).
+func WebhooksFrom(cfg config.Assistant, variables map[string]string) Webhooks {
 	address := func(channel Channel, key string) string {
 		if value := cfg.Webhooks[string(channel)]; value != "" {
 			return value
 		}
-		return env(key)
-	}
-	first := func(keys ...string) string {
-		for _, key := range keys {
-			if value := env(key); value != "" {
-				return value
-			}
-		}
-		return ""
+		return variables[key]
 	}
 	return Webhooks{
 		Signals:  address(Signals, "DISCORD_WEBHOOK_SIGNALS"),
 		Earnings: address(Earnings, "DISCORD_WEBHOOK_EARNINGS"),
-		Proxy: httpproxy.Config{
-			HTTPProxy:  first("http_proxy", "HTTP_PROXY", "all_proxy", "ALL_PROXY"),
-			HTTPSProxy: first("https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY"),
-			NoProxy:    first("no_proxy", "NO_PROXY"),
-		},
+		Proxy:    httpx.Proxy(variables),
 	}
 }
 
@@ -67,8 +53,7 @@ func NewDiscord(w Webhooks, sleep func(time.Duration)) Sender {
 	policy := httpx.Default()
 	policy.Total, policy.UnsentOnly = totalTimeout, true
 	client := httpx.NewClient(policy)
-	proxy := w.Proxy.ProxyFunc()
-	client.Transport.(*http.Transport).Proxy = func(r *http.Request) (*url.URL, error) { return proxy(r.URL) }
+	client.Transport.(*http.Transport).Proxy = w.Proxy
 	for _, address := range []string{w.Signals, w.Earnings} {
 		if parsed, err := url.Parse(address); err == nil && len(parsed.Path) > 1 {
 			httpx.Secret(address) // whatever is stored or logged from here on
