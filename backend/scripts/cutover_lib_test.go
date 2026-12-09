@@ -381,5 +381,19 @@ func TestCutoverAcceptedSha(t *testing.T) {
 		if out, err, _ := e.run(nil, fmt.Sprintf("ia_check_accepted %q deadbeef", goTree)); err == nil {
 			t.Errorf("an unknown commit passed:\n%s", out)
 		}
+		if err := os.WriteFile(filepath.Join(goTree, "edited.txt"), []byte("x\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if out, err, _ := e.run(nil, fmt.Sprintf("ia_check_accepted %q %s", goTree, first)); err != nil {
+			t.Errorf("an untracked file refused the accepted commit: %v\n%s", err, out)
+		}
+		git(goTree, "add", "edited.txt")
+		out, err, _ = e.run(nil, fmt.Sprintf("ia_check_accepted %q %s", goTree, first))
+		if err == nil {
+			t.Errorf("a worktree with uncommitted tracked changes passed:\n%s", out)
+		}
+		if !strings.Contains(out, "未提交的改动") || !strings.Contains(out, "edited.txt") {
+			t.Errorf("the refusal does not say what is uncommitted:\n%s", out)
+		}
 	})
 }

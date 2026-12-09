@@ -36,3 +36,8 @@ config/local.json
 # v4 Go + React migration build outputs
 frontend/dist/
 backend/bin/
+
+# Python 环境：仓库已无 Python，但合并后的回滚（docs/operations/go-cutover.md）要用 $MAIN/.venv。
+# 保留到附录 B 清理，免得 git clean 把它当未跟踪文件删掉。
+.venv/
+__pycache__/

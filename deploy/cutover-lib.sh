@@ -12,7 +12,7 @@
 ia_fetch() {
   local url="$1" out="$2" code
   if typeset -f web >/dev/null 2>&1; then
-    code="$(web -o "$out" -w '%{http_code}' "$url" 2>/dev/null)" || true
+    code="$(web -m 5 -o "$out" -w '%{http_code}' "$url" 2>/dev/null)" || true
   else
     code="$(curl -sS --noproxy '*' -m 5 -o "$out" -w '%{http_code}' "$url" 2>/dev/null)" || true
   fi
@@ -146,13 +146,19 @@ ia_reinstall() {
   done
 }
 
-# ia_check_accepted DIR SHA：DIR 的 HEAD 必须正好是验收的提交，否则返回 1（调用方据此中止、不合并）。
+# ia_check_accepted DIR SHA：DIR 的 HEAD 必须正好是验收的提交，且已跟踪的文件没有未提交的改动，否则返回 1（调用方据此中止、不合并）。
 ia_check_accepted() {
-  local dir="$1" sha="$2" head want
+  local dir="$1" sha="$2" head want dirty
   head="$(git -C "$dir" rev-parse HEAD 2>/dev/null)" || { echo "读不到 $dir 的 HEAD"; return 1; }
   want="$(git -C "$dir" rev-parse "$sha^{commit}" 2>/dev/null)" || { echo "找不到验收的提交 $sha"; return 1; }
   if [ "$head" != "$want" ]; then
     echo "$dir 的 HEAD 是 $head，验收的提交是 $want：中止，不合并"
+    return 1
+  fi
+  dirty="$(git -C "$dir" status --porcelain --untracked-files=no 2>/dev/null)" || { echo "读不到 $dir 的工作区状态"; return 1; }
+  if [ -n "$dirty" ]; then
+    echo "$dir 有未提交的改动（构建出的不是验收的提交）：中止，不合并"
+    printf '%s\n' "$dirty"
     return 1
   fi
   return 0

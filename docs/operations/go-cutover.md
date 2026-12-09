@@ -111,6 +111,7 @@ web() {
   [[ -n $PY_NO_PROXY ]] && PROXY_ARGS+=(--no-proxy "$PY_NO_PROXY")
   echo "每日任务：HTTP_PROXY=$(plutil -extract EnvironmentVariables.HTTP_PROXY raw -o - "$DAILY_PLIST" 2>/dev/null) HTTPS_PROXY=$(plutil -extract EnvironmentVariables.HTTPS_PROXY raw -o - "$DAILY_PLIST" 2>/dev/null)（应当都是空）"
   scutil --proxy | grep -E 'HTTPSEnable|HTTPSProxy|HTTPSPort'
+  grep -c _PROXY $MAIN/.env       # .env 里名字含 _PROXY 的行数，只看个数、不打印值；marketdata 会用上它们，见下面「代理」
   ```
 
 - **核对项**：
@@ -118,7 +119,7 @@ web() {
   - 两个 plist 里出现的变量，Go 模板里没有的（常见是 `INVESTMENT_ASSISTANT_CONFIG`）已经在 `.env` 里；**`.env` 不改**。
   - `v3.briefs_dir` 没设置，或是**绝对路径**。是相对路径的话两版会解析出不同的 `pi.lock`，改成绝对路径并重启 Python 页面服务后再往下做；其他相对的目录项同样处理。
   - `.env` 里没有 `IA_PYTHON_UPSTREAM`、`IA_*_ADDR`；`HERMES_DASHBOARD_PORT` 没设或为 8787。
-  - **代理**：Go 版只给 **agent**（它起 Pi）配代理，值取自上面读出的页面服务 plist（`PY_HTTP_PROXY`、`PY_HTTPS_PROXY`、`PY_NO_PROXY`，第 2 步传给渲染脚本）；其余服务与线上每日任务一样**不设代理**（线上每日任务的 plist 里本来就没有）。推送、Nasdaq、SEC、FRED 两版取法相同（见 [go-daily](go-daily.md)「代理」）：没有任何代理变量时用 macOS 系统代理，`scutil` 开着就不用另配。Yahoo 两版都不读系统代理，Go 的 Yahoo 客户端只认进程环境里的 `HTTPS_PROXY` / `https_proxy`：现在靠别的变量访问 Yahoo 的话，把它加在 `$BACKUP` 对应的 plist 里重新读，不要写进 `.env`。
+  - **代理**：Go 版只给 **agent**（它起 Pi）配代理，值取自上面读出的页面服务 plist（`PY_HTTP_PROXY`、`PY_HTTPS_PROXY`、`PY_NO_PROXY`，第 2 步传给渲染脚本）；其余服务的 plist 与线上每日任务一样**不设代理**（线上每日任务的 plist 里本来就没有）。**例外**：marketdata 启动时会从仓库根的 `.env` 读取名字含 proxy 的变量（与 Python 采集器读 `.env` 的做法相同），所以 `.env` 里有代理变量时 marketdata 会用上；第 1 步用 `grep -c _PROXY $MAIN/.env` 看一眼（只看个数，不打印值）。线上页面服务的 plist 带代理、手动采集走代理；Go 版页面上的手动采集由 marketdata 发起，`.env` 里没有代理变量时就是直连（与线上每日任务的采集相同），第 5 步 gateway 接管 8787 之后在页面点一次手动采集确认能通（写入的是当天事实，与在 Python 版页面上点一次效果相同；第 3 步的临时端口上不要点）。推送、Nasdaq、SEC、FRED 两版取法相同（见 [go-daily](go-daily.md)「代理」）：没有任何代理变量时用 macOS 系统代理，`scutil` 开着就不用另配。Yahoo 两版都不读系统代理，Go 的 Yahoo 客户端只认进程环境里的 `HTTPS_PROXY` / `https_proxy`：现在靠别的变量访问 Yahoo 的话，把它加在 `$BACKUP` 对应的 plist 里重新读，不要写进 `.env`。
 - **回滚**：本步只读、只复制，不需要。
 
 ## 第 2 步：构建与渲染 plist
@@ -213,7 +214,7 @@ Python 版照常在 8787 服务、定时任务照常。
   lsof -nP -iTCP:8787 -sTCP:LISTEN                      # 应当是 gateway，只在 127.0.0.1
   ```
 
-- **核对项**：首页与四个接口都就绪（200）；浏览器逐页看今日操作与简报、账户、行情、计划与持仓、关注、复盘、回测、定时任务、对话列表，设置与工具面板能打开，控制台没有错误；账户数字与切换前一致。
+- **核对项**：首页与四个接口都就绪（200）；浏览器逐页看今日操作与简报、账户、行情、计划与持仓、关注、复盘、回测、定时任务、对话列表，设置与工具面板能打开，控制台没有错误；账户数字与切换前一致；在数据页点一次手动采集，能完成（失败而错误是连接类的，看「第 1 步」里的「代理」说明，`.env` 不改，回滚后再议）。
 - **回滚**：
 
   ```bash
@@ -270,7 +271,7 @@ Python 版照常在 8787 服务、定时任务照常。
   ia_reinstall "$MAIN/.local/deploy/launchd" $ALL_GO_LABELS && git -C $MAIN worktree remove --force $GO
   ```
 
-  链停在 `merge` 之前：什么都没改，查清原因再来。停在 `merge` 之后：`main` 已经前进，构建或渲染失败修好后接着做后面几环（不用回滚）；`ia_reinstall` 失败时它会说停在哪个标签、哪一步，旧 worktree 还在，Go 服务仍由 `$GO` 提供，修好后重复 `ia_reinstall …` 那一环即可。
+  链停在 `merge` 之前：什么都没改，查清原因再来。停在 `merge` 之后：`main` 已经前进，构建或渲染失败修好后接着做后面几环（不用回滚）；`ia_reinstall` 失败时它会说停在哪个标签、哪一步。**出错的那个标签此时已经卸载、`$AGENTS` 里它的 plist 也删了**（出错的是 gateway 时 8787 没人监听）；它之前的标签已换成 `$MAIN`，之后的仍由 `$GO` 提供，旧 worktree 还在。先把出错的那个装回旧位置：`ia_install $GO/.local/deploy/launchd <出错的标签>`，确认服务恢复，查清原因后再重复 `ia_reinstall …` 那一环。
 
 - **核对项**：`grep -lF "$GO" $AGENTS/*.plist` 没有输出；`git -C $MAIN rev-parse main` 是 `ACCEPTED_SHA`；第 5 步的页面与接口核对再做一遍；下一个定时交易日的任务正常。分支上 `ACCEPTED_SHA` 之后的提交另行处理，分支与开发用 worktree 按项目约定清理。
 - **回滚**：合并后 Python 代码已从 `main` 消失，见[合并后的回滚](#合并后的回滚)。不要改写 `main` 的历史。
@@ -284,14 +285,16 @@ Python 版照常在 8787 服务、定时任务照常。
 
   ```bash
   PY=$HOME/workspaces/investment-assistant-py
-  git -C $MAIN worktree add --detach $PY "$PRE_MERGE_SHA"
-  for f in .env config/local.json .venv; do ln -s $MAIN/$f $PY/$f; done      # 不复制：与 $MAIN 共用
-  # 备份的两个 plist 里的 $MAIN 路径换成 $PY，写到 $BACKUP/post-merge/
-  mkdir -p "$BACKUP/post-merge"
-  for l in local.investment-assistant local.investment-assistant.daily; do
-    sed "s#$MAIN#$PY#g" "$BACKUP/$l.plist" > "$BACKUP/post-merge/$l.plist" && plutil -lint "$BACKUP/post-merge/$l.plist" || break
-  done
-  ia_remove $ALL_GO_LABELS && ia_install "$BACKUP/post-merge" local.investment-assistant local.investment-assistant.daily
+  # 整段是一条 && 链，一次粘贴；任何一环失败，后面的都不执行（Go 服务不会被卸载）。
+  test -x $MAIN/.venv/bin/python || { echo "$MAIN/.venv 不在：先重建 venv 再回滚，Go 服务保持不动"; false; } && \
+  { [ -d $PY ] || git -C $MAIN worktree add --detach $PY "$PRE_MERGE_SHA"; } && \
+  ( for f in .env config/local.json .venv; do [ -e $PY/$f ] || ln -s $MAIN/$f $PY/$f || exit 1; done ) && \
+  mkdir -p "$BACKUP/post-merge" && \
+  ( for l in local.investment-assistant local.investment-assistant.daily; do      # 备份的 plist 里 $MAIN 换成 $PY
+      sed "s#$MAIN#$PY#g" "$BACKUP/$l.plist" > "$BACKUP/post-merge/$l.plist" && plutil -lint "$BACKUP/post-merge/$l.plist" || exit 1
+    done ) && \
+  ia_remove $ALL_GO_LABELS && ia_install "$BACKUP/post-merge" local.investment-assistant local.investment-assistant.daily && \
+  ia_wait_ready http://127.0.0.1:8787/
   ```
 
 - **核对项**：同[整体回滚](#整体回滚合并前)的核对项，另加：`launchctl print gui/$UID_/local.investment-assistant | grep -E 'state|pid'` 的程序在 `$PY` 下（`grep -F "$PY" $AGENTS/local.investment-assistant*.plist` 两个文件都列出）。
@@ -305,12 +308,13 @@ Python 版照常在 8787 服务、定时任务照常。
 - **命令**：
 
   ```bash
-  ia_remove $ALL_GO_LABELS                 # 顺序：daily、gateway、scheduler、agent、portfolio、research、marketdata
-  ia_install "$BACKUP" local.investment-assistant local.investment-assistant.daily
+  # 一条 && 链，一次粘贴：卸 Go 没成功就不装 Python（免得两边抢 8787、两个每日任务同时在册）
+  ia_remove $ALL_GO_LABELS && \
+  ia_install "$BACKUP" local.investment-assistant local.investment-assistant.daily && \
   ia_wait_ready http://127.0.0.1:8787/
   ```
 
-  `ia_remove` 对没装过的标签只是跳过；任何一步失败函数会说停在哪个标签、哪一步，修好再重复这条命令（已经处理过的标签不会重复动）。
+  `ia_remove` 的顺序是 daily、gateway、scheduler、agent、portfolio、research、marketdata，对没装过的标签只是跳过；任何一步失败函数会说停在哪个标签、哪一步，链就停在那里，修好再重复整段（已经处理过的标签不会重复动）。
 
 - **核对项**：
 
