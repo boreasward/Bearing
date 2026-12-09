@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -262,6 +263,17 @@ case "$*" in *-w*) printf '{}\n200' ;; esac
 	case <-time.After(30 * time.Second):
 		t.Fatal("dev.sh was not ready in time")
 	}
+	// the stand-in for curl answers at once, so dev.sh can be ready before the services it has started in the background
+	// have recorded themselves: stopping it now would end them unrecorded. One that never does is reported below.
+	services := []string{"gateway", "marketdata", "research", "portfolio", "agent", "scheduler"}
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		content, _ := os.ReadFile(record)
+		if !slices.ContainsFunc(services, func(service string) bool {
+			return !strings.Contains(string(content), "start "+service+" \n")
+		}) {
+			break
+		}
+	}
 	if err := command.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatal(err)
 	}
@@ -274,7 +286,7 @@ case "$*" in *-w*) printf '{}\n200' ;; esac
 		t.Fatal(err)
 	}
 	said := string(content)
-	for _, service := range []string{"gateway", "marketdata", "research", "portfolio", "agent", "scheduler"} {
+	for _, service := range services {
 		if !strings.Contains(said, "start "+service+" \n") {
 			t.Errorf("%s was not started:\n%s", service, said)
 		}
