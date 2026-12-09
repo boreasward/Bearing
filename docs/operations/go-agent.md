@@ -179,6 +179,20 @@ IA_SMOKE_PROVIDER=<提供方> IA_SMOKE_MODEL=<模型> backend/scripts/pi-smoke.s
 dropdb -h 127.0.0.1 -p 55433 -U test p4_smoke
 ```
 
+### 线上模式 `--live`
+
+线上切换的第 6 步用它（见 [go-cutover](go-cutover.md)）：
+
+```bash
+INVESTMENT_ASSISTANT_RUNTIME_BASE="$RUNTIME" INVESTMENT_ASSISTANT_DATABASE_URL=… \
+IA_SMOKE_PROVIDER=… IA_SMOKE_MODEL=… backend/scripts/pi-smoke.sh --live
+```
+
+- `INVESTMENT_ASSISTANT_RUNTIME_BASE` 必须在进程环境里**显式**给出线上服务用的那个已存在的目录，缺了或目录不存在就退出 1。冒烟起的 `agent` 因此和线上服务拿同一把 `<目录>/pi.lock`：冒烟期间线上对话得到 409，冒烟的简报遇到线上会话也会被拒，不会在 `~/.pi-ia` 上同时起两个 Pi。
+- 编译、连库、启动任何东西**之前**，脚本以只读方式对 `pi.lock` 探一次互斥锁（立即放开，文件不存在即空闲，不创建、不截断）。锁被占用（线上有对话或每日任务在跑）时打印「线上有 Pi 任务在用 pi.lock（持有者：…），本次不启动 Pi」并退出 1。`--dry-run --live` 在锁空闲时多打印一行「pi.lock：空闲」。
+- 线上模式下简报的工作目录写在线上的 `briefs/<种子交易日>/attempt-N`。
+- 不带 `--live` 时行为不变：运行时目录默认在 `.local/pi-smoke/runtime`。
+
 脚本迁移空库、灌 `contracts/mcp/seed.sql`，起 `portfolio`、`research`、`agent`、`gateway`（与工具面连同一个库），保存运行时后跑简报和一轮带工具调用的追问。通过的标准：简报议程完成；对话有 `done`、没有 `error`、至少一次工具调用。最后列出本次的工具调用记录。
 
 ## 切换到 Go 版
