@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -109,7 +110,8 @@ func TestServeFinishesTheCallWhenTheInputEnds(t *testing.T) {
 func TestServeGivesUpAfterTheGrace(t *testing.T) {
 	defer mcp.SetDrainGrace(200 * time.Millisecond)()
 	s, received, release := slowSurface(t)
-	defer close(release)
+	free := sync.OnceFunc(func() { close(release) })
+	defer free()
 	in, feed := io.Pipe()
 	done := make(chan error, 1)
 	go func() { done <- mcp.Serve(context.Background(), s.d, env("chat", "stuck"), in, io.Discard) }()
@@ -125,5 +127,13 @@ func TestServeGivesUpAfterTheGrace(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("still waiting")
+	}
+	// A real process exits here; this one goes on, so the abandoned call is let to end and write its row before the
+	// cleanups drop the schema under it.
+	free()
+	for deadline := time.Now().Add(10 * time.Second); s.recorded("stuck") != 1; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the abandoned call never ended")
+		}
 	}
 }
