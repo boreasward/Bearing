@@ -205,6 +205,7 @@ func TestProxyChoiceMatchesPython(t *testing.T) {
 		{"https_proxy": "http://set:3", "http_proxy": "http://set:3", "no_proxy": "*"},
 		{"HTTPS_PROXY": "http://upper:3", "https_proxy": ""},
 		{"ftp_proxy": "http://ftp:7"},
+		{"https_proxy": "http://set:3", "http_proxy": "http://set:3", "no_proxy": "*.example.com"},
 	}
 	addresses := []string{"https://discord.com/x", "http://api.example.com/", "https://example.com:8443/", "http://10.1.2.3/",
 		"http://172.31.0.1/", "http://172.32.0.1/", "http://169.254.9.9/", "http://192.168.1.1/", "https://printer.local/",

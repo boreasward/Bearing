@@ -94,10 +94,13 @@ func Proxy(variables map[string]string) func(*http.Request) (*url.URL, error) {
 			}
 			return set["all"]
 		}
-		// requests drops the leading dots of no_proxy: ".example.com" excepts example.com itself too
-		excepted := strings.Split(set["no"], ",")
-		for i := range excepted {
-			excepted[i] = strings.TrimLeft(strings.TrimSpace(excepted[i]), ".")
+		// requests drops the leading dots of no_proxy (".example.com" excepts example.com itself too) and knows no
+		// wildcard of subdomains: "*.example.com" excepts nothing
+		var excepted []string
+		for _, entry := range strings.Split(set["no"], ",") {
+			if entry = strings.TrimLeft(strings.TrimSpace(entry), "."); !strings.HasPrefix(entry, "*.") {
+				excepted = append(excepted, entry)
+			}
 		}
 		choose := (&httpproxy.Config{HTTPProxy: either("http"), HTTPSProxy: either("https"),
 			NoProxy: strings.Join(excepted, ",")}).ProxyFunc()
