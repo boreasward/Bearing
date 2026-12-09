@@ -161,8 +161,8 @@ func TestShadowRunRefusesUnsafeInput(t *testing.T) {
 		{"--dump", archive},
 		{"--session", "2026-11-04"},
 	} {
-		code, _, errOut := ia(t, append([]string{"shadow-run", "--out", t.TempDir()}, args...)...)
-		if code != 2 || errOut == "" {
+		code, _, errOut := ia(t, append([]string{"shadow-run", "--out", t.TempDir(), "--legacy-root", fakeLegacy(t, "py_facts.py")}, args...)...)
+		if code != 2 || errOut == "" || strings.Contains(errOut, "--legacy-root") { // refused for its own reason
 			t.Errorf("%v: %d %q", args, code, errOut)
 		}
 	}

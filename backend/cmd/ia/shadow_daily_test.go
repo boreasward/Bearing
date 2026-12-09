@@ -19,7 +19,8 @@ func shadowDaily(t *testing.T, args ...string) (int, string, string) {
 	t.Helper()
 	server := testServer(t)
 	t.Setenv("INVESTMENT_ASSISTANT_DATABASE_URL", "postgresql://nobody@db.invalid/real") // never read
-	return runIA(t, append([]string{"shadow-run", "--daily", "--server", server.admin, "--python", "/usr/bin/false"}, args...)...)
+	return runIA(t, append([]string{"shadow-run", "--daily", "--server", server.admin, "--python", "/usr/bin/false",
+		"--legacy-root", fakeLegacy(t, "py_daily.py", "build_input.py")}, args...)...)
 }
 
 func noDailyLeftovers(t *testing.T) {

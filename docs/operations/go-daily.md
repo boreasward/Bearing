@@ -190,17 +190,18 @@ ia daily settings show | options | set --runtime … --provider … --model …
 
 ## 影子运行
 
-同一份 dump 上让 Python 与 Go 各跑一次**整个**每日任务并比对。切换前和观察期都用它。
+同一份 dump 上让 Python 与 Go 各跑一次**整个**每日任务并比对。切换前和观察期都用它。Python 一侧来自保留 Python 的检出（`--legacy-root`，建法见 [go-shadow-run.md](go-shadow-run.md#前提)），不给时命令最先退出 2。
 
 ```bash
 cd backend
 # 离线种子：一条命令可重跑，不需要任何外部数据
-go run ./cmd/ia shadow-run --daily --seed --python <装好依赖的 python> \
-  --server postgresql://test@127.0.0.1:55433/workbench_test_p5
+go run ./cmd/ia shadow-run --daily --seed --legacy-root ../.local/legacy-68e8a440 --python <装好依赖的 python> \
+  --server postgresql://test@127.0.0.1:55433/workbench_test_p6
 
 # 真实 dump（pg_dump -Fc）。--config 传线上配置的路径即可，工具只读它的副本
 go run ./cmd/ia shadow-run --daily --dump <文件> --session <交易日> --config <线上 config> \
-  --python <python> --server postgresql://test@127.0.0.1:55433/workbench_test_p5 --out ../.local/shadow
+  --legacy-root ../.local/legacy-68e8a440 --python <python> \
+  --server postgresql://test@127.0.0.1:55433/workbench_test_p6 --out ../.local/shadow
 ```
 
 退出码：0 零差异，1 有差异，2 跑不起来。`--self-check` 比对前改 Go 一侧终稿的一个字符，应当报出并退出 1。`--keep` 保留两个库。
@@ -210,7 +211,7 @@ flowchart TB
   D[dump] --> R1[(p5_sd_py)]
   D --> R2[(p5_sd_go)]
   R1 --> S[脚本：当日简报模式工具调用 + 总结]
-  R1 --> B[两库执行同一段 rollback.sql]
+  R1 --> B[两库执行同一段 shadow_rollback.sql]
   R2 --> B
   B --> P[Python run_daily]
   B --> G[Go：research、portfolio、agent + ia daily run]

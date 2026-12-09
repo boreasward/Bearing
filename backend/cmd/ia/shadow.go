@@ -39,6 +39,7 @@ type shadowPlan struct {
 	session, now time.Time
 	config       string // an assistant.json both sides start from; empty means the defaults
 	python, out  string
+	legacyRoot   string // the checkout that still has Python and its drivers (68e8a440): scripts/shadow/*.py run there
 	withBacktest bool
 	selfCheck    bool // change one field on the Go side: the comparison must report it
 	keep         bool // keep the two databases to look into them
@@ -241,26 +242,71 @@ func runShadow(ctx context.Context, plan shadowPlan, python, golang shadowRunner
 	return result, os.WriteFile(result.report, []byte(shadow.Render(session, preamble, categories)), 0o600)
 }
 
-// pythonShadow runs scripts/shadow/py_facts.py against the side's database.
+// legacyRootHelp is what a missing --legacy-root is told.
+const legacyRootHelp = "要用 --legacy-root 指向一个保留 Python 的检出：其中要有 investment_assistant/ 与 scripts/shadow/ 下的驱动脚本" +
+	"（例如 git worktree add --detach .local/legacy-68e8a440 68e8a440）"
+
+// legacyRoot checks the checkout that holds the Python side and returns its absolute path with links resolved. It runs
+// before anything else of the command: before the server is looked at, before credentials are read, before a process
+// starts. The drivers are those the run needs: the facts job needs py_facts.py, --daily py_daily.py, --seed also
+// build_input.py.
+func legacyRoot(dir string, daily, seed bool) (string, error) {
+	if dir == "" {
+		return "", errors.New(legacyRootHelp)
+	}
+	root, err := filepath.Abs(dir)
+	if err != nil {
+		return "", err
+	}
+	if resolved, err := filepath.EvalSymlinks(root); err == nil {
+		root = resolved
+	} else {
+		return "", fmt.Errorf("--legacy-root %s 不存在或不能读：%w", root, err)
+	}
+	need := []string{"investment_assistant"}
+	switch {
+	case daily:
+		need = append(need, filepath.Join("scripts", "shadow", "py_daily.py"))
+		if seed {
+			need = append(need, filepath.Join("scripts", "shadow", "build_input.py"))
+		}
+	default:
+		need = append(need, filepath.Join("scripts", "shadow", "py_facts.py"))
+	}
+	for _, name := range need {
+		info, err := os.Stat(filepath.Join(root, name))
+		if err != nil || info.IsDir() == (filepath.Ext(name) == ".py") {
+			shown := filepath.ToSlash(name)
+			if filepath.Ext(name) != ".py" {
+				shown += "/"
+			}
+			return "", fmt.Errorf("--legacy-root %s 里缺 %s", root, shown)
+		}
+	}
+	return root, nil
+}
+
+// legacyCommand is the interpreter running a driver script of the legacy checkout, in that checkout.
+func legacyCommand(ctx context.Context, plan shadowPlan, script string, args ...string) *exec.Cmd {
+	command := exec.CommandContext(ctx, plan.python, append([]string{filepath.Join(plan.legacyRoot, "scripts", "shadow", script)}, args...)...)
+	command.Dir = plan.legacyRoot
+	return command
+}
+
+// pythonShadow runs scripts/shadow/py_facts.py of the legacy checkout against the side's database.
 func pythonShadow(ctx context.Context, plan shadowPlan, side shadowSide) (shadowOutcome, error) {
 	var out shadowOutcome
-	root, err := config.RepoRoot()
-	if err != nil {
-		return out, err
-	}
 	answer := filepath.Join(side.dir, "answer.json")
-	args := []string{filepath.Join(root, "scripts", "shadow", "py_facts.py"), "--now", plan.now.Format(time.RFC3339),
-		"--out", answer}
+	args := []string{"--now", plan.now.Format(time.RFC3339), "--out", answer}
 	if plan.withBacktest {
 		args = append(args, "--backtest")
 	}
-	command := exec.CommandContext(ctx, plan.python, args...)
-	command.Dir = root
+	command := legacyCommand(ctx, plan, "py_facts.py", args...)
 	command.Env = childEnv(map[string]string{
 		"INVESTMENT_ASSISTANT_DATABASE_URL": side.url,
 		"INVESTMENT_ASSISTANT_CONFIG":       side.config,
 		"INVESTMENT_ASSISTANT_RUNTIME_BASE": side.dir,
-		"PYTHONPATH":                        root,
+		"PYTHONPATH":                        plan.legacyRoot,
 		"FRED_API_KEY":                      plan.credentials.FREDAPIKey,
 		"SEC_USER_AGENT":                    plan.credentials.SECUserAgent,
 	})
@@ -322,10 +368,13 @@ func newShadowRunCommand() *cobra.Command {
 	var daily, seed bool
 	command := &cobra.Command{
 		Use:   "shadow-run",
-		Short: "把一份 pg_dump 还原到两个一次性库，Python 与 Go 各跑一次事实任务（--daily：整个每日任务）并比对",
+		Short: "把一份 pg_dump 还原到两个一次性库，legacy 检出里的 Python 与 Go 各跑一次事实任务（--daily：整个每日任务）并比对",
 		Args:  cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
 			err := func() (err error) {
+				if plan.legacyRoot, err = legacyRoot(plan.legacyRoot, daily, seed); err != nil {
+					return err // first: before the server, the credentials and any process
+				}
 				switch {
 				case seed && (!daily || plan.dump != ""):
 					return errors.New("--seed 只用于 --daily，且不与 --dump 同给")
@@ -390,7 +439,8 @@ func newShadowRunCommand() *cobra.Command {
 	flags.StringVar(&sessionText, "session", "", "要重放的交易日 YYYY-MM-DD")
 	flags.StringVar(&nowText, "now", "", "两边使用的时刻（默认下一交易日纽约 09:00）")
 	flags.StringVar(&plan.config, "config", "", "两边共用的 assistant.json（默认值之外的设置）")
-	flags.StringVar(&plan.python, "python", "python3", "装好依赖的 Python 解释器")
+	flags.StringVar(&plan.legacyRoot, "legacy-root", "", "保留 Python 的检出（68e8a440），其中的 scripts/shadow/ 驱动脚本与 investment_assistant/ 在这里运行；必给")
+	flags.StringVar(&plan.python, "python", "python3", "运行 legacy 驱动脚本的 Python 解释器（要装好 legacy 检出的依赖）")
 	flags.StringVar(&server, "server", defaultServer, "一次性库服务器（只接受本机 55433 端口）")
 	flags.StringVar(&plan.out, "out", ".local/shadow", "报告与中间文件目录")
 	flags.BoolVar(&plan.withBacktest, "with-backtest", false, "另外比对 backtest-run")

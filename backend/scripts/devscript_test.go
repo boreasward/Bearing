@@ -87,6 +87,7 @@ func TestDevScriptGuards(t *testing.T) {
 
 	for _, url := range []string{
 		"postgresql://test@127.0.0.1:55433/p4_dev",
+		"postgresql://test@127.0.0.1:55433/p6_dev",
 		"postgres://test:pw@localhost:55433/p4_dev?sslmode=disable",
 	} {
 		if code, stderr := run(&url); code != 0 {
