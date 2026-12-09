@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -65,7 +67,12 @@ func TestSchedulerDefaultAddressAndHealth(t *testing.T) {
 		}
 	}
 	cancel()
-	if err := <-ended; err != nil || string(body) != `{"status":"ok"}` {
+	var health struct {
+		Status      string
+		RuntimeBase string `json:"runtime_base"`
+	}
+	if err := <-ended; err != nil || json.Unmarshal(body, &health) != nil || health.Status != "ok" ||
+		!filepath.IsAbs(health.RuntimeBase) {
 		t.Errorf("%q %v", body, err)
 	}
 }

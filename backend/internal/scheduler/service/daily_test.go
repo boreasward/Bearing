@@ -227,12 +227,6 @@ func TestSessionFailures(t *testing.T) {
 		"the budget is gone": {func(w *world) func(http.ResponseWriter, *http.Request) {
 			return w.answerSession(session("budget_exhausted"))
 		}, "budget_exhausted"},
-		"the lease is refused": {func(*world) func(http.ResponseWriter, *http.Request) {
-			return func(rw http.ResponseWriter, _ *http.Request) { reply(rw, 409, map[string]any{"error": "chat_running"}) }
-		}, "lease_rejected"},
-		"the request fails": {func(*world) func(http.ResponseWriter, *http.Request) {
-			return func(rw http.ResponseWriter, _ *http.Request) { reply(rw, 500, map[string]any{"error": "x"}) }
-		}, "agent 服务不可达："},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -255,11 +249,28 @@ func TestSessionFailures(t *testing.T) {
 	}
 }
 
-// The agent goes away in the middle of the session: the agenda is asked of research and the day is finished.
+// The agent goes away in the middle of the session. The first period of this job (phase 5, K8) finished the day from
+// the agenda in research and pushed a brief without the model's work; that is withdrawn (phase 6, plan K3): the agent
+// being away is not a session that failed, and a day finalised that way can never be completed. Nothing is finalised or
+// pushed, and running again after the agent is back does the day (TestAgentUnavailableThenRerun).
 func TestSessionDayAgentDropsMidway(t *testing.T) {
 	w := newWorld(t, wednesday)
 	w.model()
-	w.agent = func(rw http.ResponseWriter, _ *http.Request) {
+	w.agent = resetConnection(t)
+	result, err := w.run()
+	var unavailable *service.AgentUnavailable
+	if !errors.As(err, &unavailable) || service.ExitCode(result, err) != 1 {
+		t.Fatalf("%+v %v", result, err)
+	}
+	row := w.row(wednesday)
+	if len(w.sent) != 0 || row["status"] != "draft" || row["pushed_final_at"] != "" || row["usage"] != "{}" {
+		t.Errorf("%v %v", row, w.sent)
+	}
+}
+
+// resetConnection is an agent that closes the connection without answering.
+func resetConnection(t *testing.T) func(http.ResponseWriter, *http.Request) {
+	return func(rw http.ResponseWriter, _ *http.Request) {
 		connection, _, err := rw.(http.Hijacker).Hijack()
 		if err != nil {
 			t.Error(err)
@@ -267,15 +278,73 @@ func TestSessionDayAgentDropsMidway(t *testing.T) {
 		}
 		_ = connection.Close()
 	}
-	result, err := w.run()
-	if err != nil {
-		t.Fatal(err)
+}
+
+// R5-S1 (AC-11, AC-12): an agent that cannot be asked, or that answers something other than a finished session, ends
+// the run with exit code 1 and leaves the day as it was: no signal closed, no brief rendered, nothing pushed.
+func TestAgentUnavailableNotPushed(t *testing.T) {
+	status := func(code int, body map[string]any) func(*world) {
+		return func(w *world) {
+			w.agent = func(rw http.ResponseWriter, _ *http.Request) { reply(rw, code, body) }
+		}
 	}
+	cases := map[string]func(w *world){
+		"connection refused": func(w *world) { w.servers["agent"].Close() },
+		"connection reset":   func(w *world) { w.agent = resetConnection(t) },
+		"500":                status(500, map[string]any{"error": "internal"}),
+		"502":                status(502, map[string]any{"error": "bad gateway"}),
+		"409 brief_running":  status(409, map[string]any{"error": "brief_running"}),
+		"409 lease_invalid":  status(409, map[string]any{"error": "lease_invalid"}),
+		"503 shutting down":  status(503, map[string]any{"error": "agent_shutting_down"}),
+		"200 cancelled": status(200, map[string]any{"attempts": 1, "complete": false, "usage": map[string]int{},
+			"elapsed_seconds": 1, "error": "cancelled", "agenda": map[string]any{}}),
+	}
+	for name, arrange := range cases {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t, wednesday)
+			w.model()
+			arrange(w)
+			result, err := w.run()
+			var unavailable *service.AgentUnavailable
+			if !errors.As(err, &unavailable) || service.ExitCode(result, err) != 1 ||
+				!strings.Contains(err.Error(), "agent 不可用") {
+				t.Fatalf("%+v %v", result, err)
+			}
+			row := w.row(wednesday)
+			if len(w.sent) != 0 || row["status"] != "draft" || row["pushed_final_at"] != "" || row["final_md"] != "" {
+				t.Errorf("a day was finished: %v %v", row, w.sent)
+			}
+			for _, event := range w.events {
+				if strings.HasSuffix(event, "signals/close-unprocessed") || strings.HasSuffix(event, "brief/render") ||
+					strings.HasPrefix(event, "send") {
+					t.Errorf("%s after an agent that was not there: %v", event, w.events)
+				}
+			}
+		})
+	}
+}
+
+// The agent restarts in the middle of the 11:30 session (review focus 1): the first run ends with exit code 1 and
+// nothing finished; the second finalises and pushes once; the third pushes nothing.
+func TestAgentUnavailableThenRerun(t *testing.T) {
+	w := newWorld(t, wednesday)
+	w.model()
+	normal := w.agent
+	w.agent = resetConnection(t)
+	result, err := w.run()
+	if err == nil || service.ExitCode(result, err) != 1 || len(w.sent) != 0 || w.row(wednesday)["status"] != "draft" {
+		t.Fatalf("first: %+v %v %v", result, err, w.row(wednesday))
+	}
+	w.agent = normal
+	result, err = w.run()
 	row := w.row(wednesday)
-	if result.Attempts != 0 || result.Complete || !result.Pushed || row["status"] != "final" ||
-		row["usage"] != `{"input":0,"output":0,"total":0}` || row["agenda"] != `{"complete":false,"summary_pending":true}` ||
-		!strings.HasPrefix(row["error"], "agent 服务不可达：") {
-		t.Errorf("%+v %v", result, row)
+	if err != nil || result.Status != "final" || !result.Pushed || len(w.sent) != 1 || row["status"] != "final" ||
+		row["pushed_final_at"] == "" {
+		t.Fatalf("second: %+v %v %v %v", result, err, row, w.sent)
+	}
+	result, err = w.run()
+	if err != nil || result.Pushed || len(w.sent) != 0 {
+		t.Errorf("third: %+v %v %v", result, err, w.sent)
 	}
 }
 

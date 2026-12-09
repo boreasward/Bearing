@@ -35,9 +35,29 @@ func probe(ctx context.Context, baseURL, path string) ([]byte, error) {
 	return body, nil
 }
 
+// HealthStatus is what /internal/healthz answers. RuntimeBase is the runtime directory (the one holding pi.lock) the
+// service resolved; only the agent and the scheduler say it, the others leave it nil.
+type HealthStatus struct {
+	Status      string  `json:"status"`
+	RuntimeBase *string `json:"runtime_base"`
+}
+
+// Health asks the service at baseURL whether it answers, and for what it says about itself.
+func Health(ctx context.Context, baseURL string) (HealthStatus, error) {
+	body, err := probe(ctx, baseURL, "/internal/healthz")
+	if err != nil {
+		return HealthStatus{}, err
+	}
+	var out HealthStatus
+	if err := json.Unmarshal(body, &out); err != nil {
+		return HealthStatus{}, nil // a service that answers 200 with another body is still there
+	}
+	return out, nil
+}
+
 // Healthy asks the service at baseURL whether it answers.
 func Healthy(ctx context.Context, baseURL string) error {
-	_, err := probe(ctx, baseURL, "/internal/healthz")
+	_, err := Health(ctx, baseURL)
 	return err
 }
 

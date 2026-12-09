@@ -3,6 +3,7 @@ package handler_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -94,7 +95,32 @@ func TestHealthz(t *testing.T) {
 	}
 	defer response.Body.Close()
 	body, _ := io.ReadAll(response.Body)
-	if response.StatusCode != 200 || string(body) != `{"status":"ok"}` {
+	if response.StatusCode != 200 || string(body) != `{"runtime_base":null,"status":"ok"}` {
 		t.Errorf("%d %s", response.StatusCode, body)
+	}
+}
+
+// R5-S4: the scheduler too says which runtime directory it resolved, for the agent's side of the same comparison.
+func TestHealthzRuntimeBase(t *testing.T) {
+	get := func(base func() (string, error)) (int, map[string]any) {
+		engine := scheduler.New(scheduler.Deps{Context: context.Background(), RuntimeBase: base})
+		recorder := httptest.NewRecorder()
+		engine.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/internal/healthz", nil))
+		var out map[string]any
+		if err := json.Unmarshal(recorder.Body.Bytes(), &out); err != nil {
+			t.Fatalf("%s: %v", recorder.Body.String(), err)
+		}
+		return recorder.Code, out
+	}
+	code, body := get(func() (string, error) { return "/x/runtime", nil })
+	if code != 200 || body["status"] != "ok" || body["runtime_base"] != "/x/runtime" {
+		t.Errorf("%d %v", code, body)
+	}
+	code, body = get(func() (string, error) { return "", errors.New("no directory") })
+	if value, present := body["runtime_base"]; code != 200 || body["status"] != "ok" || !present || value != nil {
+		t.Errorf("an unresolvable directory: %d %v", code, body)
+	}
+	if code, body = get(nil); code != 200 || body["runtime_base"] != nil {
+		t.Errorf("no resolver: %d %v", code, body)
 	}
 }

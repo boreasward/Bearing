@@ -20,6 +20,24 @@ func (m *Mismatch) Error() string {
 	return "数据库不一致：" + m.Service + " 连的库与本进程不同"
 }
 
+// AgentUnavailable is a session that could not be asked of the agent (the connection failed, it answered something
+// other than a finished session, or it was stopping). The day is left as it was, with no signal closed and nothing
+// finalised or pushed: a brief without the model's work cannot be completed later, so running again once the agent is
+// back does the day.
+type AgentUnavailable struct{ Reason string }
+
+func (a *AgentUnavailable) Error() string {
+	return "agent 不可用：" + a.Reason + "；当天没有定稿、没有推送，agent 恢复后重跑 ia daily run 即可"
+}
+
+// RuntimeMismatch is an agent whose runtime directory is not this process's: the two pi.lock files are not the same
+// one, so the lock would not keep a chat and the brief session apart.
+type RuntimeMismatch struct{ Own, Agent string }
+
+func (r *RuntimeMismatch) Error() string {
+	return "运行时目录不一致：本进程 " + r.Own + "，agent " + r.Agent + "；两边的 pi.lock 不是同一把，拒绝开跑"
+}
+
 // PushFailed is a message that did not go out: it is not recorded as pushed, so the next run sends it again.
 type PushFailed struct {
 	Kind   string // 简报, 错误通知 or 周报

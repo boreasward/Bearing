@@ -44,7 +44,8 @@ sequenceDiagram
   else 简报会话日
     D->>D: 简报行 draft（带 runtime / provider / model）
     D->>A: POST /internal/brief/run（带 lease）
-    D->>R: signals/close-unprocessed（会话成败都做）
+    Note over D,A: agent 不可用（连不上、断开、非 200、200 + cancelled）：退出 1，到此为止，<br/>不关信号、不定稿、不推送；agent 恢复后重跑
+    D->>R: signals/close-unprocessed（会话跑完或 Pi 起不来都做）
     D->>D: 简报行 final（用量、耗时、议程、原因）
     D->>R: brief/render → <交易日>.md
     D->>N: 简报（只推一次）
@@ -68,7 +69,8 @@ sequenceDiagram
 | --- | --- |
 | 本进程的库连接 | `数据库不可用：数据库不可达`，退出 2 |
 | `research`、`portfolio` 的健康检查与库指纹 | `数据库不可用：<服务> 服务不可达`，退出 2，不写、不推 |
-| `agent` | 记一行日志，继续；会话按失败处理（无模型日不受影响） |
+| `agent`（非必需） | 不在：记一行日志，继续（无模型日不受影响；要跑会话时按下面的「agent 不可用」退出 1） |
+| `agent` 的 `/internal/healthz` 报的 `runtime_base` 与本进程解析出的运行时目录相同 | 不同（两边的 `pi.lock` 不是同一把）：`运行时目录不一致：本进程 <目录>，agent <目录>`，退出 1，不写、不推。写法不同、结尾斜杠、符号链接指向同一目录不算不同；`agent` 没报这个字段时记 `skipped`，继续 |
 | `marketdata`（只在要采集时查） | 记一行日志，继续；事实任务记采集失败、用库里的数据 |
 | 每个答得上来的服务的 `/internal/dbid` 与本进程相同 | `数据库不一致：<服务> 连的库与本进程不同`，退出 2，不写、不推 |
 
@@ -88,12 +90,17 @@ for port in 8791 8792 8793 8794 8795; do curl -fsS "http://127.0.0.1:$port/inter
 | --- | --- |
 | 事实任务说库不能用（缺迁移等） | `数据库不可用：…`，退出 2 |
 | 事实任务其他失败、连接断 | 退出 1 |
-| 简报会话请求连不上、断开、5xx | 当作会话失败：原因记 `agent 服务不可达：…`，议程问 `research`；照常收尾、定稿、推送 |
-| `agent` 拒绝 lease | 同上，原因记 `lease_rejected` |
+| **agent 不可用**：简报会话请求连不上、连接被重置、任何非 200（5xx、409 含 `brief_running`、`lease_invalid`、503 `agent_shutting_down`）、或 200 加 `error: cancelled`（agent 关停时中途停了会话） | `agent 不可用：<原因>；当天没有定稿、没有推送，agent 恢复后重跑 ia daily run 即可`，**退出 1**。简报行仍是 `draft`，`pushed_final_at` 为空，不关买入信号、不渲染、不推送 |
+| 会话在 agent 里跑完，但 Pi 起不来、预算耗尽、超时（200 加其他 `error`） | 当作会话失败：照常收尾、定稿、推送，原因记在简报行的 `error` 里 |
 | 收尾、渲染、写文件、周报某步失败 | 退出 1，已存的保留；重跑能收敛 |
+| agent 恢复后重跑 | 当天跑简报会话、定稿、**推送一次**（写 `pushed_final_at`）；已推送过的日子再跑不重复推送 |
 | 运行中被 SIGTERM | 仍把当天没处理的买入信号记 `unprocessed`，不定稿、不推送 |
 
 日志在 stderr，每步一行 `daily: step=<步骤> status=ok|failed|skipped|busy`，步骤为 `lock`、`preflight`、`facts`、`brief_row`、`session`、`close_unprocessed`、`render`、`push`、`weekly`。日志里没有 webhook 地址与库地址。
+
+### 为什么 agent 不可用不再定稿
+
+第 5 期曾把「agent 连不上」当成会话失败：议程问 `research`，照常定稿并推送一份没有模型内容的简报，而定稿的日子之后不会再补。Python 版没有独立的 agent 进程，那条约定照搬的是「运行时起不来」，不适用于「agent 进程暂时不在」。11:30 碰上 agent 重启、部署或崩溃时，现在退出 1 并保持草稿，重跑即可补出完整简报；定时任务退出 1 且日志是「agent 不可用」时，先等 agent 起来再手工重跑，而不是直接回滚（见 [go-cutover](go-cutover.md) 的「观察期」）。
 
 ## 推送
 

@@ -223,8 +223,8 @@ type BriefRequest struct {
 }
 
 // RunSelectedBrief runs a brief session with the runtime of the settings page and the budget of the configuration.
-// Without a selection, or while another session holds the lock, nothing starts and the error is the refusal to answer.
-// A lease that does not verify counts as none.
+// Without a selection, or while another session holds the lock, nothing starts and the error is the refusal to answer;
+// so it is for a lease that does not verify (lease_invalid).
 func RunSelectedBrief(ctx context.Context, h BriefHost, req BriefRequest) (agentclient.BriefResult, error) {
 	none := agentclient.BriefResult{}
 	var spec runtime.Spec
@@ -242,10 +242,13 @@ func RunSelectedBrief(ctx context.Context, h BriefHost, req BriefRequest) (agent
 	if err != nil {
 		return none, err
 	}
-	lease := req.Lease
-	if !runlock.VerifyLease(base, lease) {
-		lease = ""
+	// A caller that says it holds the lock and does not (a lease that does not verify) is not let in under a lock of the
+	// agent's own: the two services would be on different runtime directories, or the caller lost the lock. Nothing
+	// is locked and no runtime is started.
+	if req.Lease != "" && !runlock.VerifyLease(base, req.Lease) {
+		return none, &pyapi.Error{Status: http.StatusConflict, Code: LeaseInvalidCode}
 	}
+	lease := req.Lease
 	busy := func(holder string) error { return &pyapi.Error{Status: http.StatusConflict, Code: BusyCode(holder)} }
 	if holder, held := runlock.Holder(base); held && lease == "" {
 		return none, busy(holder)
@@ -273,6 +276,9 @@ func RunSelectedBrief(ctx context.Context, h BriefHost, req BriefRequest) (agent
 	}
 	return result, err
 }
+
+// LeaseInvalidCode is the 409 for a lease that does not verify against pi.lock of this agent's runtime directory.
+const LeaseInvalidCode = "lease_invalid"
 
 // BusyCode is the refusal for a runtime lock that a session of this kind holds.
 func BusyCode(holder string) string {

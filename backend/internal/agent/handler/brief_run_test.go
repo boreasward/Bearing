@@ -15,6 +15,7 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/clients"
 	agentclient "github.com/boreasward/Bearing/backend/internal/clients/agent"
 	"github.com/boreasward/Bearing/backend/internal/domain/basis"
+	"github.com/boreasward/Bearing/backend/internal/platform/config"
 	"github.com/boreasward/Bearing/backend/internal/platform/runlock"
 )
 
@@ -78,5 +79,56 @@ func TestBriefRunEndpoint(t *testing.T) {
 		if response.Code != 400 || !strings.Contains(response.Body.String(), "invalid_argument: session 需为 YYYY-MM-DD") {
 			t.Errorf("%s: %d %s", body, response.Code, response.Body)
 		}
+	}
+}
+
+// R5-S1: an agent that is stopping answers 503 agent_shutting_down instead of a session that merely ended: the daily
+// job takes that as an agent that was not there, not as a session to finalise.
+func TestBriefRunShutdownAnswers503(t *testing.T) {
+	running := make(chan struct{})
+	h := newHarness(t, func(d *agent.Deps) {
+		realTools(t, d)
+		d.Runtimes = func(runtime.Spec) (runtime.Runtime, error) {
+			return scripted(func(ctx context.Context, _ runtime.RunInput, _ chan<- runtime.Event) error {
+				close(running)
+				<-ctx.Done()
+				return ctx.Err()
+			}), nil
+		}
+	})
+	h.exec("DELETE FROM v3_settings")
+	h.exec("INSERT INTO v3_settings (key, value) VALUES ('runtime', 'fake'), ('provider', 'p'), ('model', 'm')")
+	answered := make(chan *httptest.ResponseRecorder, 1)
+	go func() { answered <- h.send("POST", "/internal/brief/run", `{"session":"2026-11-04"}`) }()
+	select {
+	case <-running:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the session did not start")
+	}
+	h.deps.Turns.Shutdown()
+	select {
+	case response := <-answered:
+		if response.Code != 503 || !strings.Contains(response.Body.String(), `"agent_shutting_down"`) {
+			t.Errorf("%d %s", response.Code, response.Body)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("no answer after the shutdown")
+	}
+}
+
+// R5-S4: /internal/healthz says which runtime directory the agent resolved, so that a caller can compare.
+func TestHealthzRuntimeBase(t *testing.T) {
+	h := newHarness(t, nil)
+	response := h.send("GET", "/internal/healthz", "")
+	var body struct {
+		Status      string  `json:"status"`
+		RuntimeBase *string `json:"runtime_base"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil || response.Code != 200 || body.Status != "ok" {
+		t.Fatalf("%d %s %v", response.Code, response.Body, err)
+	}
+	want, err := runlock.RuntimeBase(config.DefaultAssistant())
+	if err != nil || body.RuntimeBase == nil || *body.RuntimeBase != want {
+		t.Errorf("runtime_base = %v, want %q (%v)", body.RuntimeBase, want, err)
 	}
 }

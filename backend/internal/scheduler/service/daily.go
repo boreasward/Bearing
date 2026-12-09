@@ -22,7 +22,6 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/domain/retrospect"
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
 	"github.com/boreasward/Bearing/backend/internal/platform/runlock"
-	"github.com/boreasward/Bearing/backend/internal/platform/toolapi"
 	"github.com/boreasward/Bearing/backend/internal/scheduler/notify"
 	"github.com/boreasward/Bearing/backend/internal/scheduler/repository"
 )
@@ -233,19 +232,26 @@ func (d Deps) closeSignals(ctx context.Context, session basis.Date) error {
 }
 
 // runSession has the agent run the brief session under this run's lock, closes the signals and writes what it came to
-// into the brief row. An agent that cannot be asked is a session that failed, not a failed day.
+// into the brief row. An agent that cannot be asked ends the run as AgentUnavailable, before any of that.
 func (d Deps) runSession(ctx context.Context, session basis.Date, spec *Spec, lease runlock.Lease, o Options) (agentclient.BriefResult, error) {
 	budget := d.Config.V3.BriefBudgetMinutes * 60
 	if o.BudgetSeconds != nil {
 		budget = *o.BudgetSeconds
 	}
-	started := time.Now()
 	result, failed := d.Agent.BriefRun(ctx, agentclient.BriefRunRequest{Session: session, Lease: lease.Token, Spec: spec,
 		BudgetSeconds: &budget})
-	if failed != nil && ctx.Err() == nil {
-		d.logf("session", "failed", "%v", failed)
-		result = d.lostSession(ctx, session, failed, o)
-		result.ElapsedSeconds = time.Since(started).Seconds()
+	if ctx.Err() == nil {
+		// An agent that cannot be asked, or that says it was stopped, did not run a session that failed: it did not
+		// run one. The day is left as it was (nothing closed, finalised or pushed), so that running again does it.
+		// A runtime that would not start inside the agent is a session that failed, and ends the day below.
+		switch {
+		case failed != nil:
+			d.logf("session", "failed", "%v", failed)
+			return result, &AgentUnavailable{Reason: failed.Error()}
+		case result.Error != nil && *result.Error == "cancelled":
+			d.logf("session", "failed", "cancelled")
+			return result, &AgentUnavailable{Reason: "agent 中途停止了会话（cancelled）"}
+		}
 	}
 	if err := d.closeSignals(ctx, session); err != nil {
 		return result, err
@@ -274,31 +280,6 @@ func (d Deps) runSession(ctx context.Context, session basis.Date, spec *Spec, le
 		d.logf("session", "ok", "attempts=%d complete=%t", result.Attempts, result.Complete)
 	}
 	return result, nil
-}
-
-// lostSession is the result of a session the agent could not be asked about: the reason, and the agenda as research
-// has it.
-func (d Deps) lostSession(ctx context.Context, session basis.Date, failed error, o Options) agentclient.BriefResult {
-	reason := "agent 服务不可达：" + failed.Error()
-	var status *clients.StatusError
-	if errors.As(failed, &status) && status.Status == http.StatusConflict {
-		reason = "lease_rejected"
-	}
-	out := agentclient.BriefResult{Error: &reason, Agenda: json.RawMessage("{}")}
-	answer, err := d.Research.Tool(ctx, "get_agenda", toolapi.Request{
-		Ctx: toolapi.Ctx{Session: session.String(), CutoffAt: o.Now.UTC().Format(time.RFC3339Nano), Mode: "brief",
-			Origin: "brief", AgentSession: "brief-" + session.String(), KnownRefs: []string{}},
-		Args: json.RawMessage("{}"),
-	})
-	var agenda struct {
-		Complete bool `json:"complete"`
-	}
-	if err != nil || answer.Error != "" || json.Unmarshal(answer.Data, &agenda) != nil {
-		d.logf("session", "failed", "agenda: %v %s", err, answer.Error)
-		return out
-	}
-	out.Agenda, out.Complete = answer.Data, agenda.Complete
-	return out
 }
 
 // render writes the final brief to path and into the brief row.

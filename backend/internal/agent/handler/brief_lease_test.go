@@ -62,10 +62,14 @@ func TestBriefRunUnderCallerLease(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer release()
-	for name, token := range map[string]string{"no lease": "", "a wrong lease": strings.Repeat("0", 64)} {
-		_, err := client.BriefRun(context.Background(), agentclient.BriefRunRequest{Session: leaseDay, Lease: token})
+	// no lease: another session holds the lock. A lease that does not verify is refused as such (R5-S4).
+	for name, c := range map[string]struct{ token, code string }{
+		"no lease":      {"", "brief_running"},
+		"a wrong lease": {strings.Repeat("0", 64), "lease_invalid"},
+	} {
+		_, err := client.BriefRun(context.Background(), agentclient.BriefRunRequest{Session: leaseDay, Lease: c.token})
 		t.Log(name)
-		refusedAs(t, err, "brief_running")
+		refusedAs(t, err, c.code)
 	}
 	if len(*asked) != 0 {
 		t.Fatalf("a refused request started a runtime %d times", len(*asked))
@@ -153,7 +157,7 @@ func TestBriefRunLeaseRejectedWhenHolderDied(t *testing.T) {
 	}
 	defer release()
 	_, err = client.BriefRun(context.Background(), agentclient.BriefRunRequest{Session: leaseDay, Lease: token})
-	refusedAs(t, err, "brief_running")
+	refusedAs(t, err, "lease_invalid") // not brief_running: the caller claimed a lock it no longer holds
 	if len(*asked) != 0 {
 		t.Error("a runtime started under a dead holder's lease")
 	}

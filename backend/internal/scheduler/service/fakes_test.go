@@ -53,6 +53,9 @@ type world struct {
 	renderFails bool
 	prints      map[string]string // service → fingerprint; empty means the database's own
 	agent       func(w http.ResponseWriter, r *http.Request)
+	// agentBase is the runtime directory the agent reports in its health answer (omitted when agentSilent)
+	agentBase   string
+	agentSilent bool
 	sendFails   func(text string) bool
 	sent        []notify.Message
 	servers     map[string]*httptest.Server
@@ -65,6 +68,7 @@ func newWorld(t *testing.T, session string) *world {
 	w.agent = w.answerSession(map[string]any{"attempts": 1, "complete": true,
 		"usage": map[string]int{"input": 4, "output": 5, "total": 9}, "elapsed_seconds": 30.6, "error": nil,
 		"agenda": map[string]any{"complete": true, "summary_pending": false}})
+	w.agentBase = w.base
 	for _, name := range []string{"research", "portfolio", "agent", "marketdata"} {
 		server := httptest.NewServer(w.service(name))
 		t.Cleanup(server.Close)
@@ -102,7 +106,11 @@ func (w *world) service(name string) http.HandlerFunc {
 		}
 		switch path {
 		case "healthz":
-			reply(rw, 200, map[string]any{"status": "ok"})
+			answer := map[string]any{"status": "ok"}
+			if name == "agent" && !w.agentSilent {
+				answer["runtime_base"] = w.agentBase
+			}
+			reply(rw, 200, answer)
 		case "dbid":
 			print := w.prints[name]
 			if print == "" {

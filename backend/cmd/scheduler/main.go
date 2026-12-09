@@ -16,6 +16,7 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
 	"github.com/boreasward/Bearing/backend/internal/platform/db"
 	"github.com/boreasward/Bearing/backend/internal/platform/httpserver"
+	"github.com/boreasward/Bearing/backend/internal/platform/runlock"
 	"github.com/boreasward/Bearing/backend/internal/scheduler"
 	"github.com/boreasward/Bearing/backend/internal/scheduler/service"
 )
@@ -47,6 +48,13 @@ func run(ctx context.Context, cfg config.Config) error {
 	}
 	engine := scheduler.New(scheduler.Deps{
 		Context: ctx,
+		RuntimeBase: func() (string, error) {
+			assistant, err := config.LoadAssistant(cfg.AssistantConfigPath)
+			if err != nil {
+				return "", err
+			}
+			return runlock.RuntimeBase(assistant)
+		},
 		Run: func(ctx context.Context, o service.Options) (service.RunResult, error) {
 			deps, err := service.Setup(cfg, os.Stderr)
 			if err != nil {
