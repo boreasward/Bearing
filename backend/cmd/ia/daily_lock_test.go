@@ -367,7 +367,9 @@ func (r *lockRig) startDaily() *daily {
 	return d
 }
 
-// drain reads one pushed message from the pipe the sink writes to.
+// drain reads one pushed message from the pipe the sink writes to. It reads until the sink closes its end: stopping
+// at the newline would let the next drain open the pipe while this writer is still open, see only that writer
+// close, and get EOF, with the next message then going to nobody.
 func (r *lockRig) drain() {
 	r.t.Helper()
 	pipe, err := os.Open(r.sink)
@@ -375,8 +377,8 @@ func (r *lockRig) drain() {
 		r.t.Fatal(err)
 	}
 	defer pipe.Close()
-	if _, err := bufio.NewReader(pipe).ReadString('\n'); err != nil {
-		r.t.Fatal(err)
+	if message, err := io.ReadAll(pipe); err != nil || !bytes.HasSuffix(message, []byte("\n")) {
+		r.t.Fatalf("pushed %q, %v", message, err)
 	}
 }
 
