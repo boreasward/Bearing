@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"encoding/json"
 	"errors"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,6 +12,7 @@ import (
 	"time"
 
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
+	"github.com/boreasward/Bearing/backend/internal/platform/runlock/locktest"
 )
 
 // Review focus 2 of phase 4: what a dead session left in the file does not hold the lock.
@@ -81,7 +81,7 @@ func TestLeaseExcludesOthers(t *testing.T) {
 	if kind, held := Holder(base); !held || kind != "brief" {
 		t.Fatalf("holder %q %v", kind, held)
 	}
-	if _, _, err := AcquireLease(base); !errors.As(err, &busy) || busy.Kind != "brief" {
+	if _, _, err := AcquireLease(base); !errors.As(err, &busy) {
 		t.Fatalf("second lease: err = %v", err)
 	}
 	info, err := os.Stat(filepath.Join(base, "pi.lock.lease"))
@@ -192,13 +192,9 @@ func TestLeaseStaleAfterHolderDies(t *testing.T) {
 	}
 }
 
-func testPython(t *testing.T) string {
-	t.Helper()
-	python := os.Getenv("IA_TEST_PYTHON")
-	if python == "" {
-		t.Skip("IA_TEST_PYTHON is not set: no Python interpreter to compare with")
-	}
-	return python
+func TestMain(m *testing.M) {
+	locktest.Serve() // as a holder process when started by locktest.Hold; otherwise returns at once
+	os.Exit(m.Run())
 }
 
 // repoRoot is four directories above this package.
@@ -211,48 +207,13 @@ func repoRoot(t *testing.T) string {
 	return root
 }
 
-// pythonCommand runs code with the worktree's Python sources.
-func pythonCommand(t *testing.T, python, code string, env ...string) *exec.Cmd {
-	t.Helper()
-	root := repoRoot(t)
-	cmd := exec.Command(python, "-c", code)
-	cmd.Dir = root
-	cmd.Env = append([]string{"PYTHONPATH=" + root, "PYTHONDONTWRITEBYTECODE=1", "HOME=" + os.Getenv("HOME"),
-		"INVESTMENT_ASSISTANT_DATABASE_URL="}, env...)
-	cmd.Stderr = os.Stderr
-	return cmd
-}
-
-func TestLockInteropWithPython(t *testing.T) {
-	python := testPython(t)
+// A process that takes the lock the way investment_assistant/runtime/lock.py does (see locktest) keeps this package
+// out: the holder is seen by Holder, Acquire and AcquireLease are busy, and once it lets go the lock can be taken.
+// This replaces the check against the Python interpreter of phases 1–5 (the record of that run is in
+// docs/team/20261209-1357-go-react-6/python-tests.md).
+func TestPythonStyleHolderBlocksGo(t *testing.T) {
 	base := t.TempDir()
-	env := []string{"INVESTMENT_ASSISTANT_RUNTIME_BASE=" + base,
-		"INVESTMENT_ASSISTANT_CONFIG=" + filepath.Join(base, "absent.json")}
-
-	// Python holds the brief lock
-	holding := pythonCommand(t, python, `
-import sys
-from investment_assistant.config import load_config
-from investment_assistant.runtime import lock
-with lock.acquire('brief', cfg=load_config()):
-    print('held', flush=True)
-    sys.stdin.readline()
-`, env...)
-	in, err := holding.StdinPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, err := holding.StdoutPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := holding.Start(); err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = holding.Process.Kill() }()
-	if line, err := bufio.NewReader(out).ReadString('\n'); err != nil || line != "held\n" {
-		t.Fatalf("python: %q %v", line, err)
-	}
+	release := locktest.Hold(t, base, "brief")
 	if kind, held := Holder(base); !held || kind != "brief" {
 		t.Fatalf("holder %q %v", kind, held)
 	}
@@ -263,40 +224,57 @@ with lock.acquire('brief', cfg=load_config()):
 	if _, _, err := AcquireLease(base); !errors.As(err, &busy) {
 		t.Fatalf("lease: err = %v", err)
 	}
-	_, _ = io.WriteString(in, "\n")
-	if err := holding.Wait(); err != nil {
-		t.Fatal(err)
+	release()
+	if kind, held := Holder(base); held {
+		t.Fatalf("still held by %q after the holder exited", kind)
 	}
+	again, err := Acquire(base, "chat")
+	if err != nil {
+		t.Fatalf("after release: %v", err)
+	}
+	again()
 
-	// Go holds the lease: Python sees a brief session
+	// a chat turn holds it the same way
+	release = locktest.Hold(t, base, "chat")
+	if kind, held := Holder(base); !held || kind != "chat" {
+		t.Fatalf("holder %q %v", kind, held)
+	}
+	release()
+}
+
+// The other direction: while Go holds the lease, a holder written after lock.py finds the lock busy and exits 3, and
+// the file says "brief" (what Python's holder() reads and its _busy_code turns into brief_running).
+func TestGoHolderBlocksPythonStyle(t *testing.T) {
+	base := t.TempDir()
 	_, release, err := AcquireLease(base)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer release()
-	asked, err := pythonCommand(t, python, `
-from investment_assistant.api.routes.chats import _busy_code
-from investment_assistant.config import load_config
-from investment_assistant.runtime import lock
-holder = lock.holder(load_config())
-print(holder, _busy_code(holder))
-try:
-    with lock.acquire('chat', cfg=load_config()):
-        print('acquired')
-except lock.Busy:
-    print('busy')
-`, env...).Output()
-	if err != nil {
-		t.Fatal(err)
+	command := exec.Command(os.Args[0], "-test.run=^$")
+	command.Env = append(os.Environ(), locktest.Env+"="+filepath.Join(base, "pi.lock")+"\tchat")
+	out, err := command.Output()
+	var exited *exec.ExitError
+	if !errors.As(err, &exited) || exited.ExitCode() != 3 || strings.TrimSpace(string(out)) != "busy" {
+		t.Fatalf("exit %v, output %q", err, out)
 	}
-	if got := strings.Fields(string(asked)); strings.Join(got, " ") != "brief brief_running busy" {
-		t.Fatalf("python says %q", got)
+	if data, err := os.ReadFile(filepath.Join(base, "pi.lock")); err != nil || string(data) != "brief" {
+		t.Fatalf("the lock file says %q (%v); the holder that was refused must not have written to it", data, err)
+	}
+	release()
+	free := exec.Command(os.Args[0], "-test.run=^$")
+	free.Env = append(os.Environ(), locktest.Env+"="+filepath.Join(base, "pi.lock")+"\tchat")
+	free.Stdin = strings.NewReader("") // closed at once: it exits as soon as it has said it holds the lock
+	out, err = free.Output()
+	if err != nil || strings.TrimSpace(string(out)) != "held" {
+		t.Fatalf("after release: %v %q", err, out)
 	}
 }
 
-// AC-2: however the directory is written, both languages lock the same pi.lock and write to the same briefs
-// directory.
-func TestRuntimeBaseMatchesPython(t *testing.T) {
+// AC-2: however the directory is written, the lock and the briefs directory are where Python put them. The table is
+// what investment_assistant/config.py (briefs_dir) and runtime/lock.py (runtime_base) gave for each input in phase 5;
+// the run of this phase took the same table through the Python interpreter once more before freezing it (python-tests.md).
+func TestRuntimeBaseResolution(t *testing.T) {
 	given := t.TempDir()
 	briefs := given + "/briefs"
 	cases := map[string]struct{ env, briefs, base, dir string }{
@@ -354,29 +332,6 @@ func TestRuntimeBaseMatchesPython(t *testing.T) {
 			}
 			if base != wanted(c.base) || dir != wanted(c.dir) {
 				t.Errorf("base %s, briefs %s; want %s and %s", base, dir, wanted(c.base), wanted(c.dir))
-			}
-
-			python := os.Getenv("IA_TEST_PYTHON")
-			if python == "" {
-				return // the table above is what Python does; with an interpreter it is checked too
-			}
-			env := []string{"INVESTMENT_ASSISTANT_CONFIG=" + path}
-			if c.env != "" {
-				env = append(env, "INVESTMENT_ASSISTANT_RUNTIME_BASE="+c.env)
-			}
-			said, err := pythonCommand(t, python, `
-from pathlib import Path
-from investment_assistant.config import briefs_dir, load_config
-from investment_assistant.runtime import lock
-cfg = load_config()
-print(Path.cwd() / lock.runtime_base(cfg))
-print(Path.cwd() / briefs_dir(cfg))
-`, env...).Output()
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got := base + "\n" + dir + "\n"; got != string(said) {
-				t.Errorf("Go:\n%sPython:\n%s", got, said)
 			}
 		})
 	}

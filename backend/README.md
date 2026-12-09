@@ -11,7 +11,7 @@ v4 迁移的 Go 后端：gin + gorm，单仓单 module，**按领域拆成多个
 ```text
 cmd/gateway/                  对外唯一入口
 cmd/marketdata/               外部数据采集服务（第 3 期起可采集写库）
-cmd/ia/                       运维命令（不常驻）：migrate、facts、daily、shadow-run、yahoo-compare 等
+cmd/ia/                       运维命令（不常驻）：migrate、facts、daily、shadow-run
 internal/gateway/             鉴权、路由表、反向代理、静态文件
 internal/marketdata/          marketdata 服务；datasource/yahoo/ 是 go-yfinance 的唯一入口，yahooparity/ 是它的对照
 internal/archtest/            结构规则检查
@@ -226,15 +226,6 @@ go run ./cmd/ia facts backtest-run                    # 用已补的日线重放
 - 与 Python 版的差别：行业分类一次请求发给 `marketdata`（SEC 代码表只读一次），所以这部分的进度行在它答复后一起打印；`marketdata` 连不上时整条命令以「回测失败：marketdata 不可达」结束，不逐只记失败。
 - 小样本联网测试同样需要一次性库与指向它的 `marketdata`：`go test -tags live -run Live -v ./internal/research/backtest/`。
 
-## 采集对照（`ia collect-parity`）
-
-```bash
-cd backend
-go run ./cmd/ia collect-parity --python <装好依赖的 python> --out ../.local/parity
-```
-
-同一组股票用 Python 与 Go 各采集到一个一次性库再逐表比对；规则、退出码与最近一次结果见 [`docs/operations/go-yfinance-parity.md`](../docs/operations/go-yfinance-parity.md) 的「第 3 期采集对照」。
-
 ## 影子运行（`ia shadow-run`）
 
 ```bash
@@ -309,7 +300,7 @@ INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://... go run ./cmd/agent
 - **工具面配置**：每轮写 `<workdir>/.pi/mcp.json`（启动 `agent mcp`）和 `<workdir>/.pi/ia.env`（权限 0600，`agent` 自己正在用的数据库地址、助手配置路径和三个服务地址）。取值含单引号、换行或 `${` 时拒绝启动会话（`env_file_unsafe: <变量名>`）。
 - **fake**：默认构建里选 `fake` 只有 `done`。要按脚本回放，用 `go build -tags fakescript` 并设 `IA_AGENT_FAKE_SCRIPT=<脚本>`（只用于测试与对照）。
 
-测试用 `testdata/fakepi` 编出的假可执行文件，从不启动真实 Pi。设 `IA_TEST_PYTHON=<解释器>` 时另跑与 Python 的锁互通和运行时目录对照。
+测试用 `testdata/fakepi` 编出的假可执行文件，从不启动真实 Pi。与 Python 的锁互通由一个按 `lock.py` 语义持锁的 Go 子进程（`internal/platform/runlock/locktest`）代替，测试不需要 Python 解释器。
 
 与 Python 的差别：Python 把仓库根 `.env` 交给工具面进程，库地址可能与页面服务实际用的不同；Go 传的是自己解析出的值。
 
@@ -349,18 +340,18 @@ agent brief run --session 2026-11-04
 - 命令行在自己的进程里跑（只要求 `research`、`portfolio` 在运行），打印一行 JSON；议程完成退出 0、未完成 1、参数错 2。
 - 草稿、定稿、推送仍由 Python 每日任务做，本期没有调用方。
 
-## Yahoo 取数与 `ia yahoo-compare`
+## Yahoo 取数
 
-`internal/marketdata/datasource/yahoo` 提供 `DailyBars`、`NextEarnings`、`News`，区间、时区、舍入与过滤规则和 Python 适配器一致；失败可用 `errors.Is` 判为 `ErrEmpty`、`ErrRateLimited`、`ErrNetwork`（超时另是 `ErrTimeout`）。采集经 `internal/marketdata/collect` 调用它。
+`internal/marketdata/datasource/yahoo` 提供 `DailyBars`、`NextEarnings`、`News`，区间、时区、舍入与过滤规则和原 Python 适配器一致；失败可用 `errors.Is` 判为 `ErrEmpty`、`ErrRateLimited`、`ErrNetwork`（超时另是 `ErrTimeout`）。采集经 `internal/marketdata/collect` 调用它。
+
+日常的对照读冻结的夹具（`testdata/yahoo/`），不联网、不要代理；联网的小样本测试要自己给代理：
 
 ```bash
 cd backend
-HTTPS_PROXY=http://127.0.0.1:1082 go run ./cmd/ia yahoo-compare              # 联网，对照 contracts/yahoo
-HTTPS_PROXY=http://127.0.0.1:1082 go run ./cmd/ia yahoo-compare --diffs d.csv  # 另存全部差异
 HTTPS_PROXY=http://127.0.0.1:1082 go test -tags live ./internal/marketdata/datasource/yahoo/... -v
 ```
 
-向标准输出打印 Markdown 报告；日线、财报日、资讯、异常任一项不过时退出码非 0。参照目录默认 `<仓库根>/contracts/yahoo`，可用 `--contracts` 覆盖。代理取 `HTTPS_PROXY` / `https_proxy`。日线里 Yahoo 的复权收盘价自身会抖动，所以只有 `adj_close` 按相对容差 5e-6 比较，其余字段逐位相等（用户 2026-12-07 裁决）；**当前闸门结论是通过**，见 [go-yfinance 对照](../docs/operations/go-yfinance-parity.md)。升级 go-yfinance 前必须重跑。
+第 0、3 期用来裁决的联网对照命令（`ia yahoo-compare`、`ia collect-parity`）已随 Python 一并删除；它们证明过什么、结论在哪里，见 [go-yfinance 对照](../docs/operations/go-yfinance-parity.md)。日线里 Yahoo 的复权收盘价自身会抖动，所以对照时只有 `adj_close` 按相对容差 5e-6 比较，其余字段逐位相等（用户 2026-12-07 裁决）；升级 go-yfinance 前要自己联网跑上面的测试。
 
 ## 一键启动（开发用）
 

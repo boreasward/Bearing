@@ -3,7 +3,6 @@ package runtime
 import (
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -169,32 +168,17 @@ func TestMCPConfigQuotesInOtherValues(t *testing.T) {
 	}
 }
 
-// AC-45: the configuration Pi reads is the one investment_assistant/runtime/mcpconfig.py writes, with `agent mcp` in
-// the place of `python -m investment_assistant.toolsurface`.
-func TestMCPConfigMatchesPython(t *testing.T) {
-	python := os.Getenv("IA_TEST_PYTHON")
-	if python == "" {
-		t.Skip("IA_TEST_PYTHON is not set: no Python interpreter to compare with")
-	}
+// AC-45: the configuration Pi reads is the one investment_assistant/runtime/mcpconfig.py wrote, with `agent mcp` in
+// the place of `python -m investment_assistant.toolsurface`. testdata/mcpconfig_python.json is what mcpconfig.write
+// produced for this input (session 2026-11-04, brief, agent session brief-2026-11-04-1) on 68e8a440; the three values
+// that belong to the machine are written <command>, <env-file> and <root>. Until phase 6 the test ran the Python
+// function itself (python-tests.md has that run); the file is its frozen answer.
+func TestMCPConfigMatchesFrozenPython(t *testing.T) {
 	root := repoRoot(t)
-	ours, theirs := t.TempDir(), t.TempDir()
+	ours := t.TempDir()
 	path, _, err := WriteMCPConfig(ours, MCPInput{Session: basis.DateOf(time.Date(2026, 11, 4, 0, 0, 0, 0, time.UTC)),
 		Mode: "brief", AgentSession: "brief-2026-11-04-1", DatabaseURL: "postgresql://h/db"})
 	if err != nil {
-		t.Fatal(err)
-	}
-	cmd := exec.Command(python, "-c", `
-import sys
-from datetime import date
-from pathlib import Path
-from investment_assistant.runtime import mcpconfig
-work, root = Path(sys.argv[1]), Path(sys.argv[2])
-mcpconfig.write(work, repo_root=root, session=date(2026, 11, 4), mode="brief", agent_session="brief-2026-11-04-1",
-                env_file=Path(sys.argv[3]))
-`, theirs, root, filepath.Join(ours, ".pi", "ia.env"))
-	cmd.Dir, cmd.Stderr = root, os.Stderr
-	cmd.Env = []string{"PYTHONPATH=" + root, "PYTHONDONTWRITEBYTECODE=1", "HOME=" + os.Getenv("HOME")}
-	if err := cmd.Run(); err != nil {
 		t.Fatal(err)
 	}
 	read := func(path string) (servers map[string]map[string]any) {
@@ -210,19 +194,26 @@ mcpconfig.write(work, repo_root=root, session=date(2026, 11, 4), mode="brief", a
 		}
 		return file.Servers
 	}
-	goServers, pyServers := read(path), read(filepath.Join(theirs, ".pi", "mcp.json"))
+	goServers, pyServers := read(path), read(filepath.Join("testdata", "mcpconfig_python.json"))
 	if len(goServers) != 1 || len(pyServers) != 1 || goServers["ia"] == nil || pyServers["ia"] == nil {
 		t.Fatalf("servers %v / %v", goServers, pyServers)
 	}
 	goArgs, pyArgs := goServers["ia"]["args"].([]any), pyServers["ia"]["args"].([]any)
+	envFile := filepath.Join(ours, ".pi", "ia.env")
+	for i, arg := range pyArgs {
+		if arg == "<env-file>" {
+			pyArgs[i] = envFile
+		}
+	}
 	if goArgs[0] != "mcp" || pyArgs[0] != "-m" || pyArgs[1] != "investment_assistant.toolsurface" ||
 		!reflect.DeepEqual(goArgs[1:], pyArgs[2:]) {
 		t.Errorf("args\n %v\n %v", goArgs, pyArgs)
 	}
-	for _, key := range []string{"cwd", "exposure"} {
-		if goServers["ia"][key] != pyServers["ia"][key] {
-			t.Errorf("%s: %v / %v", key, goServers["ia"][key], pyServers["ia"][key])
-		}
+	if pyServers["ia"]["cwd"] != "<root>" || goServers["ia"]["cwd"] != root {
+		t.Errorf("cwd: %v, want %s (frozen: %v)", goServers["ia"]["cwd"], root, pyServers["ia"]["cwd"])
+	}
+	if goServers["ia"]["exposure"] != pyServers["ia"]["exposure"] {
+		t.Errorf("exposure: %v / %v", goServers["ia"]["exposure"], pyServers["ia"]["exposure"])
 	}
 	if len(goServers["ia"]) != len(pyServers["ia"]) {
 		t.Errorf("keys differ: %v / %v", goServers["ia"], pyServers["ia"])

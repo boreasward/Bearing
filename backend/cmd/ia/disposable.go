@@ -1,6 +1,6 @@
 package main
 
-// The throwaway databases of the two comparison commands (collect-parity, shadow-run). Only the shared disposable
+// The throwaway databases of the comparison command (shadow-run). Only the shared disposable
 // server is ever used: a loopback address, port 55433, and a run's test database workbench_test_p<N> or one of its
 // p<N>_* databases. The commands name their own databases with the same p<N>_, create them and drop them again; one that
 // already exists is left alone.
@@ -22,6 +22,9 @@ import (
 )
 
 const disposablePort = "55433"
+
+// defaultServer is what shadow-run uses when --server is not given: the test database of this phase.
+const defaultServer = "postgresql://test@127.0.0.1:" + disposablePort + "/workbench_test_p6"
 
 var (
 	disposableName = regexp.MustCompile(`^(?:workbench_test_p([0-9]+)|p([0-9]+)_[a-z0-9_]+)$`)

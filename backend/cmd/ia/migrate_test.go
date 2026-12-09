@@ -62,8 +62,7 @@ func TestRootCommandListsOnlyOperationalSubcommands(t *testing.T) {
 		t.Fatalf("subcommands = %v", names)
 	}
 	for _, name := range names {
-		if name != "migrate" && name != "yahoo-compare" && name != "facts" && name != "collect-parity" && name != "shadow-run" &&
-			name != "daily" {
+		if name != "migrate" && name != "facts" && name != "shadow-run" && name != "daily" {
 			t.Fatalf("unexpected subcommand %q", name)
 		}
 	}

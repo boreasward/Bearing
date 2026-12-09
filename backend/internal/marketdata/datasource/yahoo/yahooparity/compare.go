@@ -323,5 +323,5 @@ func CheckNews(ref NewsRef, got map[string][]yahoo.NewsItem) (fails []Diff, note
 	return fails, notes
 }
 
-// AdjCloseWithin is the same rule for the comparison of collected rows (collectparity).
+// AdjCloseWithin is the same rule for comparing collected rows.
 func AdjCloseWithin(want, got string) bool { return adjCloseWithin(want, got) }
