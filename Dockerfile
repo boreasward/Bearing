@@ -1,4 +1,4 @@
-# Go 版镜像：前端生产构建、全部服务二进制（不带测试构建标记）、一个小运行层。Python 版镜像见 deploy/legacy-python/。
+# Go 版镜像：前端生产构建、全部服务二进制（不带测试构建标记）、一个小运行层。
 FROM node:22-bookworm-slim AS frontend
 WORKDIR /src/frontend
 ARG http_proxy

@@ -1,15 +1,10 @@
 .git
-.venv
 .env
 .local
 config/local.json
-**/__pycache__
-**/*.pyc
 **/node_modules
 frontend/dist
 backend/bin
-web/src
-tests
 docs
 !docs/knowledge
 reports
