@@ -102,7 +102,7 @@ cd backend
 INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://... go run ./cmd/ia migrate
 ```
 
-行为与 `python -m investment_assistant.migrate` 一致，两边共用账本表 `schema_migrations`，混着跑不会重复执行：
+行为沿用 Python 版的 `migrate`，两边共用账本表 `schema_migrations`，混着跑不会重复执行：
 
 - 按文件名升序执行未记账的 `*.sql`；**每个文件与它的账本行在一个事务里**，某个文件出错时命令以非 0 退出、错误信息带文件名，该文件不留任何结果，之后的文件不执行。
 - `033_drop_v2_tables.sql` 待执行且它要删的表里有数据时，一个文件都不执行；先按 [迁移与备份](../docs/operations/migrations-and-backup.md) 备份，再设 `INVESTMENT_ASSISTANT_ALLOW_DROP_V2_TABLES=1`。
@@ -181,7 +181,7 @@ go run ./cmd/ia facts run --no-collect          # 只用库里已有的数据
 go run ./cmd/ia facts show --session 2026-12-04 # 打印那天最新一条运行的草稿
 ```
 
-输出、提示文案和退出码与 `python -m investment_assistant.facts` 相同：`run` 向标准输出打印一行 JSON，结果 `ok` 退出 0、否则 1；`show` 没有运行记录时打印「还没有运行记录。」退出 1；数据库不可用时两者都向标准错误写「数据库不可用：…」退出 2。Go 版不推送 Discord、不启动 Pi。
+输出、提示文案和退出码沿用 Python 版的 `facts`：`run` 向标准输出打印一行 JSON，结果 `ok` 退出 0、否则 1；`show` 没有运行记录时打印「还没有运行记录。」退出 1；数据库不可用时两者都向标准错误写「数据库不可用：…」退出 2。Go 版不推送 Discord、不启动 Pi。
 
 ```mermaid
 flowchart TD
@@ -221,7 +221,7 @@ go run ./cmd/ia facts backtest-fetch --only-missing   # 中断后接着跑
 go run ./cmd/ia facts backtest-run                    # 用已补的日线重放，不联网
 ```
 
-- 输出与 `python -m investment_assistant.facts` 相同：股票池一行、逐只进度、最后一行 JSON；跑不出结果时向标准错误写「回测失败：…」退出 1，数据库不可用退出 2。
+- 输出沿用 Python 版的 `facts`：股票池一行、逐只进度、最后一行 JSON；跑不出结果时向标准错误写「回测失败：…」退出 1，数据库不可用退出 2。
 - 日线经 `marketdata` 取回后由 research 写 `v3_backtest_bars`（按股票整段替换）；行业分类由 `marketdata` 写。
 - 与 Python 版的差别：行业分类一次请求发给 `marketdata`（SEC 代码表只读一次），所以这部分的进度行在它答复后一起打印；`marketdata` 连不上时整条命令以「回测失败：marketdata 不可达」结束，不逐只记失败。
 - 小样本联网测试同样需要一次性库与指向它的 `marketdata`：`go test -tags live -run Live -v ./internal/research/backtest/`。
@@ -293,7 +293,7 @@ INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://... go run ./cmd/agent
 
 ### 运行时（`internal/agent/runtime`）
 
-移植自 `investment_assistant/runtime/`。
+移植自 Python 版的 runtime 包（已删除，最后版本在 `68e8a440`）。
 
 - **同一时刻只有一个会话。** `<运行时目录>/pi.lock` 上的非阻塞 `flock`，与 Python 用同一个文件：运行时目录是 `v3.briefs_dir`（缺省 `$INVESTMENT_ASSISTANT_RUNTIME_BASE/briefs`，再缺省 `.local/v3/briefs`）的父目录，相对路径按仓库根算。
 - **Pi**：命令行与环境变量白名单同 `runtime/pi.py`；子进程自成进程组，超时、取消、结束和服务退出时整组杀掉。`INVESTMENT_ASSISTANT_PI_BIN`（默认 `~/.local/bin/pi`）、`INVESTMENT_ASSISTANT_PI_DIR` 与代理变量可以写在仓库根 `.env`。
