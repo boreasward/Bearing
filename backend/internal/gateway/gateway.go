@@ -17,11 +17,16 @@ import (
 // New builds the gateway. GET /healthz needs no authentication; everything else goes, in order, through Basic Auth,
 // the route table, the static files and the final 404.
 func New(cfg config.Config) (*gin.Engine, error) {
-	python, err := parseUpstream(cfg.PythonUpstream)
-	if err != nil {
-		return nil, fmt.Errorf("IA_PYTHON_UPSTREAM: %w", err)
+	// without a Python upstream nothing is forwarded for what no rule names, least of all to the gateway's own port
+	var python http.Handler = http.HandlerFunc(noUpstream)
+	if cfg.PythonUpstream != "" {
+		upstream, err := parseUpstream(cfg.PythonUpstream)
+		if err != nil {
+			return nil, fmt.Errorf("IA_PYTHON_UPSTREAM: %w", err)
+		}
+		python = httpserver.NewProxy(upstream)
 	}
-	proxies := map[Target]http.Handler{TargetPython: httpserver.NewProxy(python)}
+	proxies := map[Target]http.Handler{TargetPython: python}
 	for target, addr := range map[Target]struct{ name, value string }{
 		TargetPortfolio: {"IA_PORTFOLIO_ADDR", cfg.PortfolioAddr},
 		TargetResearch:  {"IA_RESEARCH_ADDR", cfg.ResearchAddr},
@@ -50,6 +55,13 @@ func New(cfg config.Config) (*gin.Engine, error) {
 	// wildcard can conflict with it.
 	engine.NoRoute(basicAuth(cfg.Server), func(c *gin.Context) {
 		if target, found := Resolve(c.Request.Method, c.Request.URL.Path); found {
+			// An upstream may answer while its request is still being copied to it. Without full duplex the server takes
+			// the unread body for itself as the answer starts, and the answer is cut off. The error only says a writer
+			// cannot switch, which HTTP/2 does not need to. Known cost: when the upstream answers without reading a body of
+			// 256 KB or more, the server closes the connection after the answer without saying so (net/http skips its
+			// "Connection: close" for full duplex), and a client reusing that connection can see "server closed idle
+			// connection". Everything the pages send through here is small JSON, so this is left as it is.
+			_ = http.NewResponseController(c.Writer).EnableFullDuplex()
 			proxies[target].ServeHTTP(c.Writer, c.Request)
 			c.Writer.WriteHeaderNow() // an empty upstream 404 must not get gin's own 404 body appended
 			return
@@ -63,6 +75,13 @@ func New(cfg config.Config) (*gin.Engine, error) {
 }
 
 func notFound(c *gin.Context) { c.JSON(http.StatusNotFound, gin.H{"error": "not found"}) }
+
+// noUpstream is the same 404 as notFound, for a route that names Python when there is none.
+func noUpstream(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(http.StatusNotFound)
+	_, _ = w.Write([]byte(`{"error":"not found"}`))
+}
 
 func parseUpstream(raw string) (*url.URL, error) {
 	parsed, err := url.Parse(raw)

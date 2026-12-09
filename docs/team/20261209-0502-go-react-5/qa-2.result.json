@@ -1,0 +1,7 @@
+{
+  "status": "fail",
+  "summary": "第 2 轮验收：75/76 通过，失败 AC-73。第 1 轮的 AC-40 与原不稳定测试已修好；但 go test 里另有两个可复现的不稳定用例（TestDevScriptStartsEveryService 为本期引入的测试竞态，TestGatewayStreamsAgentSSE 暴露第 4 期遗留的网关流式截断），根因与验证过的改法见报告第 3 节。",
+  "outputs": [
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261209-0502-go-react-5/docs/team/20261209-0502-go-react-5/04-qa-2.md"
+  ]
+}

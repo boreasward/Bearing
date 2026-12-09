@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -17,7 +19,21 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/platform/httpserver"
 )
 
+// adoptProxy takes the proxy variables of a dotenv file, where the Python collectors read them: Yahoo, Nasdaq and the
+// SEC are reached through them, and the LaunchAgent carries none.
+func adoptProxy(envFile string) error {
+	return config.AdoptEnvFile(envFile, func(key string) bool { return strings.Contains(strings.ToLower(key), "proxy") })
+}
+
 func main() {
+	var err error
+	if root, found := config.RepoRoot(); found == nil {
+		err = adoptProxy(filepath.Join(root, ".env"))
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 	cfg, err := config.Load("")
 	if err == nil {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

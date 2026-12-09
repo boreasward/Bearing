@@ -1,6 +1,8 @@
 package config
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 )
@@ -48,5 +50,23 @@ func TestDotenvDuplicateKeyExpandsInOrder(t *testing.T) {
 	// D is last written without "=", which defines nothing, and a reference to it is empty rather than the fallback
 	if want := (map[string]string{"A": "2", "B": "1", "C": "2", "E": ""}); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %#v\nwant %#v", got, want)
+	}
+}
+
+// Variables is os.environ after load_dotenv: the process wins, even with a variable set to nothing.
+func TestVariablesPutTheProcessOverTheFile(t *testing.T) {
+	file := filepath.Join(t.TempDir(), ".env")
+	if err := os.WriteFile(file, []byte("IA_FROM_FILE=1\nIA_BOTH=file\nhttps_proxy=http://file:1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("IA_BOTH", "process")
+	t.Setenv("https_proxy", "")
+	got, err := Variables(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proxy, set := got["https_proxy"]
+	if got["IA_FROM_FILE"] != "1" || got["IA_BOTH"] != "process" || !set || proxy != "" || got["PATH"] != os.Getenv("PATH") {
+		t.Errorf("%q %q %q %v", got["IA_FROM_FILE"], got["IA_BOTH"], proxy, set)
 	}
 }

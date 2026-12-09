@@ -1,0 +1,267 @@
+[
+  {
+    "id": "T1",
+    "title": "新建 internal/platform/runlock：把 pi.lock 的 Acquire/Holder/RuntimeBase 从 agent/runtime 搬过来，BriefsDir 先 filepath.Clean 使结尾斜杠与 /. 时与 Python 解析出同一 pi.lock（R4-A2），并新增持锁凭据 AcquireLease/VerifyLease（pi.lock 写 brief + pi.lock.lease 加 flock 存随机 token，持有者一死凭据即失效）",
+    "files": [
+      "backend/internal/platform/runlock/runlock.go",
+      "backend/internal/platform/runlock/runlock_test.go",
+      "backend/internal/agent/runtime/lock.go",
+      "backend/internal/agent/runtime/lock_test.go",
+      "backend/internal/platform/config/assistant.go",
+      "docs/operations/go-agent.md"
+    ],
+    "ac": ["AC-2", "AC-28", "AC-33"]
+  },
+  {
+    "id": "T2",
+    "title": "Pi 进程生命周期：去掉 Setpgid，agent 经新子命令 `agent pi-guard` 起 Pi 并用生命线管道感知 agent 存活，取消/超时/agent 被杀时只杀 Pi；agent mcp 在 stdin EOF 或信号后做完在途调用并写审计行再退出（R4-A1、A4）；agent 与 agent brief run 处理 SIGHUP；查证 Pi 是否支持 `--` 并据此传提问（R4-A7）",
+    "files": [
+      "backend/internal/agent/runtime/pi.go",
+      "backend/internal/agent/runtime/pi_test.go",
+      "backend/internal/agent/runtime/runtime.go",
+      "backend/internal/agent/mcp/jsonrpc.go",
+      "backend/internal/agent/mcp/jsonrpc_test.go",
+      "backend/cmd/agent/main.go",
+      "backend/cmd/agent/brief.go",
+      "backend/cmd/agent/guard.go",
+      "backend/cmd/agent/guard_test.go",
+      "backend/cmd/agent/shutdown_test.go",
+      "docs/operations/go-agent.md",
+      "docs/team/20261209-0502-go-react-5/review-carryover.md"
+    ],
+    "ac": ["AC-1", "AC-3", "AC-6"]
+  },
+  {
+    "id": "T3",
+    "title": "agent 的 POST /internal/brief/run 接受可选 lease、spec、budget_seconds：凭据有效时在调用方锁下跑简报会话、每次尝试前复验、失效记 lease_lost；无凭据或凭据无效走原加锁路径得 409 brief_running；调用方断开即取消；同步更新 clients/agent 的 BriefRunRequest（R4-A3 的 agent 一侧）",
+    "files": [
+      "backend/internal/agent/service/brief_session.go",
+      "backend/internal/agent/service/brief_session_test.go",
+      "backend/internal/agent/handler/internal.go",
+      "backend/internal/agent/handler/brief_run_test.go",
+      "backend/internal/clients/agent/client.go",
+      "backend/internal/clients/agent/types.go",
+      "backend/internal/clients/agent/client_test.go",
+      "backend/cmd/agent/brief.go"
+    ],
+    "ac": ["AC-30", "AC-32", "AC-33"]
+  },
+  {
+    "id": "T4",
+    "title": "MCP 配置：库地址的用户名与密码百分号编码后写入每次运行的 .pi/ia.env（含 ' $ # ${ 的密码也能启动、连到同一个库），运行结束（含失败与取消）删除、agent 启动时清扫残留；.pi/mcp.json 与 Python mcpconfig.py 逐项对应并有测试；go-agent.md 画出切换后定时简报与页面对话到达工具面的进程链路（R4-A5）",
+    "files": [
+      "backend/internal/agent/runtime/mcpconfig.go",
+      "backend/internal/agent/runtime/mcpconfig_test.go",
+      "backend/internal/agent/service/brief_session.go",
+      "backend/internal/agent/service/turns.go",
+      "backend/cmd/agent/main.go",
+      "backend/cmd/agent/samedb_test.go",
+      "docs/operations/go-agent.md"
+    ],
+    "ac": ["AC-4", "AC-45", "AC-46"]
+  },
+  {
+    "id": "T5",
+    "title": "工具面遗留：portfolio/research 写工具客户端去掉 30 秒超时、超时报文与服务不可达区分（R4-A6/T2）；v3_tool_calls.args 按 Python _plan_json 规整后存（R4-T1）；research noteArg 改调 identity.Strip（R4-T3）；逐条核对第 4 期 B2、M2、M5、M6 并补测试（R4-T4）；计划卡 signal_kinds 非字符串原样透传，信封键序同 Python 或登记偏差",
+    "files": [
+      "backend/internal/clients/portfolio/client.go",
+      "backend/internal/clients/research/client.go",
+      "backend/internal/agent/mcp/dispatch.go",
+      "backend/internal/agent/mcp/dispatch_test.go",
+      "backend/internal/agent/mcp/record.go",
+      "backend/internal/agent/mcp/record_test.go",
+      "backend/internal/research/tools/writes.go",
+      "docs/operations/go-agent.md",
+      "docs/team/20261209-0502-go-react-5/review-carryover.md"
+    ],
+    "ac": ["AC-5", "AC-7", "AC-8", "AC-9", "AC-10"]
+  },
+  {
+    "id": "T6",
+    "title": "前端遗留：对话面板按切片订阅、historyItems 记忆化、Answer 用 memo 并以渲染计数测试证明输入与流式时历史卡不重绘（R4-F1）；不可用时也清 focusPending（R4-F2）；帧处理抛错时 ask() 的 finally 中止请求（R4-F3）；今日、账户、计划、复盘、关注页与行情卡补齐「带进对话」「就这个继续问」并写页面对照记录（R4-F4）",
+    "files": [
+      "frontend/src/features/chat/ChatPanel.tsx",
+      "frontend/src/features/chat/ChatComposer.tsx",
+      "frontend/src/features/chat/store.ts",
+      "frontend/src/api/sse.ts",
+      "frontend/src/features/chat/chat.test.tsx",
+      "frontend/src/features/chat/panel.test.tsx",
+      "frontend/src/features/chat/store.test.ts",
+      "frontend/src/features/today",
+      "frontend/src/features/account",
+      "frontend/src/features/plans",
+      "frontend/src/features/retrospect",
+      "frontend/src/features/watch",
+      "frontend/src/features/market",
+      "frontend/src/web-parity.test.ts",
+      "docs/team/20261209-0502-go-react-5/page-parity.md"
+    ],
+    "ac": ["AC-11", "AC-12", "AC-13", "AC-14", "AC-15"]
+  },
+  {
+    "id": "T7",
+    "title": "新建 internal/scheduler/notify：按 rune 计 1900 的 Chunk、RenderDiscord（Python 金样逐字相等）、Discord 发送端（只在连接未建立或 429 时重试、Retry-After 上限 8 秒、200/204 成功、错误不含地址）、webhook 取值优先级同 Python、FileSink/MemorySink；测试只打 8799 假服务器",
+    "files": [
+      "backend/internal/scheduler/notify/chunk.go",
+      "backend/internal/scheduler/notify/render.go",
+      "backend/internal/scheduler/notify/discord.go",
+      "backend/internal/scheduler/notify/sink.go",
+      "backend/internal/scheduler/notify/config.go",
+      "backend/internal/scheduler/notify/notify_test.go",
+      "scripts/contracts/export_golden.py",
+      "contracts/golden/notify"
+    ],
+    "ac": ["AC-25", "AC-40", "AC-41", "AC-42", "AC-43"]
+  },
+  {
+    "id": "T8",
+    "title": "每日任务需要的内部接口：research 的 POST /internal/facts/run、/internal/brief/render（终稿 markdown + Discord 摘要行）、/internal/signals/close-unprocessed，portfolio 的 POST /internal/weekly（移植 render_weekly），四个服务的 GET /internal/dbid（db.Fingerprint）与对应客户端新文件；OWNERSHIP.md 改写 research 写计划表与直读账户表的保留原因",
+    "files": [
+      "backend/internal/platform/db/fingerprint.go",
+      "backend/internal/platform/db/fingerprint_test.go",
+      "backend/internal/clients/dbid.go",
+      "backend/internal/clients/research/daily.go",
+      "backend/internal/clients/research/daily_test.go",
+      "backend/internal/clients/portfolio/weekly.go",
+      "backend/internal/clients/portfolio/weekly_test.go",
+      "backend/internal/research/handler/daily.go",
+      "backend/internal/research/handler/daily_test.go",
+      "backend/internal/research/facts/setup.go",
+      "backend/internal/research/facts/brief/discord.go",
+      "backend/internal/research/facts/brief/discord_test.go",
+      "backend/internal/research/repository/checkups.go",
+      "backend/internal/research/server.go",
+      "backend/internal/portfolio/service/weekly_render.go",
+      "backend/internal/portfolio/service/weekly_render_test.go",
+      "backend/internal/portfolio/handler/weekly.go",
+      "backend/internal/portfolio/handler/weekly_test.go",
+      "backend/internal/portfolio/server.go",
+      "backend/internal/marketdata/server.go",
+      "backend/internal/agent/server.go",
+      "backend/cmd/research/main.go",
+      "backend/cmd/ia/facts.go",
+      "scripts/contracts/export_golden.py",
+      "contracts/golden/brief_discord",
+      "contracts/golden/weekly",
+      "backend/OWNERSHIP.md"
+    ],
+    "ac": ["AC-17", "AC-22", "AC-25", "AC-27", "AC-44"]
+  },
+  {
+    "id": "T9",
+    "title": "新建 scheduler 服务（127.0.0.1:8795）与 internal/scheduler/service.RunDaily：持 lease 整段不释放，开跑前查各服务健康与库指纹，按 Python job.py 走错误日、无模型日、简报会话日、周报与推送并处理推送失败与服务不可达；v3_briefs 归 scheduler、直读 v3_settings；POST /internal/daily/run 触发接口；fakescript 构建才认 IA_DAILY_NOW 与 IA_NOTIFY_SINK；新增 go-daily.md",
+    "files": [
+      "backend/cmd/scheduler/main.go",
+      "backend/cmd/scheduler/main_test.go",
+      "backend/internal/scheduler/server.go",
+      "backend/internal/scheduler/model/model.go",
+      "backend/internal/scheduler/repository/briefs.go",
+      "backend/internal/scheduler/repository/settings.go",
+      "backend/internal/scheduler/repository/repository_test.go",
+      "backend/internal/scheduler/service/daily.go",
+      "backend/internal/scheduler/service/preflight.go",
+      "backend/internal/scheduler/service/push.go",
+      "backend/internal/scheduler/service/errors.go",
+      "backend/internal/scheduler/service/hooks_on.go",
+      "backend/internal/scheduler/service/hooks_off.go",
+      "backend/internal/scheduler/service/daily_test.go",
+      "backend/internal/scheduler/service/preflight_test.go",
+      "backend/internal/scheduler/handler/daily.go",
+      "backend/internal/scheduler/handler/daily_test.go",
+      "backend/internal/archtest/archtest_test.go",
+      "backend/internal/agent/repository/briefs.go",
+      "backend/OWNERSHIP.md",
+      "docs/operations/go-daily.md"
+    ],
+    "ac": ["AC-16", "AC-17", "AC-18", "AC-19", "AC-20", "AC-21", "AC-22", "AC-23", "AC-24", "AC-25", "AC-26", "AC-27", "AC-28", "AC-31", "AC-37", "AC-38", "AC-39", "AC-44"]
+  },
+  {
+    "id": "T10",
+    "title": "ia daily run（--no-collect、--runtime/--provider/--model、--env-file，stdout 一行 Python 风格 JSON，退出码 0/1/2/3）与 ia daily settings show/options/set（输出与 Python 逐字相同），并用真库、编译出的服务与 Python 解释器测试双向互斥：Go 持锁时 8790/8798 对话 409、Python daily 与第二个 Go daily 退出 3、无凭据简报会话被拒，Python 持锁时 Go 返回 busy 且什么都不写，发起进程被 SIGKILL 后 Pi 10 秒内不存在",
+    "files": [
+      "backend/cmd/ia/daily.go",
+      "backend/cmd/ia/daily_test.go",
+      "backend/cmd/ia/daily_lock_test.go",
+      "backend/cmd/ia/main.go",
+      "contracts/cli/daily"
+    ],
+    "ac": ["AC-29", "AC-30", "AC-31", "AC-32", "AC-34", "AC-35", "AC-36"]
+  },
+  {
+    "id": "T11",
+    "title": "网关空 IA_PYTHON_UPSTREAM 即无上游、未登记 /api/ 回 404；Go 版 LaunchAgent（6 个常驻 + 每日任务）、systemd、多阶段 Dockerfile 与 compose，旧 Python 版移到 deploy/legacy-python/，deploy/render.sh 渲染到 .local/ 并拒绝写 ~/Library/LaunchAgents；plutil -lint、docker build、docker compose config 实跑并记录",
+    "files": [
+      "backend/internal/platform/config/config.go",
+      "backend/internal/platform/config/config_test.go",
+      "backend/internal/gateway/gateway.go",
+      "backend/internal/gateway/routes.go",
+      "backend/internal/gateway/gateway_test.go",
+      "backend/cmd/gateway/main.go",
+      "Dockerfile",
+      "deploy/docker-compose.yml",
+      "deploy/launchd",
+      "deploy/systemd",
+      "deploy/render.sh",
+      "deploy/README.md",
+      "deploy/legacy-python",
+      "backend/scripts/deploy_render_test.go",
+      "docs/team/20261209-0502-go-react-5/deploy-verification.md"
+    ],
+    "ac": ["AC-47", "AC-48", "AC-49", "AC-50", "AC-51", "AC-52", "AC-53"]
+  },
+  {
+    "id": "T12",
+    "title": "每日任务影子工具 ia shadow-run --daily（及 --seed 端到端入口）：同一 dump 还原两库、两边做相同回退、由当日简报模式 v3_tool_calls 与简报正文生成只放一次的 fake 脚本，Python 经 scripts/shadow/py_daily.py、Go 经 fakescript 构建的服务与 ia daily run 各跑一次（推送写文件、目录都在 .local/），比对运行、简报、文件、推送、工具调用与各类写入，支持 --self-check；种子数据（补工具调用、简报正文与周五交易日）零差异",
+    "files": [
+      "backend/cmd/ia/shadow.go",
+      "backend/cmd/ia/shadow_daily.go",
+      "backend/cmd/ia/shadow_daily_test.go",
+      "backend/internal/research/shadow/daily.go",
+      "backend/internal/research/shadow/daily_test.go",
+      "backend/internal/agent/runtime/fake.go",
+      "backend/internal/agent/runtime/fake_script.go",
+      "backend/internal/agent/runtime/fake_test.go",
+      "scripts/shadow/py_daily.py",
+      "scripts/shadow/test_py_daily.py",
+      "scripts/shadow/rollback.sql",
+      "scripts/shadow/build_input.py",
+      "docs/operations/go-daily.md"
+    ],
+    "ac": ["AC-23", "AC-54", "AC-55", "AC-56", "AC-57", "AC-58", "AC-59", "AC-60", "AC-61", "AC-62", "AC-71"]
+  },
+  {
+    "id": "T13",
+    "title": "在真实 dump real-20261209-0452.dump 上跑 2026-12-07 的每日任务影子对照（线上配置只读、工具自建副本），逐处修掉差异并补不含真实数据的测试，连跑两次核对一致，删掉全部 p5_* 库，运行文档 shadow-daily.md 只记类别、条数与差异数",
+    "files": [
+      "docs/team/20261209-0502-go-react-5/shadow-daily.md"
+    ],
+    "ac": ["AC-59", "AC-60", "AC-63", "AC-64"]
+  },
+  {
+    "id": "T14",
+    "title": "写 docs/operations/go-cutover.md（八步各含前置条件、命令、核对项、回滚、授权；服务运行目录、开跑前健康检查与 KeepAlive、整体回滚、观察期核对）并在一次性库与临时端口上演练、记录到 cutover-rehearsal.md；dev.sh 起含 scheduler 的全部服务；更新 backend/README、OWNERSHIP、contracts/README、getting-started、daily-run（加 Go 版）、go-agent、go-daily、roadmap 第 12 步",
+    "files": [
+      "docs/operations/go-cutover.md",
+      "docs/team/20261209-0502-go-react-5/cutover-rehearsal.md",
+      "backend/scripts/dev.sh",
+      "backend/scripts/devscript_test.go",
+      "backend/README.md",
+      "backend/OWNERSHIP.md",
+      "contracts/README.md",
+      "docs/getting-started.md",
+      "docs/operations/daily-run.md",
+      "docs/operations/go-agent.md",
+      "docs/operations/go-daily.md",
+      "docs/roadmap.md"
+    ],
+    "ac": ["AC-46", "AC-65", "AC-66", "AC-67", "AC-68", "AC-69", "AC-70", "AC-72"]
+  },
+  {
+    "id": "T15",
+    "title": "收尾：带 workbench_test_p5 跑 go vet 与 go test（含 -tags fakescript）、前端 npm test && npm run build、pytest -q scripts、Python 离线与一次性库全量并对照基线；核对没改 investment_assistant/tests/web/migrations、无 AutoMigrate、提交尾行、无残留库与进程；做一次全量审查并写 final-verification.md",
+    "files": [
+      "docs/team/20261209-0502-go-react-5/final-verification.md"
+    ],
+    "ac": ["AC-73", "AC-74", "AC-75", "AC-76"]
+  }
+]

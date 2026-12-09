@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Go 版 LaunchAgent 模板。每日任务：周二至周六北京时间 11:30（美股收盘后的早晨）各触发一次。
+     用 deploy/render.sh 生成本机版本；安装步骤见 docs/operations/go-cutover.md。
+     工作目录必须是仓库根：服务在那里找 .env、migrations/ 与 agent/。 -->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>local.investment-assistant.go.daily</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>__REPO__/backend/bin/ia</string>
+        <string>daily</string>
+        <string>run</string>
+        <string>--env-file</string>
+        <string>__REPO__/.env</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>__REPO__</string>
+    <key>StartCalendarInterval</key>
+    <array>
+        <dict>
+            <key>Weekday</key>
+            <integer>2</integer>
+            <key>Hour</key>
+            <integer>11</integer>
+            <key>Minute</key>
+            <integer>30</integer>
+        </dict>
+        <dict>
+            <key>Weekday</key>
+            <integer>3</integer>
+            <key>Hour</key>
+            <integer>11</integer>
+            <key>Minute</key>
+            <integer>30</integer>
+        </dict>
+        <dict>
+            <key>Weekday</key>
+            <integer>4</integer>
+            <key>Hour</key>
+            <integer>11</integer>
+            <key>Minute</key>
+            <integer>30</integer>
+        </dict>
+        <dict>
+            <key>Weekday</key>
+            <integer>5</integer>
+            <key>Hour</key>
+            <integer>11</integer>
+            <key>Minute</key>
+            <integer>30</integer>
+        </dict>
+        <dict>
+            <key>Weekday</key>
+            <integer>6</integer>
+            <key>Hour</key>
+            <integer>11</integer>
+            <key>Minute</key>
+            <integer>30</integer>
+        </dict>
+    </array>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>INVESTMENT_ASSISTANT_RUNTIME_BASE</key>
+        <string>__HOME__/Library/Application Support/investment-assistant</string>
+        <key>IA_MARKETDATA_ADDR</key>
+        <string>127.0.0.1:8791</string>
+        <key>IA_RESEARCH_ADDR</key>
+        <string>127.0.0.1:8792</string>
+        <key>IA_PORTFOLIO_ADDR</key>
+        <string>127.0.0.1:8793</string>
+        <key>IA_AGENT_ADDR</key>
+        <string>127.0.0.1:8794</string>
+        <key>IA_SCHEDULER_ADDR</key>
+        <string>127.0.0.1:8795</string>
+        <key>PI_CODING_AGENT_DIR</key>
+        <string>__HOME__/.pi-ia</string>
+        <key>PATH</key>
+        <string>__HOME__/.local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    </dict>
+    <key>StandardOutPath</key>
+    <string>__HOME__/Library/Application Support/investment-assistant/logs/go-daily.stdout.log</string>
+    <key>StandardErrorPath</key>
+    <string>__HOME__/Library/Application Support/investment-assistant/logs/go-daily.stderr.log</string>
+</dict>
+</plist>

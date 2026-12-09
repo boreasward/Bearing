@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"unicode"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
@@ -195,7 +194,7 @@ func noteArg(args pyapi.Object, name string) (string, error) {
 	if !ok {
 		return "", badArgument("note 必须是字符串")
 	}
-	return strings.TrimFunc(text, func(r rune) bool { return unicode.IsSpace(r) || (r >= 0x1c && r <= 0x1f) }), nil
+	return identity.Strip(text), nil
 }
 
 // watchlistAdd is watchlist_add: it says what it would do until confirmed, and refuses past the cap.

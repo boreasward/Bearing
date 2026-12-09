@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# 开发用：编译并一次起全部 Go 服务（gateway、marketdata、research、portfolio、agent），起完经 gateway 自检，
+# 开发用：编译并一次起全部 Go 服务（gateway、marketdata、research、portfolio、agent、scheduler），起完自检，
 # Ctrl-C 全部停下；任一服务起不来或中途退出时返回非零并停掉其余服务。
-# 配置同各服务：进程环境与仓库根 .env（见 backend/README.md）；端口只认进程环境，默认 8790–8794。
+# 配置同各服务：进程环境与仓库根 .env（见 backend/README.md）；端口只认进程环境，默认 8790–8795。
+# 只起服务：不跑每日任务（scheduler 只在被请求时跑），也就不推送。
 # 这些服务会写库，所以只认进程环境里显式给出的本机 55433 一次性库地址（仓库根 .env 里的不算）。
 # IA_DEV_DRY_RUN=1：只做地址检查就退出。线上仍是 Python 版，本脚本不碰它。
 set -euo pipefail
@@ -12,8 +13,9 @@ export IA_MARKETDATA_ADDR="${IA_MARKETDATA_ADDR:-127.0.0.1:8791}"
 export IA_RESEARCH_ADDR="${IA_RESEARCH_ADDR:-127.0.0.1:8792}"
 export IA_PORTFOLIO_ADDR="${IA_PORTFOLIO_ADDR:-127.0.0.1:8793}"
 export IA_AGENT_ADDR="${IA_AGENT_ADDR:-127.0.0.1:8794}"
+export IA_SCHEDULER_ADDR="${IA_SCHEDULER_ADDR:-127.0.0.1:8795}"
 gateway="127.0.0.1:${IA_SERVER_PORT}"
-services=(marketdata portfolio research agent gateway)
+services=(marketdata portfolio research agent scheduler gateway)
 
 fail() {
   echo "dev.sh: $1" >&2
@@ -28,10 +30,10 @@ disposable='^postgres(ql)?://([^@/?#,]*@)?(127\.0\.0\.1|localhost|\[::1\]):55433
 [[ "$database" =~ $disposable ]] || fail "拒绝启动：开发库只能是本机 55433 的一次性库（${want}）"
 if [ "${IA_DEV_DRY_RUN:-}" = 1 ]; then exit 0; fi
 
-go build -o bin/ ./cmd/gateway ./cmd/marketdata ./cmd/portfolio ./cmd/research ./cmd/agent
+go build -o bin/ ./cmd/gateway ./cmd/marketdata ./cmd/portfolio ./cmd/research ./cmd/agent ./cmd/scheduler
 
 # 端口先查一遍：别的进程占着时，自检会打到别人身上。
-for addr in "$IA_MARKETDATA_ADDR" "$IA_PORTFOLIO_ADDR" "$IA_RESEARCH_ADDR" "$IA_AGENT_ADDR" "$gateway"; do
+for addr in "$IA_MARKETDATA_ADDR" "$IA_PORTFOLIO_ADDR" "$IA_RESEARCH_ADDR" "$IA_AGENT_ADDR" "$IA_SCHEDULER_ADDR" "$gateway"; do
   if (exec 3<>"/dev/tcp/${addr%:*}/${addr##*:}") 2>/dev/null; then fail "$addr 已被占用"; fi
 done
 
@@ -64,7 +66,7 @@ wait_for() {
   fail "$1 没有响应"
 }
 
-for addr in "$IA_MARKETDATA_ADDR" "$IA_PORTFOLIO_ADDR" "$IA_RESEARCH_ADDR" "$IA_AGENT_ADDR"; do wait_for "$addr/internal/healthz"; done
+for addr in "$IA_MARKETDATA_ADDR" "$IA_PORTFOLIO_ADDR" "$IA_RESEARCH_ADDR" "$IA_AGENT_ADDR" "$IA_SCHEDULER_ADDR"; do wait_for "$addr/internal/healthz"; done
 wait_for "$gateway/healthz"
 
 # 经 gateway 取各业务服务的一个接口。密码经标准输入交给 curl，不出现在进程列表里。

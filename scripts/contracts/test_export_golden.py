@@ -96,7 +96,7 @@ def test_account_check_rejects_undeclared(tmp_path):
 def test_only_the_execution_packages_declare_a_made_up_account():
     declared = {p.relative_to(GOLDEN).parts[0] for p in GOLDEN.rglob('*.json')
                 if json.loads(p.read_text()).get('fictional_account')}
-    assert declared == {'account', 'basis', 'plan', 'retrospect', 'targets'}
+    assert declared == {'account', 'basis', 'plan', 'retrospect', 'targets', 'weekly'}  # weekly: an invented week's report
 
 
 def test_execution_cases_are_one_file_each():

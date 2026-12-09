@@ -11,6 +11,7 @@ import (
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
 
+	"github.com/boreasward/Bearing/backend/internal/domain/signals"
 	"github.com/boreasward/Bearing/backend/internal/research/model"
 )
 
@@ -150,4 +151,15 @@ func SignalStats(conn *gorm.DB) ([]model.SignalStat, error) {
 		return a.Horizon - b.Horizon
 	})
 	return out, nil
+}
+
+// CloseUnprocessed marks the day's buy signals that nothing settled as unprocessed (a day without a model, or one the
+// session did not get through) and returns how many.
+func CloseUnprocessed(conn *gorm.DB, session time.Time) (int64, error) {
+	updated := conn.Exec("UPDATE v3_signals SET outcome = 'unprocessed' "+
+		"WHERE session = ? AND kind = ANY(?::text[]) AND outcome IS NULL", session, textArray(signals.BuyKinds))
+	if updated.Error != nil {
+		return 0, fmt.Errorf("v3_signals: %w", updated.Error)
+	}
+	return updated.RowsAffected, nil
 }

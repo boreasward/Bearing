@@ -7,7 +7,8 @@ import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { AccountPage } from '@/features/account/AccountPage'
 import { BacktestPage } from '@/features/backtest/BacktestPage'
-import { ACTION_EVENT } from '@/features/chat/actions'
+import { ACTION_EVENT, BRING_EVENT } from '@/features/chat/actions'
+import type { ContextChip } from '@/features/chat/context'
 import { ChatPage } from '@/features/chat/ChatPage'
 import { ChatStoreProvider, useChatStore } from '@/features/chat/useChatTurn'
 import { JobsPage } from '@/features/jobs/JobsPage'
@@ -73,6 +74,17 @@ function Workbench({ route, session }: { route: Exclude<PageRoute, { kind: 'gall
     window.location.hash = chatId ? hrefOf({ kind: 'chat', chatId }) : '#'
     store.requestFocus()
   }
+  const bring = (chip: ContextChip) => {
+    store.addChips([chip])
+    openChat()
+  }
+  const brought = useRef(bring)
+  brought.current = bring
+  useEffect(() => {
+    const onBring = (event: Event) => brought.current((event as CustomEvent<ContextChip>).detail)
+    window.addEventListener(BRING_EVENT, onBring)
+    return () => window.removeEventListener(BRING_EVENT, onBring)
+  }, [])
   useEffect(() => {
     if (!chatId) return
     const onAction = (event: Event) => store.appendFeedback(chatId, (event as CustomEvent<string>).detail)
@@ -92,10 +104,7 @@ function Workbench({ route, session }: { route: Exclude<PageRoute, { kind: 'gall
         onOpenSettings={() => setSettingsOpen(true)}
         onNewChat={() => void store.create()}
         onOpenChat={openChat}
-        onBring={(chip) => {
-          store.addChips([chip])
-          openChat()
-        }}
+        onBring={bring}
         drawerPane={drawerPane}
       >
         <ErrorBoundary className="p-4" resetKey={route.kind === 'chat' ? `chat ${chatId}` : `${route.view} ${route.id} ${session}`}>

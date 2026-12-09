@@ -1,0 +1,1 @@
+{"case": "chunk.small_limit", "input": {"limit": 3, "text": "ab\ncdefgh\n\nij"}, "output": ["ab", "cde", "fgh", "\nij"], "source": "investment_assistant.notify.discord.chunk"}

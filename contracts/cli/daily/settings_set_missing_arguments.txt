@@ -1,0 +1,5 @@
+exit: 2
+--- stdout
+--- stderr
+usage: python -m investment_assistant.daily settings set [-h] --runtime {pi,fake} --provider PROVIDER --model MODEL
+python -m investment_assistant.daily settings set: error: the following arguments are required: --provider, --model

@@ -1,0 +1,1 @@
+{"case": "chunk.carriage_returns_stay", "input": {"limit": 1900, "text": "a\r\nb"}, "output": ["a\r\nb"], "source": "investment_assistant.notify.discord.chunk"}

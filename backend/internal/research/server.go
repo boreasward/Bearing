@@ -13,7 +13,9 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/clients/marketdata"
 	portfolioclient "github.com/boreasward/Bearing/backend/internal/clients/portfolio"
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
+	"github.com/boreasward/Bearing/backend/internal/platform/db"
 	"github.com/boreasward/Bearing/backend/internal/platform/pyapi"
+	"github.com/boreasward/Bearing/backend/internal/research/facts"
 	"github.com/boreasward/Bearing/backend/internal/research/handler"
 	"github.com/boreasward/Bearing/backend/internal/research/view"
 )
@@ -26,6 +28,8 @@ type Deps struct {
 	Portfolio portfolioclient.Client
 	// Marketdata fetches data for the ensure_data tool.
 	Marketdata marketdata.Client
+	// Facts is the facts job of POST /internal/facts/run, without its database; it is read on each call.
+	Facts func() (facts.Job, error)
 }
 
 // New builds the engine.
@@ -38,7 +42,7 @@ func New(d Deps) *gin.Engine {
 		c.Abort()
 	}))
 	h := &handler.Handler{DB: d.DB, Clock: view.Clock{Now: d.Now, Assistant: d.Assistant}, Portfolio: d.Portfolio,
-		Marketdata: d.Marketdata}
+		Marketdata: d.Marketdata, Facts: d.Facts}
 
 	engine.GET("/internal/healthz", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) })
 	engine.GET("/api/watchlist", h.Watchlist)
@@ -51,6 +55,10 @@ func New(d Deps) *gin.Engine {
 	engine.GET("/api/backtest/history", h.BacktestHistory)
 	engine.GET("/internal/signals/today", h.SignalsToday)
 	engine.POST("/internal/tools/:name", h.Tool)
+	engine.POST("/internal/facts/run", h.FactsRun)
+	engine.POST("/internal/brief/render", h.BriefRender)
+	engine.POST("/internal/signals/close-unprocessed", h.CloseUnprocessed)
+	engine.GET("/internal/dbid", db.DBID(func() (*gorm.DB, error) { return d.DB, nil }))
 	engine.NoRoute(func(c *gin.Context) { c.JSON(http.StatusNotFound, gin.H{"detail": "Not Found"}) })
 	return engine
 }

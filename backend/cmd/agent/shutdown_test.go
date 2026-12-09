@@ -53,7 +53,8 @@ func TestShutdownKillsRunningPi(t *testing.T) {
 		t.Fatalf("%v: %s", err, out)
 	}
 	record := filepath.Join(scratch, "record.json")
-	fake, err := json.Marshal(map[string]any{"record": record, "hang": true, "fork": true})
+	marker := filepath.Join(scratch, "drained")
+	fake, err := json.Marshal(map[string]any{"record": record, "hang": true, "drain": marker})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,8 +103,7 @@ func TestShutdownKillsRunningPi(t *testing.T) {
 	}
 	defer response.Body.Close()
 	var seen struct {
-		Pid        int `json:"pid"`
-		Grandchild int `json:"grandchild"`
+		Pid int `json:"pid"`
 	}
 	waitFor("pi", func() bool {
 		data, err := os.ReadFile(record)
@@ -127,14 +127,38 @@ func TestShutdownKillsRunningPi(t *testing.T) {
 	if !strings.Contains(string(body), "event: cancelled") {
 		t.Errorf("stream %s", body)
 	}
-	for _, pid := range []int{seen.Pid, seen.Grandchild} {
-		waitFor("the process to exit", func() bool { return syscall.Kill(pid, 0) == syscall.ESRCH })
-	}
+	waitFor("Pi to exit", func() bool { return syscall.Kill(seen.Pid, 0) == syscall.ESRCH })
+	// what Pi started is not killed with it: it saw its input end and finished
+	waitFor("the tool process to finish", func() bool { _, err := os.Stat(marker); return err == nil })
 	var status string
 	if err := conn.Raw("SELECT status FROM v3_chat_messages ORDER BY id DESC LIMIT 1").Scan(&status).Error; err != nil {
 		t.Fatal(err)
 	}
 	if status != "cancelled" {
 		t.Errorf("answer row %s", status)
+	}
+}
+
+// A killed process cannot remove its env files; the service does when it next starts.
+func TestSweepEnvFilesOnStart(t *testing.T) {
+	url, _ := dbtest.SchemaURL(t)
+	scratch := t.TempDir()
+	t.Setenv("INVESTMENT_ASSISTANT_RUNTIME_BASE", filepath.Join(scratch, "runtime"))
+	left := filepath.Join(scratch, "runtime", "chats", "abc", ".pi", "ia.env")
+	write(t, left, "INVESTMENT_ASSISTANT_DATABASE_URL='x'\n")
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	done := make(chan error, 1)
+	go func() {
+		done <- run(ctx, config.Config{AgentAddr: freeAddress(t), DatabaseURL: url,
+			AssistantConfigPath: filepath.Join(scratch, "absent.json")})
+	}()
+	await(t, "the leftover to go", 10*time.Second, func() bool {
+		_, err := os.Stat(left)
+		return os.IsNotExist(err)
+	})
+	stop()
+	if err := <-done; err != nil {
+		t.Fatal(err)
 	}
 }

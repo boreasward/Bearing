@@ -1,0 +1,1 @@
+{"case": "chunk.one_line", "input": {"limit": 1900, "text": "NVDA：收盘价在止损之下"}, "output": ["NVDA：收盘价在止损之下"], "source": "investment_assistant.notify.discord.chunk"}

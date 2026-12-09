@@ -22,13 +22,25 @@ type config struct {
 	Hang   bool            `json:"hang"`   // stay alive after replaying
 	Fork   bool            `json:"fork"`   // leave a grandchild holding stdout
 	Call   json.RawMessage `json:"call"`   // {"name":…,"arguments":…}: call it through the server of .pi/mcp.json
-	Exit   int             `json:"exit"`
-	Auth   string          `json:"auth"` // the status "auth check" answers
+	// CallAsync sends the call and does not wait for the answer: the tool is still running while Pi is.
+	CallAsync bool `json:"call_async"`
+	// Drain leaves a helper that, like the tool surface, lives until its stdin ends and then writes this file.
+	Drain string `json:"drain"`
+	Exit  int    `json:"exit"`
+	Auth  string `json:"auth"` // the status "auth check" answers
 }
 
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "sleep" {
 		time.Sleep(time.Minute)
+		return
+	}
+	if len(os.Args) > 2 && os.Args[1] == "drain" {
+		_, _ = io.Copy(io.Discard, os.Stdin)
+		time.Sleep(200 * time.Millisecond) // the call that was in flight
+		if err := os.WriteFile(os.Args[2], []byte("drained"), 0o600); err != nil {
+			fail(err)
+		}
 		return
 	}
 	var cfg config
@@ -67,7 +79,21 @@ func main() {
 		}
 		record["grandchild"] = child.Process.Pid
 	}
-	if cfg.Call != nil {
+	if cfg.Drain != "" {
+		child := exec.Command(os.Args[0], "drain", cfg.Drain)
+		in, err := child.StdinPipe()
+		if err != nil {
+			fail(err)
+		}
+		held = append(held, in)
+		if err := child.Start(); err != nil {
+			fail(err)
+		}
+		record["drainer"] = child.Process.Pid
+	}
+	if cfg.Call != nil && cfg.CallAsync {
+		record["server"] = startCall(cwd, cfg.Call)
+	} else if cfg.Call != nil {
 		record["tool_reply"] = callTool(cwd, cfg.Call)
 	}
 	save()
@@ -86,8 +112,11 @@ func main() {
 	os.Exit(cfg.Exit)
 }
 
-// callTool starts the MCP server the session is configured with and calls one tool, as Pi would.
-func callTool(cwd string, params json.RawMessage) string {
+// held keeps the pipes to the helpers open for as long as this process lives.
+var held []io.Closer
+
+// server is the MCP server the session is configured with.
+func server(cwd string) *exec.Cmd {
 	data, err := os.ReadFile(filepath.Join(cwd, ".pi", "mcp.json"))
 	if err != nil {
 		fail(err)
@@ -102,10 +131,20 @@ func callTool(cwd string, params json.RawMessage) string {
 	if err := json.Unmarshal(data, &file); err != nil {
 		fail(err)
 	}
-	server := file.Servers["ia"]
-	cmd := exec.Command(server.Command, server.Args...)
-	cmd.Dir, cmd.Stderr = server.Cwd, os.Stderr
-	cmd.Stdin = strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":` + string(params) + "}\n")
+	configured := file.Servers["ia"]
+	cmd := exec.Command(configured.Command, configured.Args...)
+	cmd.Dir, cmd.Stderr = configured.Cwd, os.Stderr
+	return cmd
+}
+
+func request(params json.RawMessage) string {
+	return `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":` + string(params) + "}\n"
+}
+
+// callTool starts the MCP server and calls one tool, as Pi would.
+func callTool(cwd string, params json.RawMessage) string {
+	cmd := server(cwd)
+	cmd.Stdin = strings.NewReader(request(params))
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		fail(err)
@@ -119,6 +158,27 @@ func callTool(cwd string, params json.RawMessage) string {
 	}
 	_ = cmd.Wait()
 	return line
+}
+
+// startCall sends the request and leaves the server running; its pid is returned.
+func startCall(cwd string, params json.RawMessage) int {
+	cmd := server(cwd)
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		fail(err)
+	}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		fail(err)
+	}
+	held = append(held, in, out)
+	if err := cmd.Start(); err != nil {
+		fail(err)
+	}
+	if _, err := io.WriteString(in, request(params)); err != nil {
+		fail(err)
+	}
+	return cmd.Process.Pid
 }
 
 func fail(err error) {

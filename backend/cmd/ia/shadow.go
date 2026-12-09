@@ -68,7 +68,24 @@ func shadowMoment(session time.Time) time.Time {
 	return time.Date(next.Year(), next.Month(), next.Day(), 9, 0, 0, 0, calendar.NewYork()).UTC()
 }
 
-// sideConfig writes the side's assistant.json: the given one with its own briefs directory.
+// outputs keeps a configuration from reaching outside the side's own directory: no webhooks, and every output
+// directory moved under dir.
+func outputs(settings map[string]any, dir string) {
+	delete(settings, "notify")
+	for key, value := range settings {
+		switch nested := value.(type) {
+		case map[string]any:
+			outputs(nested, filepath.Join(dir, key))
+		case string:
+			if nested != "" && (strings.HasSuffix(key, "_dir") || key == "legacy_log_path") {
+				settings[key] = filepath.Join(dir, key)
+			}
+		}
+	}
+}
+
+// sideConfig writes the side's assistant.json: the given one with its own briefs directory and nothing that leads
+// outside.
 func sideConfig(plan shadowPlan, side shadowSide) error {
 	settings := map[string]any{}
 	if plan.config != "" {
@@ -82,6 +99,7 @@ func sideConfig(plan shadowPlan, side shadowSide) error {
 			return fmt.Errorf("--config 不是 JSON 对象：%w", err)
 		}
 	}
+	outputs(settings, side.dir)
 	v3, ok := settings["v3"].(map[string]any)
 	if !ok {
 		v3 = map[string]any{}
@@ -301,14 +319,23 @@ func goShadow(ctx context.Context, plan shadowPlan, side shadowSide) (shadowOutc
 func newShadowRunCommand() *cobra.Command {
 	var plan shadowPlan
 	var sessionText, nowText, server string
+	var daily, seed bool
 	command := &cobra.Command{
 		Use:   "shadow-run",
-		Short: "把一份 pg_dump 还原到两个一次性库，Python 与 Go 各跑一次事实任务并比对",
+		Short: "把一份 pg_dump 还原到两个一次性库，Python 与 Go 各跑一次事实任务（--daily：整个每日任务）并比对",
 		Args:  cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
 			err := func() (err error) {
-				if plan.dump == "" || sessionText == "" {
-					return errors.New("要给出 --dump 和 --session")
+				switch {
+				case seed && (!daily || plan.dump != ""):
+					return errors.New("--seed 只用于 --daily，且不与 --dump 同给")
+				case daily && plan.withBacktest:
+					return errors.New("--daily 不比回测")
+				case seed && sessionText == "":
+					sessionText = seedSession
+				}
+				if plan.dump == "" && !seed || sessionText == "" {
+					return errors.New("要给出 --dump 和 --session（或 --daily --seed）")
 				}
 				if plan.server, err = openDisposableServer(server); err != nil {
 					return err
@@ -331,7 +358,11 @@ func newShadowRunCommand() *cobra.Command {
 			if err == nil {
 				ctx, stop := signal.NotifyContext(command.Context(), os.Interrupt)
 				defer stop()
-				result, err = runShadow(ctx, plan, pythonShadow, goShadow)
+				if daily {
+					result, err = runDailyShadow(ctx, plan, seed)
+				} else {
+					result, err = runShadow(ctx, plan, pythonShadow, goShadow)
+				}
 			}
 			if err != nil {
 				fmt.Fprintln(command.ErrOrStderr(), err)
@@ -353,6 +384,8 @@ func newShadowRunCommand() *cobra.Command {
 		},
 	}
 	flags := command.Flags()
+	flags.BoolVar(&daily, "daily", false, "比对整个每日任务（事实任务、假会话、终稿、推送、周报）")
+	flags.BoolVar(&seed, "seed", false, "与 --daily 同用：离线构造一份种子当输入（默认交易日 "+seedSession+"）")
 	flags.StringVar(&plan.dump, "dump", "", "pg_dump -Fc 导出的文件")
 	flags.StringVar(&sessionText, "session", "", "要重放的交易日 YYYY-MM-DD")
 	flags.StringVar(&nowText, "now", "", "两边使用的时刻（默认下一交易日纽约 09:00）")

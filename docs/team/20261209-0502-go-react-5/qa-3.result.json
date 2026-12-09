@@ -1,0 +1,7 @@
+{
+  "status": "fail",
+  "summary": "76 条里 75 条通过，AC-73 失败：第 2 轮的两个不稳定测试已修好（红绿验证过），但默认构建 9 次 go test ./... 里有 1 次因新抓到的 cmd/ia TestSchedulerRunBlocksChats 失败（daily_lock_test.go 的 drain() 读 FIFO 有竞态，TestInitiatorKilled 同样写法；注入延迟可 100% 复现，改成 io.ReadAll 后验证通过，修法见报告第 3 节）。",
+  "outputs": [
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261209-0502-go-react-5/docs/team/20261209-0502-go-react-5/04-qa-3.md"
+  ]
+}

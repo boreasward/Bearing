@@ -58,6 +58,8 @@ type Assistant struct {
 	Backtest  Backtest
 	// FilingsDir is filings.output_dir, where owned originals live; SECMonitorStateDir is sec_monitor.state_dir.
 	FilingsDir, SECMonitorStateDir string
+	// Webhooks is notify.webhooks: the Discord addresses that win over the environment, by channel.
+	Webhooks map[string]string
 }
 
 // DefaultAssistant is the configuration of an absent or empty file.
@@ -77,6 +79,56 @@ func DefaultAssistant() Assistant {
 			ControlPerYear: 4, ControlStopATR: 2.0, ControlSeed: 20261120, MaxFetchFailure: 0.10, StaleDays: 90,
 		},
 	}
+}
+
+// LoadDotenv puts the variables of envFile (the repository's .env when empty) into the process environment, where
+// they are not set already: Python's load_dotenv, for a command that behaves as the Python one does.
+func LoadDotenv(envFile string) error {
+	if envFile == "" {
+		root, err := RepoRoot()
+		if err != nil {
+			return nil // started outside the repository: there is no .env to read
+		}
+		envFile = filepath.Join(root, ".env")
+	}
+	content, err := os.ReadFile(envFile)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read %s: %w", envFile, err)
+	}
+	for key, value := range parseDotenv(string(content), os.LookupEnv) {
+		if _, set := os.LookupEnv(key); !set {
+			if err := os.Setenv(key, value); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// Variables is the whole environment as Load reads it, name to value: envFile (the repository's .env when empty) with
+// the process environment over it. For what has to know which variables there are, as the proxy choice does.
+func Variables(envFile string) (map[string]string, error) {
+	if envFile == "" {
+		root, err := RepoRoot()
+		if err != nil {
+			return nil, err
+		}
+		envFile = filepath.Join(root, ".env")
+	}
+	out, err := ReadEnvFile(envFile)
+	if errors.Is(err, fs.ErrNotExist) {
+		out = map[string]string{}
+	} else if err != nil {
+		return nil, fmt.Errorf("read %s: %w", envFile, err)
+	}
+	for _, entry := range os.Environ() {
+		name, value, _ := strings.Cut(entry, "=")
+		out[name] = value
+	}
+	return out, nil
 }
 
 // environment reads like Load: the process environment wins over envFile (the repository's .env when empty).
@@ -145,7 +197,8 @@ func LoadCredentials(envFile string) (Credentials, error) {
 }
 
 // BriefsDir is where the daily brief lands: v3.briefs_dir, else $INVESTMENT_ASSISTANT_RUNTIME_BASE/briefs, else
-// .local/v3/briefs. A relative answer is taken from the repository root, where the Python service runs.
+// .local/v3/briefs. A relative answer is taken from the repository root, where the Python service runs. The path is
+// written as Python's pathlib writes it, so that both name the same directory (and the same pi.lock above it).
 func BriefsDir(a Assistant, envFile string) (string, error) {
 	dir := a.V3.BriefsDir
 	if dir == "" {
@@ -154,11 +207,12 @@ func BriefsDir(a Assistant, envFile string) (string, error) {
 			return "", err
 		}
 		if base := get("INVESTMENT_ASSISTANT_RUNTIME_BASE"); base != "" {
-			dir = filepath.Join(base, "briefs")
+			dir = base + "/briefs"
 		} else {
 			dir = ".local/v3/briefs"
 		}
 	}
+	dir = purePath(dir)
 	if filepath.IsAbs(dir) {
 		return dir, nil
 	}
@@ -166,7 +220,42 @@ func BriefsDir(a Assistant, envFile string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(root, dir), nil
+	if dir == "." {
+		return root, nil
+	}
+	return root + "/" + dir, nil
+}
+
+// purePath is str(pathlib.PurePosixPath(path)): repeated and trailing slashes and "." segments go, ".." stays
+// (filepath.Clean would resolve it, and a symbolic link before it makes that another place).
+func purePath(path string) string {
+	root := ""
+	switch {
+	case strings.HasPrefix(path, "//") && !strings.HasPrefix(path, "///"):
+		root = "//"
+	case strings.HasPrefix(path, "/"):
+		root = "/"
+	}
+	parts := slices.DeleteFunc(strings.Split(path, "/"), func(part string) bool { return part == "" || part == "." })
+	if out := root + strings.Join(parts, "/"); out != "" {
+		return out
+	}
+	return "."
+}
+
+// ParentDir is str(pathlib.PurePosixPath(path).parent).
+func ParentDir(path string) string {
+	path = purePath(path)
+	cut := strings.LastIndexByte(path, '/')
+	switch {
+	case path == "/" || path == "//" || path == ".":
+		return path
+	case cut < 0:
+		return "."
+	case strings.Trim(path[:cut+1], "/") == "":
+		return path[:cut+1] // the parent is the root itself
+	}
+	return path[:cut]
 }
 
 // LoadAssistant reads path; empty means $INVESTMENT_ASSISTANT_CONFIG, else the deployed location. A missing file
@@ -193,7 +282,7 @@ func LoadAssistant(path string) (Assistant, error) {
 	if err != nil {
 		return out, err
 	}
-	for _, apply := range []func(map[string]any, *Assistant) error{applyWorkbench, applyV3, applyBacktest, applyDirectories} {
+	for _, apply := range []func(map[string]any, *Assistant) error{applyWorkbench, applyV3, applyBacktest, applyDirectories, applyNotify} {
 		if err := apply(file, &out); err != nil {
 			return out, err
 		}
@@ -484,6 +573,21 @@ func applyDirectories(file map[string]any, a *Assistant) error {
 		s.text(entry.key, entry.into)
 		if s.err != nil {
 			return s.err
+		}
+	}
+	return nil
+}
+
+// applyNotify takes notify.webhooks; a notify that is no object is ignored, as in Python.
+func applyNotify(file map[string]any, out *Assistant) error {
+	notify, _ := file["notify"].(map[string]any)
+	webhooks, _ := notify["webhooks"].(map[string]any)
+	for channel, value := range webhooks {
+		if address, ok := value.(string); ok {
+			if out.Webhooks == nil {
+				out.Webhooks = map[string]string{}
+			}
+			out.Webhooks[channel] = address
 		}
 	}
 	return nil

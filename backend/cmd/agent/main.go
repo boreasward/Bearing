@@ -22,6 +22,7 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
 	"github.com/boreasward/Bearing/backend/internal/platform/db"
 	"github.com/boreasward/Bearing/backend/internal/platform/httpserver"
+	"github.com/boreasward/Bearing/backend/internal/platform/runlock"
 )
 
 // piVariables are what the Pi process inherits from the repository's .env, where the Python services read them.
@@ -30,10 +31,19 @@ func piVariables(key string) bool {
 		strings.Contains(strings.ToLower(key), "proxy")
 }
 
+// stopSignals end a process of this command in an orderly way: the terminal's, the supervisor's and a hang-up.
+var stopSignals = []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP}
+
+// `agent pi-guard` is dispatched by the runtime package before main runs (internal/agent/runtime/guard.go).
 func main() {
 	// the tool surface Pi starts: it takes nothing from the repository's .env
 	if len(os.Args) > 1 && os.Args[1] == "mcp" {
-		os.Exit(runMCP(context.Background(), os.Args[2:], os.Stdin, os.Stdout, os.Stderr))
+		// told to stop, it finishes the call in flight first; Pi being gone must not end it while it writes either
+		signal.Ignore(syscall.SIGPIPE)
+		ctx, stop := signal.NotifyContext(context.Background(), stopSignals...)
+		code := runMCP(ctx, os.Args[2:], os.Stdin, os.Stdout, os.Stderr)
+		stop()
+		os.Exit(code)
 	}
 	if root, err := config.RepoRoot(); err == nil {
 		if err := config.AdoptEnvFile(filepath.Join(root, ".env"), piVariables); err != nil {
@@ -42,14 +52,14 @@ func main() {
 		}
 	}
 	if len(os.Args) > 1 && os.Args[1] == "brief" {
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		ctx, stop := signal.NotifyContext(context.Background(), stopSignals...)
 		code := runBriefCommand(ctx, os.Args[2:], os.Stdout, os.Stderr)
 		stop()
 		os.Exit(code)
 	}
 	cfg, err := config.Load("")
 	if err == nil {
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		ctx, stop := signal.NotifyContext(context.Background(), stopSignals...)
 		defer stop()
 		gin.SetMode(gin.ReleaseMode)
 		err = run(ctx, cfg)
@@ -75,6 +85,7 @@ func run(ctx context.Context, cfg config.Config) error {
 	if err != nil {
 		return fmt.Errorf("the agent service needs agent/playbook.md of the repository: %w", err)
 	}
+	sweepEnvFiles(cfg)
 	turns := service.NewTurns()
 	engine := agent.New(agent.Deps{
 		DB:        conn,
@@ -89,7 +100,7 @@ func run(ctx context.Context, cfg config.Config) error {
 	})
 	srv := &http.Server{Addr: cfg.AgentAddr, Handler: engine, ReadHeaderTimeout: 10 * time.Second}
 	fmt.Fprintf(os.Stderr, "agent listening on http://%s\n", cfg.AgentAddr)
-	// on SIGINT or SIGTERM the running turns are cancelled (their streams end, their rows are written) and no Pi
+	// on SIGINT, SIGTERM or SIGHUP the running turns are cancelled (their streams end, their rows are written) and no Pi
 	// process is left behind
 	defer context.AfterFunc(ctx, turns.Shutdown)()
 	err = httpserver.Run(ctx, srv, httpserver.Grace)
@@ -97,4 +108,19 @@ func run(ctx context.Context, cfg config.Config) error {
 	turns.Wait(500 * time.Millisecond)
 	runtime.KillAll()
 	return err
+}
+
+// sweepEnvFiles removes what a process that was killed mid-run left of the database address. It never stops the start.
+func sweepEnvFiles(cfg config.Config) {
+	assistant, err := config.LoadAssistant(cfg.AssistantConfigPath)
+	if err != nil {
+		return // the requests that need the configuration report it
+	}
+	base, err := runlock.RuntimeBase(assistant)
+	if err == nil {
+		err = runtime.SweepEnvFiles(base)
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "agent: env files of earlier runs were not removed: %v\n", err)
+	}
 }

@@ -54,7 +54,7 @@ var ErrUnavailable = errors.New("unavailable")
 // Call asks the service at base to run the tool. hc may be nil.
 func Call(ctx context.Context, hc *http.Client, base, name string, req Request) (Result, error) {
 	if hc == nil {
-		hc = &http.Client{Timeout: 30 * time.Second}
+		hc = http.DefaultClient // no limit of its own: ctx bounds the call
 	}
 	var body bytes.Buffer
 	encoder := json.NewEncoder(&body)
@@ -70,26 +70,26 @@ func Call(ctx context.Context, hc *http.Client, base, name string, req Request) 
 	request.Header.Set("Content-Type", "application/json")
 	response, err := hc.Do(request)
 	if err != nil {
-		return Result{}, fmt.Errorf("tool %s: %w (%v)", name, ErrUnavailable, err)
+		return Result{}, fmt.Errorf("tool %s: %w (%w)", name, ErrUnavailable, err)
 	}
 	defer response.Body.Close()
 	answered, err := io.ReadAll(response.Body)
 	if err != nil {
-		return Result{}, fmt.Errorf("tool %s: %w (%v)", name, ErrUnavailable, err)
+		return Result{}, fmt.Errorf("tool %s: %w (%w)", name, ErrUnavailable, err)
 	}
 	if response.StatusCode != http.StatusOK {
 		return Result{}, fmt.Errorf("tool %s: %w (answered %d: %.200s)", name, ErrUnavailable, response.StatusCode, answered)
 	}
 	var result Result
 	if err := json.Unmarshal(answered, &result); err != nil {
-		return Result{}, fmt.Errorf("tool %s: %w (%v)", name, ErrUnavailable, err)
+		return Result{}, fmt.Errorf("tool %s: %w (%w)", name, ErrUnavailable, err)
 	}
 	// the answer is indented; the values are passed on compact
 	for _, part := range []*json.RawMessage{&result.Data, &result.Detail} {
 		if len(*part) > 0 {
 			var compact bytes.Buffer
 			if err := json.Compact(&compact, *part); err != nil {
-				return Result{}, fmt.Errorf("tool %s: %w (%v)", name, ErrUnavailable, err)
+				return Result{}, fmt.Errorf("tool %s: %w (%w)", name, ErrUnavailable, err)
 			}
 			*part = compact.Bytes()
 		}
@@ -221,3 +221,14 @@ func databaseDown(err error) bool {
 
 // Unavailable reports whether err says that the database or another service could not be reached.
 func Unavailable(err error) bool { return errors.Is(err, ErrUnavailable) || databaseDown(err) }
+
+// TimedOut reports whether a call went out and no answer came in time, so what it asked for may well have been done.
+// A connection that was never made is not that.
+func TimedOut(err error) bool {
+	var operation *net.OpError
+	if errors.As(err, &operation) && operation.Op == "dial" {
+		return false
+	}
+	var slow net.Error
+	return errors.Is(err, context.DeadlineExceeded) || errors.As(err, &slow) && slow.Timeout()
+}

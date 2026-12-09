@@ -169,4 +169,22 @@ describe('chat store', () => {
     expect(window.location.hash).toBe('#chat/c1')
     window.location.hash = ''
   })
+
+  it('aborts the request when a frame cannot be handled, so the server sees the client leave (R4-F3)', async () => {
+    let signal: AbortSignal | undefined
+    const html = new ReadableStream<Uint8Array>({
+      start: (controller) => controller.enqueue(new TextEncoder().encode('<!DOCTYPE html>\n\n<html>')), // and stays open
+    })
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/messages')) {
+        signal = init?.signal ?? undefined
+        return new Response(html, { status: 200 })
+      }
+      return url === '/api/chats/c1' ? json({ chat: chat(), messages: [] }) : json({})
+    })
+    const store = new ChatStore(createQueryClient())
+    await store.send('c1', '问题')
+    expect(store.getState().conversations.c1.error).not.toBe('')
+    expect(signal?.aborted).toBe(true)
+  })
 })

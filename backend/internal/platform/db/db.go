@@ -18,7 +18,7 @@ const poolSize = 8
 // Open connects to url with a pool of at most poolSize connections, and makes the session's TimeZone the zone instants
 // are written in (basis.UseZone). gorm's own logging is off: callers report errors.
 func Open(url string) (*gorm.DB, error) {
-	conn, err := gorm.Open(postgres.Open(url), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+	conn, err := gorm.Open(postgres.Open(Normalize(url)), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
 	if err != nil {
 		return nil, err
 	}

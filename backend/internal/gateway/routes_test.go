@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -198,6 +199,59 @@ func TestGatewayStreamsAgentSSE(t *testing.T) {
 		if got.status != 502 || got.body != `{"error":"upstream_unavailable"}` {
 			t.Errorf("%s %s: %d %q, want 502 upstream_unavailable", c.method, c.path, got.status, got.body)
 		}
+	}
+}
+
+// The answer may start while the request body is still on its way. net/http would then take the rest of the body for
+// itself, the upstream would get a truncated request and the stream would break off.
+func TestGatewayAnswersWhileTheRequestIsStillArriving(t *testing.T) {
+	agent := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		controller := http.NewResponseController(w)
+		if err := controller.EnableFullDuplex(); err != nil {
+			t.Error(err)
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, "data: started\n\n")
+		_ = controller.Flush()
+		body, err := io.ReadAll(r.Body)
+		fmt.Fprintf(w, "data: got %s %v\n\n", body, err)
+	}))
+	t.Cleanup(agent.Close)
+	engine, err := New(config.Config{AgentAddr: hostOf(t, agent), PortfolioAddr: "127.0.0.1:1",
+		ResearchAddr: "127.0.0.1:1", StaticDir: t.TempDir(),
+		Server: config.ServerConfig{Host: "127.0.0.1", User: "jianjustin"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gateway := httptest.NewServer(engine)
+	t.Cleanup(gateway.Close)
+
+	body, sender := io.Pipe()
+	defer sender.Close() // before the servers close: they wait for this request to end
+	// a gateway that waits for the whole body would wait for ever: this ends the request, so the test fails instead
+	stuck := time.AfterFunc(5*time.Second, func() { sender.CloseWithError(errors.New("no answer after 5s")) })
+	defer stuck.Stop()
+	request, err := http.NewRequest("POST", gateway.URL+"/api/chats/1/messages", body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.ContentLength = int64(len("first,rest"))
+	go func() { _, _ = io.WriteString(sender, "first,") }()
+	response, err := client.Do(request)
+	if err != nil {
+		t.Fatalf("the answer did not start before the body was complete: %v", err)
+	}
+	defer response.Body.Close()
+	reader := bufio.NewReader(response.Body)
+	if line, err := reader.ReadString('\n'); line != "data: started\n" {
+		t.Fatalf("first line %q, %v", line, err)
+	}
+	if _, err := io.WriteString(sender, "rest"); err != nil {
+		t.Fatalf("sending the rest of the body: %v", err)
+	}
+	rest, err := io.ReadAll(reader)
+	if err != nil || string(rest) != "\ndata: got first,rest <nil>\n\n" {
+		t.Errorf("the upstream's answer after the whole body: %q, %v", rest, err)
 	}
 }
 

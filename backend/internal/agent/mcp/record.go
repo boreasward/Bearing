@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 
 	"gorm.io/gorm"
 
@@ -30,11 +31,58 @@ func serialize(value any) (string, error) {
 	return pyjson.Dumps(value)
 }
 
+// normalizeArgs is the arguments as Python stores them: json.loads then json.dumps rewrites each float literal as
+// repr(float) (31.20 is 31.2, 1e2 is 100.0) and leaves everything else as it was.
+func normalizeArgs(raw json.RawMessage) json.RawMessage {
+	out := make([]byte, 0, len(raw))
+	for i := 0; i < len(raw); {
+		switch c := raw[i]; {
+		case c == '"': // a string goes over untouched, escapes and all
+			end := i + 1
+			for end < len(raw) && raw[end] != '"' {
+				if raw[end] == '\\' {
+					end++
+				}
+				end++
+			}
+			end = min(end+1, len(raw))
+			out = append(out, raw[i:end]...)
+			i = end
+		case c == '-' || c >= '0' && c <= '9':
+			end := i + 1
+			for end < len(raw) && strings.IndexByte("0123456789.eE+-", raw[end]) >= 0 {
+				end++
+			}
+			out = append(out, pythonNumber(string(raw[i:end]))...)
+			i = end
+		default:
+			out = append(out, c)
+			i++
+		}
+	}
+	return out
+}
+
+func pythonNumber(literal string) string {
+	if !strings.ContainsAny(literal, ".eE") {
+		return literal // an int
+	}
+	value, err := strconv.ParseFloat(literal, 64)
+	if err != nil {
+		return literal // out of a float's range: kept as written
+	}
+	text, err := pyjson.Dumps(value)
+	if err != nil {
+		return literal
+	}
+	return text
+}
+
 // finish records the call and builds its envelope. A failed call keeps no hash.
 func (d *Dispatcher) finish(ctx context.Context, env ToolEnv, name string, args json.RawMessage, data any, err error) map[string]any {
 	envelope := map[string]any{}
 	call := repository.NewToolCall{
-		AgentSession: env.AgentSession, Mode: env.Mode, Session: env.Session, Tool: name, Args: args,
+		AgentSession: env.AgentSession, Mode: env.Mode, Session: env.Session, Tool: name, Args: normalizeArgs(args),
 	}
 	var serialized string
 	if err == nil {

@@ -1,0 +1,1 @@
+{"case": "chunk.only_newlines", "input": {"limit": 1900, "text": "\n\n\n"}, "output": ["\n\n\n"], "source": "investment_assistant.notify.discord.chunk"}

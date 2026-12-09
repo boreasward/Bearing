@@ -11,13 +11,12 @@ import (
 	"strings"
 
 	"github.com/boreasward/Bearing/backend/internal/clients"
-	"github.com/boreasward/Bearing/backend/internal/domain/basis"
 )
 
 // Client calls the agent service. An answer other than 200 is a *clients.StatusError.
 type Client interface {
-	// BriefRun runs the brief session of a trading session and returns when it has ended.
-	BriefRun(ctx context.Context, session basis.Date) (BriefResult, error)
+	// BriefRun runs the brief session of a trading session and returns when it has ended; giving up on ctx cancels it.
+	BriefRun(ctx context.Context, request BriefRunRequest) (BriefResult, error)
 }
 
 type client struct {
@@ -34,9 +33,9 @@ func New(base string, hc *http.Client) Client {
 	return &client{base: strings.TrimRight(base, "/"), http: hc}
 }
 
-func (c *client) BriefRun(ctx context.Context, session basis.Date) (BriefResult, error) {
+func (c *client) BriefRun(ctx context.Context, asked BriefRunRequest) (BriefResult, error) {
 	const path = "/internal/brief/run"
-	sent, err := json.Marshal(map[string]basis.Date{"session": session})
+	sent, err := json.Marshal(asked)
 	if err != nil {
 		return BriefResult{}, err
 	}

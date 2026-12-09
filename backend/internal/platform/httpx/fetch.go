@@ -124,7 +124,7 @@ func Fetch[T any](ctx context.Context, target string, fn func() (T, error), poli
 		if isFetch {
 			retryAfter = inner.RetryAfter
 		}
-		if n <= len(policy.Backoff) && retryable(kind, status) {
+		if n <= len(policy.Backoff) && retryable(kind, status) && (!policy.UnsentOnly || kind == HTTP429 || neverSent(err)) {
 			delay := policy.Backoff[n-1]
 			if kind == HTTP429 {
 				if retryAfter != nil {

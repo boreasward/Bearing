@@ -16,6 +16,7 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/agent/runtime"
 	"github.com/boreasward/Bearing/backend/internal/agent/service"
 	"github.com/boreasward/Bearing/backend/internal/domain/pyjson"
+	"github.com/boreasward/Bearing/backend/internal/platform/runlock"
 	"github.com/boreasward/Bearing/backend/internal/platform/toolapi"
 )
 
@@ -70,9 +71,9 @@ func streamTurn(c *gin.Context, d service.TurnDeps, chatID, text string) {
 			return
 		}
 		reason := toolapi.Words(err)
-		var busy *runtime.Busy
+		var busy *runlock.Busy
 		if errors.As(err, &busy) { // taken between the preflight and the turn
-			holder, _ := runtime.Holder(d.Base)
+			holder, _ := runlock.Holder(d.Base)
 			reason = service.BusyCode(holder)
 		}
 		events.put(runtime.Event{Kind: "error", Text: reason})

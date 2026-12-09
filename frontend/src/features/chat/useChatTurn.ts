@@ -27,6 +27,12 @@ export function useBring(): (chip: ContextChip) => void {
   }
 }
 
+/** One part of the state: the caller is rendered again only when that part changes. */
+export function useChatSlice<T>(select: (state: ChatState) => T): T {
+  const store = useChatStore()
+  return useSyncExternalStore(store.subscribe, () => select(store.getState()))
+}
+
 export function useChatTurn(): [ChatState, ChatStore] {
   const store = useChatStore()
   return [useSyncExternalStore(store.subscribe, store.getState), store]

@@ -1,0 +1,7 @@
+{
+  "status": "done",
+  "summary": "第 2 轮 QA 唯一失败项 AC-73 已修复：gateway 转发前打开全双工解决流式回答截断（37f479a5），修掉 dev.sh 测试竞态（2278c1cd）。Go 两种构建多次重复、前端、Python 全量均通过且与基线一致。",
+  "outputs": [
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261209-0502-go-react-5/docs/team/20261209-0502-go-react-5/03-coding-3.md"
+  ]
+}

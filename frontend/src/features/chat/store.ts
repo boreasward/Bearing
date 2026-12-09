@@ -210,6 +210,8 @@ export class ChatStore {
         this.updateTurn(id, answerKey, () => ({ finished: 'error' }))
       }
     } finally {
+      // a frame that could not be handled leaves the stream open, and the server would keep the turn (and the lock)
+      controller.abort()
       if (!refused) this.close(id, answerKey, wrote)
       this.active = null
       this.set({ activeChatId: null })

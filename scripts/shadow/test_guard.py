@@ -9,6 +9,8 @@ from scripts.shadow.guard import require_disposable
     'postgresql://test@127.0.0.1:55433/p3_cmp_py',
     'postgres://test@localhost:55433/p3_shadow_py?sslmode=disable',
     'postgresql://test@127.0.0.1:55433/workbench_test_p3',
+    'postgresql://test@127.0.0.1:55433/p5_sd_py',
+    'postgresql://test@127.0.0.1:55433/workbench_test_p5',
 ])
 def test_accepted(url):
     assert require_disposable(url) == url

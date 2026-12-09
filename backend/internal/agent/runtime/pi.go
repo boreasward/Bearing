@@ -4,15 +4,14 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
+	"maps"
 	"os"
-	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 	"unicode/utf8"
 )
@@ -30,18 +29,20 @@ const (
 // PiBinary is the launcher: INVESTMENT_ASSISTANT_PI_BIN, else ~/.local/bin/pi.
 func PiBinary() string { return expandUser(envOr("INVESTMENT_ASSISTANT_PI_BIN", defaultPiBin)) }
 
-// live are the process groups of the Pi processes that are running.
+// live are the Pi processes that are running.
 var live = struct {
 	sync.Mutex
-	groups map[int]bool
-}{groups: map[int]bool{}}
+	running map[*process]bool
+}{running: map[*process]bool{}}
 
-// KillAll kills every running Pi process with its children; the service calls it before it exits.
+// KillAll kills every running Pi process and waits for them; the service calls it before it exits. What they started
+// is left to finish: it sees its pipes close.
 func KillAll() {
 	live.Lock()
-	defer live.Unlock()
-	for group := range live.groups {
-		_ = syscall.Kill(-group, syscall.SIGKILL)
+	running := slices.Collect(maps.Keys(live.running))
+	live.Unlock()
+	for _, p := range running {
+		p.kill()
 	}
 }
 
@@ -81,13 +82,13 @@ func (p *pi) Run(ctx context.Context, in RunInput, out chan<- Event) error {
 	} else {
 		args = append(args, "--session-dir", filepath.Join(in.Workdir, "sessions"), "--session-id", in.SessionID)
 	}
-	args = append(args, in.Prompt)
+	args = append(args, "--", in.Prompt) // a question may start with "-"; Pi takes everything after "--" as messages
 
 	process, err := start(binary, args, in.Workdir, buildEnv(in.EnvExtra))
 	if err != nil {
-		return errors.New(osError(err, binary)) // as Python words it in the error frame
+		return err // as Python words it in the error frame
 	}
-	defer process.reap() // on every path: neither Pi nor anything it started outlives the turn
+	defer process.reap() // on every path: Pi never outlives the turn
 
 	total := map[string]int{"input": 0, "output": 0, "total": 0}
 	var stopReason, errorMessage string
@@ -147,9 +148,9 @@ func (p *pi) Run(ctx context.Context, in RunInput, out chan<- Event) error {
 	return nil
 }
 
-// process is a started Pi in its own process group, with its stdout as lines.
+// process is a started Pi, with its stdout as lines.
 type process struct {
-	group  int
+	guard  *guarded
 	lines  chan []byte
 	exited chan struct{}
 	stop   chan struct{}
@@ -162,25 +163,19 @@ func start(binary string, args []string, dir string, env []string) (*process, er
 	if err != nil {
 		return nil, err
 	}
-	cmd := exec.Command(binary, args...)
-	cmd.Dir, cmd.Env, cmd.Stdout = dir, env, write // stdin and stderr are the null device
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-
-	live.Lock()
-	err = cmd.Start()
-	if err == nil {
-		live.groups[cmd.Process.Pid] = true
-	}
-	live.Unlock()
+	guard, err := startGuarded(binary, args, dir, env, write)
 	_ = write.Close()
 	if err != nil {
 		_ = read.Close()
 		return nil, err
 	}
-	p := &process{group: cmd.Process.Pid, lines: make(chan []byte, 64), exited: make(chan struct{}),
+	p := &process{guard: guard, lines: make(chan []byte, 64), exited: make(chan struct{}),
 		stop: make(chan struct{}), stdout: read}
+	live.Lock()
+	live.running[p] = true
+	live.Unlock()
 	go func() {
-		_ = cmd.Wait()
+		_ = guard.cmd.Wait()
 		close(p.exited)
 	}()
 	go func() {
@@ -203,19 +198,25 @@ func start(binary string, args []string, dir string, env []string) (*process, er
 	return p, nil
 }
 
-// reap kills what is left of the process group and waits for Pi, once.
+// kill ends Pi, as proc.kill() does, and waits for it.
+func (p *process) kill() {
+	_ = p.guard.lifeline.Close() // closing twice is only an error
+	select {
+	case <-p.exited:
+	case <-time.After(reapWait):
+		_ = p.guard.cmd.Process.Kill()
+	}
+}
+
+// reap kills Pi if it is still running and lets go of its output, once.
 func (p *process) reap() {
 	p.once.Do(func() {
-		_ = syscall.Kill(-p.group, syscall.SIGKILL)
-		select {
-		case <-p.exited:
-		case <-time.After(reapWait):
-		}
+		p.kill()
 		live.Lock()
-		delete(live.groups, p.group)
+		delete(live.running, p)
 		live.Unlock()
 		close(p.stop)
-		_ = p.stdout.Close() // also ends the reader when a process outside the group still holds the pipe
+		_ = p.stdout.Close() // also ends the reader when something Pi started still holds the pipe
 	})
 }
 

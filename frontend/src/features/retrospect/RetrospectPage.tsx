@@ -10,6 +10,7 @@ import { Section } from '@/components/domain/Section'
 import { StatusPill } from '@/components/domain/StatusPill'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { BringButton } from '@/features/chat/BringButton'
 import { num } from '@/lib/data'
 import { RuleSide } from './RulesSection'
 import { actualText, hypotheticalText } from './text'
@@ -79,7 +80,9 @@ export function RetrospectPage() {
                     <TableBody>
                       {view.records.map((record) => (
                         <TableRow key={record.plan_id}>
-                          <TableCell>{record.ticker}</TableCell>
+                          <TableCell>
+                            {record.ticker} <BringButton ticker={record.ticker} planId={record.plan_id} />
+                          </TableCell>
                           <TableCell className="text-xs whitespace-nowrap">
                             {`${record.session}${record.ended_session ? `–${record.ended_session}` : ''}`}
                           </TableCell>

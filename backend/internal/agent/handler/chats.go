@@ -17,6 +17,7 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/agent/service"
 	"github.com/boreasward/Bearing/backend/internal/domain/identity"
 	"github.com/boreasward/Bearing/backend/internal/platform/pyapi"
+	"github.com/boreasward/Bearing/backend/internal/platform/runlock"
 )
 
 // Chats is GET /api/chats.
@@ -163,12 +164,12 @@ func (h *Handler) PostMessage(c *gin.Context) {
 		pyapi.Fail(c, pyapi.BadArgument("text 必须是非空字符串"))
 		return
 	}
-	base, err := runtime.RuntimeBase(cfg)
+	base, err := runlock.RuntimeBase(cfg)
 	if err != nil {
 		answer(c, nil, err)
 		return
 	}
-	if holder, held := runtime.Holder(base); held {
+	if holder, held := runlock.Holder(base); held {
 		pyapi.Fail(c, &pyapi.Error{Status: http.StatusConflict, Code: service.BusyCode(holder)})
 		return
 	}

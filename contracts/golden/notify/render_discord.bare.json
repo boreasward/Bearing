@@ -1,0 +1,6 @@
+{
+ "case": "render_discord.bare",
+ "input": {"color": 0, "fields": [], "footer": "", "title": "简报"},
+ "output": {"embeds": [{"color": 0, "fields": [], "footer": {"text": ""}, "title": "简报"}]},
+ "source": "investment_assistant.notify.discord.render_discord"
+}

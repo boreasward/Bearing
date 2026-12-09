@@ -15,6 +15,7 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/clients/marketdata"
 	portfolioclient "github.com/boreasward/Bearing/backend/internal/clients/portfolio"
 	"github.com/boreasward/Bearing/backend/internal/platform/pyapi"
+	"github.com/boreasward/Bearing/backend/internal/research/facts"
 	"github.com/boreasward/Bearing/backend/internal/research/view"
 )
 
@@ -25,6 +26,8 @@ type Handler struct {
 	Portfolio portfolioclient.Client
 	// Marketdata is asked by the ensure_data tool to fetch a stock's data.
 	Marketdata marketdata.Client
+	// Facts is the facts job of the daily run, without its database.
+	Facts func() (facts.Job, error)
 }
 
 // unavailable is the answer when the portfolio service cannot be asked.

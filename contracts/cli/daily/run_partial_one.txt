@@ -1,0 +1,4 @@
+exit: 2
+--- stdout
+--- stderr
+临时指定运行时需要 --runtime、--provider、--model 同时给出，缺：['runtime']

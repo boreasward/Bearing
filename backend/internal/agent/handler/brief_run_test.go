@@ -15,6 +15,7 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/clients"
 	agentclient "github.com/boreasward/Bearing/backend/internal/clients/agent"
 	"github.com/boreasward/Bearing/backend/internal/domain/basis"
+	"github.com/boreasward/Bearing/backend/internal/platform/runlock"
 )
 
 // POST /internal/brief/run answers when the session has ended; the daily job calls it through the agent client.
@@ -35,7 +36,7 @@ func TestBriefRunEndpoint(t *testing.T) {
 	day := basis.DateOf(time.Date(2026, 11, 4, 0, 0, 0, 0, time.UTC))
 	refusal := func(status int, body string) {
 		t.Helper()
-		_, err := client.BriefRun(context.Background(), day)
+		_, err := client.BriefRun(context.Background(), agentclient.BriefRunRequest{Session: day})
 		var refused *clients.StatusError
 		var compact bytes.Buffer
 		if errors.As(err, &refused) {
@@ -49,7 +50,7 @@ func TestBriefRunEndpoint(t *testing.T) {
 	refusal(400, `{"error":"no_runtime_selected"}`)
 	h.exec("INSERT INTO v3_settings (key, value) VALUES ('runtime', 'fake'), ('provider', 'p'), ('model', 'm')")
 	for holder, code := range map[string]string{"chat": "chat_running", "brief": "brief_running"} {
-		release, err := runtime.Acquire(h.base, holder)
+		release, err := runlock.Acquire(h.base, holder)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -59,7 +60,7 @@ func TestBriefRunEndpoint(t *testing.T) {
 	if started != 0 {
 		t.Errorf("a refused request started a runtime %d times", started)
 	}
-	result, err := client.BriefRun(context.Background(), day)
+	result, err := client.BriefRun(context.Background(), agentclient.BriefRunRequest{Session: day})
 	if err != nil {
 		t.Fatal(err)
 	}

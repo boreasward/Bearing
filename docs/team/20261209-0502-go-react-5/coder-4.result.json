@@ -1,0 +1,7 @@
+{
+  "status": "done",
+  "summary": "第 3 轮 QA 唯一失败项 AC-73 已修复：lockRig.drain() 读到写端关闭才返回，消除 TestSchedulerRunBlocksChats 与 TestInitiatorKilled 的 FIFO 竞态（041c267e，先在注入延迟下复现失败）；另在 gateway 全双工处补了已知代价注释（bf795022）。Go 两种构建多次全量通过。",
+  "outputs": [
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261209-0502-go-react-5/docs/team/20261209-0502-go-react-5/03-coding-4.md"
+  ]
+}

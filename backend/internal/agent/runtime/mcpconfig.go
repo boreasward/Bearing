@@ -3,19 +3,24 @@ package runtime
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/boreasward/Bearing/backend/internal/domain/basis"
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
+	"github.com/boreasward/Bearing/backend/internal/platform/db"
+	"github.com/boreasward/Bearing/backend/internal/platform/runlock"
 )
 
 // The per-run <workdir>/.pi/mcp.json (runtime/mcpconfig.py): one tool surface process per run, pinned to one trading
 // session, one mode and one agent session. Pi starts it with its allow-listed environment, which holds no database
-// URL, so the host writes what the process needs to a file only the owner can read, <workdir>/.pi/ia.env. The values
-// are the ones this process runs with: the tools read and write the same database as the service (AC-52).
+// URL, so the host writes what the process needs to a file only the owner can read, <workdir>/.pi/ia.env, and removes
+// it when the run ends. The values are the ones this process runs with: the tools read and write the same database as
+// the service (AC-52).
 
 // MCPInput is the session and the connection settings of the tool surface.
 type MCPInput struct {
@@ -40,35 +45,38 @@ type mcpServer struct {
 	Exposure string   `json:"exposure"`
 }
 
-// WriteMCPConfig writes both files and returns the path of mcp.json. A value the env file cannot carry unchanged
+// WriteMCPConfig writes both files and returns the path of mcp.json and what removes the env file again. The user and
+// password of a URL are written percent-encoded (db.Normalize); a value the env file still cannot carry unchanged
 // refuses the session (env_file_unsafe: <name>) and writes nothing.
-func WriteMCPConfig(workdir string, in MCPInput) (string, error) {
-	workdir, err := filepath.Abs(workdir)
+func WriteMCPConfig(workdir string, in MCPInput) (path string, cleanup func(), err error) {
+	cleanup = func() {}
+	workdir, err = filepath.Abs(workdir)
 	if err != nil {
-		return "", err
+		return "", cleanup, err
 	}
 	configPath := in.ConfigPath
 	if configPath != "" {
 		if configPath, err = filepath.Abs(configPath); err != nil {
-			return "", err
+			return "", cleanup, err
 		}
 	}
 	var env strings.Builder
+	escape := strings.NewReplacer(`\`, `\\`, `'`, `\'`) // what dotenv undoes between single quotes
 	for _, entry := range [][2]string{
-		{"INVESTMENT_ASSISTANT_DATABASE_URL", in.DatabaseURL}, {"INVESTMENT_ASSISTANT_CONFIG", configPath},
+		{"INVESTMENT_ASSISTANT_DATABASE_URL", db.Normalize(in.DatabaseURL)}, {"INVESTMENT_ASSISTANT_CONFIG", configPath},
 		{"IA_PORTFOLIO_ADDR", in.PortfolioAddr}, {"IA_RESEARCH_ADDR", in.ResearchAddr},
 		{"IA_MARKETDATA_ADDR", in.MarketdataAddr},
 	} {
-		// a quote or a line break would end the value; ${ } is expanded even between single quotes
-		if strings.ContainsAny(entry[1], "'\r\n") || strings.Contains(entry[1], "${") {
-			return "", fmt.Errorf("env_file_unsafe: %s", entry[0])
+		// a line break would end the value; ${ } is expanded even between single quotes and has no escape
+		if strings.ContainsAny(entry[1], "\r\n") || strings.Contains(entry[1], "${") {
+			return "", cleanup, fmt.Errorf("env_file_unsafe: %s", entry[0])
 		}
-		fmt.Fprintf(&env, "%s='%s'\n", entry[0], strings.ReplaceAll(entry[1], `\`, `\\`))
+		fmt.Fprintf(&env, "%s='%s'\n", entry[0], escape.Replace(entry[1]))
 	}
 
 	executable, err := os.Executable()
 	if err != nil {
-		return "", err
+		return "", cleanup, err
 	}
 	cwd, err := config.RepoRoot()
 	if err != nil {
@@ -76,12 +84,13 @@ func WriteMCPConfig(workdir string, in MCPInput) (string, error) {
 	}
 	dir := filepath.Join(workdir, ".pi")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", err
+		return "", cleanup, err
 	}
-	envFile := filepath.Join(dir, "ia.env")
+	envFile := filepath.Join(dir, envFileName)
 	if err := writeFile(envFile, []byte(env.String()), 0o600); err != nil {
-		return "", err
+		return "", cleanup, err
 	}
+	remove := func() { _ = os.Remove(envFile) }
 	var file mcpFile
 	file.Servers.IA = mcpServer{Command: executable, Cwd: cwd, Exposure: "direct", Args: []string{"mcp",
 		"--session", in.Session.String(), "--mode", in.Mode, "--agent-session", in.AgentSession, "--env-file", envFile}}
@@ -90,10 +99,39 @@ func WriteMCPConfig(workdir string, in MCPInput) (string, error) {
 	encoder.SetEscapeHTML(false)
 	encoder.SetIndent("", "  ")
 	if err := encoder.Encode(file); err != nil {
-		return "", err
+		remove()
+		return "", cleanup, err
 	}
-	path := filepath.Join(dir, "mcp.json")
-	return path, writeFile(path, body.Bytes(), 0o644)
+	path = filepath.Join(dir, "mcp.json")
+	if err := writeFile(path, body.Bytes(), 0o644); err != nil {
+		remove()
+		return "", cleanup, err
+	}
+	return path, remove, nil
+}
+
+// envFileName is the file that holds the database address.
+const envFileName = "ia.env"
+
+// SweepEnvFiles removes the env files a killed process left under the runtime directory. While a session holds the
+// lock its file may not have been read yet, so nothing is touched then.
+func SweepEnvFiles(base string) error {
+	if _, held := runlock.Holder(base); held {
+		return nil
+	}
+	var failed error
+	for _, workdirs := range []string{filepath.Join("chats", "*"), filepath.Join("briefs", "*", "attempt-*")} {
+		found, err := filepath.Glob(filepath.Join(base, workdirs, ".pi", envFileName))
+		if err != nil {
+			return err
+		}
+		for _, path := range found {
+			if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				failed = err
+			}
+		}
+	}
+	return failed
 }
 
 // writeFile replaces path in one step, with exactly this mode.

@@ -1,0 +1,1 @@
+{"case": "discord_lines.empty", "input": {"brief_path": "/var/briefs/2026-11-04.md", "view": {}}, "output": ["简报文件：/var/briefs/2026-11-04.md"], "source": "investment_assistant.facts.brief.discord_lines"}

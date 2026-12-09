@@ -1,0 +1,4 @@
+exit: 2
+--- stdout
+--- stderr
+settings set 需要 --runtime、--provider、--model 全部给出

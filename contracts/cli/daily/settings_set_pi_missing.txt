@@ -1,0 +1,4 @@
+exit: 2
+--- stdout
+--- stderr
+无法运行 pi auth check（[Errno 2] No such file or directory: '/nonexistent/pi'）

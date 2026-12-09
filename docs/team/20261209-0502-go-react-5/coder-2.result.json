@@ -1,0 +1,7 @@
+{
+  "status": "done",
+  "summary": "第 1 轮 QA 的两条失败项已修复：AC-73 不稳定测试，AC-40 没有代理变量时按 requests 的规则走 macOS 系统代理（Yahoo 与 Pi 按 Python 实际行为不改）。Go 两种构建、前端、Python 全量均通过且与基线一致。",
+  "outputs": [
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261209-0502-go-react-5/docs/team/20261209-0502-go-react-5/03-coding-2.md"
+  ]
+}

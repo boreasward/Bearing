@@ -1,0 +1,1 @@
+{"case": "chunk.blank_lines_between", "input": {"limit": 1900, "text": "first\n\n\n\nsecond\n"}, "output": ["first\n\n\n\nsecond\n"], "source": "investment_assistant.notify.discord.chunk"}

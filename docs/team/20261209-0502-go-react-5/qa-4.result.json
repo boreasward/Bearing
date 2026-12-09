@@ -1,0 +1,5 @@
+{
+  "status": "pass",
+  "summary": "第 4 轮验收通过，76 条 AC 全部通过：第 3 轮唯一失败项 AC-73 已修好（注入延迟的红绿验证：修复前 2 个用例稳定失败，当前版全过），Go（默认与 fakescript 构建）、前端 446 项、pytest scripts 84、离线 1093/596、一次性库 1652/37 errors 均与基线一致。",
+  "outputs": ["/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261209-0502-go-react-5/docs/team/20261209-0502-go-react-5/04-qa-4.md"]
+}

@@ -23,7 +23,7 @@ func TestBriefRun(t *testing.T) {
 	}))
 	defer server.Close()
 	session := basis.DateOf(time.Date(2026, 11, 4, 0, 0, 0, 0, time.UTC))
-	got, err := New(server.URL, nil).BriefRun(context.Background(), session)
+	got, err := New(server.URL, nil).BriefRun(context.Background(), BriefRunRequest{Session: session})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,9 +42,31 @@ func TestBriefRunRefused(t *testing.T) {
 		_, _ = w.Write([]byte(`{"error": "chat_running"}`))
 	}))
 	defer server.Close()
-	_, err := New(server.URL, nil).BriefRun(context.Background(), basis.DateOf(time.Now()))
+	_, err := New(server.URL, nil).BriefRun(context.Background(), BriefRunRequest{Session: basis.DateOf(time.Now())})
 	var status *clients.StatusError
 	if !errors.As(err, &status) || status.Status != http.StatusConflict || !status.Refused() {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+// The daily job also sends its lease, a runtime of its own and a budget.
+func TestBriefRunSendsLeaseSpecAndBudget(t *testing.T) {
+	var asked string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		asked = string(body)
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer server.Close()
+	budget := 90
+	if _, err := New(server.URL, nil).BriefRun(context.Background(), BriefRunRequest{
+		Session: basis.DateOf(time.Date(2026, 11, 4, 0, 0, 0, 0, time.UTC)), Lease: "abc",
+		Spec: &Spec{Runtime: "fake", Provider: "p", Model: "m"}, BudgetSeconds: &budget,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	const want = `{"session":"2026-11-04","lease":"abc","spec":{"runtime":"fake","provider":"p","model":"m"},"budget_seconds":90}`
+	if asked != want {
+		t.Errorf("asked %s", asked)
 	}
 }

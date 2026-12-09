@@ -22,6 +22,7 @@ import (
 	portfolioclient "github.com/boreasward/Bearing/backend/internal/clients/portfolio"
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
 	"github.com/boreasward/Bearing/backend/internal/platform/contracttest"
+	"github.com/boreasward/Bearing/backend/internal/platform/runlock"
 	"github.com/boreasward/Bearing/backend/internal/portfolio"
 	"github.com/boreasward/Bearing/backend/internal/research"
 )
@@ -175,7 +176,7 @@ func TestPostWritesMatchSnapshots(t *testing.T) {
 				}
 			}
 			if snap.Lock != "" {
-				release, err := runtime.Acquire(h.base, snap.Lock)
+				release, err := runlock.Acquire(h.base, snap.Lock)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -244,7 +245,7 @@ func TestPreflightOrderAndNoRow(t *testing.T) {
 			t.Errorf("%s added %d message rows", code, len(rows))
 		}
 	}
-	release, err := runtime.Acquire(h.base, "brief")
+	release, err := runlock.Acquire(h.base, "brief")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -373,7 +374,7 @@ func TestTurnPersistence(t *testing.T) {
 }
 
 func TestATurnThatCannotBeConfiguredWritesNothing(t *testing.T) {
-	h := newHarness(t, func(d *agent.Deps) { d.MCP.DatabaseURL = "postgresql://u:it's@h/db" })
+	h := newHarness(t, func(d *agent.Deps) { d.MCP.DatabaseURL = "postgresql://h/db?application_name=${HOME}" })
 	list := framesOf(t, h.say("hi"))
 	if got := events(list); !slices.Equal(got, []string{"error"}) ||
 		list[0].Data["text"] != "env_file_unsafe: INVESTMENT_ASSISTANT_DATABASE_URL" {
@@ -456,8 +457,7 @@ func TestCancelEndpoints(t *testing.T) {
 }
 
 type piRecord struct {
-	Pid        int `json:"pid"`
-	Grandchild int `json:"grandchild"`
+	Pid int `json:"pid"`
 }
 
 func gone(t *testing.T, pid int) {
@@ -469,7 +469,7 @@ func gone(t *testing.T, pid int) {
 }
 
 // Review focus 1.
-func TestTurnClientDisconnectKillsProcessGroup(t *testing.T) {
+func TestTurnClientDisconnectKillsPi(t *testing.T) {
 	binary := fakePi(t)
 	h := newHarness(t, using(runtime.NewPi(binary)))
 	record := filepath.Join(t.TempDir(), "record.json")
@@ -477,7 +477,8 @@ func TestTurnClientDisconnectKillsProcessGroup(t *testing.T) {
 	if err := os.WriteFile(delta, []byte(`{"type":"message_update","assistantMessageEvent":{"type":"text_delta","delta":"想"}}`+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	config, err := json.Marshal(map[string]any{"record": record, "replay": delta, "hang": true, "fork": true})
+	marker := filepath.Join(t.TempDir(), "drained")
+	config, err := json.Marshal(map[string]any{"record": record, "replay": delta, "hang": true, "drain": marker})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -508,7 +509,8 @@ func TestTurnClientDisconnectKillsProcessGroup(t *testing.T) {
 		t.Fatal(err)
 	}
 	gone(t, seen.Pid)
-	gone(t, seen.Grandchild)
+	// R4-A1: what Pi started is left to finish rather than killed with it
+	waitFor(t, "the tool process to finish", func() bool { _, err := os.Stat(marker); return err == nil })
 	waitFor(t, "the lock", h.lockFree)
 }
 
@@ -540,7 +542,7 @@ func TestConcurrentSendLeavesNoOrphanRow(t *testing.T) {
 	var held func()
 	racing := newHarness(t, func(d *agent.Deps) {})
 	racing.deps.Runtimes = func(runtime.Spec) (runtime.Runtime, error) {
-		release, err := runtime.Acquire(racing.base, "brief")
+		release, err := runlock.Acquire(racing.base, "brief")
 		held = release
 		return blocking, err
 	}
@@ -635,5 +637,17 @@ func TestPostMessageAnswersARefusedConfigurationWhole(t *testing.T) {
 		if rows := h.added(); len(rows) != 0 {
 			t.Errorf("%q wrote %d rows", content, len(rows))
 		}
+	}
+}
+
+// AC-7: the call detail hands the stored arguments on as they are: 100.0 stays a float, as in Python.
+func TestCallArgsKeepTheirNumbers(t *testing.T) {
+	h := newHarness(t, nil)
+	h.exec("INSERT INTO v3_tool_calls (agent_session, mode, session, seq, tool, args) VALUES " +
+		"('chat-" + chatID + "-9', 'chat', '2026-11-04', 1, 'get_account', '{\"quantity\": 100.0, \"n\": 3}'::jsonb)")
+	got := h.send(http.MethodGet, "/api/chats/"+chatID+"/calls?agent_session=chat-"+chatID+"-9&ref=call:1", "")
+	compact := strings.Join(strings.Fields(got.Body.String()), "")
+	if got.Code != http.StatusOK || !strings.Contains(compact, `"quantity":100.0`) || !strings.Contains(compact, `"n":3`) {
+		t.Errorf("%d %s", got.Code, got.Body)
 	}
 }

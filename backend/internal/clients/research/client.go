@@ -24,29 +24,27 @@ type Client interface {
 }
 
 type client struct {
-	base string
-	http *http.Client
-
-	collects *http.Client // for the calls that wait for a collection
+	base  string
+	http  *http.Client // reads
+	tools *http.Client // tool calls: no limit of their own (ensure_data waits minutes for a collection)
 }
+
+// readTimeout bounds a read. A tool call has none: the caller's context bounds it, because a write that is given up
+// on is still carried out and would then be reported as failed (R4-A6).
+var readTimeout = 30 * time.Second
 
 // New reads the service at base ("http://127.0.0.1:8792"). hc may be nil.
 func New(base string, hc *http.Client) Client {
-	collects := hc
+	tools := hc
 	if hc == nil {
-		hc = &http.Client{Timeout: 30 * time.Second}
-		collects = &http.Client{} // ensure_data waits for a collection, which takes minutes
+		hc, tools = &http.Client{Timeout: readTimeout}, &http.Client{}
 	}
-	return &client{base: strings.TrimRight(base, "/"), http: hc, collects: collects}
+	return &client{base: strings.TrimRight(base, "/"), http: hc, tools: tools}
 }
 
 // Tool asks the service to run the tool.
 func (c *client) Tool(ctx context.Context, name string, req toolapi.Request) (toolapi.Result, error) {
-	hc := c.http
-	if name == "ensure_data" {
-		hc = c.collects
-	}
-	return toolapi.Call(ctx, hc, c.base, name, req)
+	return toolapi.Call(ctx, c.tools, c.base, name, req)
 }
 
 func (c *client) SignalsToday(ctx context.Context, session basis.Date) (json.RawMessage, error) {
