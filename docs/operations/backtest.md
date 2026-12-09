@@ -1,8 +1,10 @@
 # 回测（v3.6）
 
+Python 版的原文归档在 [archive/v3/operations/backtest.md](../archive/v3/operations/backtest.md)。
+
 回测把三种买入信号（回调结束、整理突破、超跌企稳）在约 515 只股票 2016 年以来的日线上逐日重放，每个信号按每日流程的同一套规则走完一份假设计划，汇总成「信号类型 × 市场环境 × 行业」的参照，展示在买入计划卡、简报、关注页、回测页和对话工具里。设计见 [v3.6 设计](../specs/2026-11-20-v3.6-backtest-design.md)，实施见 [plan](../plans/2026-11-20-v3.6-backtest.md)。本文是运维说明：两条命令、补数据的耗时与中断后接着跑、运行报告怎么看、什么时候要重跑、回测不含什么、排查。
 
-**状态（2026-11-20）：已上线，观察中。** 当晚在真实库执行了迁移 041、取了回测日线（`backtest-fetch`）、跑了回测（`backtest-run`，第二次运行是页面展示的那次）、重建前端并重载了页面服务；发布没有宣布，要等下一次定时简报（2026-11-21 11:30）与模型提供方恢复后的对话工具核对。耗时与数字以第一次真实运行的实测为准（见下文「第一次真实运行」）。上线步骤与执行记录见 [migrations-and-backup.md](migrations-and-backup.md#041-与-v36-上线第-1-5-步已执行第-6-步待观察)。
+**状态（2026-11-20）：已上线（Python 版），观察中。下面的实测数字取自 Python 版的第一次真实运行；命令现在是 Go 版的 `ia facts …`，行为、退出码与输出格式相同（差别见各处注明）。** 当晚在真实库执行了迁移 041、取了回测日线（`backtest-fetch`）、跑了回测（`backtest-run`，第二次运行是页面展示的那次）、重建前端并重载了页面服务；发布没有宣布，要等下一次定时简报（2026-11-21 11:30）与模型提供方恢复后的对话工具核对。耗时与数字以第一次真实运行的实测为准（见下文「第一次真实运行」）。上线步骤与执行记录见 [migrations-and-backup.md](../archive/v3/operations/migrations-and-backup.md#041-与-v36-上线第-1-5-步已执行第-6-步待观察)。
 
 ## 它不碰什么
 
@@ -13,12 +15,12 @@
 
 ## 两条命令
 
-在仓库根目录，连接串与 `SEC_USER_AGENT` 来自 `.env`（命令行入口会读它）。**两条都要先执行迁移 041。** 避开每日任务的时间（北京时间 11:15–12:30）：补数据占用本机代理，影响当天的采集。
+在 `backend/` 下（或用构建好的 `backend/bin/ia`），连接串来自仓库根 `.env` 或进程环境；取数经 `marketdata` 服务，所以 `marketdata` 与 `research` 要在运行，`SEC_USER_AGENT` 由 `marketdata` 读。**两条都要先执行迁移 041。** 避开每日任务的时间（北京时间 11:15–12:30）：补数据占用本机代理，影响当天的采集。
 
 ```bash
-.venv/bin/python -m investment_assistant.facts backtest-fetch                  # 补日线与行业分类（联网，耗时长）
-.venv/bin/python -m investment_assistant.facts backtest-fetch --only-missing   # 只取库里还没有日线的股票（中断后接着跑）
-.venv/bin/python -m investment_assistant.facts backtest-run                    # 重放信号并汇总，写一条回测运行
+ia facts backtest-fetch                  # 补日线与行业分类（联网，耗时长）
+ia facts backtest-fetch --only-missing   # 只取库里还没有日线的股票（中断后接着跑）
+ia facts backtest-run                    # 重放信号并汇总，写一条回测运行（不联网）
 ```
 
 ### backtest-fetch
@@ -38,7 +40,7 @@
 | 1 | 迁移 041 还没执行（stderr：`回测失败：数据库还没有执行迁移 041`），或股票池文件、纳指 100 名单读不了（stderr 一行原因：`回测失败：cannot read the backtest pool file …`，没有堆栈；这时还没有取任何数据） |
 | 2 | 数据库不可用（stderr 有原因） |
 
-**耗时（实测，2026-11-20）：** 取数是逐只顺序的，第一次真实运行取了 518 只，连行业分类约 18 分钟（22:16–22:34）。**输出重定向到文件时，进度行是块缓冲的**：命令退出之前日志一直是空的，要在运行中看到进度，用 `.venv/bin/python -u -m investment_assistant.facts backtest-fetch`（`backtest-run` 同理）。**中断后接着跑**：每只股票各自一个事务，Ctrl-C 或崩溃时已取完的股票留在表里，正在取的那一只保持原样（整段替换是原子的）；用 `--only-missing` 重新运行，只取库里还没有日线的股票。不加 `--only-missing` 会把所有股票整段重取一遍。
+**耗时（实测，2026-11-20）：** 取数是逐只顺序的，第一次真实运行取了 518 只，连行业分类约 18 分钟（22:16–22:34）。**行业分类一次请求发给 `marketdata`**（SEC 代码表只读一次），所以这部分的进度行在它答复后一起打印；`marketdata` 连不上时整条命令以「回测失败：marketdata 不可达」结束（退出 1），不逐只记失败。**中断后接着跑**：每只股票各自一个事务，Ctrl-C 或崩溃时已取完的股票留在表里，正在取的那一只保持原样（整段替换是原子的）；用 `--only-missing` 重新运行，只取库里还没有日线的股票。不加 `--only-missing` 会把所有股票整段重取一遍。
 
 ### backtest-run
 

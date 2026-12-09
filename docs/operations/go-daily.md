@@ -1,6 +1,6 @@
 # Go 版每日任务
 
-每日任务的 Go 版：采集与事实、简报会话、终稿、Discord 推送、周报。步骤与取值与 Python 版（`investment_assistant/daily/job.py`）相同；Python 版仍是线上在跑的那个，见 [daily-run.md](daily-run.md)。切换步骤见 [go-cutover.md](go-cutover.md)。
+每日任务的 Go 版：采集与事实、简报会话、终稿、Discord 推送、周报。步骤与取值与 Python 版相同；业务说明（五件事、体检、信号与计划、周报、简报文件在哪）见 [daily-run.md](daily-run.md)，Python 版的原文归档在 [archive/v3/operations/daily-run.md](../archive/v3/operations/daily-run.md)。切换步骤见 [go-cutover.md](go-cutover.md)。
 
 ## 谁来跑
 
@@ -175,7 +175,7 @@ ia daily run [--no-collect] [--runtime pi|fake --provider … --model …] [--en
 ia daily settings show | options | set --runtime … --provider … --model …
 ```
 
-参数、stdout 与退出码同 `python -m investment_assistant.daily`（对照用例在 `contracts/cli/daily/`，由 `scripts/contracts/export_cli_daily.py` 从 Python 版生成）。`run` 打印一行结果 JSON；退出码 0 有简报、1 事实任务出错或某步失败、2 参数或数据库、3 已有会话在跑。
+参数、stdout 与退出码与 Python 版的 `daily` 命令相同（对照用例冻结在 `backend/testdata/cli/daily/`，是当时从 Python 版导出的）。`run` 打印一行结果 JSON；退出码 0 有简报、1 事实任务出错或某步失败、2 参数或数据库、3 已有会话在跑。
 
 和 Python 版不同的地方：
 
@@ -184,9 +184,9 @@ ia daily settings show | options | set --runtime … --provider … --model …
 
 `ia daily run` 比 Python 命令多一个 `--timeout`（整次运行的总时限，见上文「总时限」）。`--env-file` 与仓库 `.env` 的用法同 `load_dotenv`：进程环境里已有的变量优先。`settings set` 只写三个键，不像设置页那样把别的运行时的对话改成只读（Python 命令行也不改）。
 
-## 与 Python 版互斥
+## 切换期间：与 Python 版互斥
 
-两版用同一把锁。Go 每日任务持锁时：经 `gateway` 或 Python 页面服务发对话得到 409 `brief_running`，Python `daily run`、第二个 `ia daily run`、触发接口都是忙，没有 lease 的 `/internal/brief/run` 与 `agent brief run` 被拒。Python 持锁时 `ia daily run` 退出 3，什么都不写。发起进程被杀后锁由内核释放，`agent` 随请求断开结束会话与 Pi。两个方向的自动化测试在 `backend/cmd/ia/daily_lock_test.go`（要一次性库与 `IA_TEST_PYTHON`）。
+切换期间（Python 版还没有停）两版用同一把锁。Go 每日任务持锁时：经 `gateway` 或 Python 页面服务发对话得到 409 `brief_running`，Python `daily run`、第二个 `ia daily run`、触发接口都是忙，没有 lease 的 `/internal/brief/run` 与 `agent brief run` 被拒。Python 持锁时 `ia daily run` 退出 3，什么都不写。发起进程被杀后锁由内核释放，`agent` 随请求断开结束会话与 Pi。两个方向的自动化测试在 `backend/cmd/ia/daily_lock_test.go` 与 `backend/internal/platform/runlock/runlock_test.go`：Python 一侧用 `backend/internal/platform/runlock/locktest` 的子进程，按 Python 版 `lock.py` 的语义持锁、也按那种方式抢锁，不需要 Python；当时用真实 Python 程序做的对照留在运行记录里（`docs/team/20261209-1357-go-react-6/python-tests.md`）。Python 版停掉之后这一节只剩历史意义。
 
 ## 影子运行
 
@@ -223,7 +223,7 @@ flowchart TB
 
 **不会碰到外面**：数据库只认本机 55433 且自建自删；配置用副本（去掉 `notify`，输出目录改到本次运行目录下）；推送写进 `pushes.jsonl`；运行时是 `fake`，Pi 路径指向一个只留记号的脚本（出现记号即失败）；代理变量指向一个没人监听的地址；Go 服务在一个没有 `.env` 的目录里启动。
 
-**回退**（`scripts/shadow/rollback.sql`）：真实 dump 取自当天任务跑完之后，所以两边都先抹掉当天会话与推送的结果——持仓复查、信号复核结论、买入信号的去向（`active_plan`、`earnings` 是事实任务自己的，保留）、被否决作废与因论点失效改过的计划、当天会话新建的计划（连同记在它上面的成交与事件）、简报行、简报模式的工具调用。宿主复查对计划的改动不回退。报告列出每一步改了几行。
+**回退**（`backend/cmd/ia/shadow_rollback.sql`，原是 `scripts/shadow/rollback.sql`）：真实 dump 取自当天任务跑完之后，所以两边都先抹掉当天会话与推送的结果——持仓复查、信号复核结论、买入信号的去向（`active_plan`、`earnings` 是事实任务自己的，保留）、被否决作废与因论点失效改过的计划、当天会话新建的计划（连同记在它上面的成交与事件）、简报行、简报模式的工具调用。宿主复查对计划的改动不回退。报告列出每一步改了几行。
 
 **看报告**（`<out>/<交易日>-<随机>/report.md`）：开头是脚本条数与两边实际执行条数、会话尝试次数、回退行数、「本次没有新写入、只比到已有行的类别」；然后是每类两边条数与差异数，差异逐条列在后面。「空跑检查」出现说明这次比对没有意义（工具调用没按脚本执行，或没有任何推送）。脚本只放一遍：当天议程没做完时两边都在第 2 次尝试停下，次数不随时间变化。
 

@@ -1,6 +1,6 @@
 # 上手指南
 
-从零在本机跑起来：安装、配置、建库、运行、跑测试。日常运维见 [operations/](operations/local-service.md)。
+从零在本机跑起来：安装、配置、建库、运行、跑测试。日常运维见 [operations/](operations/)。
 
 ## 环境与安装
 
@@ -81,7 +81,7 @@ v2 的写入实现（`upsert_watchlist_item`、`delete_watchlist_item`）曾随�
 INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://... .venv/bin/python -m investment_assistant.migrate
 ```
 
-输出一行 JSON：`{"applied": [...], "count": N}`。新建的空库直接运行上面这条即可，一路应用到 041。**`migrate` 没有状态或预演（dry-run）选项，也不解析命令行参数：任何调用（包括 `--status`）都会应用待执行的迁移。要看哪些迁移待执行，只读查询 `SELECT filename FROM schema_migrations`，与 `migrations/` 里的文件名对一遍。** **真实库已执行到 041（039 于 2026-11-19、040 与 041 于 2026-11-20 经用户授权执行，记录见 [039](operations/migrations-and-backup.md#039-与-v332-上线五步前四步已执行第五步观察中)、[040](operations/migrations-and-backup.md#040-与-v35-上线第-1-3-步已执行第-4-步待定时任务完成) 与 [041](operations/migrations-and-backup.md#041-与-v36-上线第-1-5-步已执行第-6-步待观察)；041 是误用 `--status` 时先于备份执行的，记录里写明）。今后对真实库的迁移仍须先备份、并取得用户单独授权，不要直接执行上面这条。**
+输出一行 JSON：`{"applied": [...], "count": N}`。新建的空库直接运行上面这条即可，一路应用到 041。**`migrate` 没有状态或预演（dry-run）选项，也不解析命令行参数：任何调用（包括 `--status`）都会应用待执行的迁移。要看哪些迁移待执行，只读查询 `SELECT filename FROM schema_migrations`，与 `migrations/` 里的文件名对一遍。** **真实库已执行到 041（039 于 2026-11-19、040 与 041 于 2026-11-20 经用户授权执行，记录见 [039](archive/v3/operations/migrations-and-backup.md#039-与-v332-上线五步前四步已执行第五步观察中)、[040](archive/v3/operations/migrations-and-backup.md#040-与-v35-上线第-1-3-步已执行第-4-步待定时任务完成) 与 [041](archive/v3/operations/migrations-and-backup.md#041-与-v36-上线第-1-5-步已执行第-6-步待观察)；041 是误用 `--status` 时先于备份执行的，记录里写明）。今后对真实库的迁移仍须先备份、并取得用户单独授权，不要直接执行上面这条。**
 
 **`migrate` 在已有 v2 数据的库上会拒绝执行**：033 待执行、且它要删的表里有任何一张存在并且有行时，整个 `migrate` 退出、一条迁移都不应用，需要设置 `INVESTMENT_ASSISTANT_ALLOW_DROP_V2_TABLES=1` 确认；见 [operations/migrations-and-backup.md](operations/migrations-and-backup.md)。
 
@@ -112,10 +112,10 @@ INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://... .venv/bin/python -m investmen
 ./start.command
 ```
 
-- `facts run` 的参数、退出码、草稿位置与实测耗时见 [operations/v3-facts.md](operations/v3-facts.md)；`toolsurface` 的两条运维要求也在那里，Pi 客户端的接法见 [operations/pi-unattended.md](operations/pi-unattended.md)。
+- `facts run` 的参数、退出码、草稿位置与实测耗时见 [operations/v3-facts.md](operations/v3-facts.md)；`toolsurface` 的两条运维要求也在那里，Pi 客户端的接法见 [operations/pi-unattended.md](archive/v3/operations/pi-unattended.md)。
 - 回测的两条命令、耗时、退出码、运行报告的读法与什么时候要重跑见 [operations/backtest.md](operations/backtest.md)。
 - `daily run` 的退出码、同日重跑与补查、预算与重试、LaunchAgent 的安装见 [operations/daily-run.md](operations/daily-run.md)。
-- `start.command` 启动的服务托管页面（今日操作与简报、账户、行情、计划与持仓、关注、复盘、回测、定时任务、对话，另有设置面板与只读的工具面板）及其 `/api/...` 接口；接口清单与认证见 [operations/local-service.md](operations/local-service.md)。打开 `http://127.0.0.1:8787`。
+- `start.command` 启动的服务托管页面（今日操作与简报、账户、行情、计划与持仓、关注、复盘、回测、定时任务、对话，另有设置面板与只读的工具面板）及其 `/api/...` 接口；接口清单与认证见 [operations/local-service.md](archive/v3/operations/local-service.md)。打开 `http://127.0.0.1:8787`。
 - 组件画廊只在开发模式可用：`cd web && npm run dev`，再打开 `#_ui`。
 
 ## 测试
@@ -134,7 +134,7 @@ INVESTMENT_ASSISTANT_TEST_DATABASE_URL=postgresql://test@127.0.0.1:55433/workben
 cd web && npm test && npm run build
 ```
 
-`INVESTMENT_ASSISTANT_TEST_DATABASE_URL` **必须指向一次性库，永远不要指向真实库**；搭建方法见 [operations/migrations-and-backup.md](operations/migrations-and-backup.md#一次性测试库)。
+`INVESTMENT_ASSISTANT_TEST_DATABASE_URL` **必须指向一次性库，永远不要指向真实库**；搭建方法见 [operations/migrations-and-backup.md](archive/v3/operations/migrations-and-backup.md#一次性测试库)。
 
 ## Go 与 React（v4 迁移中）
 

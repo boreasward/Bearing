@@ -1,3 +1,5 @@
+> 归档于 2026-12-09（v4 第 6 期）：本文描述 Python 版，Python 已从分支删除；Go 版见 [Go 版 agent](../../../operations/go-agent.md)。
+
 # Pi 无人值守运行可行性（v3 spec §10 第 0 步）
 
 v3 用 Pi coding agent 替换本仓库的模型层，需要它在无人值守（无交互终端）下稳定运行。本文记录

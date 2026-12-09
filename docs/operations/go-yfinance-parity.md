@@ -36,7 +36,7 @@
 
 只取 61 天的短区间时同样抖动，所以和区间长短无关。没有分红的 ARM（复权收盘等于收盘）一次也不差；开高低收在三只有分红的股票上也全部相等，说明请求、时区、取整这条链路是对齐的。
 
-复现：连续执行两次 `python -m scripts.contracts.export_yahoo --output <临时目录>`，比较两份 `bars_KO.json`。
+复现（当时的做法，Python 导出脚本已删除）：连续执行两次 `python -m scripts.contracts.export_yahoo --output <临时目录>`，比较两份 `bars_KO.json`。
 
 ## 已尝试的修正
 
@@ -71,6 +71,8 @@
 无效代码时 Yahoo 回 404，go-yfinance 报 `resource not found`；周末区间回一个没有任何行的结果、不报错，封装按 Python 的 `BarsUnavailable` 归为 `ErrEmpty`。本次对照没有遇到 429，`ErrRateLimited` 的映射只由离线测试覆盖（`TestErrorMapping`、`TestUnknownFailureIsExplainedByAProbe`）。
 
 ## 重跑
+
+> **第 6 期说明**：下面的命令用到的 `python -m scripts.contracts.export_yahoo` 与 `ia yahoo-compare` 已随 Python 一并删除（Python 一侧的导出脚本最后在 `68e8a440` 的 `scripts/contracts/`，`ia yahoo-compare` 的实现随 `ia` 的这一版一起删除）。当前分支不能再照这一节重跑；它们证明过什么、结果与逐位相等口径下的差异清单都保留在本文，作记录。要重新对照 Yahoo，需要在 `68e8a440` 的检出里导出，再把产物与 Go 的 `go test -tags live` 结果自己比。
 
 在仓库根目录，参照导出后尽快对照（复权价与资讯都随时间变化）。本机访问 Yahoo 走代理时两步都要设 `HTTPS_PROXY`；代理偶尔掉线，失败先查代理再怀疑库。
 
@@ -251,7 +253,9 @@ TSLA 两边没有相同链接，标题并列（只记录，不判失败）：
 | Better AI Stock: Anthropic vs. Nvidia | Nvidia Stock Price Prediction: Could NVDA Reach $300 By 2028? |
 | Lucid’s Deliveries Slipped. Gravity Gave Investors an Intriguing Silver Lining. | NVDA Rose 31% the Day Nvidia Reinstated Jensen Huang. Trump Says He ‘Made The Deal’ While Owning Up to $62 Million in Nvidia Stock. |
 
-## 第 3 期采集对照（`ia collect-parity`）
+## 第 3 期采集对照（`ia collect-parity`，已删除）
+
+> **第 6 期说明**：`ia collect-parity` 与它依赖的 `scripts/shadow/py_collect.py` 已随 Python 一并删除，下面保留当时的做法与结果作记录；与 Python 采集的对照现在只剩冻结的夹具（见本节末表）与第 3 期留下的影子运行（[go-shadow-run](go-shadow-run.md)，Python 一侧用 `--legacy-root`）。
 
 第 0 期对照的是取数库本身；这一节对照的是整条采集链路写进数据库的行。同一组股票、同一个已收盘交易日、同一个采集时刻，Python（`facts.collect.collect_daily`，经 `scripts/shadow/py_collect.py`，业务代码不改）与 Go（`marketdata` 的采集服务）各写进一个新建的一次性库，逐表比对后删库。
 
@@ -301,9 +305,9 @@ go run ./cmd/ia collect-parity --session 2026-12-04 --tickers NVDA,KO --families
 
 | 验的是什么 | 夹具 | 做法 |
 | --- | --- | --- |
-| 取数与归一化 | `contracts/golden/adapters/` | 同一份上游应答，比较两边适配器交出的行；`sec_directory/` 另比较同一个 SEC 源上多个目标、多个数据族各自请求了什么、记了几次尝试 |
-| 写库 | `contracts/scenarios/collect.writes.json` | 同一套虚构的上游应答，两边各把九个数据族采进一个一次性 schema，三轮（第二轮改值，第三轮原样重复），逐表比较写下的行与 `data_fetch_runs` |
-| 公告原文的哈希 | `contracts/scenarios/collect.filing_texts.json` | 同一批固定路径的原文行，两边各写三次，逐位比较 `content_hash` 与 `revision` |
+| 取数与归一化 | `backend/testdata/golden/adapters/` | 同一份上游应答，比较两边适配器交出的行；`sec_directory/` 另比较同一个 SEC 源上多个目标、多个数据族各自请求了什么、记了几次尝试 |
+| 写库 | `backend/testdata/scenarios/collect.writes.json` | 同一套虚构的上游应答，两边各把九个数据族采进一个一次性 schema，三轮（第二轮改值，第三轮原样重复），逐表比较写下的行与 `data_fetch_runs` |
+| 公告原文的哈希 | `backend/testdata/scenarios/collect.filing_texts.json` | 同一批固定路径的原文行，两边各写三次，逐位比较 `content_hash` 与 `revision` |
 
 写库场景里不比自增 id、数据库自己填的时间与 `elapsed_ms`；公告原文的本地路径计入 `content_hash`，两边临时目录不同，所以 `collect.writes` 不比 `filings` 观察值的 `content_hash` 与 `revision`（行数与其余各列照比），这两列由 `collect.filing_texts` 比。时刻一律在 UTC 会话里读出：Python 写进 `data_fetch_runs` 的 `latest` 带它自己数据库会话的时区，Go 固定写 UTC，是同一时刻的两种写法。
 

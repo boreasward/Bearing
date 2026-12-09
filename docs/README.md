@@ -4,9 +4,9 @@
 
 ## 系统现在是什么样
 
-v4（迁移到 Go + React）第 0 期至第 5 期（只读页面、写操作与账户、采集与事实任务、工具面与对话、每日任务与部署模板）的代码在 `backend/`、`frontend/`、`contracts/`（各自带 README），Go 版对话的运行见 [go-agent](operations/go-agent.md)，每日任务见 [go-daily](operations/go-daily.md)，切换手册见 [go-cutover](operations/go-cutover.md)（尚未执行）；线上仍是下面说的 Python 版。
+v4（迁移到 Go + React）第 0 期至第 6 期都已完成（只读页面、写操作与账户、采集与事实任务、工具面与对话、每日任务与部署模板、删除 Python 与 Svelte 并交付切换手册），**待用户验收与切换**：代码在 `backend/`（Go 的各个服务与 `ia` 命令）、`frontend/`（React）、`deploy/`（部署模板与切换手册的函数库），各自带 README；冻结的测试夹具在 `backend/testdata/`，迁移文件在 `backend/migrations/`。Go 版对话的运行见 [go-agent](operations/go-agent.md)，每日任务见 [go-daily](operations/go-daily.md)，切换手册见 [go-cutover](operations/go-cutover.md)（尚未执行）；线上仍是 Python 版，切换并合并之前 `main` 上还保留着它，合并之后 Python 代码只存在于历史提交 `68e8a440`（`ia shadow-run --legacy-root` 与合并后的回滚都从那里取）。
 
-v3 重做进行中。旧系统（v2）已在 2026-11-06 移除，仓库里是 v3 的事实层与工具面、数据层与推导层、前端组件层和一个服务外壳；v3.1（已上线，定时验收待观察）在外壳上加了页面与对话，并新增计划线、止损纪律、账户与每日简报；v3.2（2026-11-09 已迁移并重载页面服务，待观察真实运行）在 v3.1 之上加检验与复盘、研究与跟踪、页面的时间控件与金额。v3.2.1（2026-11-09 已发布：迁移 036、重建前端并重载服务、真实 Pi 冒烟通过）把页面换成对话居中的三栏工作台，并给 35 个工具加数据快照卡。v3.2.2（2026-11-10 已发布：重建前端并重载服务、真实页面核对）把「今日」「账户」拆成卡片，并在抽屉里加只读的工具面板。v3.3（2026-11-11 已上线：迁移 037、重建前端并重载服务；观察中；tag `v3.3.0` 已打并推送）加一层账户维度：总仓位上限 60%、钱不够时拿一只持仓与候选比较（继续持有 / 半仓换 / 全仓换）、部分卖出与换仓复盘，工具面 38 个。v3.3.1（2026-11-12 已提交，补丁）修正拆股之后日线口径的读法：每日复查、周复盘、已结束计划的复盘与研究条件在比较前先把日线换到「当时的口径」（`investment_assistant/execution/basis.py`），无迁移，页面服务已在 2026-11-12 v3.4 阶段一上线时重载（含此修复）。v3.4（多市场：市场档案与 A 股，2026-11-12 起分两阶段实施，阶段一已上线）**已于 2026-11-19 撤销**：用户决定只做美股。v3.3.2（代码与测试已在 `main`；2026-11-19 已备份真实库、执行迁移 039、重建前端并重载页面服务、清理仓库之外的 A 股产物，观察中）把代码整体恢复到 v3.3.0 + v3.3.1 修复，新增迁移 039 删除 A 股那套表并撤销 038 给美股表加的东西；执行记录见 [operations/migrations-and-backup.md](operations/migrations-and-backup.md#039-与-v332-上线五步前四步已执行第五步观察中)。v3.5（关注名单与趋势体检，第一期；代码与测试在 `main`；2026-11-20 已备份、执行迁移 040、重建前端并重载页面服务，观察中，执行记录见 [operations/migrations-and-backup.md](operations/migrations-and-backup.md#040-与-v35-上线第-1-3-步已执行第-4-步待定时任务完成)）把选股的方式换掉：不再从纳指 100 里筛、取前 5、占待入场名额、换仓比较、另开研究；用户自己维护关注名单（至多 30 只），系统每天对名单与持仓做体检（趋势状态、关键价位、五个信号、估值财报行业背景），买入计划只来自三个买入信号且要 agent 二次确认，持仓按三个目标位分批卖出、止损只上不下，信号出现后按第 5 / 10 / 20 个交易日的涨跌计分；工具面 31 个，页面加「关注」页。v3.6（回测；代码与测试已落地在 `main`，2026-11-20；同日在真实库执行迁移 041（先于备份，记录里写明）、取了回测日线、跑了回测并重载页面服务，上线第 1–5 步已执行、第 6 步观察中：下一次定时简报（2026-11-21 11:30）与对话工具经模型的核对还没做，发布没有宣布，记录见 [operations/migrations-and-backup.md](operations/migrations-and-backup.md#041-与-v36-上线第-1-5-步已执行第-6-步待观察)）把三种买入信号在标普 500 与纳指 100 今日成分（515 只）2016 年以来的日线上逐日重放、走完假设计划，按信号类型 × 市场环境 × 行业汇总，作为参照展示在买入计划、简报、关注页、回测页与对话工具里；只展示、不拦截信号，回测的日线另存一张表、不碰每日采集；两条手动命令（`backtest-fetch`、`backtest-run`），工具面 32 个。
+v3 的各期（v3.0 至 v3.6：事实层与工具面、每日简报与计划线、复盘与研究、三栏工作台、仓位上限与换仓、A 股的加入与撤销、关注名单与趋势体检、回测）按版本记在 [roadmap.md](roadmap.md) 与 [CHANGELOG](../CHANGELOG.md)；每一期的设计在 [specs/](specs/)、实施 plan 在 [plans/](plans/)，各次上线的执行记录在 [archive/v3/operations/](archive/v3/operations/)。
 
 | 文档 | 内容 |
 | --- | --- |
@@ -33,7 +33,7 @@ v3 重做进行中。旧系统（v2）已在 2026-11-06 移除，仓库里是 v3
 | [plans/2026-11-19-a-share-removal.md](plans/2026-11-19-a-share-removal.md) | v3.3.2 实施 plan：恢复代码树、迁移 039 与测试、文档、收尾；代码与测试已落地，上线五步未执行 |
 | [specs/2026-12-05-go-react-migration-design.md](specs/2026-12-05-go-react-migration-design.md) | v4 迁移设计：后端迁到 Go（gin + gorm、go-yfinance）、前端迁到 React + TypeScript，`backend/` 与 `frontend/`、新旧并存与反向代理、金样 / 接口快照 / 工具定义 / 影子运行等对齐手段、七期分期与各期验收；§9 是起草时替用户做的 10 条决定、§11 是按领域拆服务的修订；第 0 期代码与测试已落地（2026-12-06），go-yfinance 闸门通过（复权收盘价按容差 5e-6 比较）|
 | [plans/2026-12-05-go-react-migration.md](plans/2026-12-05-go-react-migration.md) | v4 第 0 期实施 plan：后端配置与迁移、HTTP 服务与分层守护、前端地基、契约导出、go-yfinance 对照、收尾（末尾有按服务拆分的修订）；已实施（2026-12-06，尚未合并回 `main`），对照闸门通过（复权收盘价按容差 5e-6 比较），见 [对照记录](operations/go-yfinance-parity.md) |
-| [operations/](operations/) | 运维文档：本机服务（外壳与页面接口）、每日任务、迁移与备份、v3 事实任务与工具面、Pi 无人值守 |
+| [operations/](operations/) | 运维文档（Go 版）：每日任务、迁移与备份、事实任务与工具面、回测、Go 服务的运行与切换；只讲 Python 版的运维文档在 [archive/v3/operations/](archive/v3/operations/) |
 | [design-system.md](design-system.md) | 设计标准：原则、令牌（浅 / 深取值）、布局、状态词汇与语气、数据块五态、组件清单与 API、交互、图标与图表、文案；组件画廊在 `npm run dev` → `#_ui`（v3 保留的组件层仍以它为标准，spec §15.1） |
 | [getting-started.md](getting-started.md) | v3 的上手指南：安装、配置（`.env` 与配置文件）、建库、运行（`facts`、`toolsurface`、`daily`、外壳服务与页面）、三套测试 |
 | [knowledge/concepts/](knowledge/concepts/) | 概念卡：指标（`indicator.`）、规则（`rule.`）、计划（`plan.`）三组共 40 张（指标 15、规则 8、计划 17，v3.6 新增 `plan.backtest`），`toolsurface` 的概念卡工具读它们 |
@@ -54,18 +54,25 @@ v2 的路线、功能、架构、概念卡与运维文档已移入 [archive/v2/]
 
 | 文档 | 内容 |
 | --- | --- |
-| [local-service.md](operations/local-service.md) | 外壳服务：当前状态（v3.5 已于 2026-11-20 上线；v3.6 同日重载上线，观察中）、LaunchAgent、启动链路、页面接口清单（含 v3.5 的关注名单接口与 v3.6 的三个回测接口）、v3.5 上线五步（步骤全文；v3.5 已于 2026-11-20 上线）、v3.3 上线五步（第 1–4 步已执行）、重新加载与卸载、日志与路径、认证 |
-| [daily-run.md](operations/daily-run.md) | 每日任务（v3.1；v3.2 增周报；v3.5 起按关注名单的体检与信号）：五件事、体检、信号与计划（买入计划只来自买入信号、持仓目标位与止损、信号计分）、命令行与退出码、LaunchAgent 安装、重跑与补查、简报与草稿位置、Discord、周报、预算与重试、故障排查、验收对照（A1–A22、B1–B19 与 Review Focus） |
-| [migrations-and-backup.md](operations/migrations-and-backup.md) | 迁移清单 001–041、真实库备份与执行（含 033 的执行记录、034 的步骤与记录、035 的执行记录、036 的执行记录、037 与 v3.3 上线五步的步骤与执行记录、039 与 v3.3.2 上线五步的执行记录、040 与 v3.5 上线步骤的执行记录与对真实库现状的核对、041 与 v3.6 上线六步的步骤与第 1–5 步的执行记录，第 6 步待观察）、一次性测试库 |
-| [go-yfinance-parity.md](operations/go-yfinance-parity.md) | v4 第 0 期闸门：go-yfinance 与现有 yfinance 链路的对照（2026-12-06）：结论为通过（复权收盘价 Yahoo 自身抖动，按相对容差 5e-6 比较，其余逐位相等）、抖动证据、裁决、重跑命令、结果与逐位相等口径下的差异清单 |
+| [daily-run.md](operations/daily-run.md) | 每日任务的业务说明与运维：五件事、体检、信号与计划（买入计划只来自买入信号、持仓目标位与止损、信号计分）、命令行（`ia daily run|settings`）与退出码、定时安装、重跑与补查、简报与草稿位置、Discord、周报、预算与重试、故障排查 |
+| [migrations-and-backup.md](operations/migrations-and-backup.md) | 迁移清单 001–041（文件在 `backend/migrations/`）、`ia migrate` 的用法与「未备份」拒绝、`pg_dump` 备份与恢复、一次性测试库的起法；历次真实库执行记录在[归档](archive/v3/operations/migrations-and-backup.md) |
+| [go-yfinance-parity.md](operations/go-yfinance-parity.md) | v4 第 0 期闸门：go-yfinance 与现有 yfinance 链路的对照（2026-12-06）：结论为通过（复权收盘价 Yahoo 自身抖动，按相对容差 5e-6 比较，其余逐位相等）、抖动证据、裁决、重跑命令（已随 Python 删除，保留作记录）、结果与逐位相等口径下的差异清单 |
 | [go-shadow-run.md](operations/go-shadow-run.md) | v4 第 3 期影子运行：同一份 dump 上 Python 与 Go 各跑事实任务与回测再比对；用法、报告读法、抹平规则、合并后用真实库 dump 连续 5 个交易日的做法、本期结果 |
-| [backtest.md](operations/backtest.md) | 回测（v3.6）：两条命令（`backtest-fetch`、`backtest-run`）与退出码、补数据的耗时与中断后接着跑、股票池、运行报告怎么看、什么时候要重跑、回测不含什么、排查、第一次真实运行（2026-11-20）与已知限制；已上线（2026-11-20），观察中 |
+| [backtest.md](operations/backtest.md) | 回测（v3.6）：两条命令（`ia facts backtest-fetch`、`backtest-run`）与退出码、补数据的耗时与中断后接着跑、股票池、运行报告怎么看、什么时候要重跑、回测不含什么、排查、第一次真实运行与已知限制 |
 | [go-agent.md](operations/go-agent.md) | v4 第 4 期 Go `agent`：运行与端口、`pi.lock` 与运行时目录、Pi 目录与二进制、`agent mcp`、简报会话、真实 Pi 冒烟脚本（先征得同意）、第 5 期切换要改的地方 |
-| [go-daily.md](operations/go-daily.md) | v4 第 5 期 Go 版每日任务：`ia daily run` 与 `scheduler`、锁与 lease、开跑前检查、失败时的行为、推送、命令行、与 Python 版互斥、整个任务的影子运行 |
+| [go-daily.md](operations/go-daily.md) | v4 第 5 期 Go 版每日任务：`ia daily run` 与 `scheduler`、锁与 lease、开跑前检查、失败时的行为、推送、命令行、切换期间与 Python 版互斥、整个任务的影子运行 |
 | [go-cutover.md](operations/go-cutover.md) | v4 从 Python 版切换到 Go 版的手册：八个步骤（各带前置条件、命令、核对项、回滚、是否需授权）、整体回滚、观察期；尚未执行 |
-| [pi-unattended.md](operations/pi-unattended.md) | Pi 无人值守运行可行性（v3 第 0 步）：专用配置目录、实测命令行、事件与成败判定、十项检查结果 |
-| [v3-facts.md](operations/v3-facts.md) | v3 事实任务与工具面（v3 第 1 步）：命令与退出码、草稿位置、`v3` 配置键、工具面（v3.6 起 32 个，含 `get_backtest_reference`；v3.2 至 v3.3 的研究、换仓等 38 个工具的说明为历史）、v3.6 的回测命令与 `backtest` 配置键、并行期共用事实表、迁移 032 与真实库试跑记录 |
-| [../scripts/README.md](../scripts/README.md) | 脚本：`scripts/start_local.py`（本机服务入口）与 `scripts/pi_precheck/`（v3 第 0 步的 Pi 无人值守核查） |
+| [v3-facts.md](operations/v3-facts.md) | 事实任务与工具面：`ia facts run|show` 与退出码、草稿位置、`v3` 与 `backtest` 配置键、工具面（`agent mcp`，32 个工具）；试跑与冒烟记录在[归档](archive/v3/operations/v3-facts.md) |
+
+### v3 运维文档（已归档）
+
+只讲 Python 版的运维文档已挪进 [archive/v3/operations/](archive/v3/operations/)（文件头注明归档日期与对应的 Go 版文档），只读：
+
+| 文档 | 内容 |
+| --- | --- |
+| [local-service.md](archive/v3/operations/local-service.md) | Python 外壳服务：启动链路（`start.command`）、页面接口清单、各版上线步骤与执行记录、重新加载与卸载；Go 版的服务与接口见 [backend/README](../backend/README.md) |
+| [pi-unattended.md](archive/v3/operations/pi-unattended.md) | Pi 无人值守运行可行性（v3 第 0 步）：专用配置目录、实测命令行、事件与成败判定、十项检查结果 |
+| [daily-run.md](archive/v3/operations/daily-run.md)、[migrations-and-backup.md](archive/v3/operations/migrations-and-backup.md)、[v3-facts.md](archive/v3/operations/v3-facts.md)、[backtest.md](archive/v3/operations/backtest.md) | 这四份的 Python 版原文：命令是 Python 的，另含 v3.1 / v3.2 的验收对照表、历次真实库迁移的执行记录、试跑与冒烟记录；Go 版在 [operations/](operations/) 同名文件 |
 
 ## 方向与历史
 
@@ -90,4 +97,4 @@ v2 的路线、功能、架构、概念卡与运维文档已移入 [archive/v2/]
 | 设计标准（design-system） | 前端用什么令牌、组件、状态词汇和交互规则 | 组件、令牌或交互规则变了，与代码同一个提交更新 `design-system.md` |
 | knowledge（概念卡与原理） | 系统里每个概念是什么意思、系统怎么跑 | 与改口径的代码同一个提交更新；口径变了该卡 `version` 加 1（改措辞、补例子不加） |
 
-冻结文档只修失效链接，不改正文。`tests/test_docs_links.py` 会检查所有相对链接都指向存在的文件。
+冻结文档只修失效链接，不改正文。`backend/scripts/docslinks_test.go`（随 `go test ./...` 运行）会检查 `README.md`、`docs/`（`specs/`、`plans/`、`team/`、`archive/` 除外）、`backend/`、`frontend/`、`deploy/` 下 Markdown 里的相对链接都指向存在的文件。只讲已删除系统的运维文档不留在 `operations/`：归档到 `archive/v<版本>/operations/`，文件头注明归档日期与原因，索引同步。

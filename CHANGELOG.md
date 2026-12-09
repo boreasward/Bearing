@@ -20,7 +20,7 @@
 
 ### 迁移 041
 
-`migrations/041_v3_6_backtest.sql`（可重跑，全是 `CREATE ... IF NOT EXISTS`；只新增三张表和一个索引，不改任何已有的表、行或约束）：`v3_backtest_bars`（回测的日线）、`v3_backtest_runs`（每次运行一行，状态 `running` / `done` / `failed`，记下当时的参数、汇总与报告）、`v3_backtest_trades`（每个历史信号与每个对照一行，索引 `(run_id, ticker, session)`）。**2026-11-20 22:15 已在真实库执行（先于备份，是误操作，见「上线记录」）**；步骤与完整记录见 [migrations-and-backup.md](docs/operations/migrations-and-backup.md#041-与-v36-上线第-1-5-步已执行第-6-步待观察)。
+`migrations/041_v3_6_backtest.sql`（可重跑，全是 `CREATE ... IF NOT EXISTS`；只新增三张表和一个索引，不改任何已有的表、行或约束）：`v3_backtest_bars`（回测的日线）、`v3_backtest_runs`（每次运行一行，状态 `running` / `done` / `failed`，记下当时的参数、汇总与报告）、`v3_backtest_trades`（每个历史信号与每个对照一行，索引 `(run_id, ticker, session)`）。**2026-11-20 22:15 已在真实库执行（先于备份，是误操作，见「上线记录」）**；步骤与完整记录见 [migrations-and-backup.md](docs/archive/v3/operations/migrations-and-backup.md#041-与-v36-上线第-1-5-步已执行第-6-步待观察)。
 
 ### 配置变化
 
@@ -73,7 +73,7 @@ spec §7 替用户做了 19 条决定。下面是实施中遇到、spec 与 plan
 
 ### 上线记录（2026-11-20）
 
-北京时间 22:15–22:50，用户一条消息授权六步（「完成上线6个步骤」），第 1–5 步已执行；完整记录（含数字与没有核对到的项）见 [migrations-and-backup.md](docs/operations/migrations-and-backup.md#041-与-v36-上线第-1-5-步已执行第-6-步待观察)。
+北京时间 22:15–22:50，用户一条消息授权六步（「完成上线6个步骤」），第 1–5 步已执行；完整记录（含数字与没有核对到的项）见 [migrations-and-backup.md](docs/archive/v3/operations/migrations-and-backup.md#041-与-v36-上线第-1-5-步已执行第-6-步待观察)。
 
 - **第 1 步，顺序做反了**：22:15:31 迁移 041 先于备份被应用，是误操作——操作员运行 `migrate --status` 想列出待执行的迁移，入口不解析参数，直接应用了待执行的迁移（只有 `041_v3_6_backtest.sql`，三张新的空表与一个索引）。备份紧接着取（`.local/v3/backup-after-041-before-fetch.dump`，17,385,171 字节，sha256 `b4d63c86f3f915110f53cc1b1ad542755b54e21248b1cfd8e3823095ee418e04`，36 张表，`pg_restore --list` 可读）；行数是迁移之后才查的，迁移之前的行数没有记录，没变的依据只是 041 里全是 `CREATE … IF NOT EXISTS`。用户已被告知并说继续。教训：`migrate` 没有状态或预演选项，要看待执行的迁移就查 `schema_migrations`（已写进运维文档与 getting-started）。
 - **第 2 步 `backtest-fetch`（22:16–22:34）**：日线取了 518 只、没有失败，行业分类新增 415 只、没有失败、没有未分类；`v3_backtest_bars` 518 只、1,536,088 行，2014-07-01 至 2026-11-19，5 只不足 320 根日线；`price_bars` 没变（44,006 行，同一个 md5），`sector_classifications` 102 → 517。
@@ -92,7 +92,7 @@ spec §7 替用户做了 19 条决定。下面是实施中遇到、spec 与 plan
 
 ## [3.5.0] - 未发布
 
-关注名单与趋势体检（第一期；[设计 spec](docs/specs/2026-11-19-v3.5-watchlist-checkup-design.md)、[实施 plan](docs/plans/2026-11-19-v3.5-watchlist-checkup.md)）。2026-11-19 用户决定把选股的方式换掉：不再从纳指 100 里按两条触发规则筛、取前 5、占待入场名额、拿持仓换仓、另开研究，改成用户自己维护关注名单，系统每天对名单与持仓做体检，买入计划只来自三个买入信号，卖出按三个目标位分批、止损只上不下。**代码与测试已提交到 `main`。2026-11-20 经用户授权上线：整库备份（`.local/v3/backup-before-040.dump`）、在真实库执行迁移 040（成交、出入金、计划、事件、名单行数不变，三份持仓补上第二、第三目标位，SNDK 的研究并入名单）、重建前端并重载页面服务（账户数字只差总仓位上限 60% → 80%）；手动事实任务因当天日线还没发布出了错误运行，第一次真实运行是当天 11:30 的定时任务，观察中。执行记录见 [migrations-and-backup.md](docs/operations/migrations-and-backup.md#040-与-v35-上线第-1-3-步已执行第-4-步待定时任务完成)。** 同一时间 3.3.2 的上线第 5 步（观察 2026-11-20 的定时简报）仍开着，状态不变。
+关注名单与趋势体检（第一期；[设计 spec](docs/specs/2026-11-19-v3.5-watchlist-checkup-design.md)、[实施 plan](docs/plans/2026-11-19-v3.5-watchlist-checkup.md)）。2026-11-19 用户决定把选股的方式换掉：不再从纳指 100 里按两条触发规则筛、取前 5、占待入场名额、拿持仓换仓、另开研究，改成用户自己维护关注名单，系统每天对名单与持仓做体检，买入计划只来自三个买入信号，卖出按三个目标位分批、止损只上不下。**代码与测试已提交到 `main`。2026-11-20 经用户授权上线：整库备份（`.local/v3/backup-before-040.dump`）、在真实库执行迁移 040（成交、出入金、计划、事件、名单行数不变，三份持仓补上第二、第三目标位，SNDK 的研究并入名单）、重建前端并重载页面服务（账户数字只差总仓位上限 60% → 80%）；手动事实任务因当天日线还没发布出了错误运行，第一次真实运行是当天 11:30 的定时任务，观察中。执行记录见 [migrations-and-backup.md](docs/archive/v3/operations/migrations-and-backup.md#040-与-v35-上线第-1-3-步已执行第-4-步待定时任务完成)。** 同一时间 3.3.2 的上线第 5 步（观察 2026-11-20 的定时简报）仍开着，状态不变。
 
 - **上线当天的修复（2026-11-20，`e8b887b`）**：第一次定时运行里数据源把 29 只股票 11-19 的收盘价在多日窗口里给成空值（单取那一天是完整的），日线采集现在在当天收盘缺失时单独重取那一天，仍不完整才缺着；简报「今天下不了结论的」里日线只数拿到当天日线的股票，缺的写「当天日线缺失（最新 …）」；账户一节金额取到分，持仓复查理由末尾不再出现「。。」。当天中午补跑，116 只全部拿到日线。
 - **拆股后采集窗口之外的日线（2026-11-20）**：3.3.1 记下的已知限制开始起作用，本次修复。日线采集每次只重取最近 420 个自然日，拆股只把窗口内的日期追加成新修订行，库里更早的日期停在旧口径；库里的历史（最早 2025-08-28）已长过窗口，体检一次读 320 根、复查与复盘读 400 根，会读到新旧口径混在一起的日线。真实库里已经出现一例：SNDK 8 拆 1（2026-11-20 生效），Yahoo 在生效前一晚就把历史回调了，当天 11:30 的采集把窗口内 291 根（2025-09-25 起）改成新口径，窗口外 19 根（2025-08-28 至 09-24）仍是旧口径，库里也还没有拆股行（拆股行随 11-20 那根日线一起来）。**修法**（`data/adapters/bars.py` 的 `basis_change` 与 `_older_bars_in_the_new_basis`）：窗口取回之后与库里已存的日线核对，两种情况任一成立就对这只股票多发一次请求、重取库里更早的全部日期——取回的行里有库里还没有的拆股行（日期加比例）；或窗口里最老的一根已存日线的开高低收、成交量、拆股比例变了（覆盖 SNDK 这种历史先回调、拆股行后到的时序）。只有复权价变了（分红）不触发。补取的行与窗口内的行在同一个事务里入库，已有的行不改写，只追加修订行。补取失败，或取回的日期缺了库里已有的某一天，这只股票这次整体记失败、什么都不入库（原因里写出缺的日期），下次运行会再次触发；它当天没有新日线。库里没有窗口外日线的股票不多发请求。没有迁移。**耗时**：平日每只股票多三条只读查询、请求数不变；发现口径变化的那只股票当天多一次请求、多追加窗口外那段修订行。**测试**：新增 `tests/test_bars_split_refetch.py`（一次性库 6 条走真实的 `run_adapter`：重现「拆股后读 320 根读到旧口径尾巴」、SNDK 的时序、修复上线前留下的旧尾巴被拆股行治好、补取失败与缺日期时整只不入库并在下次重试、没有窗口外日线时不多发请求；离线 8 条：前提 1 条、判断本身 7 条）；三处离线假库（`tests/test_fetch_call_sites.py`、`tests/test_workbench_collect.py`、`tests/test_data_adapter_io.py`）补上新读取函数的替身，断言没变。全量：离线 pytest 1015 通过、520 跳过；一次性库 pytest 1534 通过、1 个夹具报错（`tests/test_api_chat.py::test_chat_running_is_409` 在保存运行时设置时遇到已中止的事务，与日线无关，单独重跑该文件 18 条全过，原因没有查）；前端没有改动，没有跑。**只读演练**（真实 Yahoo 加真实库，只读连接，不入库）：116 只股票各一次请求、没有误触发；SNDK 窗口外的 20 个已存日期 Yahoo 都能给全、已是新口径。**没做的**：SNDK 现有的旧口径尾巴没有手工修补，要等拆股行出现的那次定时运行（2026-11-21 11:30，交易日 11-20）自动补齐，结果未验证；在那之前 SNDK 的体检用的是混口径日线。**另一个没处理的缺口**：Yahoo 在拆股生效前一晚就回调历史，那一次运行里日线已是新口径、库里却还没有拆股事件，按 `execution/basis.py` 的约定换算计划价位、持仓股数的读法在这一天会对不上（SNDK 当天没有计划，未造成后果）；`execution/basis.py` 开头的约定已写明这一点。
@@ -186,7 +186,7 @@ A 股与市场档案移除（[设计 spec](docs/specs/2026-11-19-a-share-removal
 - **依赖**：`requirements.txt` 回到 `eee5c8c` 的版本，去掉 `baostock`、`xlrd`、`openpyxl`。
 - **测试**：新增 `tests/test_no_a_share_residue.py`（守着代码里不再出现市场档案与 A 股的残余和已删路径）与 `tests/test_migration_039.py`（一次性库：001–039 之后美股表与只跑 001–037 时一致、重跑无变化、`cn` 被删、美股表用到 038 的东西时保护中止、美股行的其余列不变）；`tests/conftest.py` 的迁移清单加上 038 与 039。
 - **测试结果**（2026-11-19 收尾时各跑一次）：离线 pytest 961 通过、548 跳过（跳过的是需要库的用例）、1 个警告；一次性库 pytest 1509 通过、0 跳过、1 个警告（两套的警告都是 starlette testclient 的同一条第三方 DeprecationWarning，早于本版）；前端 `npm test` 72 个文件 537 通过，`svelte-check` 0 错误 0 警告；`vite build` 成功，输出到仓库之外的临时目录，没有写 `web/dist`（只有一条单个 chunk 超过 500 kB 的提示）。验收：`git diff --quiet eee5c8c -- investment_assistant` 打印 `package-identical`，`git diff --quiet e86ecb9 -- web/src` 打印 `web-identical`。
-- **上线状态**：2026-11-19 经用户授权做了上线五步的前四步，前三步：整库备份（`.local/v3/backup-before-039.dump`，19,826,832 字节，同时是 A 股数据的存档）、在真实库执行迁移 039（美股十张表行数前后逐项相同，`cn` 已不存在，四条约束恢复原值）、重建前端并重载页面服务（账户接口的响应与操作前逐字节相同，顶栏没有市场开关）。过渡期（当天 12:32 提交 `03d97e6` 起到 13:35 重载为止）页面对话拿不到工具，已随重载结束；重载之后还没有在页面上实际发一轮对话确认。第 4 步（清理仓库之外的 A 股产物：4 个文件，约 36 KB）同日经用户授权已做，第 5 步观察中。执行记录与回滚见 [migrations-and-backup.md](docs/operations/migrations-and-backup.md#039-与-v332-上线五步前四步已执行第五步观察中)。未打 tag、未推送。
+- **上线状态**：2026-11-19 经用户授权做了上线五步的前四步，前三步：整库备份（`.local/v3/backup-before-039.dump`，19,826,832 字节，同时是 A 股数据的存档）、在真实库执行迁移 039（美股十张表行数前后逐项相同，`cn` 已不存在，四条约束恢复原值）、重建前端并重载页面服务（账户接口的响应与操作前逐字节相同，顶栏没有市场开关）。过渡期（当天 12:32 提交 `03d97e6` 起到 13:35 重载为止）页面对话拿不到工具，已随重载结束；重载之后还没有在页面上实际发一轮对话确认。第 4 步（清理仓库之外的 A 股产物：4 个文件，约 36 KB）同日经用户授权已做，第 5 步观察中。执行记录与回滚见 [migrations-and-backup.md](docs/archive/v3/operations/migrations-and-backup.md#039-与-v332-上线五步前四步已执行第五步观察中)。未打 tag、未推送。
 
 ## [3.4.0] - 未发布，已在 3.3.2 撤销
 
@@ -240,7 +240,7 @@ A 股与市场档案移除（[设计 spec](docs/specs/2026-11-19-a-share-removal
 - **股票池与偏科技成长**：沪深 300 官方成分里的主板代码（`600/601/603/605` 为 `.SH`，`000/001/002/003` 为 `.SZ`；2026-11-11 的名单 300 只里主板 247、创业板 33、科创板 20，后两者与北交所不进名单与关注列表），按日期存快照文件 `.local/cn-workbench/universe/YYYY-MM-DD.json`，超过 10 个自然日未更新在简报里标出，读不出来的快照是错误、不会用空名单继续；基准与相对强度基准是沪深 300（`000300.SH`），行业 ETF 缺省八只。排序多一层「科技成长」（申万一级属于 `v3.tech_growth`：电子、计算机、通信、电力设备、医药生物、国防军工），放在「触发组先于形态组」之后、「形态档位」之前，只动排序不动筛选，理由行带「科技成长」；流动性门槛 20 日均成交额 ≥ 3 亿元；中文简称存 `.local/cn-workbench/names.json`。
 - **交易制度差异**：每手 100 股（买入股数、半仓换的卖出股数向下取整到 100 的整数倍，持仓只有 100 股时拒绝半仓换；一手都买不起时计划照存、股数 0，并写明「最多 N 股，不足 100 股一手」）；主板涨跌停 ±10%（涨跌停价 = 前收盘 ×（1 ± 10%）四舍五入到分，前收盘取数据源给的前收盘价；名单里价位在涨停价上写「当日涨停」，缺前收盘写「未能判断是否涨跌停」；收盘在跌停价上的止损触及写「跌停未成交，卖出顺延到下一个交易日」）；T+1（买入当天不出卖出指令，收盘跌破止损写「下一个交易日开盘卖出」）；停牌（停牌日不算缺日线、不推进复查进度、计划有效期照常流逝，持仓行写「（停牌）」，`next_action` 多一种 `suspended`）；除权除息日的价差不会被当成假的止损触及，除息当天每股现金分红写在该行；止损叫**条件单**（长期有效，买卖委托只当天有效），确认挂单时同时记下**确认数量**（`v3_plans.confirmed_stop_quantity`，部分卖出或送转后数量变了提示「条件单数量需改为 N 股」）。美股的止损单与其余文字不变。
 - **人民币钱袋**：A 股账户的金额、费用与股数计算全部用人民币（`¥`，阶段一的档案已定币种与符号）；手续费估计分买卖两边（佣金万分之 2.5、最低 5 元，卖出印花税万分之 5，过户费十万分之 1，缺省值与键见 v3-facts.md（该节已随 A 股移除）；没有成交费用记录时按默认费率估并写明）；换仓比较与总仓位上限的口径不变，只是用人民币与每手取整。
-- **每日任务与「明天开盘前」**：周一至周五北京时间 19:00（估计值，R3 实测耗时后决定是否后移），A 股的 LaunchAgent 模板 `scripts/launchd/local.investment-assistant.daily.cn.plist.example`（Label `local.investment-assistant.daily.cn`，未安装）；简报在 `briefs/cn/`，标题、周报与错误简报带「A 股」；简报有「明天开盘前」一段（买入限价与股数、卖出股数与原因、条件单新设 / 上调 / 改数量、没有变化的条件单张数；取代「今日操作」；宿主算，模型不可用的一天也有）与「提醒」一段（交易日历核对与到期提醒、股票池快照过期）；错误日新增两种原因：「交易日历未更新到 {年} 年」与大盘基准（沪深 300）当天没有日线，单只股票取不到数据不算整体失败；推送发 signals 频道，地址先取 `DISCORD_WEBHOOK_SIGNALS_CN`、再取 `markets.cn.notify.webhooks`、最后退到美股的变量，`markets.cn.notify.page_base_url` 非空时摘要末尾带 `#cn/today` 链接；`GET /api/today` 在 A 股多 `tomorrow`，新增 `GET /api/names`。详见 daily-run.md（该节已随 A 股移除）、[local-service.md](docs/operations/local-service.md)。
+- **每日任务与「明天开盘前」**：周一至周五北京时间 19:00（估计值，R3 实测耗时后决定是否后移），A 股的 LaunchAgent 模板 `scripts/launchd/local.investment-assistant.daily.cn.plist.example`（Label `local.investment-assistant.daily.cn`，未安装）；简报在 `briefs/cn/`，标题、周报与错误简报带「A 股」；简报有「明天开盘前」一段（买入限价与股数、卖出股数与原因、条件单新设 / 上调 / 改数量、没有变化的条件单张数；取代「今日操作」；宿主算，模型不可用的一天也有）与「提醒」一段（交易日历核对与到期提醒、股票池快照过期）；错误日新增两种原因：「交易日历未更新到 {年} 年」与大盘基准（沪深 300）当天没有日线，单只股票取不到数据不算整体失败；推送发 signals 频道，地址先取 `DISCORD_WEBHOOK_SIGNALS_CN`、再取 `markets.cn.notify.webhooks`、最后退到美股的变量，`markets.cn.notify.page_base_url` 非空时摘要末尾带 `#cn/today` 链接；`GET /api/today` 在 A 股多 `tomorrow`，新增 `GET /api/names`。详见 daily-run.md（该节已随 A 股移除）、[local-service.md](docs/archive/v3/operations/local-service.md)。
 - **日历**：休市表 `config/calendars/sse.json` 仍只覆盖 2025-01-01 至 2026-12-31；覆盖结束前不足 30 天简报每天提醒（从 2026-12-02 起），过期后日历未覆盖的日子 A 股的每日任务出错误简报，不悄悄少算也不当成休市；每次采集把手工表与 baostock 的日历核对一遍，不一致写一句、以手工表为准；计划有效期跨年末时同样报「未覆盖」。2027 年的表要交易所公布后补，见 [roadmap](docs/roadmap.md) 与 cn-data-sources.md（cn-data-sources.md，已随 A 股移除）。
 - **迁移 038**（`migrations/038_v3_4_a_share.sql`，可重跑，对美股与 A 股两套表都执行）：放宽 `price_bars`、`news_items`、`earnings_dates` 的来源与 `data_fetch_runs` 的数据族约束，`price_bars` 加可空列 `prev_close`、`cash_dividend`，新建只追加的 `announcements`、`suspensions`，`v3_plans` 加可空列 `confirmed_stop_quantity`；对美股那套只放宽约束、加列、加表，不改任何一行。**真实库没有执行**，R0（备份）与 R1（执行）见 migrations-and-backup.md（该节已随 A 股移除）。
 - **新依赖**：`baostock`、`xlrd`（读 `.xls` 成分文件）、`openpyxl`（申万文件若是 `.xlsx`）；已有的 `.venv` 要重新 `pip install -r requirements.txt`（R2）。
@@ -283,7 +283,7 @@ A 股与市场档案移除（[设计 spec](docs/specs/2026-11-19-a-share-removal
 
 ### 阶段二上线记录（2026-11-12 至 11-13，R0–R3 已执行）
 
-备份、迁移 038（两套表）、依赖与服务重载、前端重建、A 股真实数据源核对与首次采集都已完成，详见 [local-service.md](docs/operations/local-service.md) 的执行记录。联网核对发现并修正了八处与手写夹具不符的地方（baostock 送股字段、中证成分文件地址与列名、中证指数成交量单位、申万按计入日期取最新行与 User-Agent、东方财富停牌报表名与单日查询、巨潮预约披露参数与逐只询问、baostock 客户端排队与 socket 超时），修正后 `facts --market cn run` 255/255 全部成功。M6 / M7 的真数据部分由此验证；R4 起（录入账户、装定时任务、连续三个交易日）尚未做。
+备份、迁移 038（两套表）、依赖与服务重载、前端重建、A 股真实数据源核对与首次采集都已完成，详见 [local-service.md](docs/archive/v3/operations/local-service.md) 的执行记录。联网核对发现并修正了八处与手写夹具不符的地方（baostock 送股字段、中证成分文件地址与列名、中证指数成交量单位、申万按计入日期取最新行与 User-Agent、东方财富停牌报表名与单日查询、巨潮预约披露参数与逐只询问、baostock 客户端排队与 socket 超时），修正后 `facts --market cn run` 255/255 全部成功。M6 / M7 的真数据部分由此验证；R4 起（录入账户、装定时任务、连续三个交易日）尚未做。
 
 ## [3.3.1] - 2026-11-12
 
@@ -315,7 +315,7 @@ A 股与市场档案移除（[设计 spec](docs/specs/2026-11-19-a-share-removal
 7. **每次结论都留记录并事后对照**：迁移 037 的 `v3_rotations` 只追加，存当时摆出的那张表；复盘页新增「换仓」一块（`/api/retrospect` 加 `rotations`）：每次比较一行、执行情况、结论之后第 5 / 10 / 20 个交易日 A 与 B 的涨跌幅与差（继续持有同样算），汇总里手续费估计合计与 B 跑赢 A 的占比，样本低于 `v3.retro_min_sample` 只给次数；离场原因多一种「换仓」，偏差标签多一个「买入后超出仓位上限」（`over_cap`），周报加「本周换仓」。
 8. **系统支持卖出一部分**：卖出指令第三种来源 `rotation`，带数量与对方股票，可被撤回（B 的计划没买就结束时宿主自动撤回，用户也可在对话与页面撤回：新增 `withdraw_rotation` 工具与 `POST /api/plans/{id}/rotation/withdraw`），止损触及、持有到期、论点失效高于它、会取代它；记成交的卖出推进指令；没卖完的卖出之后剩余持仓的止损价不变，「今日操作」显示「止损单数量需改为 N 股」，再次确认挂单后消失。
 
-- **迁移 037**（可重跑）：新建只追加的 `v3_rotations`（换仓记录；简报来源每个交易日一行的部分唯一索引，已加进 `tests/test_no_update_on_append_only_tables.py` 的清单）；`v3_plans` 加 `sell_quantity`、`rotation_id`、`funded_by_rotation_id`（部分唯一索引：一次换仓只供一份 B 的计划）、`stop_quantity_stale`，`sell_instruction` 约束放开到 `rotation`，三列一致约束；`v3_plan_events` 的事件约束加 `rotation_instruction`、`rotation_withdrawn`、`rotation_superseded`、`stop_quantity_stale`。不改任何旧行、不加种子。**已在一次性库验证；2026-11-11 经用户授权已在真实库执行**（先 `pg_dump` 备份，`applied` 恰为 `037_v3_3_rotation.sql`，重跑为空，见 [docs/operations/migrations-and-backup.md](docs/operations/migrations-and-backup.md#037-与-v33-上线五步第-1-4-步已执行第-5-步观察中)）。
+- **迁移 037**（可重跑）：新建只追加的 `v3_rotations`（换仓记录；简报来源每个交易日一行的部分唯一索引，已加进 `tests/test_no_update_on_append_only_tables.py` 的清单）；`v3_plans` 加 `sell_quantity`、`rotation_id`、`funded_by_rotation_id`（部分唯一索引：一次换仓只供一份 B 的计划）、`stop_quantity_stale`，`sell_instruction` 约束放开到 `rotation`，三列一致约束；`v3_plan_events` 的事件约束加 `rotation_instruction`、`rotation_withdrawn`、`rotation_superseded`、`stop_quantity_stale`。不改任何旧行、不加种子。**已在一次性库验证；2026-11-11 经用户授权已在真实库执行**（先 `pg_dump` 备份，`applied` 恰为 `037_v3_3_rotation.sql`，重跑为空，见 [docs/operations/migrations-and-backup.md](docs/archive/v3/operations/migrations-and-backup.md#037-与-v33-上线五步第-1-4-步已执行第-5-步观察中)）。
 - **工具面 38 个**（25 个两模式 + 13 个仅对话；35 → 38）：新增 `get_rotation_table`、`save_rotation`（两模式）与 `withdraw_rotation`（仅对话，页面也转发它）；`get_agenda` 的确认项加 `rotation`（`short` / `compare` / `blocked` / `blocked_text`）、顶层加 `rotation`（`compared_today`、`last_session`），`get_account` 加 `exposure`，`compute_plan_levels` 加 `uncapped_shares` 与 `short_of_room`，`save_plan` 在钱不够而没有换仓结论时拒绝（该比较的写 `needs_rotation`，不比较的写 `no_room` 加原因），`record_trade` 返回加 `over_cap` 与 `stop_order_quantity`，`confirm_stop_order` 在变化记录里写下当时的持仓股数并清掉「止损单数量待改」，`get_plans` 的计划行加 `sell_quantity`、`rotation_id`、`funded_by_rotation_id`、`stop_quantity_stale`，`get_positions` 的下一步操作带 `sell_quantity`、`counterpart`、`stale_quantity`；详见 [docs/operations/v3-facts.md](docs/operations/v3-facts.md)。
 - **配置键**：`v3.rotation_cooldown_sessions`（5）、`v3.rotation_min_fill`（0.5）、`v3.rotation_fee_trades`（20）、`v3.rotation_horizons`（`[5, 10, 20]`），示例配置同步；`workbench.total_cap` 缺省 0.6。
 - **简报与推送**：账户段加「仓位占比 X%（上限 60%），剩余额度 $Y」；变化段加当天的换仓结论、撤回与被取代各一行；名单里 B 那一行写换仓结论或不比较的原因；没有 agent 的草稿里「钱不够」的候选写「仓位已到上限，换仓比较未做」；今日操作的换仓卖出一行排在另两种卖出指令之后、缺日线之前；Discord 摘要加「换仓 B：结论（A）」一行。
@@ -336,7 +336,7 @@ A 股与市场档案移除（[设计 spec](docs/specs/2026-11-19-a-share-removal
 - 两个单份简报接口新增 `sections`、`lead`、`footer`、`market` 字段，不新增接口或迁移。
 - 审查前的三套全量测试：离线 pytest 919 passed / 416 skipped；一次性库 pytest 1335 passed；前端 `npm test -- --maxWorkers=2` 497 passed / 71 files（默认并行首次运行有一项 AccountView 超时，限为两 worker 后通过）；构建成功，svelte-check 0 错误 / 0 警告。
 - 审查后修复历史简报请求失败或等待时误显最新行情、草稿提示遮住导语的问题；定向验证 `TodayView.test.ts` 19 passed，svelte-check 0 错误 / 0 警告，未重复全量测试或构建。
-- 上线核对时修复页内改 hash（前进 / 后退、深链切换）后历史简报停在骨架的问题；修复后前端全量 501 passed。[上线两步与执行记录](docs/operations/local-service.md#v322-上线两步2026-11-10-已执行)。2026-11-11 收紧今日页行情卡的 ETF 表（12px 字、单元格左右 4px、首尾列贴边、百分比不折行），320px 右栏里不再折行。
+- 上线核对时修复页内改 hash（前进 / 后退、深链切换）后历史简报停在骨架的问题；修复后前端全量 501 passed。[上线两步与执行记录](docs/archive/v3/operations/local-service.md#v322-上线两步2026-11-10-已执行)。2026-11-11 收紧今日页行情卡的 ETF 表（12px 字、单元格左右 4px、首尾列贴边、百分比不折行），320px 右栏里不再折行。
 
 ## [3.2.1] - 2026-11-09
 
@@ -348,7 +348,7 @@ A 股与市场档案移除（[设计 spec](docs/specs/2026-11-19-a-share-removal
 - 四个读接口：`/api/market`、`/api/runs`、`/api/ledger`、`/api/chats/{id}/calls`；today 增 counts，对话增加最后活动时间、首条消息标题、消息 agent_session 与 SSE start 帧。
 - 迁移 036 为 `v3_tool_calls` 追加 `result` / `truncated`，不回填历史；超过缺省 524288 字节只存截断标记，完整成功结果的哈希与 agent 信封保持原行为。Pi 从返回文本提取真实 call:N，事件工具名移除 `mcp__ia__` 前缀；`get_market` 追加 calc_version。
 - 示例配置含 `daily_weekdays=[2, 3, 4, 5, 6]`、`daily_hour=11`、`daily_minute=30`、`tool_result_max_bytes=524288`；日程配置与 LaunchAgent plist 必须同步修改。
-- 上线前三套全量：离线 910 passed / 412 skipped、一次性库 1322 passed、前端 472 passed，svelte-check 0 错误。[上线四步与执行记录](docs/operations/local-service.md#v321-上线四步2026-11-09-已执行)。已知外观问题：288px 侧览里 ETF 表数字折行、窄屏左栏 Sheet 右侧留白。
+- 上线前三套全量：离线 910 passed / 412 skipped、一次性库 1322 passed、前端 472 passed，svelte-check 0 错误。[上线四步与执行记录](docs/archive/v3/operations/local-service.md#v321-上线四步2026-11-09-已执行)。已知外观问题：288px 侧览里 ETF 表数字折行、窄屏左栏 Sheet 右侧留白。
 
 ## [3.2.0] - 未发布
 
@@ -406,7 +406,7 @@ v3 agent-first 重做开工（[设计 spec](docs/specs/2026-11-05-agent-first-re
 **第 0、1 步交付：**
 
 - 文档归档：v2 的路线、功能与架构文档移入 `docs/archive/v2/`（只读），v3 roadmap 启用；概念卡按出入 #1 推迟归档。
-- Pi 无人值守可行性：十项检查 10/10 通过（2026-11-05，Pi 1.5.0），方法与结论见 [docs/operations/pi-unattended.md](docs/operations/pi-unattended.md)。
+- Pi 无人值守可行性：十项检查 10/10 通过（2026-11-05，Pi 1.5.0），方法与结论见 [docs/operations/pi-unattended.md](docs/archive/v3/operations/pi-unattended.md)。
 - 迁移 032（七张 `v3_` 表）+ `facts/repo.py` + `V3Config`（`v3` 配置键）；032 已在真实库执行（备份 `.local/v3/backup-before-032.dump`）。
 - 纯函数事实层：市场环境、形态与行业因子、规则排序、覆盖、持仓视图与草稿渲染（`facts/` 的 factors / ranking / coverage / holdings / market / draft）。
 - 并发采集与事实任务 CLI：`data.registry.run_adapter` 新增 `workers` 参数（缺省 1，与旧行为等价）；`python -m investment_assistant.facts run|show`（退出码 0/1/2）。真实网络实测：八族采集加补采 2 分 20 秒–3 分 04 秒（目标 5 分钟内）；2026-11-06 真实库成功路径通过（交易日 2026-11-05，名单 20 只，含采集 3 分 20 秒，不采集重算三次一致）。
@@ -428,7 +428,7 @@ v3 agent-first 重做开工（[设计 spec](docs/specs/2026-11-05-agent-first-re
 - **保留的东西**：v3 闭包（`facts/`、`toolsurface/` 及其依赖）、`data/` 整层与 `derivation/` 的指标层、服务外壳（认证、静态托管、占位首页，组件画廊只在开发模式（`npm run dev`）下的 `#_ui` 可用）、Discord 发送通道（`notify/discord.py`、`notify/message.py`）。`facts` 与 `toolsurface` 的行为不变。
 - **迁移 033（删 v2 的表）**：已写好（57 张业务表加 LangGraph 检查点表）并在一次性库验证，**真实库尚未执行，待用户授权**；执行步骤（先 `pg_dump` 备份）见 [docs/operations/migrations-and-backup.md](docs/operations/migrations-and-backup.md)。在那之前真实库比代码多出这些旧表，保留的代码不读不写它们。`migrate` 带删表保护：033 待执行且要删的表里有任何一张存在并有行时，整个 `migrate` 拒绝执行、一条迁移都不应用，需设置 `INVESTMENT_ASSISTANT_ALLOW_DROP_V2_TABLES=1` 确认（空库与新建库不受影响）。
 - **关注列表没有写入口**：`facts` 的股票池读 `watchlist_items` 里 `status = 'active'` 的行，但 v2 的写入实现随旧系统删除，目前没有任何命令或工具能增删关注列表，只能直接用 SQL（示例见 [docs/getting-started.md](docs/getting-started.md)）；旧实现在提交 `d082400` 的 `investment_assistant/db.py`（`upsert_watchlist_item`、`delete_watchlist_item`），第 2、3 步需要时可以取回。
-- **旧服务**：已 `launchctl bootout`，未重新加载；plist 保留，下次登录时 launchd 会加载它并启动外壳，说明见 [docs/operations/local-service.md](docs/operations/local-service.md)。
+- **旧服务**：已 `launchctl bootout`，未重新加载；plist 保留，下次登录时 launchd 会加载它并启动外壳，说明见 [docs/operations/local-service.md](docs/archive/v3/operations/local-service.md)。
 - **新增的守护**：`tests/test_no_dangling_imports.py`（包、测试与脚本里没有指向不存在模块或名字的 `investment_assistant.*` 引用）；`tests/test_migration_033.py`（删除清单、保留清单、可重跑、保留的包代码里没有对被删表的引用）；`tests/conftest.py` 的库夹具应用到 033 为止，保留的数据库测试都在已删掉 v2 表的 schema 上跑。
 - **与 v3 设计的出入**：
   1. 切换条件：原为第 2 步连续 3 个定时交易日产出简报后卸载旧服务，现为第 1 步完成后即下线。
@@ -1268,7 +1268,7 @@ v3 agent-first 重做开工（[设计 spec](docs/specs/2026-11-05-agent-first-re
 
 ### 迁移与验收
 
-- **026 已在真实库执行**（2026-10-28，用户授权 Task 14）：备份后 `psql --single-transaction` 执行，再重启服务（**先迁移后重启**）；记录见 [迁移记录](docs/operations/migrations-and-backup.md#026-的真实库执行逐步手动用户-2026-10-28-授权执行-v25-plan-task-14)，手动验收见 [v2.5 验收记录](docs/archive/v2/roadmap/v2.5-acceptance.md)。026 未执行时批处理照常（`stages-1`、Agent 提议记 `skipped / migration_026_missing`、不复查、不发「计划更新」），新接口返回 503。
+- **026 已在真实库执行**（2026-10-28，用户授权 Task 14）：备份后 `psql --single-transaction` 执行，再重启服务（**先迁移后重启**）；记录见 [迁移记录](docs/archive/v3/operations/migrations-and-backup.md#026-的真实库执行逐步手动用户-2026-10-28-授权执行-v25-plan-task-14)，手动验收见 [v2.5 验收记录](docs/archive/v2/roadmap/v2.5-acceptance.md)。026 未执行时批处理照常（`stages-1`、Agent 提议记 `skipped / migration_026_missing`、不复查、不发「计划更新」），新接口返回 503。
 - 测试（`41b4738`）：离线 pytest 1347 passed / 480 skipped；一次性库 SQL pytest 1827 passed；前端 `npm test` 322 passed（29 个文件），`npm run build` 通过。全量 code review（`53d9ed5` 以来）无 Critical，Important 1 条（过时前端测试）与 5 条 Minor 已在 `41b4738` 修复。
 - **验收未完成**：本轮只有自动化测试，没有真实浏览器用户验收、没有迁移后的定时运行证据（spec §14.3 连续 10 个交易日等）；不宣称用户验收或定时验收已过。打 tag、推送不在本轮执行，各自先征得用户同意。
 

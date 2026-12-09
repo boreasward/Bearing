@@ -1,6 +1,8 @@
+> 归档于 2026-12-09（v4 第 6 期）：本文描述 Python 版，Python 已从分支删除；Go 版见 [后端 README 的服务与接口](../../../../backend/README.md)。
+
 # 本机服务
 
-本机服务是 v3 保留下来的外壳：托管前端构建产物，并承载 v3.1 的页面接口（`/api/...`，见下）。没有调度线程：每日的采集、体检与信号由命令行的 `facts run` 完成（见 [v3-facts.md](v3-facts.md)），定时简报由独立的 LaunchAgent 跑（见 [daily-run.md](daily-run.md)）。v2 的调度、任务、通知、Agent 连接都随旧系统移除（见 [roadmap](../roadmap.md)；原来的运维说明在 [archive/v2/operations/](../archive/v2/operations/scheduling-and-notifications.md)）。
+本机服务是 v3 保留下来的外壳：托管前端构建产物，并承载 v3.1 的页面接口（`/api/...`，见下）。没有调度线程：每日的采集、体检与信号由命令行的 `facts run` 完成（见 [v3-facts.md](v3-facts.md)），定时简报由独立的 LaunchAgent 跑（见 [daily-run.md](daily-run.md)）。v2 的调度、任务、通知、Agent 连接都随旧系统移除（见 [roadmap](../../../roadmap.md)；原来的运维说明在 [archive/v2/operations/](../../v2/operations/scheduling-and-notifications.md)）。
 
 ## 当前状态
 
@@ -46,16 +48,16 @@
 
 ## v3.5 上线五步（未执行）
 
-依据 [v3.5 设计](../specs/2026-11-19-v3.5-watchlist-checkup-design.md) §5.10 与 [实施 plan](../plans/2026-11-19-v3.5-watchlist-checkup.md) 的「上线」一节；每一步需用户单独授权，子代理不执行。步骤全文（备份、迁移 040、前后行数核对、对真实库现状的核对、回滚）与执行记录在 [migrations-and-backup.md](migrations-and-backup.md#040-与-v35-上线第-1-3-步已执行第-4-步待定时任务完成)，这里只写与本机服务有关的两步：
+依据 [v3.5 设计](../../../specs/2026-11-19-v3.5-watchlist-checkup-design.md) §5.10 与 [实施 plan](../../../plans/2026-11-19-v3.5-watchlist-checkup.md) 的「上线」一节；每一步需用户单独授权，子代理不执行。步骤全文（备份、迁移 040、前后行数核对、对真实库现状的核对、回滚）与执行记录在 [migrations-and-backup.md](migrations-and-backup.md#040-与-v35-上线第-1-3-步已执行第-4-步待定时任务完成)，这里只写与本机服务有关的两步：
 
 3. **重建前端并重载页面服务**（迁移 040 执行之后）：`cd web && npm run build`，`launchctl kickstart -k gui/$(id -u)/local.investment-assistant`。核对：首页 200；顶栏入口有「关注」、没有「研究」；`#watch` 能列出名单上每只股票的体检；账户数字与上线前的快照一致，总仓位上限显示 80%；页面的「工具」面板列出 31 个工具；对话里 `get_watchlist` 能调到。
-4. **手动跑一次事实任务**：`.venv/bin/python -m investment_assistant.facts run`，名单上每只股票都有体检、草稿的标题齐全（草稿九个标题：「一句话」由 agent 写、只在最终简报里，「今日操作」只在有操作时出现，见 [CHANGELOG](../../CHANGELOG.md) 3.5.0 实施记录第 11 条）；不调模型。
+4. **手动跑一次事实任务**：`.venv/bin/python -m investment_assistant.facts run`，名单上每只股票都有体检、草稿的标题齐全（草稿九个标题：「一句话」由 agent 写、只在最终简报里，「今日操作」只在有操作时出现，见 [CHANGELOG](../../../../CHANGELOG.md) 3.5.0 实施记录第 11 条）；不调模型。
 
 执行记录：尚无。
 
 ## v3.3 上线五步（第 1–4 步已执行，第 5 步观察中）
 
-依据 [设计 spec](../specs/2026-11-11-v3.3-account-cap-and-rotation-design.md) §14。**2026-11-11 经用户授权（「备份真实库并执行迁移 037，完成上线」）执行了第 1–4 步**：备份、迁移 037、重载页面服务、核对账户页；每日任务的 LaunchAgent 没有动。v3.2.0 仍在观察期（roadmap 第 6 步），本版的迁移编号 037 排在 036 之后，不改动观察安排。
+依据 [设计 spec](../../../specs/2026-11-11-v3.3-account-cap-and-rotation-design.md) §14。**2026-11-11 经用户授权（「备份真实库并执行迁移 037，完成上线」）执行了第 1–4 步**：备份、迁移 037、重载页面服务、核对账户页；每日任务的 LaunchAgent 没有动。v3.2.0 仍在观察期（roadmap 第 6 步），本版的迁移编号 037 排在 036 之后，不改动观察安排。
 
 1. **备份真实库**（已执行）：`pg_dump -Fc` 全库备份到 `.local/v3/backup-before-037.dump`，记大小与 sha256，`pg_restore --list` 核对；命令见 [migrations-and-backup.md](migrations-and-backup.md#037-与-v33-上线五步第-1-4-步已执行第-5-步观察中)。
 2. **在真实库执行迁移 037**（已执行）：走 `migrate` 入口，预期输出恰为 `{"applied": ["037_v3_3_rotation.sql"], "count": 1}`；只新建一张表、给 `v3_plans` 加四列并放宽两处约束，不改旧行。执行前先确认没有进行中的 daily / facts / 对话轮次。新代码读新列，所以必须先于第 3 步。
@@ -85,7 +87,7 @@
 
 ## v3.2.2 上线两步（2026-11-10 已执行）
 
-依据 [设计 spec](../specs/2026-11-10-v3.2.2-page-cards-and-tool-list-design.md) §10，以下两步在 2026-11-10 经用户授权（「验收并完成发布」）依次执行。本版没有数据库迁移。
+依据 [设计 spec](../../../specs/2026-11-10-v3.2.2-page-cards-and-tool-list-design.md) §10，以下两步在 2026-11-10 经用户授权（「验收并完成发布」）依次执行。本版没有数据库迁移。
 
 1. **重建 `web/dist` 并重载页面服务**：后端简报接口新增 `sections`、`lead`、`footer`、`market` 字段，部署需同时更新后端代码与前端构建产物，再重载本机页面服务。
 
@@ -99,7 +101,7 @@
    curl --fail --silent --show-error http://127.0.0.1:8787/api/briefs/latest
    ```
 
-2. **真实页面核对**：在真实页面上按[设计 spec §12](../specs/2026-11-10-v3.2.2-page-cards-and-tool-list-design.md#12-验收)核对九项验收，包括今日与账户卡片、抽屉工具清单、深浅主题与响应式布局。
+2. **真实页面核对**：在真实页面上按[设计 spec §12](../../../specs/2026-11-10-v3.2.2-page-cards-and-tool-list-design.md#12-验收)核对九项验收，包括今日与账户卡片、抽屉工具清单、深浅主题与响应式布局。
 
 **执行记录（2026-11-10，本机服务，未启用 Basic）：**
 
@@ -137,7 +139,7 @@
 
 ## v3.2.1 上线四步（2026-11-09 已执行）
 
-依据 [设计 spec](../specs/2026-11-09-v3.2.1-workbench-shell-and-data-views-design.md) §15，以下四步在 2026-11-09 经用户授权（「验收并完成发布」）依次执行，执行记录在本节末尾。
+依据 [设计 spec](../../../specs/2026-11-09-v3.2.1-workbench-shell-and-data-views-design.md) §15，以下四步在 2026-11-09 经用户授权（「验收并完成发布」）依次执行，执行记录在本节末尾。
 
 1. **备份真实库并执行 036**：按 [迁移 036 步骤](migrations-and-backup.md#036-与-v321-上线四步2026-11-09-已执行) 先确认只待执行 036、留存工具记录行数，`pg_dump -Fc` 后核对 SHA-256 与 `pg_restore --list`，再运行 `migrate`。验证追踪行、新列类型 / 默认值、旧行数与 NULL 结果；此步通过后再重载新代码。
 2. **构建并重载页面服务**（这一步会替换正在服务的前端，收尾测试只用 scratch）：
