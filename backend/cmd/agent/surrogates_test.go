@@ -37,7 +37,7 @@ func TestLoneSurrogatesMatchPython(t *testing.T) {
 		Envelope envelope
 		Changed  []string
 	}
-	if err := json.Unmarshal(repoFile(t, "contracts", "mcp", "surrogates.json"), &cases); err != nil {
+	if err := json.Unmarshal(repoFile(t, "backend", "testdata", "mcp", "surrogates.json"), &cases); err != nil {
 		t.Fatal(err)
 	}
 	s := newStack(t)

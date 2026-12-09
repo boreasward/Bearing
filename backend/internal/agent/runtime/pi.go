@@ -17,7 +17,7 @@ import (
 )
 
 // The Pi runtime (runtime/pi.py): one Pi process per turn. Success is judged from the event stream, never from the
-// exit status. The field names are those of Pi 1.5.0, recorded in tests/fixtures/pi_events/.
+// exit status. The field names are those of Pi 1.5.0, recorded in testdata/fixtures/pi_events/.
 
 const (
 	pollInterval = 100 * time.Millisecond // how finely a timeout is noticed

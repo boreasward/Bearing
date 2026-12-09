@@ -1,5 +1,5 @@
 // Package yahooparity compares what the Go client gets from Yahoo with the reference exported from the Python
-// production path (contracts/yahoo/). It is the gate of go-yfinance: there is deliberately no tolerance and no way
+// production path (testdata/yahoo/). It is the gate of go-yfinance: there is deliberately no tolerance and no way
 // to leave out a ticker, a day or a field.
 package yahooparity
 
@@ -31,7 +31,7 @@ const (
 	notFetched = "未取到"
 )
 
-// BarsRef is contracts/yahoo/bars_<ticker>.json.
+// BarsRef is testdata/yahoo/bars_<ticker>.json.
 type BarsRef struct {
 	Ticker      string   `json:"ticker"`
 	Start       string   `json:"start"`
@@ -54,14 +54,14 @@ type BarRow struct {
 	SplitFactor string `json:"split_factor"`
 }
 
-// EarningsRef is contracts/yahoo/earnings.json.
+// EarningsRef is testdata/yahoo/earnings.json.
 type EarningsRef struct {
 	Today      string             `json:"today"`
 	ExportedAt string             `json:"exported_at"`
 	Items      map[string]*string `json:"items"`
 }
 
-// NewsRef is contracts/yahoo/news.json.
+// NewsRef is testdata/yahoo/news.json.
 type NewsRef struct {
 	ExportedAt string               `json:"exported_at"`
 	NewsCount  int                  `json:"news_count"`

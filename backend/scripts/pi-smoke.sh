@@ -6,7 +6,7 @@
 #   IA_SMOKE_PROVIDER=<提供方> IA_SMOKE_MODEL=<模型> backend/scripts/pi-smoke.sh [--dry-run] [--live] [brief|chat|all]
 #
 # 库地址只认进程环境里显式给出的本机 55433 一次性库（先自己建好空库）；脚本迁移它，没有运行记录时灌
-# contracts/mcp/seed.sql。portfolio、research、agent、gateway 与 Pi 起的 `agent mcp` 都连这一个库。
+# testdata/mcp/seed.sql。portfolio、research、agent、gateway 与 Pi 起的 `agent mcp` 都连这一个库。
 # --dry-run 只做检查并打印要做什么。运行时目录默认在 .local/pi-smoke/ 下；本机还有别的 Pi 任务时，先把
 # INVESTMENT_ASSISTANT_RUNTIME_BASE 设成它们用的目录，好共用 pi.lock。说明见 docs/operations/go-agent.md。
 #
@@ -79,7 +79,7 @@ gateway="127.0.0.1:${IA_SERVER_PORT}"
 if [ -n "$dry" ]; then
   cat <<PLAN
 pi-smoke.sh（dry run，什么都没有启动）：
-  1. 编译并迁移一次性库，没有运行记录时灌 contracts/mcp/seed.sql
+  1. 编译并迁移一次性库，没有运行记录时灌 testdata/mcp/seed.sql
   2. 起 portfolio ${IA_PORTFOLIO_ADDR}、research ${IA_RESEARCH_ADDR}、agent ${IA_AGENT_ADDR}、gateway ${gateway}
   3. 经 gateway 保存运行时 pi 与 IA_SMOKE_PROVIDER / IA_SMOKE_MODEL
   4. 简报：agent brief run --session <库里最近一次运行的交易日>
@@ -106,7 +106,7 @@ go build -o bin/ ./cmd/gateway ./cmd/portfolio ./cmd/research ./cmd/agent ./cmd/
 ./bin/ia migrate
 query() { psql "$database" -X -v ON_ERROR_STOP=1 -Atc "$1"; }
 if [ "$(query "SELECT count(*) FROM v3_runs")" = 0 ]; then
-  psql "$database" -X -q -v ON_ERROR_STOP=1 -f "$root/contracts/mcp/seed.sql" >/dev/null
+  psql "$database" -X -q -v ON_ERROR_STOP=1 -f "$root/backend/testdata/mcp/seed.sql" >/dev/null
 fi
 session="$(query "SELECT max(session) FROM v3_runs WHERE status = 'ok'")"
 [ -n "$session" ] || fail "库里没有成功的运行记录"

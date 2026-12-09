@@ -1,7 +1,7 @@
 package brief_test
 
 // The brief against what facts/brief.py, facts/exposure.py and core/texts.py print for the same views
-// (contracts/brief, from test_v3_brief's sample and its variations): the text must be identical.
+// (testdata/brief, from test_v3_brief's sample and its variations): the text must be identical.
 
 import (
 	"encoding/json"

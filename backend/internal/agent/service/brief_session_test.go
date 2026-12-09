@@ -130,7 +130,7 @@ var boom = runtime.ScriptItem{Kind: "error", Text: "boom"}
 
 func TestBriefSessionCompletes(t *testing.T) {
 	b := newBriefs(t)
-	file, err := runtime.LoadScript(filepath.Join(contracttest.Root(t), "contracts", "agent", "fake_scripts", "brief_agenda.json"))
+	file, err := runtime.LoadScript(filepath.Join(contracttest.Root(t), "backend", "testdata", "agent", "fake_scripts", "brief_agenda.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

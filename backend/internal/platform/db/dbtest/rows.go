@@ -48,7 +48,7 @@ func MigratedBefore(t *testing.T, until string) *gorm.DB {
 	return conn
 }
 
-// LoadRows inserts rows given as the JSON text of whole rows, per table (what contracts/scenarios holds), and moves the
+// LoadRows inserts rows given as the JSON text of whole rows, per table (what testdata/scenarios holds), and moves the
 // id sequences past them.
 func LoadRows(t *testing.T, conn *gorm.DB, rows map[string][]string) {
 	t.Helper()

@@ -1,6 +1,8 @@
 package contracttest
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -127,5 +129,28 @@ func TestSeededDBHoldsTheSeedAndEmptyDBHoldsNothing(t *testing.T) {
 	empty := EmptyDB(t)
 	if n := count(empty, "v3_plans"); n != 0 {
 		t.Fatalf("empty database has %d plans", n)
+	}
+}
+
+// AC-27: the readers look in backend/testdata, and nothing is left at the old places.
+func TestTestdataLocation(t *testing.T) {
+	root := Root(t)
+	if got, want := Testdata(t, "http", "GET_plans.json"), filepath.Join(root, "backend", "testdata", "http", "GET_plans.json"); got != want {
+		t.Errorf("Testdata = %s, want %s", got, want)
+	}
+	for _, dir := range []string{"agent", "brief", "cli", "golden", "http", "mcp", "scenarios", "schema", "writes", "yahoo",
+		"fixtures/tool_results", "fixtures/pi_events"} {
+		if info, err := os.Stat(Testdata(t, filepath.FromSlash(dir))); err != nil || !info.IsDir() {
+			t.Errorf("backend/testdata/%s: %v", dir, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(root, "tests", "fixtures", "tool_results")); err == nil {
+		t.Error("tests/fixtures/tool_results is still there")
+	}
+	if _, err := os.Stat(filepath.Join(root, "contracts", "http")); err == nil {
+		t.Error("contracts/http is still there")
+	}
+	if _, err := os.Stat(Testdata(t, "mcp", "seed.sql")); err != nil {
+		t.Errorf("the seed of the tool surface: %v", err)
 	}
 }

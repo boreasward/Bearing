@@ -1,6 +1,6 @@
 package yahoo
 
-// The headline filter and the calendar rule against contracts/golden/adapters, the answers of the Python adapters.
+// The headline filter and the calendar rule against testdata/golden/adapters, the answers of the Python adapters.
 
 import (
 	"context"

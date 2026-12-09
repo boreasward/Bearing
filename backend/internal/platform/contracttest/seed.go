@@ -14,7 +14,7 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/platform/db/dbtest"
 )
 
-// EmptyDB is a throwaway schema with every migration applied and no rows (the database of contracts/http/empty/). The
+// EmptyDB is a throwaway schema with every migration applied and no rows (the database of testdata/http/empty/). The
 // test is skipped when no disposable database is configured.
 func EmptyDB(t *testing.T) *gorm.DB {
 	t.Helper()
@@ -25,13 +25,13 @@ func EmptyDB(t *testing.T) *gorm.DB {
 	return conn
 }
 
-// SeededDB is EmptyDB plus contracts/http/seed.sql: the database the HTTP snapshots were taken on.
+// SeededDB is EmptyDB plus testdata/http/seed.sql: the database the HTTP snapshots were taken on.
 func SeededDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	return seed(t, EmptyDB(t))
 }
 
-// MCPSeededDB is EmptyDB plus contracts/mcp/seed.sql: the database of the tool surface cases.
+// MCPSeededDB is EmptyDB plus testdata/mcp/seed.sql: the database of the tool surface cases.
 func MCPSeededDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	return run(t, EmptyDB(t), "mcp")
@@ -72,7 +72,7 @@ func seed(t *testing.T, conn *gorm.DB) *gorm.DB {
 
 func run(t *testing.T, conn *gorm.DB, dir string) *gorm.DB {
 	t.Helper()
-	script, err := os.ReadFile(filepath.Join(Root(t), "contracts", dir, "seed.sql"))
+	script, err := os.ReadFile(Testdata(t, dir, "seed.sql"))
 	if err != nil {
 		t.Fatal(err)
 	}

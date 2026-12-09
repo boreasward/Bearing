@@ -40,7 +40,7 @@ func TestBriefRunCommand(t *testing.T) {
 			}
 		}
 	}
-	exec(string(repoFile(t, "contracts", "mcp", "seed.sql")), "DELETE FROM v3_settings")
+	exec(string(repoFile(t, "backend", "testdata", "mcp", "seed.sql")), "DELETE FROM v3_settings")
 	now := func() time.Time { return contracttest.SeedNow }
 	assistant := func() (config.Assistant, error) { return config.DefaultAssistant(), nil }
 	facts := httptest.NewServer(research.New(research.Deps{DB: conn, Now: now, Assistant: assistant,

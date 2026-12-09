@@ -44,7 +44,7 @@ func unread(t testing.TB, root string) []string {
 			})
 		}
 	})
-	golden := filepath.Join(root, "contracts", "golden")
+	golden := filepath.Join(root, "backend", "testdata", "golden")
 	var out []string
 	walkFiles(t, golden, ".json", func(path string) {
 		relative, err := filepath.Rel(golden, path)
@@ -112,7 +112,7 @@ func TestEveryGoldenFileIsRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range unread(t, root) {
-		t.Errorf("contracts/golden/%s: no Test function reads it with golden.Cases or golden.One", name)
+		t.Errorf("testdata/golden/%s: no Test function reads it with golden.Cases or golden.One", name)
 	}
 }
 
@@ -130,7 +130,7 @@ func TestReaderScanFindsUnreadFile(t *testing.T) {
 	}
 	for _, name := range []string{"account/build.one", "account/build.two", "account/named", "account/commented",
 		"account/helper_only", "account/zz_unread", "plan/build.one", "account/sub/build.one", "adapters/bars/x"} {
-		write("contracts/golden/"+name+".json", "{}")
+		write("backend/testdata/golden/"+name+".json", "{}")
 	}
 	write("backend/internal/domain/account/account_test.go", `package account_test
 

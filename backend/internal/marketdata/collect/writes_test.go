@@ -1,6 +1,6 @@
 package collect_test
 
-// The whole collection over the made-up upstream answers of contracts/scenarios (collect.writes), written into a
+// The whole collection over the made-up upstream answers of testdata/scenarios (collect.writes), written into a
 // disposable schema and compared table by table, data_fetch_runs included, with what Python wrote from the same
 // answers: three passes, the second with changed values and the third repeating it.
 

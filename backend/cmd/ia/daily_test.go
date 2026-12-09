@@ -78,7 +78,7 @@ type cliCase struct {
 
 func cliGolden(t *testing.T, name string) cliCase {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join(contracttest.Root(t), "contracts", "cli", "daily", name+".txt"))
+	data, err := os.ReadFile(filepath.Join(contracttest.Root(t), "backend", "testdata", "cli", "daily", name+".txt"))
 	if err != nil {
 		t.Fatal(err)
 	}

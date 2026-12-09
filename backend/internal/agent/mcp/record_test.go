@@ -36,13 +36,13 @@ func TestResultHashesMatchPython(t *testing.T) {
 			Limit *int           `json:"tool_result_max_bytes"`
 		} `json:"calls"`
 		Rows []pythonRow `json:"rows"`
-	}](t, repoFile(t, "contracts", "mcp", "tool_calls.json"))
+	}](t, repoFile(t, "backend", "testdata", "mcp", "tool_calls.json"))
 	s := newSurface(t, contracttest.MCPSeededDB(t))
 	raw := decode[struct {
 		Calls []struct {
 			Args rawArgs `json:"args"`
 		} `json:"calls"`
-	}](t, repoFile(t, "contracts", "mcp", "tool_calls.json"))
+	}](t, repoFile(t, "backend", "testdata", "mcp", "tool_calls.json"))
 	for i, call := range contract.Calls {
 		e := env("chat", "tool-calls")
 		if call.Limit != nil {

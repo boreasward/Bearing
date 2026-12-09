@@ -16,7 +16,7 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/marketdata/datasource/yahoo/yahooparity"
 )
 
-const contracts = "../../../../../contracts/yahoo"
+const contracts = "../../../../testdata/yahoo"
 
 func live(t *testing.T) *yahoo.Client {
 	t.Helper()

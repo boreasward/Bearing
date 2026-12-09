@@ -47,7 +47,7 @@ func rows(t *testing.T, conn *gorm.DB) map[string][]string {
 
 func read(t *testing.T, name string, into any) {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join(contracttest.Root(t), "contracts", "writes", name))
+	data, err := os.ReadFile(filepath.Join(contracttest.Root(t), "backend", "testdata", "writes", name))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func read(t *testing.T, name string, into any) {
 	}
 }
 
-// TestWriteSequenceMatchesPython replays contracts/writes/sequence.json on the seed database: every status, answer and
+// TestWriteSequenceMatchesPython replays testdata/writes/sequence.json on the seed database: every status, answer and
 // table change is the one Python's page service produced (expected.json).
 func TestWriteSequenceMatchesPython(t *testing.T) {
 	var sequence struct {

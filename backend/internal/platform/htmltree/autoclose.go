@@ -2,7 +2,7 @@ package htmltree
 
 import "strings"
 
-// autoClose is libxml2's htmlStartClose, read off lxml for every pair of elements (contracts/golden/htmltree,
+// autoClose is libxml2's htmlStartClose, read off lxml for every pair of elements (testdata/golden/htmltree,
 // closes.every_pair): each of the open elements of a row is ended by the start of any of its closers.
 var autoClose = [][2]string{
 	{"a", "a fieldset table td th"},

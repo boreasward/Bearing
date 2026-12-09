@@ -249,7 +249,7 @@ INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://... go run ./cmd/portfolio
 INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://... go run ./cmd/research
 ```
 
-页面接口从 Python 移植而来，响应的字段、数值写法与报错和 Python 一致（契约快照与金样见 [contracts](../contracts/README.md)）。两个服务都只能绑回环地址、不鉴权（鉴权在 `gateway`），启动要求数据库地址；`GET /internal/healthz` 供自检。
+页面接口从 Python 移植而来，响应的字段、数值写法与报错和 Python 一致（契约快照与金样见 [testdata](testdata/README.md)）。两个服务都只能绑回环地址、不鉴权（鉴权在 `gateway`），启动要求数据库地址；`GET /internal/healthz` 供自检。
 
 ```mermaid
 flowchart LR
@@ -390,4 +390,4 @@ cd backend
 go vet ./... && go test ./...
 ```
 
-数据库测试只读 `INVESTMENT_ASSISTANT_TEST_DATABASE_URL`（必须是本机 55433 端口的一次性库，起法见 [contracts](../contracts/README.md)），每个测试建一个 `ia_test_<随机>` schema、结束删除；未设该变量时跳过。测试从不使用 `INVESTMENT_ASSISTANT_DATABASE_URL`。默认的 `go test ./...` 不访问外网；联网对照带 `live` 构建标签。
+数据库测试只读 `INVESTMENT_ASSISTANT_TEST_DATABASE_URL`（必须是本机 55433 端口的一次性库，起法见 [testdata](testdata/README.md)），每个测试建一个 `ia_test_<随机>` schema、结束删除；未设该变量时跳过。测试从不使用 `INVESTMENT_ASSISTANT_DATABASE_URL`。默认的 `go test ./...` 不访问外网；联网对照带 `live` 构建标签。

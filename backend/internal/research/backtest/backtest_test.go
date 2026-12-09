@@ -1,6 +1,6 @@
 package backtest_test
 
-// The backtest against the Python one (contracts/scenarios/backtest.*): the same stored bars give the same pool, the
+// The backtest against the Python one (testdata/scenarios/backtest.*): the same stored bars give the same pool, the
 // same run row and the same trades. Fetching goes through a stand-in for marketdata.
 
 import (

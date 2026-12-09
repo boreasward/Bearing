@@ -127,7 +127,7 @@ func TestPostWritesMatchSnapshots(t *testing.T) {
 	root := contracttest.Root(t)
 	var paths []string
 	for _, pattern := range []string{"POST_*.json", "PUT_*.json"} {
-		found, err := filepath.Glob(filepath.Join(root, "contracts", "http", pattern))
+		found, err := filepath.Glob(filepath.Join(root, "backend", "testdata", "http", pattern))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -153,7 +153,7 @@ func TestPostWritesMatchSnapshots(t *testing.T) {
 					return
 				}
 				if snap.Script != "" {
-					script, err := runtime.LoadScript(filepath.Join(root, "contracts", "agent", "fake_scripts", snap.Script+".json"))
+					script, err := runtime.LoadScript(filepath.Join(root, "backend", "testdata", "agent", "fake_scripts", snap.Script+".json"))
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -593,7 +593,7 @@ func TestFakeWithoutScriptOnlyStartAndDone(t *testing.T) {
 	if runtime.ScriptInjection {
 		t.Skip("built with -tags fakescript: the script comes from the environment")
 	}
-	t.Setenv("IA_AGENT_FAKE_SCRIPT", filepath.Join(contracttest.Root(t), "contracts", "agent", "fake_scripts", "chat_tools.json"))
+	t.Setenv("IA_AGENT_FAKE_SCRIPT", filepath.Join(contracttest.Root(t), "backend", "testdata", "agent", "fake_scripts", "chat_tools.json"))
 	h := newHarness(t, nil)
 	if got := events(framesOf(t, h.say("hi"))); !slices.Equal(got, []string{"start", "done"}) {
 		t.Fatalf("%v", got)
@@ -605,7 +605,7 @@ func TestScriptedFakeFromTheEnvironment(t *testing.T) {
 	if !runtime.ScriptInjection {
 		t.Skip("needs -tags fakescript")
 	}
-	t.Setenv("IA_AGENT_FAKE_SCRIPT", filepath.Join(contracttest.Root(t), "contracts", "agent", "fake_scripts", "chat_tools.json"))
+	t.Setenv("IA_AGENT_FAKE_SCRIPT", filepath.Join(contracttest.Root(t), "backend", "testdata", "agent", "fake_scripts", "chat_tools.json"))
 	h := newHarness(t, nil)
 	got := events(framesOf(t, h.say("hi")))
 	if len(got) != 13 || got[len(got)-1] != "done" {

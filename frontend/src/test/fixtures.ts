@@ -1,11 +1,11 @@
-// The contract snapshots of contracts/http as test fixtures, and a fetch stand-in that answers from them.
+// The contract snapshots of testdata/http as test fixtures, and a fetch stand-in that answers from them.
 declare const process: {
   cwd(): string
   getBuiltinModule(id: 'node:fs'): { readFileSync(path: string, encoding: 'utf-8'): string; readdirSync(path: string): string[] }
 }
 
 const fs = process.getBuiltinModule('node:fs')
-const DIR = `${process.cwd()}/../contracts/http`
+const DIR = `${process.cwd()}/../backend/testdata/http`
 
 export type Reply = { status: number; body: unknown }
 type Snapshot = Reply & { request: { method: string; path: string; query: Record<string, string> } }
@@ -26,7 +26,7 @@ const keyOf = (method: string, url: string) => {
 function snapshots(): Map<string, Reply> {
   const table = new Map<string, Reply>()
   for (const file of fs.readdirSync(DIR)) {
-    // Only the reads answer by default: the snapshots of the writes are variants of one request (see contracts/README).
+    // Only the reads answer by default: the snapshots of the writes are variants of one request (see backend/testdata/README.md).
     if (!file.startsWith('GET_') || !file.endsWith('.json')) continue
     const { request, status, body } = read(file)
     const query = new URLSearchParams(request.query).toString()

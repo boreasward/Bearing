@@ -174,7 +174,7 @@ func TestMigrateMatchesPythonSchema(t *testing.T) {
 	if _, err := db.Migrate(g, filepath.Join(root, "backend", "migrations"), false); err != nil {
 		t.Fatal(err)
 	}
-	raw, err := os.ReadFile(filepath.Join(root, "contracts", "schema", "schema.json"))
+	raw, err := os.ReadFile(filepath.Join(root, "backend", "testdata", "schema", "schema.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

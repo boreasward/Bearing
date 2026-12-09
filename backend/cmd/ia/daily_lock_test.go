@@ -139,7 +139,7 @@ func newLockRig(t *testing.T) *lockRig {
 	if _, err := db.Migrate(r.conn, filepath.Join(root, "backend", "migrations"), false); err != nil {
 		t.Fatal(err)
 	}
-	seed, err := os.ReadFile(filepath.Join(root, "contracts", "mcp", "seed.sql"))
+	seed, err := os.ReadFile(filepath.Join(root, "backend", "testdata", "mcp", "seed.sql"))
 	if err != nil {
 		t.Fatal(err)
 	}

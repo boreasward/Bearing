@@ -40,7 +40,7 @@ func input(t *testing.T) RunInput {
 
 func TestPiReplaysFixtures(t *testing.T) {
 	root := repoRoot(t)
-	data, err := os.ReadFile(filepath.Join(root, "contracts", "agent", "pi_events_expected.json"))
+	data, err := os.ReadFile(filepath.Join(root, "backend", "testdata", "agent", "pi_events_expected.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +54,9 @@ func TestPiReplaysFixtures(t *testing.T) {
 	binary := fakePi(t)
 	for name, want := range expected {
 		t.Run(filepath.Base(name), func(t *testing.T) {
-			piHome(t, map[string]any{"replay": filepath.Join(root, name)}) // exit status 0, whatever the stream says
+			// the names in the frozen file are those of the Python repository, from before the move to backend/testdata
+			moved := strings.NewReplacer("tests/fixtures/", "backend/testdata/fixtures/", "contracts/", "backend/testdata/").Replace(name)
+			piHome(t, map[string]any{"replay": filepath.Join(root, moved)}) // exit status 0, whatever the stream says
 			events, err := collect(t, context.Background(), NewPi(binary), input(t), nil)
 			if err != nil {
 				t.Fatal(err)
@@ -181,7 +183,7 @@ func helper(t *testing.T, marker string) {
 func TestPiTimeoutAndCancel(t *testing.T) {
 	root := repoRoot(t)
 	binary := fakePi(t)
-	stream := filepath.Join(root, "tests", "fixtures", "pi_events", "partial.jsonl")
+	stream := filepath.Join(root, "backend", "testdata", "fixtures", "pi_events", "partial.jsonl")
 	files := func(t *testing.T) (string, string) {
 		dir := t.TempDir()
 		return filepath.Join(dir, "record.json"), filepath.Join(dir, "drained")

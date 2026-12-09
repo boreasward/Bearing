@@ -36,7 +36,7 @@ func TestShutdownKillsRunningPi(t *testing.T) {
 	if _, err := db.Migrate(conn, filepath.Join(root, "backend", "migrations"), false); err != nil {
 		t.Fatal(err)
 	}
-	seed, err := os.ReadFile(filepath.Join(root, "contracts", "http", "seed.sql"))
+	seed, err := os.ReadFile(filepath.Join(root, "backend", "testdata", "http", "seed.sql"))
 	if err != nil {
 		t.Fatal(err)
 	}

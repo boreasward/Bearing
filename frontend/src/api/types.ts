@@ -1,4 +1,4 @@
-// The shapes of the /api responses (contracts/http holds a sample of each). Field names are the wire names; money,
+// The shapes of the /api responses (testdata/http holds a sample of each). Field names are the wire names; money,
 // prices and quantities arrive as strings (serialized Decimal) and are shown as they come.
 
 // GET /api/today（金额与数量按真实 JSON 是字符串，见下面的 TodayData）

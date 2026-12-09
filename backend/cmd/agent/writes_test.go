@@ -47,10 +47,10 @@ func writeSequence(t *testing.T) sequence {
 	var expected struct {
 		Steps []expectedStep `json:"steps"`
 	}
-	if err := json.Unmarshal(repoFile(t, "contracts", "mcp", "writes", "sequence.json"), &out); err != nil {
+	if err := json.Unmarshal(repoFile(t, "backend", "testdata", "mcp", "writes", "sequence.json"), &out); err != nil {
 		t.Fatal(err)
 	}
-	if err := json.Unmarshal(repoFile(t, "contracts", "mcp", "writes", "expected.json"), &expected); err != nil {
+	if err := json.Unmarshal(repoFile(t, "backend", "testdata", "mcp", "writes", "expected.json"), &expected); err != nil {
 		t.Fatal(err)
 	}
 	if len(expected.Steps) != len(out.Steps) {

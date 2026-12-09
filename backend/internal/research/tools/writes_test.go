@@ -55,7 +55,7 @@ func having(all []string, parts ...string) []string {
 	return out
 }
 
-// stepOf is the expected answer and the tables after one step of contracts/mcp/writes.
+// stepOf is the expected answer and the tables after one step of testdata/mcp/writes.
 func stepOf(t *testing.T, name string) (json.RawMessage, map[string][]string) {
 	t.Helper()
 	var expected struct {
@@ -65,7 +65,7 @@ func stepOf(t *testing.T, name string) (json.RawMessage, map[string][]string) {
 			Changed  map[string][]string `json:"changed"`
 		} `json:"steps"`
 	}
-	if err := json.Unmarshal(repoFile(t, "contracts", "mcp", "writes", "expected.json"), &expected); err != nil {
+	if err := json.Unmarshal(repoFile(t, "backend", "testdata", "mcp", "writes", "expected.json"), &expected); err != nil {
 		t.Fatal(err)
 	}
 	for _, step := range expected.Steps {
@@ -93,7 +93,7 @@ func sequenceDB(t *testing.T) *gorm.DB {
 	var sequence struct {
 		SetupSQL []string `json:"setup_sql"`
 	}
-	if err := json.Unmarshal(repoFile(t, "contracts", "mcp", "writes", "sequence.json"), &sequence); err != nil {
+	if err := json.Unmarshal(repoFile(t, "backend", "testdata", "mcp", "writes", "sequence.json"), &sequence); err != nil {
 		t.Fatal(err)
 	}
 	exec(t, conn, sequence.SetupSQL...)

@@ -186,9 +186,9 @@ func TestAllToolResults(t *testing.T) {
 	called := map[string]bool{}
 	s.runAll(func(tool string, out envelope) {
 		called[tool] = true
-		fixture := repoFile(t, "tests", "fixtures", "tool_results", tool+".json")
+		fixture := repoFile(t, "backend", "testdata", "fixtures", "tool_results", tool+".json")
 		if tool == "get_concept" { // the committed fixture is behind the concept cards (plan ruling A1)
-			fixture = repoFile(t, "contracts", "mcp", "results", "get_concept.json")
+			fixture = repoFile(t, "backend", "testdata", "mcp", "results", "get_concept.json")
 		}
 		if err := contracttest.Equivalent(fixture, out.Data); err != nil {
 			t.Errorf("%s differs:\n%v", tool, err)
@@ -229,7 +229,7 @@ type refusal struct {
 
 func TestAllRefusals(t *testing.T) {
 	var cases []refusal
-	if err := json.Unmarshal(repoFile(t, "contracts", "mcp", "refusals.json"), &cases); err != nil {
+	if err := json.Unmarshal(repoFile(t, "backend", "testdata", "mcp", "refusals.json"), &cases); err != nil {
 		t.Fatal(err)
 	}
 	s := newStack(t)

@@ -17,8 +17,8 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/marketdata/datasource/yahoo"
 )
 
-// contractsDir is the committed reference exported from Python.
-const contractsDir = "../../../../../../contracts/yahoo"
+// contractsDir is the committed reference exported from Python (backend/testdata/yahoo).
+const contractsDir = "../../../../../testdata/yahoo"
 
 func day(text string) time.Time {
 	d, err := time.Parse(time.DateOnly, text)

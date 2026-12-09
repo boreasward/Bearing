@@ -31,7 +31,7 @@ func TestJSONRPCCases(t *testing.T) {
 		Mode    string            `json:"mode"`
 		Lines   []string          `json:"lines"`
 		Replies []json.RawMessage `json:"replies"`
-	}](t, repoFile(t, "contracts", "mcp", "jsonrpc.json"))
+	}](t, repoFile(t, "backend", "testdata", "mcp", "jsonrpc.json"))
 	s := newSurface(t, contracttest.MCPSeededDB(t))
 	for _, tc := range cases {
 		var out bytes.Buffer

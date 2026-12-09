@@ -93,7 +93,7 @@ func TestSessionUsesAgentDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, statement := range []string{
-		string(repoFile(t, "contracts", "mcp", "seed.sql")),
+		string(repoFile(t, "backend", "testdata", "mcp", "seed.sql")),
 		"INSERT INTO v3_settings (key, value) VALUES ('runtime', 'pi'), ('provider', 'p'), ('model', 'm') " +
 			"ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
 	} {

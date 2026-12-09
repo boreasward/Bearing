@@ -17,7 +17,7 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/platform/toolapi"
 )
 
-// toolCtx is the context the tool surface cases of contracts/mcp are run in.
+// toolCtx is the context the tool surface cases of testdata/mcp are run in.
 func toolCtx(mode string) toolapi.Ctx {
 	return toolapi.Ctx{Session: "2026-11-04", CutoffAt: "2026-11-05T03:30:00Z", Mode: mode, Origin: mode, AgentSession: "parity-" + mode}
 }
@@ -63,7 +63,7 @@ func TestPortfolioToolsMatchFixtures(t *testing.T) {
 		if out.Error != "" {
 			t.Fatalf("%s: %s", tc.tool, out.Error)
 		}
-		if err := contracttest.Equivalent(repoFile(t, "tests", "fixtures", "tool_results", tc.tool+".json"), out.Data); err != nil {
+		if err := contracttest.Equivalent(repoFile(t, "backend", "testdata", "fixtures", "tool_results", tc.tool+".json"), out.Data); err != nil {
 			t.Errorf("%s differs from the fixture:\n%v", tc.tool, err)
 		}
 	}
@@ -116,7 +116,7 @@ func TestPortfolioWriteToolsRefusals(t *testing.T) {
 			Detail json.RawMessage `json:"detail"`
 		} `json:"envelope"`
 	}
-	if err := json.Unmarshal(repoFile(t, "contracts", "mcp", "refusals.json"), &cases); err != nil {
+	if err := json.Unmarshal(repoFile(t, "backend", "testdata", "mcp", "refusals.json"), &cases); err != nil {
 		t.Fatal(err)
 	}
 	a := newApp(t, contracttest.MCPSeededDB(t))
@@ -157,7 +157,7 @@ func stepOf(t *testing.T, name string) (data, detail json.RawMessage, changed ma
 			Changed  map[string][]string `json:"changed"`
 		} `json:"steps"`
 	}
-	if err := json.Unmarshal(repoFile(t, "contracts", "mcp", "writes", "expected.json"), &expected); err != nil {
+	if err := json.Unmarshal(repoFile(t, "backend", "testdata", "mcp", "writes", "expected.json"), &expected); err != nil {
 		t.Fatal(err)
 	}
 	for _, step := range expected.Steps {
@@ -177,7 +177,7 @@ func mcpDB(t *testing.T) *gorm.DB {
 	var sequence struct {
 		SetupSQL []string `json:"setup_sql"`
 	}
-	if err := json.Unmarshal(repoFile(t, "contracts", "mcp", "writes", "sequence.json"), &sequence); err != nil {
+	if err := json.Unmarshal(repoFile(t, "backend", "testdata", "mcp", "writes", "sequence.json"), &sequence); err != nil {
 		t.Fatal(err)
 	}
 	for _, statement := range append(sequence.SetupSQL,

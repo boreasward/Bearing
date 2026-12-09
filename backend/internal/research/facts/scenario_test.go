@@ -1,6 +1,6 @@
 package facts_test
 
-// The database scenarios of contracts/scenarios (scripts/contracts/export_scenario_cases.py): the rows Python seeded
+// The database scenarios of testdata/scenarios (scripts/contracts/export_scenario_cases.py): the rows Python seeded
 // are loaded into a throwaway schema, and the Go step must return what the Python step returned on them.
 
 import (

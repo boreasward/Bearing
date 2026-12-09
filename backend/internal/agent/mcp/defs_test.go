@@ -22,7 +22,7 @@ func TestDefsMatchContract(t *testing.T) {
 		Name        string          `json:"name"`
 		Description string          `json:"description"`
 		InputSchema json.RawMessage `json:"input_schema"`
-	}](t, repoFile(t, "contracts", "mcp", "tool_defs.json"))
+	}](t, repoFile(t, "backend", "testdata", "mcp", "tool_defs.json"))
 	for mode, count := range map[string]int{"brief": 21, "chat": 32} {
 		defs, want := mcp.DefsFor(mode), contract[mode]
 		if len(defs) != count || len(want) != count {

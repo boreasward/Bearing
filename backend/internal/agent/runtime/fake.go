@@ -33,7 +33,7 @@ type Script struct {
 	Once bool
 }
 
-// LoadScript reads a script file (the format of contracts/agent/fake_scripts/).
+// LoadScript reads a script file (the format of testdata/agent/fake_scripts/).
 func LoadScript(path string) (Script, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
