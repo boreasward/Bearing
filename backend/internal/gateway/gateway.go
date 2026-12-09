@@ -57,7 +57,10 @@ func New(cfg config.Config) (*gin.Engine, error) {
 		if target, found := Resolve(c.Request.Method, c.Request.URL.Path); found {
 			// An upstream may answer while its request is still being copied to it. Without full duplex the server takes
 			// the unread body for itself as the answer starts, and the answer is cut off. The error only says a writer
-			// cannot switch, which HTTP/2 does not need to.
+			// cannot switch, which HTTP/2 does not need to. Known cost: when the upstream answers without reading a body of
+			// 256 KB or more, the server closes the connection after the answer without saying so (net/http skips its
+			// "Connection: close" for full duplex), and a client reusing that connection can see "server closed idle
+			// connection". Everything the pages send through here is small JSON, so this is left as it is.
 			_ = http.NewResponseController(c.Writer).EnableFullDuplex()
 			proxies[target].ServeHTTP(c.Writer, c.Request)
 			c.Writer.WriteHeaderNow() // an empty upstream 404 must not get gin's own 404 body appended
