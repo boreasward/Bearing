@@ -52,3 +52,18 @@
 - `go test ./internal/platform/runlock/... ./internal/platform/httpx ./internal/agent/runtime ./cmd/ia -run 'Holder|Busy|Briefs|MCPConfig|Proxy|DailyRun|RuntimeBase|Migrate|Root' -v` 全部通过（`TestPythonStyleHolderBlocksGo`、`TestGoHolderBlocksPythonStyle`、`TestDailyRunBusyUnderLegacyHolder`、`TestMCPConfigMatchesFrozenPython`、`TestRuntimeBaseResolution` 等）。
 - `go test -tags fakescript ./cmd/ia` 全部通过（含 `TestGoDailyBlocksEveryone`、`TestSchedulerRunBlocksChats`、`TestInitiatorKilled`）。
 - `go test ./internal/agent/service ./internal/archtest ./internal/marketdata/...` 通过。
+
+## AC-32：整套 Go 测试在没有 Python 的环境里（T15）
+
+**环境**：`.local/nopy/bin` 里为 `PATH` 各目录下的每个可执行文件建了符号链接（共 2369 个），名字以 `python`、`pip` 开头的一律不链（跳过 12 个，如 `python3`、`python3.11`、`pip3`）。命令在 `env -u IA_TEST_PYTHON PATH=$PWD/.local/nopy/bin` 下执行：
+
+```
+command -v python3 python        # 无输出，退出码 1
+go vet ./...                     # 通过
+go test -count=1 -v ./...        # 退出 0，71 个包 ok（另有 12 个包没有测试文件）
+go test -count=1 -tags fakescript ./...   # 退出 0，71 个包 ok
+```
+
+数据库测试用 `INVESTMENT_ASSISTANT_TEST_DATABASE_URL=postgresql://test@127.0.0.1:55433/workbench_test_p6`，没有跳过。`-v` 日志里的跳过只有：`TestHelperHoldLease`、`TestHelperLease`（只作为子进程运行）、`TestScriptedFakeFromTheEnvironment` 与 `TestTaggedBuildTakesTheHooks`（只在另一种构建里跑，`fakescript` 那一轮跑到）、`TestBriefRenderEndpoint` 的一个场景（设计上跳过）——与有 Python 的那一轮完全相同，没有因缺 Python 而跳过的。
+
+日志在 `.local/final/nopy-test.log`、`nopy-fakescript.log`（不入库）。
