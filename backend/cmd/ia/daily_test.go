@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -20,6 +22,7 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/platform/db"
 	"github.com/boreasward/Bearing/backend/internal/platform/db/dbtest"
 	"github.com/boreasward/Bearing/backend/internal/platform/runlock"
+	"github.com/boreasward/Bearing/backend/internal/scheduler/service"
 )
 
 // runIA runs the command in this process.
@@ -270,5 +273,43 @@ func TestDailyRunEnvFile(t *testing.T) {
 	code, _, stderr := runIA(t, "daily", "run", "--env-file", file)
 	if code != 2 || !strings.Contains(stderr, "数据库不可用：research 服务不可达") {
 		t.Errorf("%d %s", code, stderr)
+	}
+}
+
+// R5-S2: --timeout and IA_DAILY_TIMEOUT reach the job as its time limit; a value that is no duration is refused with
+// the reason before anything is locked.
+func TestDailyRunTimeout(t *testing.T) {
+	dailySchema(t)
+	var asked service.Options
+	runDailyJob = func(_ context.Context, _ service.Deps, o service.Options) (service.RunResult, error) {
+		asked = o
+		return service.RunResult{Status: "draft"}, nil
+	}
+	t.Cleanup(func() { runDailyJob = service.RunDaily })
+
+	t.Setenv("IA_DAILY_TIMEOUT", "")
+	if code, _, stderr := runIA(t, "daily", "run", "--no-collect", "--timeout", "2s"); code != 0 || asked.Timeout != 2*time.Second {
+		t.Errorf("--timeout 2s: exit %d, %v, %s", code, asked.Timeout, stderr)
+	}
+	t.Setenv("IA_DAILY_TIMEOUT", "90m")
+	if code, _, stderr := runIA(t, "daily", "run", "--no-collect"); code != 0 || asked.Timeout != 90*time.Minute {
+		t.Errorf("IA_DAILY_TIMEOUT: exit %d, %v, %s", code, asked.Timeout, stderr)
+	}
+	if code, _, stderr := runIA(t, "daily", "run", "--no-collect", "--timeout", "5m"); code != 0 || asked.Timeout != 5*time.Minute {
+		t.Errorf("--timeout wins over the environment: exit %d, %v, %s", code, asked.Timeout, stderr)
+	}
+
+	// refused: exit 1, the reason in Chinese, and the job (which takes the lock) is not started
+	asked = service.Options{Timeout: -1}
+	for _, c := range []struct{ flag, env string }{{"abc", ""}, {"0s", ""}, {"-1m", ""}, {"", "abc"}} {
+		t.Setenv("IA_DAILY_TIMEOUT", c.env)
+		args := []string{"daily", "run", "--no-collect"}
+		if c.flag != "" {
+			args = append(args, "--timeout", c.flag)
+		}
+		code, stdout, stderr := runIA(t, args...)
+		if code != 1 || stdout != "" || !strings.Contains(stderr, "总时限") || asked.Timeout != -1 {
+			t.Errorf("%v %q: exit %d, stdout %q, stderr %q, job started: %v", args, c.env, code, stdout, stderr, asked.Timeout != -1)
+		}
 	}
 }

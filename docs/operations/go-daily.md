@@ -102,6 +102,43 @@ for port in 8791 8792 8793 8794 8795; do curl -fsS "http://127.0.0.1:$port/inter
 
 第 5 期曾把「agent 连不上」当成会话失败：议程问 `research`，照常定稿并推送一份没有模型内容的简报，而定稿的日子之后不会再补。Python 版没有独立的 agent 进程，那条约定照搬的是「运行时起不来」，不适用于「agent 进程暂时不在」。11:30 碰上 agent 重启、部署或崩溃时，现在退出 1 并保持草稿，重跑即可补出完整简报；定时任务退出 1 且日志是「agent 不可用」时，先等 agent 起来再手工重跑，而不是直接回滚（见 [go-cutover](go-cutover.md) 的「观察期」）。
 
+## 总时限
+
+整次运行（从拿到 `pi.lock` 起）有一个总时限，到点就停，不会永远占着 `pi.lock`。
+
+- **默认值**：事实任务 45 分钟 + 简报预算（配置 `v3.brief_budget_minutes`，默认 20 分钟）+ 15 分钟余量。预算 20 分钟时是 80 分钟，预算 60 分钟时是 120 分钟。
+- **改法**：`ia daily run --timeout 90m`，或环境变量 `IA_DAILY_TIMEOUT=90m`（Go 时长写法，必须大于 0）；命令行参数优先于环境变量。`scheduler` 服务的 `POST /internal/daily/run` 读环境变量。值写错时 `ia` 打印中文原因并退出 1，不拿锁、不开跑；`scheduler` 回 500，不开跑。
+- **各调用另有超时**（都在总时限之内）：
+
+| 调用 | 超时 |
+| --- | --- |
+| 开跑前检查 | 每次 5 秒 |
+| `FactsRun`（事实任务，含采集） | 45 分钟 |
+| `BriefRun`（简报会话） | 简报预算 + 5 分钟 |
+| `CloseUnprocessed`（关未处理的买入信号） | 1 分钟，不随总时限取消 |
+| `RenderBrief` | 2 分钟 |
+| 推送（一条消息的全部分段） | 2 分钟，不随总时限取消 |
+| `Weekly`（周报） | 2 分钟 |
+| `agent` 读议程（`agendaOf`） | 10 秒，调用方取消后也最多再等 10 秒（`BriefDeps.AgendaTimeout`） |
+
+**到点时哪些落库、哪些不推**（`backend/internal/scheduler/service/timeout_test.go` 里的测试证明前三行与推送一行，渲染与周报两行没有单独的测试，见表；任何情况下返回时 `pi.lock` 都已释放，重跑收敛）：
+
+| 到点时在做 | 已落库 | 推送 | 退出码 | 测试 |
+| --- | --- | --- | --- | --- |
+| 事实任务（research 不回话、库锁等住） | 什么都没写，没有简报行 | 不推 | 1，`每日任务超过总时限 <时限>` | `TestRunDailyTimeout` |
+| 简报会话 | 简报行保持 `draft`；agent 收到断开、取消会话；`scheduler` 照原逻辑把当天没处理的买入信号关成 `unprocessed`（与被 SIGTERM 中断相同） | 不推，不渲染 | 1 | `TestTimeoutDuringSession` |
+| 渲染 | 已写的行保留（草稿行、定稿行已更新的部分） | 不推 | 1 | 没有单独的测试：渲染与事实任务共用同一条「调用带超时、到点返回错误」的路径，由 `TestRunDailyTimeout` 的机制证明 |
+| 推送一条消息的中途 | 这条消息的全部分段**发完**并记 `pushed_final_at`（不会切成半截，重跑不重复推已记的那条） | 下一条（周报）不开始 | 1 | `TestTimeoutDuringPushFinishesMessage` |
+| 周报 | 周报行按已写的保留 | 周报没发出的不推 | 1 | 没有单独的测试，同上；周报开始前的「到点就不开始」由 `TestTimeoutDuringPushFinishesMessage` 证明 |
+
+## 已知残余风险
+
+**`scheduler` 被 `SIGKILL` 时，`agent` 收尾期间对话能起一轮。**（R5-S5，选「记为已知残余风险」，不做收尾锁。）
+
+- **窗口**：`SIGKILL` 让内核立刻释放 `pi.lock`；`agent` 随请求断开杀掉 Pi，最多等 5 秒（`reapWait`），`agent mcp` 做完在途的工具调用最多再等 2 分钟（`drainGrace`）。这段时间里对话拿得到锁、能起一轮，两个运行时可能同时写。
+- **后果**：同一时段多一轮对话；两边写入的仍然各是事务内的完整写入，最坏是同一交易日的简报会话与一轮对话交错，没有写出半截的行。
+- **不修的理由**：`SIGKILL` 只来自人工 `kill -9` 或系统强杀，launchd 对日历任务不发这个信号；有了总时限之后，正常的停止都走取消、等会话收尾；收尾锁要在 `agent` 里另持一把与 lease 并行的锁，改动跨 `runlock`、`agent` 与第 5 期的互斥证明，收益只覆盖这个窗口。
+
 ## 推送
 
 - 地址：配置文件 `notify.webhooks` 优先，其次环境变量 `DISCORD_WEBHOOK_SIGNALS`、`DISCORD_WEBHOOK_EARNINGS`；代理取法见下。
@@ -145,7 +182,7 @@ ia daily settings show | options | set --runtime … --provider … --model …
 - stderr 另有 `daily: step=…` 步骤日志；
 - 参数错误的用法行写的是 `ia …`，`error:` 后面的句子相同。
 
-`--env-file` 与仓库 `.env` 的用法同 `load_dotenv`：进程环境里已有的变量优先。`settings set` 只写三个键，不像设置页那样把别的运行时的对话改成只读（Python 命令行也不改）。
+`ia daily run` 比 Python 命令多一个 `--timeout`（整次运行的总时限，见上文「总时限」）。`--env-file` 与仓库 `.env` 的用法同 `load_dotenv`：进程环境里已有的变量优先。`settings set` 只写三个键，不像设置页那样把别的运行时的对话改成只读（Python 命令行也不改）。
 
 ## 与 Python 版互斥
 

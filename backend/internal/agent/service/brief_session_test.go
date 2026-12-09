@@ -414,3 +414,34 @@ func TestTurnsClosed(t *testing.T) {
 		t.Error("a registry that was shut down is not closed")
 	}
 }
+
+// R5-S2: the agenda is read after the caller has gone away too, but not for ever: a research that does not answer
+// ends the session within AgendaTimeout.
+func TestAgendaBoundedAfterCancel(t *testing.T) {
+	b := newBriefs(t)
+	b.deps.Research = hangingAgenda{}
+	b.deps.AgendaTimeout = 200 * time.Millisecond
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		_, err := service.RunBriefSession(ctx, b.deps, briefDay)
+		done <- err
+	}()
+	cancel()
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), "agenda") {
+			t.Errorf("err = %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("the session is still waiting for the agenda a second after the caller left")
+	}
+}
+
+// hangingAgenda is a research that never answers get_agenda until its caller gives up.
+type hangingAgenda struct{}
+
+func (hangingAgenda) Tool(ctx context.Context, _ string, _ toolapi.Request) (toolapi.Result, error) {
+	<-ctx.Done()
+	return toolapi.Result{}, ctx.Err()
+}

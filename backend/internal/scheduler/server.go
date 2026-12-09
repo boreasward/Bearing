@@ -20,6 +20,8 @@ type Deps struct {
 	// RuntimeBase resolves the runtime directory (the one with pi.lock) as this service would, for /internal/healthz;
 	// nil, or an error, reports none.
 	RuntimeBase func() (string, error)
+	// Getenv reads the environment (os.Getenv when nil).
+	Getenv func(string) string
 	// Run is one daily run.
 	Run func(ctx context.Context, o service.Options) (service.RunResult, error)
 }
@@ -36,7 +38,7 @@ func New(d Deps) *gin.Engine {
 	engine.RedirectTrailingSlash = false
 	engine.RedirectFixedPath = false
 	engine.Use(gin.Recovery())
-	h := &handler.Handler{Context: d.Context, Now: d.Now, Run: d.Run}
+	h := &handler.Handler{Context: d.Context, Now: d.Now, Run: d.Run, Getenv: d.Getenv}
 	engine.GET("/internal/healthz", func(c *gin.Context) {
 		var base any
 		if d.RuntimeBase != nil {

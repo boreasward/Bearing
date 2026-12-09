@@ -124,3 +124,31 @@ func TestHealthzRuntimeBase(t *testing.T) {
 		t.Errorf("no resolver: %d %v", code, body)
 	}
 }
+
+// R5-S2: the service takes the time limit of a run from IA_DAILY_TIMEOUT, as the timer's ia daily run does.
+func TestDailyRunTimeoutFromEnvironment(t *testing.T) {
+	var asked service.Options
+	run := func(service.RunResult, error) func(context.Context, service.Options) (service.RunResult, error) {
+		return func(_ context.Context, o service.Options) (service.RunResult, error) {
+			asked = o
+			return service.RunResult{Status: "final"}, nil
+		}
+	}(service.RunResult{}, nil)
+	post := func(env string) int {
+		engine := scheduler.New(scheduler.Deps{Context: context.Background(), Run: run,
+			Getenv: func(string) string { return env }})
+		recorder := httptest.NewRecorder()
+		engine.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/internal/daily/run", strings.NewReader(`{}`)))
+		return recorder.Code
+	}
+	if code := post("90m"); code != 200 || asked.Timeout != 90*time.Minute {
+		t.Errorf("90m: %d %v", code, asked.Timeout)
+	}
+	if code := post(""); code != 200 || asked.Timeout != 0 {
+		t.Errorf("unset: %d %v", code, asked.Timeout)
+	}
+	asked = service.Options{Timeout: -1}
+	if code := post("abc"); code != 500 || asked.Timeout != -1 {
+		t.Errorf("a value that is no duration must not start a run: %d %v", code, asked.Timeout)
+	}
+}

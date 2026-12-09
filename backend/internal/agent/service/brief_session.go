@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -33,6 +34,8 @@ const (
 	// the pause between attempts keeps a runtime that fails at once from spinning through the budget
 	backoffStart = 500 * time.Millisecond
 	backoffCap   = 30 * time.Second
+	// the longest a reading of the agenda may take
+	defaultAgendaTimeout = 10 * time.Second
 )
 
 // AgendaSource is the research service, which keeps the agenda (its get_agenda tool).
@@ -49,7 +52,9 @@ type BriefDeps struct {
 	MCP      runtime.MCPInput
 	AgentDir string // agent/ of the repository: instructions.md and playbook.md
 	Research AgendaSource
-	Turns    *Turns // so that a shutdown stops the session
+	// AgendaTimeout bounds each reading of the agenda, which is read after the caller has gone away too; 0 is 10 seconds.
+	AgendaTimeout time.Duration
+	Turns         *Turns // so that a shutdown stops the session
 	// Lease, when set, is the caller's lease on the runtime lock: the session takes no lock of its own and starts an
 	// attempt only while the lease holds.
 	Lease string
@@ -67,6 +72,10 @@ func sleep(ctx context.Context, d time.Duration) {
 
 // agendaOf is the day's agenda and whether everything on it is done.
 func agendaOf(ctx context.Context, d BriefDeps, session basis.Date) (json.RawMessage, bool, error) {
+	// the last agenda is read even when the caller has gone away, but a research that does not answer is not waited for
+	limit := cmp.Or(d.AgendaTimeout, defaultAgendaTimeout)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), limit)
+	defer cancel()
 	out, err := d.Research.Tool(ctx, "get_agenda", toolapi.Request{
 		Ctx: toolapi.Ctx{Session: session.String(), CutoffAt: d.Now().UTC().Format(time.RFC3339Nano), Mode: "brief",
 			Origin: "brief", AgentSession: "brief-" + session.String(), KnownRefs: []string{}},
@@ -129,7 +138,7 @@ func RunBriefSession(ctx context.Context, d BriefDeps, session basis.Date) (agen
 	result := agentclient.BriefResult{Usage: map[string]int{"input": 0, "output": 0, "total": 0}}
 	failure := func(reason string) { result.Error = &reason }
 	for {
-		agenda, complete, err := agendaOf(context.WithoutCancel(ctx), d, session)
+		agenda, complete, err := agendaOf(ctx, d, session)
 		if err != nil {
 			return none, err
 		}

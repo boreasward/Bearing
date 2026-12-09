@@ -36,6 +36,27 @@ type Options struct {
 	// Spec is used instead of the settings page's selection, BudgetSeconds instead of the configured budget.
 	Spec          *Spec
 	BudgetSeconds *int
+	// Timeout is the time limit of the whole run, counted from when it holds the lock; 0 is DefaultTimeout.
+	Timeout time.Duration
+}
+
+// The time each call of a run may take, inside the limit of the whole run. The facts run is a collection of the whole
+// market; the session is its budget and some grace to answer; the rest is a call or two that answer from the database.
+const (
+	factsTimeout  = 45 * time.Minute
+	renderTimeout = 2 * time.Minute
+	weeklyTimeout = 2 * time.Minute
+	sessionGrace  = 5 * time.Minute
+	pushTimeout   = 2 * time.Minute
+	closeTimeout  = time.Minute
+	// margin is what the limit of the whole run leaves over the facts run and the session budget: the rendering, the
+	// pushes and the weekly report.
+	margin = 15 * time.Minute
+)
+
+// DefaultTimeout is the time limit of a run that names none: the facts run, the session budget and a margin.
+func DefaultTimeout(cfg config.Assistant) time.Duration {
+	return factsTimeout + time.Duration(cfg.V3.BriefBudgetMinutes)*time.Minute + margin
 }
 
 // RunResult is what a run came to, with the keys of run_daily in its order. Status is busy, error, draft or final.
@@ -88,7 +109,7 @@ func (d Deps) done(step string) { d.logf(step, "ok", "") }
 
 // RunDaily is one day. It holds pi.lock as brief from before the facts run until the last push, and lends it to the
 // brief session with a lease. On an error what has been stored stays, and running again converges.
-func RunDaily(ctx context.Context, d Deps, o Options) (RunResult, error) {
+func RunDaily(parent context.Context, d Deps, o Options) (RunResult, error) {
 	lease, release, err := runlock.AcquireLease(d.Base)
 	var busy *runlock.Busy
 	if errors.As(err, &busy) {
@@ -101,13 +122,33 @@ func RunDaily(ctx context.Context, d Deps, o Options) (RunResult, error) {
 	defer release()
 	d.done("lock")
 
+	// The limit counts from here: waiting for nothing before the lock. Every call below is bounded by it and by a limit
+	// of its own, so that a service that does not answer cannot hold pi.lock for ever.
+	limit := o.Timeout
+	if limit <= 0 {
+		limit = DefaultTimeout(d.Config)
+	}
+	ctx, cancel := context.WithTimeout(parent, limit)
+	defer cancel()
+	result, err := d.runLocked(ctx, o, lease)
+	if err != nil && parent.Err() == nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		d.logf("timeout", "failed", "limit=%s", limit)
+		err = fmt.Errorf("每日任务超过总时限 %s：%w", limit, err)
+	}
+	return result, err
+}
+
+// runLocked is the run from the preflight on, under the lock and inside the time limit.
+func (d Deps) runLocked(ctx context.Context, o Options, lease runlock.Lease) (RunResult, error) {
 	if err := d.preflight(ctx, o.Collect); err != nil {
 		d.logf("preflight", "failed", "%v", err)
 		return RunResult{}, err
 	}
 	d.done("preflight")
 
-	facts, err := d.Research.FactsRun(ctx, researchclient.FactsRunRequest{Now: o.Now, Trigger: "scheduled", Collect: o.Collect})
+	factsCtx, stopFacts := context.WithTimeout(ctx, factsTimeout)
+	facts, err := d.Research.FactsRun(factsCtx, researchclient.FactsRunRequest{Now: o.Now, Trigger: "scheduled", Collect: o.Collect})
+	stopFacts()
 	if err != nil {
 		if reason, ok := databaseRefused(err); ok {
 			d.logf("facts", "failed", "%s", reason)
@@ -221,7 +262,7 @@ func (d Deps) briefDay(ctx context.Context, session basis.Date, facts researchcl
 // closeSignals marks the buy signals still without an outcome. It is done even when the run is being stopped: they
 // would stay open for ever otherwise.
 func (d Deps) closeSignals(ctx context.Context, session basis.Date) error {
-	closing, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+	closing, cancel := context.WithTimeout(context.WithoutCancel(ctx), closeTimeout)
 	defer cancel()
 	closed, err := d.Research.CloseUnprocessed(closing, session)
 	if err != nil {
@@ -238,8 +279,11 @@ func (d Deps) runSession(ctx context.Context, session basis.Date, spec *Spec, le
 	if o.BudgetSeconds != nil {
 		budget = *o.BudgetSeconds
 	}
-	result, failed := d.Agent.BriefRun(ctx, agentclient.BriefRunRequest{Session: session, Lease: lease.Token, Spec: spec,
+	// the agent answers when the session has ended: its budget, and grace for the attempt in flight to be stopped
+	sessionCtx, stopSession := context.WithTimeout(ctx, time.Duration(budget)*time.Second+sessionGrace)
+	result, failed := d.Agent.BriefRun(sessionCtx, agentclient.BriefRunRequest{Session: session, Lease: lease.Token, Spec: spec,
 		BudgetSeconds: &budget})
+	stopSession()
 	if ctx.Err() == nil {
 		// An agent that cannot be asked, or that says it was stopped, did not run a session that failed: it did not
 		// run one. The day is left as it was (nothing closed, finalised or pushed), so that running again does it.
@@ -284,7 +328,9 @@ func (d Deps) runSession(ctx context.Context, session basis.Date, spec *Spec, le
 
 // render writes the final brief to path and into the brief row.
 func (d Deps) render(ctx context.Context, session basis.Date, path string, o Options) (researchclient.RenderedBrief, error) {
-	rendered, err := d.Research.RenderBrief(ctx, session, o.Now, path)
+	renderCtx, stopRender := context.WithTimeout(ctx, renderTimeout)
+	defer stopRender()
+	rendered, err := d.Research.RenderBrief(renderCtx, session, o.Now, path)
 	if err == nil {
 		err = os.MkdirAll(filepath.Dir(path), 0o755)
 	}
@@ -306,7 +352,13 @@ func (d Deps) weekly(ctx context.Context, session basis.Date, o Options) (bool, 
 	if !retrospect.IsWeekEnd(session.Time()) {
 		return false, nil
 	}
-	markdown, err := d.Portfolio.Weekly(ctx, session, o.Now, o.Now)
+	// a message that has gone out is the last thing a run past its limit does: the next one is not started
+	if err := ctx.Err(); err != nil {
+		return false, d.fail("weekly", err)
+	}
+	weeklyCtx, stopWeekly := context.WithTimeout(ctx, weeklyTimeout)
+	defer stopWeekly()
+	markdown, err := d.Portfolio.Weekly(weeklyCtx, session, o.Now, o.Now)
 	if err != nil {
 		return false, d.fail("weekly", err)
 	}
