@@ -68,7 +68,7 @@ func tableExists(t *testing.T, g *gorm.DB, name string) bool {
 
 func TestMigrateAppliesAllInOrder(t *testing.T) {
 	g, _ := dbtest.Schema(t)
-	dir := filepath.Join(repoRoot(t), "migrations")
+	dir := filepath.Join(repoRoot(t), "backend", "migrations")
 
 	applied, err := db.Migrate(g, dir, false)
 	if err != nil {
@@ -171,7 +171,7 @@ func snapshot(t *testing.T, g *gorm.DB, schema string) map[string]*tableShape {
 func TestMigrateMatchesPythonSchema(t *testing.T) {
 	g, schema := dbtest.Schema(t)
 	root := repoRoot(t)
-	if _, err := db.Migrate(g, filepath.Join(root, "migrations"), false); err != nil {
+	if _, err := db.Migrate(g, filepath.Join(root, "backend", "migrations"), false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(root, "contracts", "schema", "schema.json"))

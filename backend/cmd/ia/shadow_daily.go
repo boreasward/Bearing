@@ -178,7 +178,7 @@ func goDaily(ctx context.Context, plan shadowPlan, side shadowSide, root, run, s
 	if err := os.MkdirAll(work, 0o700); err != nil {
 		return nil, err
 	}
-	for _, name := range []string{"migrations", "backend", "agent", "docs", "config"} {
+	for _, name := range []string{"backend", "agent", "docs", "config"} {
 		if err := os.Symlink(filepath.Join(root, name), filepath.Join(work, name)); err != nil {
 			return nil, err
 		}
@@ -261,7 +261,7 @@ func seededDump(ctx context.Context, plan shadowPlan, root, run string) (dump st
 	if err != nil {
 		return "", err
 	}
-	_, err = db.Migrate(conn, filepath.Join(root, "migrations"), true)
+	_, err = db.Migrate(conn, filepath.Join(root, "backend", "migrations"), true)
 	closeConn(conn)
 	if err != nil {
 		return "", err

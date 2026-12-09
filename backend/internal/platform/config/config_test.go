@@ -50,7 +50,7 @@ func TestLoadDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := Config{
-		MigrationsDir:       filepath.Join(root, "migrations"),
+		MigrationsDir:       filepath.Join(root, "backend", "migrations"),
 		StaticDir:           filepath.Join(root, "frontend", "dist"),
 		PythonUpstream:      "", // none: the gateway forwards nothing it has no route for
 		MarketdataAddr:      "127.0.0.1:8791",
@@ -64,7 +64,7 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg != want {
 		t.Fatalf("got %+v\nwant %+v", cfg, want)
 	}
-	if !strings.HasSuffix(cfg.MigrationsDir, "/migrations") {
+	if !strings.HasSuffix(cfg.MigrationsDir, "/backend/migrations") {
 		t.Fatalf("MigrationsDir = %q", cfg.MigrationsDir)
 	}
 }
@@ -157,7 +157,7 @@ func TestFlags(t *testing.T) {
 	}
 }
 
-// chdirOutsideRepo runs the test from a directory that has no migrations/ and backend/ above it, the way a
+// chdirOutsideRepo runs the test from a directory that has no backend/migrations/ above it, the way a
 // LaunchAgent or systemd unit starts the service.
 func chdirOutsideRepo(t *testing.T) {
 	t.Helper()

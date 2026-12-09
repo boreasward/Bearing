@@ -75,7 +75,7 @@ func parityDatabase(ctx context.Context, plan parityPlan, root string, side *par
 		return drop, err
 	}
 	defer closeConn(conn)
-	if _, err := db.Migrate(conn, filepath.Join(root, "migrations"), false); err != nil {
+	if _, err := db.Migrate(conn, filepath.Join(root, "backend", "migrations"), false); err != nil {
 		return drop, err
 	}
 	for _, ticker := range plan.tickers {

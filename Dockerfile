@@ -22,11 +22,11 @@ FROM debian:bookworm-slim
 ARG http_proxy
 ARG https_proxy
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates tzdata && rm -rf /var/lib/apt/lists/*
-# 服务以「有 migrations/ 和 backend/ 的目录」认定根目录，布局与仓库一致
+# 服务以「有 backend/migrations/ 的目录」认定根目录，布局与仓库一致
 WORKDIR /app
 COPY --from=backend /out/ ./backend/bin/
 COPY --from=frontend /src/frontend/dist ./frontend/dist
-COPY migrations ./migrations
+COPY backend/migrations ./backend/migrations
 COPY config ./config
 COPY agent/playbook.md agent/instructions.md ./agent/
 COPY docs/knowledge ./docs/knowledge

@@ -46,7 +46,7 @@ func (s Snap) Target() string {
 	return s.Request.Path + "?" + values.Encode()
 }
 
-// Root is the repository root (the directory with migrations/ and backend/ above the test's working directory).
+// Root is the repository root (the directory with backend/migrations/ above the test's working directory).
 func Root(t testing.TB) string {
 	t.Helper()
 	root, err := config.RepoRoot()

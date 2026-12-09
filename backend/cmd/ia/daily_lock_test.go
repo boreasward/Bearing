@@ -135,7 +135,7 @@ func newLockRig(t *testing.T) *lockRig {
 	r := &lockRig{t: t, python: python(t), holds: map[string]chan struct{}{}, reached: map[string]bool{}}
 	r.url, r.conn = ownDatabase(t)
 	root := contracttest.Root(t)
-	if _, err := db.Migrate(r.conn, filepath.Join(root, "migrations"), false); err != nil {
+	if _, err := db.Migrate(r.conn, filepath.Join(root, "backend", "migrations"), false); err != nil {
 		t.Fatal(err)
 	}
 	seed, err := os.ReadFile(filepath.Join(root, "contracts", "mcp", "seed.sql"))
@@ -151,7 +151,7 @@ func newLockRig(t *testing.T) *lockRig {
 	}
 	r.work = t.TempDir()
 	r.repo, r.runtime, r.piDir = filepath.Join(r.work, "repo"), filepath.Join(r.work, "runtime"), filepath.Join(r.work, "pi-home")
-	for _, dir := range []string{"migrations", "backend"} {
+	for _, dir := range []string{"backend/migrations"} {
 		if err := os.MkdirAll(filepath.Join(r.repo, dir), 0o755); err != nil {
 			t.Fatal(err)
 		}

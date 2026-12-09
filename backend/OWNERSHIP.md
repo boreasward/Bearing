@@ -2,7 +2,7 @@
 
 规则（[迁移设计](../docs/specs/2026-12-05-go-react-migration-design.md) §11.2）：
 
-- 同一个 PostgreSQL、同一套根目录 `migrations/`，只有 `ia migrate` 改库结构；不按服务拆库或拆 schema。
+- 同一个 PostgreSQL、同一套 `backend/migrations/`，只有 `ia migrate` 改库结构；不按服务拆库或拆 schema。
 - **一张表只归一个服务写**。服务第一次写某张表时，在下面登记归属。
 - 跨领域读默认走归属服务的内部接口（经 `internal/clients/<服务>`）；确有必要直接读库的只读查询，必须在「跨领域直读」里登记，写明原因。
 - 迁移期间 Python 仍在写的表照常由 Python 写；某张表的写入切到 Go 时才在这里登记。

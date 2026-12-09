@@ -14,7 +14,7 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/platform/db"
 )
 
-// Migrated is Schema with the repository's migrations applied.
+// Migrated is Schema with the repository's backend/migrations applied.
 func Migrated(t *testing.T) *gorm.DB {
 	t.Helper()
 	return MigratedBefore(t, "999")

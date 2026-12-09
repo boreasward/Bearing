@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- Go 版 LaunchAgent 模板。对话与简报会话，运行 Pi。
      用 deploy/render.sh 生成本机版本；安装步骤见 docs/operations/go-cutover.md。
-     工作目录必须是仓库根：服务在那里找 .env、migrations/ 与 agent/。 -->
+     工作目录必须是仓库根：服务在那里找 .env、backend/migrations/ 与 agent/。 -->
 <plist version="1.0">
 <dict>
     <key>Label</key>

@@ -56,7 +56,7 @@ func dailySchema(t *testing.T) (*gorm.DB, string) {
 			_ = pool.Close()
 		}
 	})
-	if _, err := db.Migrate(conn, filepath.Join(contracttest.Root(t), "migrations"), false); err != nil {
+	if _, err := db.Migrate(conn, filepath.Join(contracttest.Root(t), "backend", "migrations"), false); err != nil {
 		t.Fatal(err)
 	}
 	work := t.TempDir()

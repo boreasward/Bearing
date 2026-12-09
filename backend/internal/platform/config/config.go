@@ -16,7 +16,7 @@ import (
 type Config struct {
 	DatabaseURL     string // INVESTMENT_ASSISTANT_DATABASE_URL
 	TestDatabaseURL string // INVESTMENT_ASSISTANT_TEST_DATABASE_URL
-	MigrationsDir   string // IA_MIGRATIONS_DIR, default <repo>/migrations
+	MigrationsDir   string // IA_MIGRATIONS_DIR, default <repo>/backend/migrations
 	StaticDir       string // IA_STATIC_DIR, default <repo>/frontend/dist
 	PythonUpstream  string // IA_PYTHON_UPSTREAM; empty: no Python behind the gateway
 	MarketdataAddr  string // IA_MARKETDATA_ADDR
@@ -104,7 +104,7 @@ func Load(envFile string) (Config, error) {
 		}
 		return filepath.Join(append([]string{dir}, elems...)...), nil
 	}
-	migrationsDir, err := dirOr("IA_MIGRATIONS_DIR", "migrations")
+	migrationsDir, err := dirOr("IA_MIGRATIONS_DIR", "backend", "migrations")
 	if err != nil {
 		return Config{}, err
 	}
@@ -152,7 +152,9 @@ func Load(envFile string) (Config, error) {
 	}, nil
 }
 
-// RepoRoot is the first directory, from the working directory upwards, that holds both migrations/ and backend/.
+// RepoRoot is the first directory, from the working directory upwards, that holds backend/migrations/. That is true of
+// the repository (a test runs in backend/internal/…) and of the container, where /app has backend/bin, backend/migrations,
+// agent/ and config/ and no go.mod.
 func RepoRoot() (string, error) {
 	start, err := os.Getwd()
 	if err != nil {
@@ -163,11 +165,11 @@ func RepoRoot() (string, error) {
 		return err == nil && info.IsDir()
 	}
 	for dir := start; ; dir = filepath.Dir(dir) {
-		if isDir(filepath.Join(dir, "migrations")) && isDir(filepath.Join(dir, "backend")) {
+		if isDir(filepath.Join(dir, "backend", "migrations")) {
 			return dir, nil
 		}
 		if filepath.Dir(dir) == dir {
-			return "", fmt.Errorf("repository root (a directory with migrations/ and backend/) not found above %s", start)
+			return "", fmt.Errorf("repository root (a directory with backend/migrations/) not found above %s", start)
 		}
 	}
 }

@@ -52,7 +52,7 @@ func newProcessRig(t *testing.T, takes time.Duration) *processRig {
 			_ = pool.Close()
 		}
 	})
-	if _, err := db.Migrate(conn, filepath.Join(contracttest.Root(t), "migrations"), false); err != nil {
+	if _, err := db.Migrate(conn, filepath.Join(contracttest.Root(t), "backend", "migrations"), false); err != nil {
 		t.Fatal(err)
 	}
 	for _, statement := range []string{
@@ -66,7 +66,7 @@ func newProcessRig(t *testing.T, takes time.Duration) *processRig {
 	}
 	work := t.TempDir()
 	repo := filepath.Join(work, "repo")
-	for _, dir := range []string{"migrations", "backend"} {
+	for _, dir := range []string{"backend/migrations"} {
 		if err := os.MkdirAll(filepath.Join(repo, dir), 0o755); err != nil {
 			t.Fatal(err)
 		}

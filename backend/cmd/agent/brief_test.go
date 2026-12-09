@@ -29,7 +29,7 @@ func TestBriefRunCommand(t *testing.T) {
 			_ = pool.Close()
 		}
 	})
-	if _, err := db.Migrate(conn, filepath.Join(contracttest.Root(t), "migrations"), false); err != nil {
+	if _, err := db.Migrate(conn, filepath.Join(contracttest.Root(t), "backend", "migrations"), false); err != nil {
 		t.Fatal(err)
 	}
 	exec := func(statements ...string) {

@@ -1,4 +1,4 @@
-// Package model holds the rows the daily job reads and writes. Nothing here is migrated from Go: migrations/ is the
+// Package model holds the rows the daily job reads and writes. Nothing here is migrated from Go: backend/migrations/ is the
 // only source of the schema.
 package model
 

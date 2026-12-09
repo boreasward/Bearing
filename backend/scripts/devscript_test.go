@@ -25,7 +25,7 @@ func TestDevScriptGuards(t *testing.T) {
 	}
 	// a copy in a repository of its own, whose .env names a real database, with a "go" that records being called
 	root := t.TempDir()
-	for _, dir := range []string{"backend/scripts", "tools", "migrations"} {
+	for _, dir := range []string{"backend/scripts", "tools", "backend/migrations"} {
 		if err := os.MkdirAll(filepath.Join(root, dir), 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -106,7 +106,7 @@ func TestPiSmokeGuards(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
-	for _, dir := range []string{"backend/scripts", "tools", "migrations"} {
+	for _, dir := range []string{"backend/scripts", "tools", "backend/migrations"} {
 		if err := os.MkdirAll(filepath.Join(root, dir), 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -308,7 +308,7 @@ func TestPiSmokeLiveLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
-	for _, dir := range []string{"backend/scripts", "tools", "migrations"} {
+	for _, dir := range []string{"backend/scripts", "tools", "backend/migrations"} {
 		if err := os.MkdirAll(filepath.Join(root, dir), 0o700); err != nil {
 			t.Fatal(err)
 		}

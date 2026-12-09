@@ -19,7 +19,7 @@ import (
 func EmptyDB(t *testing.T) *gorm.DB {
 	t.Helper()
 	conn, _ := dbtest.Schema(t)
-	if _, err := db.Migrate(conn, filepath.Join(Root(t), "migrations"), false); err != nil {
+	if _, err := db.Migrate(conn, filepath.Join(Root(t), "backend", "migrations"), false); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	return conn
@@ -59,7 +59,7 @@ func SeededDBIn(t *testing.T, zone string) *gorm.DB {
 			_ = pool.Close()
 		}
 	})
-	if _, err := db.Migrate(conn, filepath.Join(Root(t), "migrations"), false); err != nil {
+	if _, err := db.Migrate(conn, filepath.Join(Root(t), "backend", "migrations"), false); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
 	return seed(t, conn)

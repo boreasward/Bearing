@@ -1,5 +1,5 @@
 // Package db holds the gorm connection and the migration runner. The schema is defined only by the SQL files in the
-// repository's migrations/ directory; gorm never creates or changes tables.
+// repository's backend/migrations/ directory; gorm never creates or changes tables.
 package db
 
 import (

@@ -14,7 +14,7 @@ import (
 func newMigrateCommand() *cobra.Command {
 	return &cobra.Command{
 		Use:   "migrate",
-		Short: "执行 migrations/ 下尚未记账的迁移（与 Python 版共用 schema_migrations）",
+		Short: "执行 backend/migrations/ 下尚未记账的迁移（schema_migrations 的记法不变）",
 		Args:  cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
 			cfg, err := config.Load("")

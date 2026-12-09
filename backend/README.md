@@ -40,7 +40,7 @@ OWNERSHIP.md                  表归属登记
 
 之后的期次按 spec §11.2 增加 `cmd/<服务>`、`internal/<服务>/{handler,service,repository,model}`、`internal/clients/<服务>`、`internal/domain`。
 
-库结构只由仓库根目录 `migrations/*.sql` 定义，只有 `ia migrate` 改库结构，不用 gorm 的自动建表。金额与价格一律用 `shopspring/decimal`。
+库结构只由 `backend/migrations/*.sql` 定义，只有 `ia migrate` 改库结构，不用 gorm 的自动建表。金额与价格一律用 `shopspring/decimal`。
 
 ## 配置
 
@@ -50,7 +50,7 @@ OWNERSHIP.md                  表归属登记
 | --- | --- | --- |
 | `INVESTMENT_ASSISTANT_DATABASE_URL` | 无 | 数据库地址，`ia migrate` 必需 |
 | `INVESTMENT_ASSISTANT_ALLOW_DROP_V2_TABLES` | 空 | 设为 `1` 才允许 033 删除有数据的 v2 表 |
-| `IA_MIGRATIONS_DIR` | `<仓库根>/migrations` | 迁移目录 |
+| `IA_MIGRATIONS_DIR` | `<仓库根>/backend/migrations` | 迁移目录 |
 | `IA_STATIC_DIR` | `<仓库根>/frontend/dist` | 前端构建产物 |
 | `IA_SERVER_PORT` | `8790` | 对外端口。**不读 `HERMES_DASHBOARD_PORT`**（那是 Python 服务的） |
 | `HERMES_DASHBOARD_HOST` | `127.0.0.1` | 监听地址 |
@@ -70,7 +70,7 @@ OWNERSHIP.md                  表归属登记
 
 每个连库的服务进程连接池上限为 **8**（`platform/db.Open`）。时间字段按数据库会话的 `TimeZone` 输出（与 Python 的 psycopg 一致），启动时读一次；改了库的时区要重启服务。
 
-仓库根目录是从当前工作目录向上第一个同时含 `migrations/` 与 `backend/` 的目录。**只有需要它时才去找**：读默认的 `.env`，或 `IA_MIGRATIONS_DIR`、`IA_STATIC_DIR` 里有哪一个没给而要用默认值。两个目录都显式给出时，可以在仓库之外启动（LaunchAgent、systemd）；此时找不到仓库根就当作没有 `.env`，所有取值只来自进程环境。要用默认值却找不到仓库根才报错。
+仓库根目录是从当前工作目录向上第一个含 `backend/migrations/` 的目录（仓库里、`backend/` 下跑测试、容器 `/app` 三种布局都成立，不依赖 `go.mod`）。**只有需要它时才去找**：读默认的 `.env`，或 `IA_MIGRATIONS_DIR`、`IA_STATIC_DIR` 里有哪一个没给而要用默认值。两个目录都显式给出时，可以在仓库之外启动（LaunchAgent、systemd）；此时找不到仓库根就当作没有 `.env`，所有取值只来自进程环境。要用默认值却找不到仓库根才报错。
 
 ### `.env` 的解析规则与 Python 的差异
 
