@@ -55,6 +55,10 @@ func New(cfg config.Config) (*gin.Engine, error) {
 	// wildcard can conflict with it.
 	engine.NoRoute(basicAuth(cfg.Server), func(c *gin.Context) {
 		if target, found := Resolve(c.Request.Method, c.Request.URL.Path); found {
+			// An upstream may answer while its request is still being copied to it. Without full duplex the server takes
+			// the unread body for itself as the answer starts, and the answer is cut off. The error only says a writer
+			// cannot switch, which HTTP/2 does not need to.
+			_ = http.NewResponseController(c.Writer).EnableFullDuplex()
 			proxies[target].ServeHTTP(c.Writer, c.Request)
 			c.Writer.WriteHeaderNow() // an empty upstream 404 must not get gin's own 404 body appended
 			return
