@@ -104,6 +104,8 @@ for port in 8791 8792 8793 8794 8795; do curl -fsS "http://127.0.0.1:$port/inter
 
 ### 代理
 
+> 这一节讲 **读取** 规则。代理变量怎么到进程里，见 [deploy/README](../../deploy/README.md)：按服务注入，只有 `agent`（对话里的 Pi）带代理，每日任务（`ia daily run`）与其余服务不设，`.env` 里也不写。
+
 推送与 Nasdaq、SEC、FRED 采集按 Python `requests` 的规则选代理（`backend/internal/platform/httpx/proxy.go`）：
 
 ```mermaid

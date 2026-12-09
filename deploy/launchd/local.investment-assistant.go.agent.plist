@@ -38,6 +38,7 @@
         <string>__HOME__/.pi-ia</string>
         <key>PATH</key>
         <string>__HOME__/.local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+        <!-- __PROXY_ENV__ -->
     </dict>
     <key>StandardOutPath</key>
     <string>__HOME__/Library/Application Support/investment-assistant/logs/go-agent.stdout.log</string>

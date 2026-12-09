@@ -45,6 +45,12 @@ services:
     <<: *service
     command: ["/app/backend/bin/agent"]
     stop_grace_period: 150s
+    # 以 user 1000:1001 运行时没有 HOME：不显式给出，Pi 会落到 /.local/bin/pi 与 /.pi-ia
+    environment:
+      <<: *addresses
+      INVESTMENT_ASSISTANT_PI_BIN: /usr/local/bin/pi
+      INVESTMENT_ASSISTANT_PI_DIR: /home/ubuntu/.pi/agent
+      HOME: /home/ubuntu
     volumes:
       - /var/lib/investment-assistant:/var/lib/investment-assistant
       - /var/lib/investment-assistant/app-local:/app/.local

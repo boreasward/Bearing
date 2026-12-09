@@ -1,7 +1,9 @@
 # Go 版每日任务（由 investment-assistant-go-daily.timer 触发）。
+# Persistent=true 的定时器会在开机后补跑：After=/Wants= 让它等六个常驻服务起来，不会因服务未就绪而退出 2。
 [Unit]
 Description=Investment assistant (Go) daily run
-After=network-online.target
+After=network-online.target investment-assistant-go-gateway.service investment-assistant-go-portfolio.service investment-assistant-go-research.service investment-assistant-go-marketdata.service investment-assistant-go-agent.service investment-assistant-go-scheduler.service
+Wants=investment-assistant-go-gateway.service investment-assistant-go-portfolio.service investment-assistant-go-research.service investment-assistant-go-marketdata.service investment-assistant-go-agent.service investment-assistant-go-scheduler.service
 
 [Service]
 Type=oneshot
