@@ -253,7 +253,7 @@ func TestTemplatesContent(t *testing.T) {
 		if !slices.Equal(agent.ProgramArguments, []string{"/srv/ia/backend/bin/" + name}) || !agent.RunAtLoad || !agent.KeepAlive {
 			t.Errorf("%s: %+v", name, agent)
 		}
-		// start.command, which this replaces, forces the loopback address whatever .env says
+		// the gateway agent always binds the loopback address, whatever .env says
 		if name == "gateway" && environment["HERMES_DASHBOARD_HOST"] != "127.0.0.1" {
 			t.Errorf("gateway: the bind address is left to .env: %v", environment)
 		}
@@ -307,6 +307,20 @@ func TestSystemdUnits(t *testing.T) {
 	has("investment-assistant-go-gateway.service", "Environment=IA_SERVER_PORT=8787", `Environment="IA_STATIC_DIR=/srv/ia/frontend/dist"`)
 	has("investment-assistant-go-daily.service", append([]string{"Type=oneshot",
 		`ExecStart="/srv/ia/backend/bin/ia" daily run --env-file "/srv/ia/.env"`}, shared...)...)
+	// Persistent=true runs the daily job at boot, possibly before the services are up: it has to wait for all six
+	for _, directive := range []string{"After=", "Wants="} {
+		line := ""
+		for _, l := range strings.Split(read(t, filepath.Join(out, "systemd", "investment-assistant-go-daily.service")), "\n") {
+			if strings.HasPrefix(l, directive) {
+				line += " " + strings.TrimPrefix(l, directive)
+			}
+		}
+		for _, name := range residents {
+			if !slices.Contains(strings.Fields(line), "investment-assistant-go-"+name+".service") {
+				t.Errorf("daily unit: %s does not list the %s service", directive, name)
+			}
+		}
+	}
 	// the time zone is part of the calendar expression: a [Timer] section has no key for it
 	has("investment-assistant-go-daily.timer", "OnCalendar=Tue..Sat *-*-* 11:30:00 Asia/Shanghai", "Persistent=true",
 		"WantedBy=timers.target")
@@ -321,6 +335,7 @@ func TestComposeFile(t *testing.T) {
 			NetworkMode string            `yaml:"network_mode"`
 			Image       string            `yaml:"image"`
 			Environment map[string]string `yaml:"environment"`
+			Volumes     []string          `yaml:"volumes"`
 		} `yaml:"services"`
 	}
 	if err := yaml.Unmarshal([]byte(read(t, filepath.Join(root, "deploy", "docker-compose.yml"))), &compose); err != nil {
@@ -347,6 +362,23 @@ func TestComposeFile(t *testing.T) {
 			t.Errorf("%s: a Python upstream", name)
 		}
 	}
+	// R5-D7: run as 1000:1001, the agent must not fall back to /.local/bin/pi and /.pi-ia
+	agent := compose.Services["agent"]
+	for _, key := range []string{"INVESTMENT_ASSISTANT_PI_BIN", "INVESTMENT_ASSISTANT_PI_DIR", "HOME"} {
+		if agent.Environment[key] == "" {
+			t.Errorf("agent: %s is not set", key)
+		}
+	}
+	mounted := false
+	for _, volume := range agent.Volumes {
+		parts := strings.Split(volume, ":")
+		if len(parts) >= 2 && parts[1] == agent.Environment["INVESTMENT_ASSISTANT_PI_BIN"] {
+			mounted = true
+		}
+	}
+	if agent.Environment["INVESTMENT_ASSISTANT_PI_BIN"] != "/usr/local/bin/pi" || !mounted {
+		t.Errorf("agent: Pi is %q, mounted: %v", agent.Environment["INVESTMENT_ASSISTANT_PI_BIN"], mounted)
+	}
 	dockerfile := read(t, filepath.Join(root, "Dockerfile"))
 	if strings.Contains(dockerfile, "-tags") || !strings.Contains(dockerfile, "npm run build") {
 		t.Error("the image is a production build")
@@ -355,6 +387,102 @@ func TestComposeFile(t *testing.T) {
 	for _, line := range []string{".env", "config/local.json", "**/node_modules", ".local"} {
 		if !slices.Contains(ignored, line) {
 			t.Errorf(".dockerignore does not keep %s out of the image", line)
+		}
+	}
+}
+
+// R5-D1: only the agent (the chat, whose Pi goes out through the proxy) gets the proxy variables; every other service,
+// the daily run included, goes direct as the live system does. The values come through byte for byte.
+func TestRenderProxyPerService(t *testing.T) {
+	root := repository(t)
+	proxyKeys := []string{"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY"}
+	const httpProxy = "http://u:p%40x@127.0.0.1:1082/?a=1&b=2"
+	const httpsProxy = "http://127.0.0.1:1082"
+	const noProxy = "localhost,127.0.0.1,.local"
+
+	renderTo := func(args ...string) string {
+		work := t.TempDir()
+		out := filepath.Join(work, "out")
+		all := append([]string{"--repo", "/srv/ia", "--home", "/home/u", "--out", out}, args...)
+		if output, err := render(t, root, work, all...); err != nil {
+			t.Fatalf("%v\n%s", err, output)
+		}
+		return out
+	}
+	environmentOf := func(out, name string) map[string]string {
+		path := filepath.Join(out, "launchd", labelPrefix+name+".plist")
+		data, err := exec.Command("plutil", "-convert", "json", "-o", "-", path).Output()
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		var agent launchAgent
+		if err := json.Unmarshal(data, &agent); err != nil {
+			t.Fatal(err)
+		}
+		return agent.EnvironmentVariables
+	}
+	if _, err := exec.LookPath("plutil"); err != nil {
+		t.Skip("no plutil to read a plist with")
+	}
+
+	out := renderTo("--http-proxy", httpProxy, "--https-proxy", httpsProxy, "--no-proxy", noProxy)
+	lint(t, []string{filepath.Join(out, "launchd", labelPrefix+"agent.plist")})
+	want := map[string]string{"HTTP_PROXY": httpProxy, "HTTPS_PROXY": httpsProxy, "NO_PROXY": noProxy}
+	for _, name := range append([]string{"daily"}, residents...) {
+		environment := environmentOf(out, name)
+		for _, key := range proxyKeys {
+			value, set := environment[key]
+			if name == "agent" && (!set || value != want[key]) {
+				t.Errorf("agent: %s = %q, want %q", key, value, want[key])
+			}
+			if name != "agent" && set {
+				t.Errorf("%s: %s must not be set", name, key)
+			}
+		}
+	}
+	for _, name := range append([]string{"daily"}, residents...) {
+		content := read(t, filepath.Join(out, "systemd", "investment-assistant-go-"+name+".service"))
+		for _, key := range proxyKeys {
+			line := `Environment="` + key + "="
+			if name == "agent" && !strings.Contains(content, line) {
+				t.Errorf("agent unit lacks %s", key)
+			}
+			if name != "agent" && strings.Contains(content, line) {
+				t.Errorf("%s unit has %s", name, key)
+			}
+		}
+		if name == "agent" && !strings.Contains(content, `Environment="HTTP_PROXY=http://u:p%%40x@127.0.0.1:1082/?a=1&b=2"`) {
+			t.Errorf("agent unit: the percent sign is read as a specifier:\n%s", content)
+		}
+	}
+
+	// a single value is enough; the others are left out
+	only := renderTo("--no-proxy", "localhost")
+	environment := environmentOf(only, "agent")
+	if environment["NO_PROXY"] != "localhost" || environment["HTTP_PROXY"] != "" || environment["HTTPS_PROXY"] != "" {
+		t.Errorf("only --no-proxy: %v", environment)
+	}
+
+	// no proxy given: nothing carries the variables and no marker is left
+	none := renderTo()
+	for _, name := range files(t, none) {
+		content := read(t, filepath.Join(none, name))
+		for _, key := range proxyKeys {
+			if strings.Contains(content, key) {
+				t.Errorf("%s names %s without a proxy", name, key)
+			}
+		}
+		if strings.Contains(content, "__PROXY_ENV__") {
+			t.Errorf("%s keeps its marker", name)
+		}
+	}
+
+	// a value that cannot be written safely into a unit file is refused
+	work := t.TempDir()
+	for _, bad := range []string{"http://h/\"x", "http://h/\\x", "http://h/\nx"} {
+		if output, err := render(t, root, work, "--repo", "/srv/ia", "--home", "/home/u", "--out", filepath.Join(work, "o"),
+			"--http-proxy", bad); err == nil {
+			t.Errorf("%q was accepted: %s", bad, output)
 		}
 	}
 }

@@ -3,6 +3,7 @@ package handler_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -94,7 +95,60 @@ func TestHealthz(t *testing.T) {
 	}
 	defer response.Body.Close()
 	body, _ := io.ReadAll(response.Body)
-	if response.StatusCode != 200 || string(body) != `{"status":"ok"}` {
+	if response.StatusCode != 200 || string(body) != `{"runtime_base":null,"status":"ok"}` {
 		t.Errorf("%d %s", response.StatusCode, body)
+	}
+}
+
+// R5-S4: the scheduler too says which runtime directory it resolved, for the agent's side of the same comparison.
+func TestHealthzRuntimeBase(t *testing.T) {
+	get := func(base func() (string, error)) (int, map[string]any) {
+		engine := scheduler.New(scheduler.Deps{Context: context.Background(), RuntimeBase: base})
+		recorder := httptest.NewRecorder()
+		engine.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/internal/healthz", nil))
+		var out map[string]any
+		if err := json.Unmarshal(recorder.Body.Bytes(), &out); err != nil {
+			t.Fatalf("%s: %v", recorder.Body.String(), err)
+		}
+		return recorder.Code, out
+	}
+	code, body := get(func() (string, error) { return "/x/runtime", nil })
+	if code != 200 || body["status"] != "ok" || body["runtime_base"] != "/x/runtime" {
+		t.Errorf("%d %v", code, body)
+	}
+	code, body = get(func() (string, error) { return "", errors.New("no directory") })
+	if value, present := body["runtime_base"]; code != 200 || body["status"] != "ok" || !present || value != nil {
+		t.Errorf("an unresolvable directory: %d %v", code, body)
+	}
+	if code, body = get(nil); code != 200 || body["runtime_base"] != nil {
+		t.Errorf("no resolver: %d %v", code, body)
+	}
+}
+
+// R5-S2: the service takes the time limit of a run from IA_DAILY_TIMEOUT, as the timer's ia daily run does.
+func TestDailyRunTimeoutFromEnvironment(t *testing.T) {
+	var asked service.Options
+	run := func(service.RunResult, error) func(context.Context, service.Options) (service.RunResult, error) {
+		return func(_ context.Context, o service.Options) (service.RunResult, error) {
+			asked = o
+			return service.RunResult{Status: "final"}, nil
+		}
+	}(service.RunResult{}, nil)
+	post := func(env string) int {
+		engine := scheduler.New(scheduler.Deps{Context: context.Background(), Run: run,
+			Getenv: func(string) string { return env }})
+		recorder := httptest.NewRecorder()
+		engine.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/internal/daily/run", strings.NewReader(`{}`)))
+		return recorder.Code
+	}
+	if code := post("90m"); code != 200 || asked.Timeout != 90*time.Minute {
+		t.Errorf("90m: %d %v", code, asked.Timeout)
+	}
+	if code := post(""); code != 200 || asked.Timeout != 0 {
+		t.Errorf("unset: %d %v", code, asked.Timeout)
+	}
+	asked = service.Options{Timeout: -1}
+	if code := post("abc"); code != 500 || asked.Timeout != -1 {
+		t.Errorf("a value that is no duration must not start a run: %d %v", code, asked.Timeout)
 	}
 }

@@ -50,7 +50,7 @@ func otherDatabase(t *testing.T) (string, *gorm.DB) {
 			_ = pool.Close()
 		}
 	})
-	if _, err := db.Migrate(conn, filepath.Join(contracttest.Root(t), "migrations"), false); err != nil {
+	if _, err := db.Migrate(conn, filepath.Join(contracttest.Root(t), "backend", "migrations"), false); err != nil {
 		t.Fatal(err)
 	}
 	return parsed.String(), conn
@@ -89,11 +89,11 @@ func TestSessionUsesAgentDatabase(t *testing.T) {
 			_ = pool.Close()
 		}
 	})
-	if _, err := db.Migrate(conn, filepath.Join(contracttest.Root(t), "migrations"), false); err != nil {
+	if _, err := db.Migrate(conn, filepath.Join(contracttest.Root(t), "backend", "migrations"), false); err != nil {
 		t.Fatal(err)
 	}
 	for _, statement := range []string{
-		string(repoFile(t, "contracts", "mcp", "seed.sql")),
+		string(repoFile(t, "backend", "testdata", "mcp", "seed.sql")),
 		"INSERT INTO v3_settings (key, value) VALUES ('runtime', 'pi'), ('provider', 'p'), ('model', 'm') " +
 			"ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
 	} {
@@ -106,7 +106,7 @@ func TestSessionUsesAgentDatabase(t *testing.T) {
 	// a repository whose .env names the other database
 	work := t.TempDir()
 	repo := filepath.Join(work, "repo")
-	for _, dir := range []string{"migrations", "backend"} {
+	for _, dir := range []string{"backend/migrations"} {
 		if err := os.MkdirAll(filepath.Join(repo, dir), 0o755); err != nil {
 			t.Fatal(err)
 		}

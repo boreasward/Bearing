@@ -121,7 +121,7 @@ func TestResearchReadToolsMatchFixtures(t *testing.T) {
 			t.Errorf("%s: %s", tc.tool, out.Error)
 			continue
 		}
-		if err := contracttest.Equivalent(repoFile(t, "tests", "fixtures", "tool_results", tc.tool+".json"), out.Data); err != nil {
+		if err := contracttest.Equivalent(repoFile(t, "backend", "testdata", "fixtures", "tool_results", tc.tool+".json"), out.Data); err != nil {
 			t.Errorf("%s differs from the fixture:\n%v", tc.tool, err)
 		}
 	}
@@ -134,7 +134,7 @@ func TestResearchReadToolsMatchFixtures(t *testing.T) {
 	if out.Error != "" {
 		t.Fatalf("ensure_data: %s", out.Error)
 	}
-	if err := contracttest.Equivalent(repoFile(t, "tests", "fixtures", "tool_results", "ensure_data.json"), out.Data); err != nil {
+	if err := contracttest.Equivalent(repoFile(t, "backend", "testdata", "fixtures", "tool_results", "ensure_data.json"), out.Data); err != nil {
 		t.Errorf("ensure_data differs from the fixture:\n%v", err)
 	}
 	if len(s.market.asked) != 1 {
@@ -202,12 +202,12 @@ type refusal struct {
 	} `json:"envelope"`
 }
 
-// refusals are the cases of contracts/mcp/refusals.json for the tools this service answers. The argument names and
+// refusals are the cases of testdata/mcp/refusals.json for the tools this service answers. The argument names and
 // types and the mode are checked by the agent before it calls.
 func refusals(t *testing.T, tools map[string]bool) []refusal {
 	t.Helper()
 	var all, out []refusal
-	if err := json.Unmarshal(repoFile(t, "contracts", "mcp", "refusals.json"), &all); err != nil {
+	if err := json.Unmarshal(repoFile(t, "backend", "testdata", "mcp", "refusals.json"), &all); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range all {

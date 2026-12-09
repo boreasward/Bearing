@@ -18,6 +18,7 @@ Environment=IA_AGENT_ADDR=127.0.0.1:8794
 Environment=IA_SCHEDULER_ADDR=127.0.0.1:8795
 Environment="PI_CODING_AGENT_DIR=__HOME__/.pi-ia"
 Environment="PATH=__HOME__/.local/bin:/usr/local/bin:/usr/bin:/bin"
+#__PROXY_ENV__
 
 [Install]
 WantedBy=default.target

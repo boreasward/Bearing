@@ -25,7 +25,7 @@ func TestDevScriptGuards(t *testing.T) {
 	}
 	// a copy in a repository of its own, whose .env names a real database, with a "go" that records being called
 	root := t.TempDir()
-	for _, dir := range []string{"backend/scripts", "tools", "migrations"} {
+	for _, dir := range []string{"backend/scripts", "tools", "backend/migrations"} {
 		if err := os.MkdirAll(filepath.Join(root, dir), 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -87,6 +87,7 @@ func TestDevScriptGuards(t *testing.T) {
 
 	for _, url := range []string{
 		"postgresql://test@127.0.0.1:55433/p4_dev",
+		"postgresql://test@127.0.0.1:55433/p6_dev",
 		"postgres://test:pw@localhost:55433/p4_dev?sslmode=disable",
 	} {
 		if code, stderr := run(&url); code != 0 {
@@ -106,7 +107,7 @@ func TestPiSmokeGuards(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
-	for _, dir := range []string{"backend/scripts", "tools", "migrations"} {
+	for _, dir := range []string{"backend/scripts", "tools", "backend/migrations"} {
 		if err := os.MkdirAll(filepath.Join(root, dir), 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -296,5 +297,121 @@ case "$*" in *-w*) printf '{}\n200' ;; esac
 	}
 	if strings.Contains(said, "daily") || strings.Contains(said, "start ia") {
 		t.Errorf("starting the services ran or triggered the daily job:\n%s", said)
+	}
+}
+
+// R5-D5: --live runs the smoke against the live runtime directory, so it shares pi.lock with the live services. A held
+// lock means a live chat or daily run is using Pi: the script says so and starts nothing. Not under --live nothing
+// changes (TestPiSmokeGuards).
+func TestPiSmokeLiveLock(t *testing.T) {
+	script, err := os.ReadFile("pi-smoke.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	for _, dir := range []string{"backend/scripts", "tools", "backend/migrations"} {
+		if err := os.MkdirAll(filepath.Join(root, dir), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	used := filepath.Join(root, "used")
+	files := map[string]string{
+		"backend/scripts/pi-smoke.sh": string(script),
+		"tools/fake-pi":               "#!/bin/sh\necho pi >>'" + used + "'\nexit 1\n",
+	}
+	for _, tool := range []string{"go", "psql", "curl"} {
+		files["tools/"+tool] = "#!/bin/sh\necho " + tool + " >>'" + used + "'\nexit 1\n"
+	}
+	for name, content := range files {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	base := filepath.Join(root, "live runtime")
+	if err := os.MkdirAll(base, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	run := func(extra []string, args ...string) (int, string) {
+		command := exec.Command("bash", append([]string{filepath.Join(root, "backend/scripts/pi-smoke.sh")}, args...)...)
+		command.Env = append([]string{"PATH=" + filepath.Join(root, "tools") + ":/usr/bin:/bin", "HOME=" + root,
+			"INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://test@127.0.0.1:55433/p6_smoke",
+			"INVESTMENT_ASSISTANT_PI_BIN=" + filepath.Join(root, "tools", "fake-pi"),
+			"IA_SMOKE_PROVIDER=example", "IA_SMOKE_MODEL=example-model"}, extra...)
+		var output strings.Builder
+		command.Stdout, command.Stderr = &output, &output
+		err := command.Run()
+		if exit, ok := err.(*exec.ExitError); ok {
+			return exit.ExitCode(), output.String()
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return 0, output.String()
+	}
+	untouched := func(when string) {
+		t.Helper()
+		if content, err := os.ReadFile(used); err == nil {
+			t.Errorf("%s: something was started: %q", when, content)
+		}
+	}
+	runtimeBase := "INVESTMENT_ASSISTANT_RUNTIME_BASE=" + base
+
+	// the live runtime directory has to be named, and has to exist
+	for _, args := range [][]string{{"--live"}, {"--live", "--dry-run"}} {
+		if code, output := run(nil, args...); code == 0 || !strings.Contains(output, "INVESTMENT_ASSISTANT_RUNTIME_BASE") {
+			t.Errorf("%v without a runtime directory: exit %d, output %q", args, code, output)
+		}
+	}
+	if code, output := run([]string{"INVESTMENT_ASSISTANT_RUNTIME_BASE=" + filepath.Join(root, "missing")}, "--live"); code == 0 ||
+		!strings.Contains(output, "INVESTMENT_ASSISTANT_RUNTIME_BASE") {
+		t.Errorf("a runtime directory that does not exist: exit %d, output %q", code, output)
+	}
+	untouched("no runtime directory")
+
+	// a live chat or daily run holds the lock: nothing is started, whatever the mode
+	lock, err := os.OpenFile(filepath.Join(base, "pi.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close()
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lock.WriteString("chat"); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"--live"}, {"--live", "brief"}, {"--live", "--dry-run"}} {
+		code, output := run([]string{runtimeBase}, args...)
+		if code == 0 || !strings.Contains(output, "pi.lock") || !strings.Contains(output, "chat") || strings.Contains(output, "空闲") {
+			t.Errorf("%v with the lock held: exit %d, output %q", args, code, output)
+		}
+	}
+	untouched("lock held")
+
+	// free again: --dry-run says so; a real run gets past the check and goes on to build (the first thing it calls)
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_UN); err != nil {
+		t.Fatal(err)
+	}
+	code, output := run([]string{runtimeBase}, "--live", "--dry-run")
+	if code != 0 || !strings.Contains(output, "pi.lock：空闲") || !strings.Contains(output, base) {
+		t.Errorf("--live --dry-run with a free lock: exit %d, output %q", code, output)
+	}
+	untouched("dry run")
+	code, output = run([]string{runtimeBase}, "--live")
+	if code == 0 || strings.Contains(output, "pi.lock") && strings.Contains(output, "不启动 Pi") {
+		t.Errorf("--live with a free lock: exit %d, output %q", code, output)
+	}
+	if content, _ := os.ReadFile(used); !strings.HasPrefix(string(content), "go") {
+		t.Errorf("a free lock did not let the run reach the build: %q", content)
+	}
+	// without a lock file there is nothing to hold: the check does not create one
+	if err := os.Remove(filepath.Join(base, "pi.lock")); err != nil {
+		t.Fatal(err)
+	}
+	if code, output := run([]string{runtimeBase}, "--live", "--dry-run"); code != 0 {
+		t.Errorf("no lock file: exit %d, output %q", code, output)
+	}
+	if _, err := os.Stat(filepath.Join(base, "pi.lock")); err == nil {
+		t.Error("the check created pi.lock")
 	}
 }

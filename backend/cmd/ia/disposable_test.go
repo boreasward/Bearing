@@ -16,6 +16,8 @@ func TestOnlyThrowawayDatabasesAreAccepted(t *testing.T) {
 		"postgresql://test@127.0.0.1:55433/workbench_test_p3",
 		"postgres://test@localhost:55433/p3_shadow_go",
 		"postgresql://test@127.0.0.1:55433/p3_cmp_py?sslmode=disable",
+		"postgresql://test@127.0.0.1:55433/workbench_test_p6", // this phase's shared database
+		"postgresql://test@127.0.0.1:55433/p6_shadow_x",
 	} {
 		if _, err := openDisposableServer(accepted); err != nil {
 			t.Errorf("%s: %v", accepted, err)
@@ -30,6 +32,7 @@ func TestOnlyThrowawayDatabasesAreAccepted(t *testing.T) {
 		"postgresql://test@127.0.0.1:55433,db.example.com:5432/p3_x",
 		"postgresql://test@127.0.0.1:55433/investment_assistant",
 		"postgresql://test@127.0.0.1:55433/workbench_test",
+		"postgresql://test@127.0.0.1:55433/investment_assistant_p6",
 		"postgresql://test@127.0.0.1:55433/p3_X",
 		"postgresql://test@127.0.0.1:55433/p3_x/other",
 		"postgresql://test@127.0.0.1:55433/p3_x?host=db.example.com",

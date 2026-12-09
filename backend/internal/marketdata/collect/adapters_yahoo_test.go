@@ -1,6 +1,6 @@
 package collect_test
 
-// The bars, news, earnings and universe adapters. The cases under contracts/golden/adapters are the answers of the
+// The bars, news, earnings and universe adapters. The cases under testdata/golden/adapters are the answers of the
 // Python adapters to the same upstream data (scripts/contracts/export_adapter_cases.py).
 
 import (

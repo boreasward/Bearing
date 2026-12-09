@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -33,6 +34,8 @@ const (
 	// the pause between attempts keeps a runtime that fails at once from spinning through the budget
 	backoffStart = 500 * time.Millisecond
 	backoffCap   = 30 * time.Second
+	// the longest a reading of the agenda may take
+	defaultAgendaTimeout = 10 * time.Second
 )
 
 // AgendaSource is the research service, which keeps the agenda (its get_agenda tool).
@@ -49,7 +52,9 @@ type BriefDeps struct {
 	MCP      runtime.MCPInput
 	AgentDir string // agent/ of the repository: instructions.md and playbook.md
 	Research AgendaSource
-	Turns    *Turns // so that a shutdown stops the session
+	// AgendaTimeout bounds each reading of the agenda, which is read after the caller has gone away too; 0 is 10 seconds.
+	AgendaTimeout time.Duration
+	Turns         *Turns // so that a shutdown stops the session
 	// Lease, when set, is the caller's lease on the runtime lock: the session takes no lock of its own and starts an
 	// attempt only while the lease holds.
 	Lease string
@@ -67,6 +72,10 @@ func sleep(ctx context.Context, d time.Duration) {
 
 // agendaOf is the day's agenda and whether everything on it is done.
 func agendaOf(ctx context.Context, d BriefDeps, session basis.Date) (json.RawMessage, bool, error) {
+	// the last agenda is read even when the caller has gone away, but a research that does not answer is not waited for
+	limit := cmp.Or(d.AgendaTimeout, defaultAgendaTimeout)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), limit)
+	defer cancel()
 	out, err := d.Research.Tool(ctx, "get_agenda", toolapi.Request{
 		Ctx: toolapi.Ctx{Session: session.String(), CutoffAt: d.Now().UTC().Format(time.RFC3339Nano), Mode: "brief",
 			Origin: "brief", AgentSession: "brief-" + session.String(), KnownRefs: []string{}},
@@ -129,7 +138,7 @@ func RunBriefSession(ctx context.Context, d BriefDeps, session basis.Date) (agen
 	result := agentclient.BriefResult{Usage: map[string]int{"input": 0, "output": 0, "total": 0}}
 	failure := func(reason string) { result.Error = &reason }
 	for {
-		agenda, complete, err := agendaOf(context.WithoutCancel(ctx), d, session)
+		agenda, complete, err := agendaOf(ctx, d, session)
 		if err != nil {
 			return none, err
 		}
@@ -223,8 +232,8 @@ type BriefRequest struct {
 }
 
 // RunSelectedBrief runs a brief session with the runtime of the settings page and the budget of the configuration.
-// Without a selection, or while another session holds the lock, nothing starts and the error is the refusal to answer.
-// A lease that does not verify counts as none.
+// Without a selection, or while another session holds the lock, nothing starts and the error is the refusal to answer;
+// so it is for a lease that does not verify (lease_invalid).
 func RunSelectedBrief(ctx context.Context, h BriefHost, req BriefRequest) (agentclient.BriefResult, error) {
 	none := agentclient.BriefResult{}
 	var spec runtime.Spec
@@ -242,10 +251,13 @@ func RunSelectedBrief(ctx context.Context, h BriefHost, req BriefRequest) (agent
 	if err != nil {
 		return none, err
 	}
-	lease := req.Lease
-	if !runlock.VerifyLease(base, lease) {
-		lease = ""
+	// A caller that says it holds the lock and does not (a lease that does not verify) is not let in under a lock of the
+	// agent's own: the two services would be on different runtime directories, or the caller lost the lock. Nothing
+	// is locked and no runtime is started.
+	if req.Lease != "" && !runlock.VerifyLease(base, req.Lease) {
+		return none, &pyapi.Error{Status: http.StatusConflict, Code: LeaseInvalidCode}
 	}
+	lease := req.Lease
 	busy := func(holder string) error { return &pyapi.Error{Status: http.StatusConflict, Code: BusyCode(holder)} }
 	if holder, held := runlock.Holder(base); held && lease == "" {
 		return none, busy(holder)
@@ -273,6 +285,9 @@ func RunSelectedBrief(ctx context.Context, h BriefHost, req BriefRequest) (agent
 	}
 	return result, err
 }
+
+// LeaseInvalidCode is the 409 for a lease that does not verify against pi.lock of this agent's runtime directory.
+const LeaseInvalidCode = "lease_invalid"
 
 // BusyCode is the refusal for a runtime lock that a session of this kind holds.
 func BusyCode(holder string) string {

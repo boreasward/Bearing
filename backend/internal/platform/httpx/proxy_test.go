@@ -1,16 +1,14 @@
-// The proxy a request takes, as requests chooses it. No test reads this machine's settings but the one that compares
-// them with what Python reads, and nothing leaves the machine.
+// The proxy a request takes, as requests chooses it. No test reads this machine's settings, and nothing leaves the
+// machine. (Until phase 6 two tests also ran the Python interpreter against the settings of the machine; they depended
+// on live settings and cannot be frozen, and are gone: python-tests.md.)
 package httpx
 
 import (
-	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"reflect"
-	"runtime"
 	"strings"
 	"testing"
 )
@@ -160,112 +158,5 @@ func TestParseScutil(t *testing.T) {
 	}
 	if empty := parseScutil(""); !reflect.DeepEqual(empty, SystemSettings{}) {
 		t.Errorf("%+v", empty)
-	}
-}
-
-// python runs code in the interpreter of IA_TEST_PYTHON on macOS, where requests reads the system's settings.
-func python(t *testing.T, code string, input, output any) {
-	t.Helper()
-	interpreter := os.Getenv("IA_TEST_PYTHON")
-	if interpreter == "" {
-		t.Skip("IA_TEST_PYTHON is not set: no Python interpreter to compare with")
-	}
-	if runtime.GOOS != "darwin" {
-		t.Skip("Python reads system proxy settings only on macOS")
-	}
-	sent, err := json.Marshal(input)
-	if err != nil {
-		t.Fatal(err)
-	}
-	command := exec.Command(interpreter, "-I", "-c", code)
-	command.Stdin = strings.NewReader(string(sent))
-	command.Stderr = os.Stderr
-	answered, err := command.Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal(answered, output); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestProxyChoiceMatchesPython(t *testing.T) {
-	type one struct {
-		Variables map[string]string `json:"variables"`
-		URL       string            `json:"url"`
-	}
-	environments := []map[string]string{
-		{},
-		{"https_proxy": ""},
-		{"https_proxy": "http://set:3"},
-		{"HTTPS_PROXY": "http://upper:3", "https_proxy": "http://lower:4", "HTTP_PROXY": "http://plain:5"},
-		{"all_proxy": "http://all:6"},
-		{"no_proxy": "example.com"},
-		{"https_proxy": "http://set:3", "no_proxy": ".discord.com, example.com,10.0.0.0/8"},
-		{"https_proxy": "http://set:3", "http_proxy": "http://set:3", "no_proxy": "*"},
-		{"HTTPS_PROXY": "http://upper:3", "https_proxy": ""},
-		{"ftp_proxy": "http://ftp:7"},
-		{"https_proxy": "http://set:3", "http_proxy": "http://set:3", "no_proxy": "*.example.com"},
-	}
-	addresses := []string{"https://discord.com/x", "http://api.example.com/", "https://example.com:8443/", "http://10.1.2.3/",
-		"http://172.31.0.1/", "http://172.32.0.1/", "http://169.254.9.9/", "http://192.168.1.1/", "https://printer.local/",
-		"https://captive.apple.com/", "http://intranet/"}
-	var cases []one
-	for _, variables := range environments {
-		for _, address := range addresses {
-			cases = append(cases, one{variables, address})
-		}
-	}
-	settings := macSettings
-	var want []string
-	python(t, `
-import json, os, sys, urllib.request
-import requests, requests.utils
-given = json.load(sys.stdin)
-system = given["system"]
-urllib.request._get_proxies = lambda: {"http": system["HTTP"], "https": system["HTTPS"]}
-urllib.request._get_proxy_settings = lambda: {"exclude_simple": system["ExcludeSimple"], "exceptions": system["Exceptions"]}
-chosen = []
-for case in given["cases"]:
-    os.environ.clear()
-    os.environ.update(case["variables"])
-    proxies = requests.Session().merge_environment_settings(case["url"], {}, None, None, None)["proxies"]
-    chosen.append(requests.utils.select_proxy(case["url"], proxies) or "")
-print(json.dumps(chosen))
-`, map[string]any{"system": settings, "cases": cases}, &want)
-	if len(want) != len(cases) {
-		t.Fatalf("%d answers to %d cases", len(want), len(cases))
-	}
-	useSystem(t, settings)
-	for i, c := range cases {
-		if got := chosen(t, c.Variables, c.URL); got != want[i] {
-			t.Errorf("%v %s: %q, Python %q", c.Variables, c.URL, got, want[i])
-		}
-	}
-}
-
-// Read only: what scutil says here against what Python's _scproxy reads.
-func TestSystemSettingsMatchPython(t *testing.T) {
-	var want struct {
-		Proxies    map[string]string `json:"proxies"`
-		Simple     bool              `json:"simple"`
-		Exceptions []string          `json:"exceptions"`
-	}
-	python(t, `
-import json, urllib.request
-settings = urllib.request._get_proxy_settings()
-print(json.dumps({"proxies": urllib.request._get_proxies(), "simple": bool(settings["exclude_simple"]),
-                  "exceptions": list(settings.get("exceptions") or [])}))
-`, nil, &want)
-	got := readSystem()
-	if got.HTTP != want.Proxies["http"] || got.HTTPS != want.Proxies["https"] {
-		t.Errorf("proxies %q %q, Python %v", got.HTTP, got.HTTPS, want.Proxies)
-	}
-	// without a proxy the exceptions decide nothing, and Python reports them only in some of these states
-	if got.HTTP == "" && got.HTTPS == "" {
-		return
-	}
-	if got.ExcludeSimple != want.Simple || strings.Join(got.Exceptions, " ") != strings.Join(want.Exceptions, " ") {
-		t.Errorf("exceptions %v %v, Python %v %v", got.ExcludeSimple, got.Exceptions, want.Simple, want.Exceptions)
 	}
 }

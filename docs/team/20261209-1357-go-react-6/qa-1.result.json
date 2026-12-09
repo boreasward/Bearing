@@ -1,0 +1,7 @@
+{
+  "status": "pass",
+  "summary": "AC-1 至 AC-58 全部通过：go vet、go test（含 fakescript，也含 PATH 里没有 python 的环境）、npm test 与 build 都由我自己跑过，并独立演练了渲染、函数库、pi-smoke --live、迁移和 shadow-run --legacy-root。需编排者知悉三点：开发自报对 ~/.pi-ia 执行过一次 ls（AC-56）、CHANGELOG 历史条目保留 Python 命令（AC-43）、残留清单按类别列出（AC-52）。",
+  "outputs": [
+    "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261209-1357-go-react-6/docs/team/20261209-1357-go-react-6/04-qa-1.md"
+  ]
+}

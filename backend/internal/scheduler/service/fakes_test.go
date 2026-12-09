@@ -53,6 +53,15 @@ type world struct {
 	renderFails bool
 	prints      map[string]string // service → fingerprint; empty means the database's own
 	agent       func(w http.ResponseWriter, r *http.Request)
+	// factsHangs makes the facts run (and so research) never answer; closeCalls counts close-unprocessed
+	factsHangs bool
+	closeCalls int
+	// sendDelay holds the n-th message of a run (1-based) for that long, whatever the context says
+	sendDelay func(n int) time.Duration
+	sends     int
+	// agentBase is the runtime directory the agent reports in its health answer (omitted when agentSilent)
+	agentBase   string
+	agentSilent bool
 	sendFails   func(text string) bool
 	sent        []notify.Message
 	servers     map[string]*httptest.Server
@@ -65,6 +74,7 @@ func newWorld(t *testing.T, session string) *world {
 	w.agent = w.answerSession(map[string]any{"attempts": 1, "complete": true,
 		"usage": map[string]int{"input": 4, "output": 5, "total": 9}, "elapsed_seconds": 30.6, "error": nil,
 		"agenda": map[string]any{"complete": true, "summary_pending": false}})
+	w.agentBase = w.base
 	for _, name := range []string{"research", "portfolio", "agent", "marketdata"} {
 		server := httptest.NewServer(w.service(name))
 		t.Cleanup(server.Close)
@@ -102,7 +112,11 @@ func (w *world) service(name string) http.HandlerFunc {
 		}
 		switch path {
 		case "healthz":
-			reply(rw, 200, map[string]any{"status": "ok"})
+			answer := map[string]any{"status": "ok"}
+			if name == "agent" && !w.agentSilent {
+				answer["runtime_base"] = w.agentBase
+			}
+			reply(rw, 200, answer)
 		case "dbid":
 			print := w.prints[name]
 			if print == "" {
@@ -113,6 +127,10 @@ func (w *world) service(name string) http.HandlerFunc {
 			}
 			reply(rw, 200, map[string]any{"fingerprint": print})
 		case "facts/run":
+			if w.factsHangs {
+				<-r.Context().Done()
+				return
+			}
 			w.facts(rw)
 		case "brief/render":
 			if w.renderFails {
@@ -128,6 +146,9 @@ func (w *world) service(name string) http.HandlerFunc {
 			reply(rw, 200, map[string]any{"markdown": fmt.Sprintf("# 终稿 %s（%s）\n", in.Session, row["status"]),
 				"discord_lines": []string{"今日操作", "简报文件：" + in.BriefPath}})
 		case "signals/close-unprocessed":
+			w.mu.Lock()
+			w.closeCalls++
+			w.mu.Unlock()
 			reply(rw, 200, map[string]any{"closed": 0})
 		case "tools/get_agenda":
 			reply(rw, 200, map[string]any{"data": map[string]any{"complete": false, "summary_pending": true}})
@@ -203,6 +224,13 @@ func (w *world) Send(_ context.Context, channel notify.Channel, payload map[stri
 	if kind, held := runlock.Holder(w.base); !held || kind != "brief" {
 		w.t.Errorf("push: pi.lock is not held (%q %v)", kind, held)
 	}
+	w.mu.Lock()
+	w.sends++
+	n := w.sends
+	w.mu.Unlock()
+	if w.sendDelay != nil {
+		time.Sleep(w.sendDelay(n))
+	}
 	if w.sendFails != nil && w.sendFails(text) {
 		return fmt.Errorf("HTTP 500")
 	}
@@ -242,7 +270,7 @@ func (w *world) run(change ...func(*service.Deps, *service.Options)) (service.Ru
 		apply(&deps, &options)
 	}
 	w.mu.Lock()
-	w.events, w.requests, w.sent = nil, map[string][]string{}, nil
+	w.events, w.requests, w.sent, w.sends, w.closeCalls = nil, map[string][]string{}, nil, 0, 0
 	w.mu.Unlock()
 	w.log.Reset()
 	return service.RunDaily(context.Background(), deps, options)

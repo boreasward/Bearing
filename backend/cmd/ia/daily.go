@@ -28,6 +28,9 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/scheduler/service"
 )
 
+// runDailyJob is the job; the tests put another in its place to see what it is given.
+var runDailyJob = service.RunDaily
+
 const settingsUsage = "[-h] --runtime {pi,fake} --provider PROVIDER --model MODEL"
 
 // usageError is argparse's two lines on stderr and exit code 2.
@@ -81,8 +84,9 @@ func newDailyCommand() *cobra.Command {
 func pythonList(names []string) string { return "['" + strings.Join(names, "', '") + "']" }
 
 func newDailyRunCommand() *cobra.Command {
-	const usage = "[-h] [--no-collect] [--runtime {pi,fake}] [--provider PROVIDER] [--model MODEL] [--env-file ENV_FILE]"
+	const usage = "[-h] [--no-collect] [--runtime {pi,fake}] [--provider PROVIDER] [--model MODEL] [--env-file ENV_FILE] [--timeout DURATION]"
 	var noCollect bool
+	var timeout string
 	var spec service.Spec
 	var envFile string
 	command := strict(&cobra.Command{Use: "run", Short: "跑一次每日任务（默认先采集）"}, usage)
@@ -94,6 +98,13 @@ func newDailyRunCommand() *cobra.Command {
 			return err
 		}
 		options := service.Options{Collect: !noCollect}
+		// the time limit is read before anything is locked or written: --timeout, else IA_DAILY_TIMEOUT, else the default
+		limit, err := dailyTimeout(timeout, c.Flags().Changed("timeout"))
+		if err != nil {
+			fmt.Fprintln(c.ErrOrStderr(), err)
+			return exitStatus(1)
+		}
+		options.Timeout = limit
 		given := []string{}
 		for _, flag := range [][2]string{{"runtime", spec.Runtime}, {"provider", spec.Provider}, {"model", spec.Model}} {
 			if flag[1] != "" {
@@ -116,7 +127,20 @@ func newDailyRunCommand() *cobra.Command {
 	flags.StringVar(&spec.Provider, "provider", "", "临时指定提供方")
 	flags.StringVar(&spec.Model, "model", "", "临时指定模型")
 	flags.StringVar(&envFile, "env-file", "", "数据库连接所在的环境文件（默认加载仓库 .env）")
+	flags.StringVar(&timeout, "timeout", "", "整次运行的总时限，例如 90m（默认 45m + 简报预算 + 15m；也可设 IA_DAILY_TIMEOUT）")
 	return command
+}
+
+// dailyTimeout is the time limit of a run: the flag when given, else IA_DAILY_TIMEOUT; 0 is the default.
+func dailyTimeout(flag string, given bool) (time.Duration, error) {
+	if !given {
+		return service.TimeoutFromEnv(os.Getenv)
+	}
+	limit, err := time.ParseDuration(flag)
+	if err != nil || limit <= 0 {
+		return 0, fmt.Errorf("--timeout 要写成大于 0 的时长（例如 90m），现在是 %q；总时限未设置，没有开跑", flag)
+	}
+	return limit, nil
 }
 
 func runDaily(c *cobra.Command, envFile string, options service.Options) error {
@@ -148,7 +172,7 @@ func runDaily(c *cobra.Command, envFile string, options service.Options) error {
 	}
 	ctx, stop := signal.NotifyContext(c.Context(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	result, err := service.RunDaily(ctx, deps, options)
+	result, err := runDailyJob(ctx, deps, options)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return exitStatus(service.ExitCode(result, err))

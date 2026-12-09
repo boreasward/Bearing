@@ -1,11 +1,15 @@
 package main
 
-// The daily job against the other ways into a session, each a process of its own: one lock, both languages. The
-// gateway, the agent, the scheduler and ia are compiled; research and portfolio are stand-ins that can hold a step.
-// Every Pi is the stand-in of the agent's tests.
+// The daily job against the other ways into a session, each a process of its own: one lock. The gateway, the agent,
+// the scheduler and ia are compiled; research and portfolio are stand-ins that can hold a step. Every Pi is the
+// stand-in of the agent's tests.
+//
+// Until phase 6 the other language was a real one: a Python page service, a Python daily run and a Python process
+// holding the lock. Python is gone; what a running Python session looks like to Go is a process that locks pi.lock
+// the way investment_assistant/runtime/lock.py does (locktest). The cases that needed the Python programs themselves
+// are listed in docs/team/20261209-1357-go-react-6/python-tests.md.
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -28,19 +32,25 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/platform/contracttest"
 	"github.com/boreasward/Bearing/backend/internal/platform/db"
 	"github.com/boreasward/Bearing/backend/internal/platform/db/dbtest"
+	"github.com/boreasward/Bearing/backend/internal/platform/runlock/locktest"
 )
+
+func TestMain(m *testing.M) {
+	locktest.Serve() // the holder process of locktest.Hold; returns at once otherwise
+	os.Exit(m.Run())
+}
 
 const lockSession = "2026-11-06" // a Friday: the weekly report is a step too
 
 type lockRig struct {
-	t                            *testing.T
-	url, work, repo, runtime     string
-	python, ia, agent, pi, piDir string
-	conn                         *gorm.DB
-	agentAddr, gatewayAddr       string
-	schedulerAddr, pythonAddr    string
-	chat, sink                   string
-	environment                  []string
+	t                        *testing.T
+	url, work, repo, runtime string
+	ia, agent, pi, piDir     string
+	conn                     *gorm.DB
+	agentAddr, gatewayAddr   string
+	schedulerAddr            string
+	chat, sink               string
+	environment              []string
 
 	mu       sync.Mutex
 	complete bool                     // what get_agenda says
@@ -49,16 +59,7 @@ type lockRig struct {
 	asked    []string
 }
 
-func python(t *testing.T) string {
-	t.Helper()
-	interpreter := os.Getenv("IA_TEST_PYTHON")
-	if interpreter == "" {
-		t.Skip("IA_TEST_PYTHON is not set: no Python interpreter to compare with")
-	}
-	return interpreter
-}
-
-// ownDatabase is a database of its own: the Python page service cannot be pointed at a schema.
+// ownDatabase is a database of its own: the services are separate processes, which cannot be pointed at a schema.
 func ownDatabase(t *testing.T) (string, *gorm.DB) {
 	t.Helper()
 	const name = "p5_lock"
@@ -132,13 +133,13 @@ func put(t *testing.T, path, content string) {
 
 func newLockRig(t *testing.T) *lockRig {
 	t.Helper()
-	r := &lockRig{t: t, python: python(t), holds: map[string]chan struct{}{}, reached: map[string]bool{}}
+	r := &lockRig{t: t, holds: map[string]chan struct{}{}, reached: map[string]bool{}}
 	r.url, r.conn = ownDatabase(t)
 	root := contracttest.Root(t)
-	if _, err := db.Migrate(r.conn, filepath.Join(root, "migrations"), false); err != nil {
+	if _, err := db.Migrate(r.conn, filepath.Join(root, "backend", "migrations"), false); err != nil {
 		t.Fatal(err)
 	}
-	seed, err := os.ReadFile(filepath.Join(root, "contracts", "mcp", "seed.sql"))
+	seed, err := os.ReadFile(filepath.Join(root, "backend", "testdata", "mcp", "seed.sql"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +152,7 @@ func newLockRig(t *testing.T) *lockRig {
 	}
 	r.work = t.TempDir()
 	r.repo, r.runtime, r.piDir = filepath.Join(r.work, "repo"), filepath.Join(r.work, "runtime"), filepath.Join(r.work, "pi-home")
-	for _, dir := range []string{"migrations", "backend"} {
+	for _, dir := range []string{"backend/migrations"} {
 		if err := os.MkdirAll(filepath.Join(r.repo, dir), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -175,14 +176,14 @@ func newLockRig(t *testing.T) *lockRig {
 		others.Close()
 	})
 	address := strings.TrimPrefix(others.URL, "http://")
-	r.agentAddr, r.gatewayAddr, r.schedulerAddr, r.pythonAddr = freeAddr(t), freeAddr(t), freeAddr(t), freeAddr(t)
+	r.agentAddr, r.gatewayAddr, r.schedulerAddr = freeAddr(t), freeAddr(t), freeAddr(t)
 	r.sink = filepath.Join(r.work, "sink")
 	if err := syscall.Mkfifo(r.sink, 0o600); err != nil { // a push waits until the test reads it
 		t.Fatal(err)
 	}
 	_, gatewayPort, _ := net.SplitHostPort(r.gatewayAddr)
 	r.environment = []string{
-		"PATH=" + os.Getenv("PATH"), "HOME=" + r.work, "TMPDIR=" + r.work, "PYTHONDONTWRITEBYTECODE=1",
+		"PATH=" + os.Getenv("PATH"), "HOME=" + r.work, "TMPDIR=" + r.work,
 		"INVESTMENT_ASSISTANT_DATABASE_URL=" + r.url, "INVESTMENT_ASSISTANT_CONFIG=" + filepath.Join(r.work, "none.json"),
 		"INVESTMENT_ASSISTANT_PI_BIN=" + r.pi, "INVESTMENT_ASSISTANT_PI_DIR=" + r.piDir,
 		"INVESTMENT_ASSISTANT_RUNTIME_BASE=" + r.runtime,
@@ -194,9 +195,6 @@ func newLockRig(t *testing.T) *lockRig {
 	r.start(r.repo, r.agentAddr, r.agent)
 	r.start(r.repo, r.gatewayAddr, gateway)
 	r.start(r.repo, r.schedulerAddr, scheduler)
-	host, port, _ := net.SplitHostPort(r.pythonAddr)
-	r.start(root, r.pythonAddr, r.python, "-c", "import uvicorn; from investment_assistant.api.app import create_app; "+
-		"uvicorn.run(create_app(), host='"+host+"', port="+port+", log_level='warning')")
 
 	status, body := r.post("http://"+r.gatewayAddr+"/api/chats", `{}`)
 	var chat struct {
@@ -385,23 +383,16 @@ func (r *lockRig) drain() {
 // chatsRefused sends a message through each way into a chat while step of the job is running.
 func (r *lockRig) chatsRefused(step string) {
 	r.t.Helper()
-	for name, url := range map[string]string{"gateway": "http://" + r.gatewayAddr, "python page service": "http://" + r.pythonAddr} {
-		status, body := r.post(url+"/api/chats/"+r.chat+"/messages", `{"text":"在吗"}`)
-		if status != 409 || !strings.Contains(body, "brief_running") {
-			r.t.Errorf("%s, chat through the %s: %d %s", step, name, status, body)
-		}
+	status, body := r.post("http://"+r.gatewayAddr+"/api/chats/"+r.chat+"/messages", `{"text":"在吗"}`)
+	if status != 409 || !strings.Contains(body, "brief_running") {
+		r.t.Errorf("%s, chat through the gateway: %d %s", step, status, body)
 	}
 }
 
 // refused is every other way into a session, tried while step of the job is running.
 func (r *lockRig) refused(step string) {
 	r.t.Helper()
-	root := contracttest.Root(r.t)
 	r.chatsRefused(step)
-	if code, out, errOut := r.command(root, r.python, "-m", "investment_assistant.daily", "run", "--no-collect"); code != 3 ||
-		!strings.Contains(out, `"status": "busy"`) {
-		r.t.Errorf("%s, the Python daily run: %d %s %s", step, code, out, errOut)
-	}
 	if code, out, errOut := r.command(r.repo, r.ia, "daily", "run"); code != 3 || !strings.Contains(out, `"status": "busy"`) {
 		r.t.Errorf("%s, a second ia daily run: %d %s %s", step, code, out, errOut)
 	}
@@ -479,32 +470,18 @@ func TestSchedulerRunBlocksChats(t *testing.T) {
 	}
 }
 
-// AC-31.
-func TestPythonHoldsGoRefused(t *testing.T) {
+// AC-30 (it was AC-31 of phase 5): a holder written after lock.py, as a brief session and as a chat turn, makes
+// `ia daily run` answer busy with exit 3 and write nothing; once it has let go the job runs. The holder is a process
+// of its own (locktest.Hold), as the Python session was.
+func TestDailyRunBusyUnderLegacyHolder(t *testing.T) {
 	r := newLockRig(t)
+	busy := `{"session": null, "status": "busy", "attempts": 0, "complete": false, "pushed": false, ` +
+		`"weekly_pushed": false, "brief_path": null}` + "\n"
 	for _, kind := range []string{"brief", "chat"} {
-		holder := exec.Command(r.python, "-c", "import sys; from investment_assistant.runtime import lock\n"+
-			"with lock.acquire('"+kind+"'):\n    print('held', flush=True)\n    sys.stdin.read()")
-		holder.Dir, holder.Env, holder.Stderr = contracttest.Root(t), r.environment, os.Stderr
-		in, err := holder.StdinPipe()
-		if err != nil {
-			t.Fatal(err)
-		}
-		out, err := holder.StdoutPipe()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := holder.Start(); err != nil {
-			t.Fatal(err)
-		}
-		if line, err := bufio.NewReader(out).ReadString('\n'); err != nil || line != "held\n" {
-			t.Fatalf("%q %v", line, err)
-		}
-		code, stdout, errOut := r.command(r.repo, r.ia, "daily", "run")
-		_ = in.Close()
-		_ = holder.Wait()
-		if code != 3 || stdout != `{"session": null, "status": "busy", "attempts": 0, "complete": false, "pushed": false, `+
-			`"weekly_pushed": false, "brief_path": null}`+"\n" {
+		release := locktest.Hold(t, r.runtime, kind)
+		code, stdout, errOut := r.command(r.repo, r.ia, "daily", "run", "--no-collect")
+		release()
+		if code != 3 || stdout != busy {
 			t.Errorf("%s: %d %q %s", kind, code, stdout, errOut)
 		}
 	}
@@ -512,9 +489,21 @@ func TestPythonHoldsGoRefused(t *testing.T) {
 	r.conn.Raw("SELECT count(*) FROM v3_briefs").Scan(&rows)
 	_, err := os.Stat(filepath.Join(r.runtime, "briefs"))
 	r.mu.Lock()
-	defer r.mu.Unlock()
-	if rows != 0 || !os.IsNotExist(err) || len(r.asked) != 0 {
-		t.Errorf("%d rows, briefs %v, asked %v", rows, err, r.asked)
+	asked := append([]string(nil), r.asked...)
+	r.mu.Unlock()
+	if rows != 0 || !os.IsNotExist(err) || len(asked) != 0 {
+		t.Errorf("%d rows, briefs %v, asked %v", rows, err, asked)
+	}
+
+	// let go: the job runs to the end (the day's agenda is complete, so the brief is final)
+	r.mu.Lock()
+	r.complete = true
+	r.mu.Unlock()
+	d := r.startDaily()
+	r.drain() // the brief
+	r.drain() // the weekly report
+	if err := <-d.done; err != nil || !strings.Contains(d.out.String(), `"status": "final"`) {
+		t.Fatalf("after the holders let go: %v %s %s", err, d.out.String(), d.errOut.String())
 	}
 }
 

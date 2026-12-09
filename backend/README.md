@@ -1,6 +1,6 @@
-# backend（Go，迁移中）
+# backend（Go）
 
-v4 迁移的 Go 后端：gin + gorm，单仓单 module，**按领域拆成多个服务**（每个服务一个进程），逐期取代 `investment_assistant/` 下的各个 Python 入口。整体方案见 [迁移设计](../docs/specs/2026-12-05-go-react-migration-design.md)（服务划分在 §11），第 0 期的实施步骤见 [plan](../docs/plans/2026-12-05-go-react-migration.md)。线上仍是 Python 版。
+v4 迁移的 Go 后端：gin + gorm，单仓单 module，**按领域拆成多个服务**（每个服务一个进程）。整体方案见 [迁移设计](../docs/specs/2026-12-05-go-react-migration-design.md)（服务划分在 §11），第 0 期的实施步骤见 [plan](../docs/plans/2026-12-05-go-react-migration.md)。第 0 – 6 期已完成，待用户验收与切换（[切换手册](../docs/operations/go-cutover.md)）。
 
 ## 要求
 
@@ -11,7 +11,7 @@ v4 迁移的 Go 后端：gin + gorm，单仓单 module，**按领域拆成多个
 ```text
 cmd/gateway/                  对外唯一入口
 cmd/marketdata/               外部数据采集服务（第 3 期起可采集写库）
-cmd/ia/                       运维命令（不常驻）：migrate、facts、daily、shadow-run、yahoo-compare 等
+cmd/ia/                       运维命令（不常驻）：migrate、facts、daily、shadow-run
 internal/gateway/             鉴权、路由表、反向代理、静态文件
 internal/marketdata/          marketdata 服务；datasource/yahoo/ 是 go-yfinance 的唯一入口，yahooparity/ 是它的对照
 internal/archtest/            结构规则检查
@@ -40,7 +40,7 @@ OWNERSHIP.md                  表归属登记
 
 之后的期次按 spec §11.2 增加 `cmd/<服务>`、`internal/<服务>/{handler,service,repository,model}`、`internal/clients/<服务>`、`internal/domain`。
 
-库结构只由仓库根目录 `migrations/*.sql` 定义，只有 `ia migrate` 改库结构，不用 gorm 的自动建表。金额与价格一律用 `shopspring/decimal`。
+库结构只由 `backend/migrations/*.sql` 定义，只有 `ia migrate` 改库结构，不用 gorm 的自动建表。金额与价格一律用 `shopspring/decimal`。
 
 ## 配置
 
@@ -50,7 +50,7 @@ OWNERSHIP.md                  表归属登记
 | --- | --- | --- |
 | `INVESTMENT_ASSISTANT_DATABASE_URL` | 无 | 数据库地址，`ia migrate` 必需 |
 | `INVESTMENT_ASSISTANT_ALLOW_DROP_V2_TABLES` | 空 | 设为 `1` 才允许 033 删除有数据的 v2 表 |
-| `IA_MIGRATIONS_DIR` | `<仓库根>/migrations` | 迁移目录 |
+| `IA_MIGRATIONS_DIR` | `<仓库根>/backend/migrations` | 迁移目录 |
 | `IA_STATIC_DIR` | `<仓库根>/frontend/dist` | 前端构建产物 |
 | `IA_SERVER_PORT` | `8790` | 对外端口。**不读 `HERMES_DASHBOARD_PORT`**（那是 Python 服务的） |
 | `HERMES_DASHBOARD_HOST` | `127.0.0.1` | 监听地址 |
@@ -70,7 +70,7 @@ OWNERSHIP.md                  表归属登记
 
 每个连库的服务进程连接池上限为 **8**（`platform/db.Open`）。时间字段按数据库会话的 `TimeZone` 输出（与 Python 的 psycopg 一致），启动时读一次；改了库的时区要重启服务。
 
-仓库根目录是从当前工作目录向上第一个同时含 `migrations/` 与 `backend/` 的目录。**只有需要它时才去找**：读默认的 `.env`，或 `IA_MIGRATIONS_DIR`、`IA_STATIC_DIR` 里有哪一个没给而要用默认值。两个目录都显式给出时，可以在仓库之外启动（LaunchAgent、systemd）；此时找不到仓库根就当作没有 `.env`，所有取值只来自进程环境。要用默认值却找不到仓库根才报错。
+仓库根目录是从当前工作目录向上第一个含 `backend/migrations/` 的目录（仓库里、`backend/` 下跑测试、容器 `/app` 三种布局都成立，不依赖 `go.mod`）。**只有需要它时才去找**：读默认的 `.env`，或 `IA_MIGRATIONS_DIR`、`IA_STATIC_DIR` 里有哪一个没给而要用默认值。两个目录都显式给出时，可以在仓库之外启动（LaunchAgent、systemd）；此时找不到仓库根就当作没有 `.env`，所有取值只来自进程环境。要用默认值却找不到仓库根才报错。
 
 ### `.env` 的解析规则与 Python 的差异
 
@@ -102,7 +102,7 @@ cd backend
 INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://... go run ./cmd/ia migrate
 ```
 
-行为与 `python -m investment_assistant.migrate` 一致，两边共用账本表 `schema_migrations`，混着跑不会重复执行：
+行为沿用 Python 版的 `migrate`，两边共用账本表 `schema_migrations`，混着跑不会重复执行：
 
 - 按文件名升序执行未记账的 `*.sql`；**每个文件与它的账本行在一个事务里**，某个文件出错时命令以非 0 退出、错误信息带文件名，该文件不留任何结果，之后的文件不执行。
 - `033_drop_v2_tables.sql` 待执行且它要删的表里有数据时，一个文件都不执行；先按 [迁移与备份](../docs/operations/migrations-and-backup.md) 备份，再设 `INVESTMENT_ASSISTANT_ALLOW_DROP_V2_TABLES=1`。
@@ -181,7 +181,7 @@ go run ./cmd/ia facts run --no-collect          # 只用库里已有的数据
 go run ./cmd/ia facts show --session 2026-12-04 # 打印那天最新一条运行的草稿
 ```
 
-输出、提示文案和退出码与 `python -m investment_assistant.facts` 相同：`run` 向标准输出打印一行 JSON，结果 `ok` 退出 0、否则 1；`show` 没有运行记录时打印「还没有运行记录。」退出 1；数据库不可用时两者都向标准错误写「数据库不可用：…」退出 2。Go 版不推送 Discord、不启动 Pi。
+输出、提示文案和退出码沿用 Python 版的 `facts`：`run` 向标准输出打印一行 JSON，结果 `ok` 退出 0、否则 1；`show` 没有运行记录时打印「还没有运行记录。」退出 1；数据库不可用时两者都向标准错误写「数据库不可用：…」退出 2。Go 版不推送 Discord、不启动 Pi。
 
 ```mermaid
 flowchart TD
@@ -221,19 +221,10 @@ go run ./cmd/ia facts backtest-fetch --only-missing   # 中断后接着跑
 go run ./cmd/ia facts backtest-run                    # 用已补的日线重放，不联网
 ```
 
-- 输出与 `python -m investment_assistant.facts` 相同：股票池一行、逐只进度、最后一行 JSON；跑不出结果时向标准错误写「回测失败：…」退出 1，数据库不可用退出 2。
+- 输出沿用 Python 版的 `facts`：股票池一行、逐只进度、最后一行 JSON；跑不出结果时向标准错误写「回测失败：…」退出 1，数据库不可用退出 2。
 - 日线经 `marketdata` 取回后由 research 写 `v3_backtest_bars`（按股票整段替换）；行业分类由 `marketdata` 写。
 - 与 Python 版的差别：行业分类一次请求发给 `marketdata`（SEC 代码表只读一次），所以这部分的进度行在它答复后一起打印；`marketdata` 连不上时整条命令以「回测失败：marketdata 不可达」结束，不逐只记失败。
 - 小样本联网测试同样需要一次性库与指向它的 `marketdata`：`go test -tags live -run Live -v ./internal/research/backtest/`。
-
-## 采集对照（`ia collect-parity`）
-
-```bash
-cd backend
-go run ./cmd/ia collect-parity --python <装好依赖的 python> --out ../.local/parity
-```
-
-同一组股票用 Python 与 Go 各采集到一个一次性库再逐表比对；规则、退出码与最近一次结果见 [`docs/operations/go-yfinance-parity.md`](../docs/operations/go-yfinance-parity.md) 的「第 3 期采集对照」。
 
 ## 影子运行（`ia shadow-run`）
 
@@ -242,13 +233,13 @@ cd backend
 go run ./cmd/ia shadow-run --dump <pg_dump -Fc 文件> --session <交易日> --python <装好依赖的 python>
 ```
 
-同一份 dump 还原到两个一次性库，Python 与 Go 各跑一次事实任务（可加回测）再比对。构造输入、读报告、抹平规则，以及合并后用真实库 dump 的做法见 [`docs/operations/go-shadow-run.md`](../docs/operations/go-shadow-run.md)。
+同一份 dump 还原到两个一次性库，保留 Python 的检出（提交 `68e8a440`）与 Go 各跑一次事实任务（可加回测）再比对。构造输入、读报告、抹平规则，以及合并后用真实库 dump 的做法见 [`docs/operations/go-shadow-run.md`](../docs/operations/go-shadow-run.md)。
 
 整个每日任务的对照（`--daily`，含离线种子 `--seed`）见 [`docs/operations/go-daily.md`](../docs/operations/go-daily.md#影子运行)。
 
 ## 每日任务：`scheduler`（默认 `127.0.0.1:8795`）与 `ia daily`
 
-同一个流程两个入口：定时器跑 `ia daily run`（参数、stdout 与退出码同 `python -m investment_assistant.daily`），手工触发用 `scheduler` 的 `POST /internal/daily/run`。步骤、锁、开跑前检查、推送与影子运行见 [go-daily](../docs/operations/go-daily.md)；部署模板见 [deploy](../deploy/README.md)，从 Python 版切换见 [go-cutover](../docs/operations/go-cutover.md)。
+同一个流程两个入口：定时器跑 `ia daily run`（参数、stdout 与退出码沿用 Python 版 `daily run`），手工触发用 `scheduler` 的 `POST /internal/daily/run`。步骤、锁、开跑前检查、推送与影子运行见 [go-daily](../docs/operations/go-daily.md)；部署模板见 [deploy](../deploy/README.md)，从 Python 版切换见 [go-cutover](../docs/operations/go-cutover.md)。
 
 ## `portfolio`（默认 `127.0.0.1:8793`）与 `research`（默认 `127.0.0.1:8792`）
 
@@ -258,7 +249,7 @@ INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://... go run ./cmd/portfolio
 INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://... go run ./cmd/research
 ```
 
-页面接口从 Python 移植而来，响应的字段、数值写法与报错和 Python 一致（契约快照与金样见 [contracts](../contracts/README.md)）。两个服务都只能绑回环地址、不鉴权（鉴权在 `gateway`），启动要求数据库地址；`GET /internal/healthz` 供自检。
+页面接口从 Python 移植而来，响应的字段、数值写法与报错和 Python 一致（契约快照与金样见 [testdata](testdata/README.md)）。两个服务都只能绑回环地址、不鉴权（鉴权在 `gateway`），启动要求数据库地址；`GET /internal/healthz` 供自检。
 
 ```mermaid
 flowchart LR
@@ -302,14 +293,14 @@ INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://... go run ./cmd/agent
 
 ### 运行时（`internal/agent/runtime`）
 
-移植自 `investment_assistant/runtime/`。
+移植自 Python 版的 runtime 包（已删除，最后版本在 `68e8a440`）。
 
 - **同一时刻只有一个会话。** `<运行时目录>/pi.lock` 上的非阻塞 `flock`，与 Python 用同一个文件：运行时目录是 `v3.briefs_dir`（缺省 `$INVESTMENT_ASSISTANT_RUNTIME_BASE/briefs`，再缺省 `.local/v3/briefs`）的父目录，相对路径按仓库根算。
 - **Pi**：命令行与环境变量白名单同 `runtime/pi.py`；子进程自成进程组，超时、取消、结束和服务退出时整组杀掉。`INVESTMENT_ASSISTANT_PI_BIN`（默认 `~/.local/bin/pi`）、`INVESTMENT_ASSISTANT_PI_DIR` 与代理变量可以写在仓库根 `.env`。
 - **工具面配置**：每轮写 `<workdir>/.pi/mcp.json`（启动 `agent mcp`）和 `<workdir>/.pi/ia.env`（权限 0600，`agent` 自己正在用的数据库地址、助手配置路径和三个服务地址）。取值含单引号、换行或 `${` 时拒绝启动会话（`env_file_unsafe: <变量名>`）。
 - **fake**：默认构建里选 `fake` 只有 `done`。要按脚本回放，用 `go build -tags fakescript` 并设 `IA_AGENT_FAKE_SCRIPT=<脚本>`（只用于测试与对照）。
 
-测试用 `testdata/fakepi` 编出的假可执行文件，从不启动真实 Pi。设 `IA_TEST_PYTHON=<解释器>` 时另跑与 Python 的锁互通和运行时目录对照。
+测试用 `testdata/fakepi` 编出的假可执行文件，从不启动真实 Pi。与 Python 的锁互通由一个按 `lock.py` 语义持锁的 Go 子进程（`internal/platform/runlock/locktest`）代替，测试不需要 Python 解释器。
 
 与 Python 的差别：Python 把仓库根 `.env` 交给工具面进程，库地址可能与页面服务实际用的不同；Go 传的是自己解析出的值。
 
@@ -347,20 +338,20 @@ agent brief run --session 2026-11-04
 
 - 接口同步返回；调用方断开即取消会话。锁被占 409 `{"error":"chat_running"}` / `{"error":"brief_running"}`，设置页没选运行时 400 `{"error":"no_runtime_selected"}`。
 - 命令行在自己的进程里跑（只要求 `research`、`portfolio` 在运行），打印一行 JSON；议程完成退出 0、未完成 1、参数错 2。
-- 草稿、定稿、推送仍由 Python 每日任务做，本期没有调用方。
+- 草稿、定稿、推送由 `ia daily run` 的其他步骤做，这条命令只跑简报会话。
 
-## Yahoo 取数与 `ia yahoo-compare`
+## Yahoo 取数
 
-`internal/marketdata/datasource/yahoo` 提供 `DailyBars`、`NextEarnings`、`News`，区间、时区、舍入与过滤规则和 Python 适配器一致；失败可用 `errors.Is` 判为 `ErrEmpty`、`ErrRateLimited`、`ErrNetwork`（超时另是 `ErrTimeout`）。采集经 `internal/marketdata/collect` 调用它。
+`internal/marketdata/datasource/yahoo` 提供 `DailyBars`、`NextEarnings`、`News`，区间、时区、舍入与过滤规则和原 Python 适配器一致；失败可用 `errors.Is` 判为 `ErrEmpty`、`ErrRateLimited`、`ErrNetwork`（超时另是 `ErrTimeout`）。采集经 `internal/marketdata/collect` 调用它。
+
+日常的对照读冻结的夹具（`testdata/yahoo/`），不联网、不要代理；联网的小样本测试要自己给代理：
 
 ```bash
 cd backend
-HTTPS_PROXY=http://127.0.0.1:1082 go run ./cmd/ia yahoo-compare              # 联网，对照 contracts/yahoo
-HTTPS_PROXY=http://127.0.0.1:1082 go run ./cmd/ia yahoo-compare --diffs d.csv  # 另存全部差异
 HTTPS_PROXY=http://127.0.0.1:1082 go test -tags live ./internal/marketdata/datasource/yahoo/... -v
 ```
 
-向标准输出打印 Markdown 报告；日线、财报日、资讯、异常任一项不过时退出码非 0。参照目录默认 `<仓库根>/contracts/yahoo`，可用 `--contracts` 覆盖。代理取 `HTTPS_PROXY` / `https_proxy`。日线里 Yahoo 的复权收盘价自身会抖动，所以只有 `adj_close` 按相对容差 5e-6 比较，其余字段逐位相等（用户 2026-12-07 裁决）；**当前闸门结论是通过**，见 [go-yfinance 对照](../docs/operations/go-yfinance-parity.md)。升级 go-yfinance 前必须重跑。
+第 0、3 期用来裁决的联网对照命令（`ia yahoo-compare`、`ia collect-parity`）已随 Python 一并删除；它们证明过什么、结论在哪里，见 [go-yfinance 对照](../docs/operations/go-yfinance-parity.md)。日线里 Yahoo 的复权收盘价自身会抖动，所以对照时只有 `adj_close` 按相对容差 5e-6 比较，其余字段逐位相等（用户 2026-12-07 裁决）；升级 go-yfinance 前要自己联网跑上面的测试。
 
 ## 一键启动（开发用）
 
@@ -399,4 +390,4 @@ cd backend
 go vet ./... && go test ./...
 ```
 
-数据库测试只读 `INVESTMENT_ASSISTANT_TEST_DATABASE_URL`（必须是本机 55433 端口的一次性库，起法见 [contracts](../contracts/README.md)），每个测试建一个 `ia_test_<随机>` schema、结束删除；未设该变量时跳过。测试从不使用 `INVESTMENT_ASSISTANT_DATABASE_URL`。默认的 `go test ./...` 不访问外网；联网对照带 `live` 构建标签。
+数据库测试只读 `INVESTMENT_ASSISTANT_TEST_DATABASE_URL`（必须是本机 55433 端口的一次性库，起法见 [testdata](testdata/README.md)），每个测试建一个 `ia_test_<随机>` schema、结束删除；未设该变量时跳过。测试从不使用 `INVESTMENT_ASSISTANT_DATABASE_URL`。默认的 `go test ./...` 不访问外网；联网对照带 `live` 构建标签。

@@ -3,12 +3,17 @@
 # **会启动真实 Pi、读写它的专用目录（默认 ~/.pi-ia）并产生模型调用费用：先征得使用者同意再跑。**
 #
 #   INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://test@127.0.0.1:55433/p4_smoke \
-#   IA_SMOKE_PROVIDER=<提供方> IA_SMOKE_MODEL=<模型> backend/scripts/pi-smoke.sh [--dry-run] [brief|chat|all]
+#   IA_SMOKE_PROVIDER=<提供方> IA_SMOKE_MODEL=<模型> backend/scripts/pi-smoke.sh [--dry-run] [--live] [brief|chat|all]
 #
 # 库地址只认进程环境里显式给出的本机 55433 一次性库（先自己建好空库）；脚本迁移它，没有运行记录时灌
-# contracts/mcp/seed.sql。portfolio、research、agent、gateway 与 Pi 起的 `agent mcp` 都连这一个库。
+# testdata/mcp/seed.sql。portfolio、research、agent、gateway 与 Pi 起的 `agent mcp` 都连这一个库。
 # --dry-run 只做检查并打印要做什么。运行时目录默认在 .local/pi-smoke/ 下；本机还有别的 Pi 任务时，先把
 # INVESTMENT_ASSISTANT_RUNTIME_BASE 设成它们用的目录，好共用 pi.lock。说明见 docs/operations/go-agent.md。
+#
+# --live：线上模式。必须在进程环境里显式给出线上服务用的 INVESTMENT_ASSISTANT_RUNTIME_BASE（已存在的目录），
+# 冒烟起的 agent 与线上服务用同一把 <目录>/pi.lock：线上有对话或每日任务在跑（锁被占用）时，脚本在编译、
+# 连库、启动任何东西之前提示并退出 1，不启动 Pi；冒烟期间线上对话拿到 409，不会在 ~/.pi-ia 上同时起两个 Pi。
+# 线上模式下简报的工作目录写在线上的 briefs/<种子交易日>/attempt-N 里。
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root="$(cd .. && pwd)"
@@ -19,12 +24,14 @@ fail() {
 }
 
 dry=""
+live=""
 mode=all
 for argument in "$@"; do
   case "$argument" in
     --dry-run) dry=1 ;;
+    --live) live=1 ;;
     brief | chat | all) mode="$argument" ;;
-    *) fail "用法：pi-smoke.sh [--dry-run] [brief|chat|all]" ;;
+    *) fail "用法：pi-smoke.sh [--dry-run] [--live] [brief|chat|all]" ;;
   esac
 done
 
@@ -36,6 +43,25 @@ disposable='^postgres(ql)?://([^@/?#,]*@)?(127\.0\.0\.1|localhost|\[::1\]):55433
 [[ "$database" =~ $disposable ]] || fail "拒绝运行：只能用本机 55433 的一次性库（${want}）"
 # libpq 与 pgx 都认这些变量，能把连接指到别处
 unset PGHOST PGHOSTADDR PGPORT PGDATABASE PGUSER PGSERVICE PGSERVICEFILE PGOPTIONS
+
+# --live：线上运行时目录必须由使用者显式给出（不吃默认值），并且 pi.lock 要空闲。只读方式打开探一次
+# LOCK_EX|LOCK_NB 立即放开；文件不存在即空闲，不创建、不截断。
+lock_note=""
+if [ -n "$live" ]; then
+  live_base="${INVESTMENT_ASSISTANT_RUNTIME_BASE:-}"
+  [ -n "$live_base" ] || fail "--live 要在进程环境里给出线上服务用的 INVESTMENT_ASSISTANT_RUNTIME_BASE（例如 ~/Library/Application Support/investment-assistant）"
+  [ -d "$live_base" ] || fail "INVESTMENT_ASSISTANT_RUNTIME_BASE 指向的目录不存在：$live_base"
+  command -v perl >/dev/null || fail "--live 需要 perl 来探测 pi.lock"
+  if ! perl -MFcntl=:flock -e '
+      my $file = shift;
+      exit 0 unless -e $file;
+      open(my $handle, "<", $file) or exit 2;
+      exit(flock($handle, LOCK_EX | LOCK_NB) ? 0 : 1);' "$live_base/pi.lock"; then
+    holder="$(tr -d '\n' <"$live_base/pi.lock" 2>/dev/null || true)"
+    fail "线上有 Pi 任务在用 pi.lock（持有者：${holder:-未知}），本次不启动 Pi：等线上的对话或每日任务结束再试"
+  fi
+  lock_note="  pi.lock：空闲（线上模式，与线上服务共用这把锁：${live_base}/pi.lock）"
+fi
 
 export IA_SERVER_PORT="${IA_SERVER_PORT:-8790}"
 export IA_MARKETDATA_ADDR="${IA_MARKETDATA_ADDR:-127.0.0.1:8791}"
@@ -53,7 +79,7 @@ gateway="127.0.0.1:${IA_SERVER_PORT}"
 if [ -n "$dry" ]; then
   cat <<PLAN
 pi-smoke.sh（dry run，什么都没有启动）：
-  1. 编译并迁移一次性库，没有运行记录时灌 contracts/mcp/seed.sql
+  1. 编译并迁移一次性库，没有运行记录时灌 testdata/mcp/seed.sql
   2. 起 portfolio ${IA_PORTFOLIO_ADDR}、research ${IA_RESEARCH_ADDR}、agent ${IA_AGENT_ADDR}、gateway ${gateway}
   3. 经 gateway 保存运行时 pi 与 IA_SMOKE_PROVIDER / IA_SMOKE_MODEL
   4. 简报：agent brief run --session <库里最近一次运行的交易日>
@@ -64,6 +90,7 @@ pi-smoke.sh（dry run，什么都没有启动）：
   运行时目录：${INVESTMENT_ASSISTANT_RUNTIME_BASE}
   助手配置：${INVESTMENT_ASSISTANT_CONFIG}
 PLAN
+  if [ -n "$lock_note" ]; then echo "$lock_note"; fi
   exit 0
 fi
 
@@ -79,7 +106,7 @@ go build -o bin/ ./cmd/gateway ./cmd/portfolio ./cmd/research ./cmd/agent ./cmd/
 ./bin/ia migrate
 query() { psql "$database" -X -v ON_ERROR_STOP=1 -Atc "$1"; }
 if [ "$(query "SELECT count(*) FROM v3_runs")" = 0 ]; then
-  psql "$database" -X -q -v ON_ERROR_STOP=1 -f "$root/contracts/mcp/seed.sql" >/dev/null
+  psql "$database" -X -q -v ON_ERROR_STOP=1 -f "$root/backend/testdata/mcp/seed.sql" >/dev/null
 fi
 session="$(query "SELECT max(session) FROM v3_runs WHERE status = 'ok'")"
 [ -n "$session" ] || fail "库里没有成功的运行记录"

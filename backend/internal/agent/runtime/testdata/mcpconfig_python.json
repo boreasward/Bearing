@@ -1,0 +1,21 @@
+{
+  "mcpServers": {
+    "ia": {
+      "command": "<command>",
+      "args": [
+        "-m",
+        "investment_assistant.toolsurface",
+        "--session",
+        "2026-11-04",
+        "--mode",
+        "brief",
+        "--agent-session",
+        "brief-2026-11-04-1",
+        "--env-file",
+        "<env-file>"
+      ],
+      "cwd": "<root>",
+      "exposure": "direct"
+    }
+  }
+}

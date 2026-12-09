@@ -26,7 +26,7 @@ type Request struct {
 	Query  map[string]string `json:"query"`
 }
 
-// Snap is one exported response: contracts/http/<Name>.
+// Snap is one exported response: testdata/http/<Name>.
 type Snap struct {
 	Name    string
 	Request Request         `json:"request"`
@@ -46,7 +46,7 @@ func (s Snap) Target() string {
 	return s.Request.Path + "?" + values.Encode()
 }
 
-// Root is the repository root (the directory with migrations/ and backend/ above the test's working directory).
+// Root is the repository root (the directory with backend/migrations/ above the test's working directory).
 func Root(t testing.TB) string {
 	t.Helper()
 	root, err := config.RepoRoot()
@@ -56,17 +56,23 @@ func Root(t testing.TB) string {
 	return root
 }
 
-// Snapshot reads contracts/http/<name>, e.g. "GET_plans.json" or "empty/GET_today.json".
-func Snapshot(t testing.TB, name string) Snap {
+// Testdata is backend/testdata/<parts…> of the repository: the frozen answers and fixtures the tests read.
+func Testdata(t testing.TB, parts ...string) string {
 	t.Helper()
-	return readSnap(t, filepath.Join(Root(t), "contracts", "http", filepath.FromSlash(name)), name)
+	return filepath.Join(append([]string{Root(t), "backend", "testdata"}, parts...)...)
 }
 
-// Snapshots reads every contracts/http/<dir>/GET_*.json (dir is "" for the seeded set, "empty" for the empty database),
+// Snapshot reads testdata/http/<name>, e.g. "GET_plans.json" or "empty/GET_today.json".
+func Snapshot(t testing.TB, name string) Snap {
+	t.Helper()
+	return readSnap(t, Testdata(t, "http", filepath.FromSlash(name)), name)
+}
+
+// Snapshots reads every testdata/http/<dir>/GET_*.json (dir is "" for the seeded set, "empty" for the empty database),
 // sorted by name. The test fails when there are none.
 func Snapshots(t testing.TB, dir string) []Snap {
 	t.Helper()
-	folder := filepath.Join(Root(t), "contracts", "http", dir)
+	folder := Testdata(t, "http", dir)
 	matches, err := filepath.Glob(filepath.Join(folder, "GET_*.json"))
 	if err != nil || len(matches) == 0 {
 		t.Fatalf("no snapshots in %s (%v)", folder, err)

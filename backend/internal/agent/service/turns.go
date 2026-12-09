@@ -53,6 +53,13 @@ func (t *Turns) Shutdown() {
 	}
 }
 
+// Closed reports that Shutdown has been called: the process is stopping.
+func (t *Turns) Closed() bool {
+	t.mutex.Lock()
+	defer t.mutex.Unlock()
+	return t.closed
+}
+
 // Wait waits, at most timeout, for the running turns to have written their rows.
 func (t *Turns) Wait(timeout time.Duration) {
 	done := make(chan struct{})

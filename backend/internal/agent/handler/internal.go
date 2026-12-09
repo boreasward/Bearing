@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"net/http"
 	"path/filepath"
 	"time"
 
@@ -31,6 +32,12 @@ func (h *Handler) BriefRun(c *gin.Context) {
 		DB: h.DB, Assistant: h.config, Runtimes: h.Runtimes, MCP: h.MCP, AgentDir: filepath.Dir(h.Playbook),
 		Research: researchclient.New("http://"+h.MCP.ResearchAddr, nil), Turns: h.Turns,
 	}, request)
+	// An agent that is stopping has cancelled the session: that is not a session that ended, and the caller must not
+	// finish its day on it.
+	if h.Turns != nil && h.Turns.Closed() {
+		pyapi.Fail(c, &pyapi.Error{Status: http.StatusServiceUnavailable, Code: "agent_shutting_down"})
+		return
+	}
 	answer(c, result, err)
 }
 

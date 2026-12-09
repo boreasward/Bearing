@@ -1,7 +1,7 @@
 package mcp
 
 // The tools in the order of toolsurface/dispatch.py. The schemas are the literal JSON Python sends in tools/list;
-// contracts/mcp/tool_defs.json is what the test holds this file to.
+// testdata/mcp/tool_defs.json is what the test holds this file to.
 
 // Defs are the 32 tools.
 var Defs = []Def{

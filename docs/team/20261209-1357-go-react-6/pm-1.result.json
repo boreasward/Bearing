@@ -1,0 +1,7 @@
+{
+  "status": "done",
+  "summary": "第 6 期 PRD 已写（16 个用户故事、AC-1 – AC-58）。审批请先看 5.1：调 Python 的 ia collect-parity / yahoo-compare 默认删除、「与 Python 对照」的证据改由冻结夹具加 --legacy-root 影子运行承担；AC-26（旧路径迁移 → 新路径 ia migrate 空操作）必须在删 Python 之前做。",
+  "outputs": [
+    "/Users/chenjianrui/Library/CloudStorage/OneDrive-个人/笔记库/06-specs/go-react-migration/2026-12-09-go-react-6-design.md"
+  ]
+}

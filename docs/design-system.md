@@ -1,10 +1,10 @@
 # 设计标准
 
-前端（`web/`，Svelte 5 + Tailwind v4 + shadcn-svelte / Bits UI）的唯一设计规则：原则、令牌、布局、状态词汇、数据块五态、组件清单与 API、交互、图标与图表、文案。首版是 [v2.10 spec](specs/2026-10-30-v2.10-design-system-and-ui-refactor-design.md) §4 的原样落地，再补上实际的文件路径、props 与令牌取值；此后**组件、令牌或交互规则变了，与代码同一个提交更新本文**（spec 冻结，本文是活的）。
+前端（`frontend/`，React 19 + TypeScript + Tailwind v4 + shadcn/ui / Radix UI）的唯一设计规则：原则、令牌、布局、状态词汇、数据块五态、组件清单与 API、交互、图标与图表、文案。首版是 [v2.10 spec](specs/2026-10-30-v2.10-design-system-and-ui-refactor-design.md) §4 的原样落地（当时是 Svelte 版，第 6 期随 `web/` 一起换成 React 版，规则不变，路径与 props 按 React 版改写），再补上实际的文件路径、props 与令牌取值；此后**组件、令牌或交互规则变了，与代码同一个提交更新本文**（spec 冻结，本文是活的）。
 
-**看效果**：`cd web && npm run dev`，打开 `#_ui`（组件画廊，只在开发模式存在，不进生产包）。画廊里有令牌、通用层全部组件、状态词汇、领域原语、数据块五态、图标，浅 / 深色可切换；改组件先在画廊里看一遍。
+**看效果**：`cd frontend && npm run dev`，打开 `#_ui`（组件画廊，只在开发模式存在，不进生产包）。画廊里有令牌、通用层全部组件、状态词汇、领域原语、数据块五态、图标，浅 / 深色可切换；改组件先在画廊里看一遍。
 
-**守护**：`tests/test_frontend_design_guards.py` 静态检查 `web/src`：页面里不得有原色类名（`red-600`、`white` 等）、十六进制 / `rgb()` 字面量、emoji、`<style>` 块、裸 `<button>`、`{@html}`、原生 `confirm` / `alert` / `prompt`。违反即测试失败。守护是正则检查，仍能绕过的写法：`confirm(变量)`、CSS 命名色（`text-[red]`、`style="color:red"`）、`<svelte:element this="button">`——审查时要看，不能只靠测试。
+**守护**：`frontend/src/design-guards.test.ts` 静态检查 `frontend/src`（测试文件与 `src/test/` 除外）：页面里不得有原色类名（`red-600`、`white` 等）、十六进制 / `rgb()` `hsl()` `oklch()` 字面量、emoji、`<style>` 块、裸 `<button>`（只有 `components/ui/button.tsx` 可以用）、`dangerouslySetInnerHTML`、原生 `confirm` / `alert` / `prompt`。违反即测试失败。守护是正则检查，仍能绕过的写法：`confirm(变量)`、CSS 命名色（`text-[red]`、`style={{ color: 'red' }}`）、`createElement('button')`——审查时要看，不能只靠测试。
 
 ---
 
@@ -18,7 +18,7 @@
 
 ## 2. 令牌
 
-令牌定义在 `web/src/styles/tokens.css`（值），`web/src/styles/app.css` 用 `@theme inline` 映射成 Tailwind 类（`bg-card`、`text-muted-foreground`、`border-border`……）。**一律十六进制**（`#rrggbb` / `#rrggbbaa`）：画布类图表库（lightweight-charts、ECharts 一类）的颜色解析不认 oklch 或 `var()` 链，重建图表时要遵守。只采用 shadcn 的命名，不采用其默认取值；没有 `--secondary`、`--accent`、`--sidebar-*`。
+令牌定义在 `frontend/src/styles/tokens.css`（值），`frontend/src/styles/app.css` 用 `@theme inline` 映射成 Tailwind 类（`bg-card`、`text-muted-foreground`、`border-border`……）。**一律十六进制**（`#rrggbb` / `#rrggbbaa`）：画布类图表库（lightweight-charts、ECharts 一类）的颜色解析不认 oklch 或 `var()` 链，重建图表时要遵守。只采用 shadcn 的命名，不采用其默认取值；没有 `--secondary`、`--accent`、`--sidebar-*`。
 
 | 组 | 令牌 | 规则 |
 | --- | --- | --- |
@@ -37,7 +37,7 @@
 
 ### 令牌实际取值
 
-对比度是该色作文字时落在 `--card` 上的 WCAG 对比度（`web/src/styles/tokens.test.ts` 逐条断言 ≥ 4.5，深浅两套）。
+对比度是该色作文字时落在 `--card` 上的 WCAG 对比度（`frontend/src/styles/tokens.test.ts` 逐条断言 ≥ 4.5，深浅两套）。
 
 | 令牌 | 浅色 | 深色 | 浅色对比度 | 深色对比度 |
 | --- | --- | --- | --- | --- |
@@ -74,15 +74,15 @@
 
 ## 3. 布局
 
-- **应用壳**：`lib/shell/Shell.svelte` 提供三栏：左栏展开 208px / 折叠 56px，右侧抽屉 288px，中心由 `center` snippet 提供（完整视图满宽，对话由消费者限宽 760px）。顶栏切换仪表 / 行情 / 定时任务，当前面板再点一次关闭；桌面 `Esc` 不关抽屉。< 1024px 左栏与抽屉共用一个 `Sheet`，左右切换，始终只有一个面板打开；关闭后焦点回到触发按钮。`Home.svelte` 继续作为工作台根组件；`app.svelte` 的主题、Tooltip 与 Toaster 沿用。
+- **应用壳**：`shell/Shell.tsx` 提供三栏：左栏展开 208px / 折叠 56px，右侧抽屉 288px，中心由页面路由提供（完整视图满宽，对话由消费者限宽 760px）。顶栏切换仪表 / 行情 / 定时任务，当前面板再点一次关闭；桌面 `Esc` 不关抽屉。< 1024px 左栏与抽屉共用一个 `Sheet`，左右切换，始终只有一个面板打开；关闭后焦点回到触发按钮。`App.tsx` 是工作台根组件，主题、Tooltip 与 Toaster 在 `main.tsx` / `App.tsx` 提供。
 - **页头**（每个路由与每个大段落一致）：标题 + 口径 / 时点 / 版本的一行次要文字 + 右侧动作区（**至多一个主按钮**，其余描边或链接）。用 `PageHeader`。
 - **分段**：`Section`（标题 + 可选说明 + 内容），不嵌套超过两层；完整视图上的一类数据（一张表、一组指标、简报的一个小节）可以装进一张卡来标出边界；仍然不把列表的每一行做成一张卡。
 - **网格**：桌面 ≥ 1024px 两栏或四栏；768–1023 两栏；< 768 单栏。
-- **窄屏（< 768px）**：字段多的表以**行转卡**呈现（每行变一张紧凑卡，字段名在左，`DataTable` 的 `cards="narrow"`）；其余表格横向滚动。不做 < 375px。判断窄屏用 `useNarrow()`（`web/src/lib/ui/narrow.svelte.ts`，查询串 `(max-width: 767px)`）；没有 `matchMedia`（jsdom、旧浏览器）时按桌面。
+- **窄屏（< 768px）**：字段多的表以**行转卡**呈现（每行变一张紧凑卡，字段名在左，`DataTable` 的 `cards="narrow"`）；其余表格横向滚动。不做 < 375px。判断窄屏用 `useMedia(NARROW_QUERY)`（`frontend/src/lib/media.ts`，查询串 `(max-width: 767px)`）；没有 `matchMedia`（jsdom、旧浏览器）时按桌面。
 
 ## 4. 状态词汇与语气
 
-全站状态词统一进 `web/src/lib/ui/domain/status.ts` 一张表：`TONES`（领域 → 键 → 语气）与 `LABELS`（领域 → 键 → 中文）。`StatusPill` 只认这张表，**不认识的键在开发模式抛错、在生产显示中性灰加原键**。
+全站状态词统一进 `frontend/src/lib/status.ts` 一张表：`TONES`（领域 → 键 → 语气）与 `LABELS`（领域 → 键 → 中文）。`StatusPill` 只认这张表，**不认识的键在开发模式抛错、在生产显示中性灰加原键**。
 
 | 语气 | 令牌 | 用于 |
 | --- | --- | --- |
@@ -101,7 +101,7 @@
 
 | 域 | 来源（后端） | 键 → 语气 |
 | --- | --- | --- |
-| `node` | `stage_runs.status` + 页面推导的 `pending` / `running` | `success` 成功；`partial`、`degraded` 警告；`failed` 危险；`skipped`、`pending` 中性；`running` 运行中；运行一览的 `missing`（缺证据）警告、`not_recorded`（未记录）中性，文字照抄 `run_overview.py` 的 `STATUS_TEXT` |
+| `node` | `stage_runs.status` + 页面推导的 `pending` / `running` | `success` 成功；`partial`、`degraded` 警告；`failed` 危险；`skipped`、`pending` 中性；`running` 运行中；运行一览的 `missing`（缺证据）警告、`not_recorded`（未记录）中性，文字照抄 Python 版运行一览的原文（`run_overview.py` 已随 Python 删除，词汇表以 `lib/status.ts` 为准） |
 | `run` | `job_reports.status`（`success` / `degraded` / `error`）+ `node` 的全部值 | 同 `node`，另 `error` 危险 |
 | `chain` | `timeline.CHAIN_STATES` | `entry` 信息；`holding` 成功；`exiting` 警告；已结束类 `legacy`、`invalidated`、`closed_by_decision`、`position_closed`、`superseded`、`expired` 全部中性 |
 | `fetch` | `data_fetch_runs.status` | `success` 成功；`partial` 警告；`failed`、`error` 危险；`skipped` 中性；`running` 运行中 |
@@ -113,7 +113,7 @@
 | `execution` | `execution.STATUSES` ∪ `CHAIN_STATUSES` ∪ `retro.EXECUTION_STATUSES` | `adopted`、`executed` 成功；`pending` 信息；`unplanned`（计划外成交）警告；`out_of_validity`、`not_executed` 中性 |
 | `knowledge` | `knowledge_status.status` | `active` 成功；`archived` 中性 |
 | `instruction` | `timeline.INSTRUCTION_TEXT` | `hold` 中性；`sell_half` 警告（有动作要做）；`exit` 危险（最醒目，旧界面就是红色加粗）；`no_plan` 信息 |
-| `system` | `services/health.py` 的检查状态（`up` / `degraded` / `down` / `unknown`） | `up` 成功；`degraded` 警告；`down` 危险；`unknown` 中性 |
+| `system` | 健康检查状态（`up` / `degraded` / `down` / `unknown`；产生它的 Python 版 `services/health.py` 已删除，词表保留） | `up` 成功；`degraded` 警告；`down` 危险；`unknown` 中性 |
 | `consistency` | `derivation.CONSISTENCY_TEXT`（计划推导核对） | `consistent` 成功；`mismatch` 危险；`incomplete` 警告 |
 | `block` | 数据块状态（`DataBlock`、`MetricValue`、`SampleSize`、`CutoffTime`） | `not_computed` 没算、`insufficient` 样本不足，都是警告 |
 | `account` | `accounts.status` | `active` 成功；`closed` 中性 |
@@ -144,10 +144,10 @@
 
 `chain.invalidated`（已作废）在表里是 `neutral`，不是 spec 表里「作废 → danger」的字面读法：它是链的终态（`ENDED_STATES`），整行本来就置灰（`muted`），属于「已结束」一类，与 `expired`、`position_closed` 同列；`danger` 留给真正的异常（失败、出错、校验未通过、需要重新登录）。
 
-### 维护 `status.ts`
+### 维护 `lib/status.ts`
 
-1. **多了一个状态值**：先在 `TONES` 对应域里加一行键（**每个域保持单行** `domain: { key: 'tone', … },`，键可裸写或用单引号，不用展开运算符——`status.test.ts` 按行检查这个形状），再在 `LABELS` 里补中文，然后才在页面里用。中文直接写在 `LABELS` 里，不从业务模块引用。
-2. **新域**：加进 `StatusDomain` 联合、`TONES`、`LABELS` 三处；`status.test.ts` 会检查每个键都有中文、两张表的域一致。
+1. **多了一个状态值**：先在 `TONES` 对应域里加一行键（**每个域保持单行** `domain: { key: 'tone', … },`，键可裸写或用单引号，不用展开运算符，便于逐行比对），再在 `LABELS` 里补中文，然后才在页面里用。中文直接写在 `LABELS` 里，不从业务模块引用。
+2. **新域**：加进 `StatusDomain` 联合、`TONES`、`LABELS` 三处；`components/domain/domain.test.tsx` 会检查每个键都有中文、两张表的域一致。
 3. **带占位符的文案**（`execution.adopted` 是「已采纳（{date} 成交 {quantity} 股）」）：`StatusPill` 的 `text` 传填好的句子，语气仍取自表。
 4. `node` 域比 `run` 多运行一览才有的 `missing`（缺证据）/ `not_recorded`（未记录）；`execution` 域多周复盘 `by_execution` 的键 `unplanned`（计划外成交）。
 5. 开发模式未知键会抛 `unknown status: <域>.<键>`，这是有意的：新状态必须先进表。生产环境不抛，显示原键 + 中性灰。
@@ -168,146 +168,128 @@
 
 ## 6. 组件清单
 
-通用层在 `web/src/lib/ui/<组件>/`（shadcn-svelte 1.7.2 复制来的，样式已按第 2 节改写；Bits UI 2.20.2），领域层在 `web/src/lib/ui/domain/`（自写）。页面组合这两层的原语与工作台组合件（`home/`、`shell/`、`chat/`、`views/`、`drawer/`，见 6.2 各表），不自己拼样式。
+通用层在 `frontend/src/components/ui/`（shadcn/ui 的组件，`components.json` 指向这里，样式已按第 2 节改写；底层是 Radix UI），领域层在 `frontend/src/components/domain/`（自写）。页面组合这两层的原语与按页面分的组合件（`features/<页面>/`、`shell/`，见 6.2 各表），不自己拼样式。以下路径除特别写明外都相对 `frontend/src/components/`。
 
 ### 6.1 通用层
 
-导入路径形如 `import { Button } from '$lib/ui/button/index'`。
+导入路径形如 `import { Button } from '@/components/ui/button'`（`@` 指 `frontend/src`）。
 
 | 组件 | 路径与 API | 规则 |
 | --- | --- | --- |
-| `Button` | `ui/button/`：`variant`：`primary` / `outline`（默认）/ `ghost` / `link` / `destructive`；`size`：`sm`（28px，表格内）/ `md`（32px，默认）/ `icon`（28px 方形：主题切换、关闭）；`busy`（禁用 + `aria-busy` + 转圈）、`busyText`（忙时替换文案）；传 `href` 渲染成 `<a>` | 一个页头或一段至多一个 `primary`；`outline` 用 `border-input`（1px `--input`）；导航用 `<a href>`，动作类的下划线按钮用 `variant="link"`；`link` 的 `sm` / `md` 都是 `h-auto px-0`，可内嵌在文字里 |
-| `Badge` | `ui/badge/`：无 `variant`，只有中性底；传 `href` 渲染成 `<a>` | 不直接用；由 `StatusPill` 加语气 |
-| `DataTable`（`Table`） | `ui/data-table/`：`columns: Column<T>[]`（`key`、`header`、`align: 'left' \| 'num' \| 'center'`、`title` 表头提示、`cell` 自定义单元格 snippet、`value` 纯文本取值、`cardLabel`、`hideInCards`）；`rows` 或 `groups: RowGroup<T>[]`（`key`、`label`、`rows`、`muted`、`collapsible`、`open` 初始状态、`onToggle`）；`rowKey`；`caption`；`headerGroups`（分组表头）；`expandable` snippet + `bind:expanded`；`muted(row)`；`cards: 'never' \| 'narrow'`；`ariaLabel`（给 `<table>` 和卡片列表一个可访问名称，不出现可见 caption）；`expandLabel(row, open)`（行展开按钮的可访问名称，默认「展开详情」，例如 `展开 MU` / `收起 MU`）；`pageSize`（默认 50，「显示更多」）；`sticky`（默认 true）。底层 `ui/table/` 的 `Table.Root` 有 `containerClass` | 数字列 `align: 'num'`；状态列用 `StatusPill`；已结束 / 作废 / 被取代的行置灰（`muted`），不删不隐藏；展开按钮可用 `Enter`，名称恒为「展开详情」、状态在 `aria-expanded`；空表接 `DataBlock` |
-| `ConfirmDialog`（`Dialog`） | `ui/confirm-dialog/ConfirmDialog.svelte`：`bind:open`、`title`、`consequence`（后果一句话）、`actionLabel`（动作名，不写「确定」）、`destructive`、`busy`、`onConfirm`、`onCancel`、`confirmDisabled`（只禁用动作按钮，如必填项还没填）、`children`（可选的表单体，渲染在说明与按钮之间，如作废理由） | 不可逆动作必经；**确认后不自动关**，调用方做完事再 `open = false`；`busy` 时 `Esc` / 遮罩 / 取消都不响应；初始焦点在「取消」（`onOpenAutoFocus` 显式落到取消按钮，有表单体时也一样；`busy` 时两个按钮都禁用，交给 Bits 默认处理），关闭后焦点回到打开前的元素；底层 `ui/dialog/` 内容渲染在 Portal |
-| `Sheet` | `ui/sheet/`：`SheetContent` 的 `side`、`width: 'sm' \| 'lg'`（24rem / 40rem，窄屏全宽，默认 `sm`） | 右侧抽屉 |
-| `Tabs` | `ui/tabs/`（Bits `Tabs`） | 只用于**不改地址**的页内页签；方向键 / `Home` / `End` 由 Bits 负责。本版除画廊外没有页面使用它，保留为备用原语 |
-| `TabNav` | `ui/tab-nav/TabNav.svelte`：`label`、`items: { href, label, current, badge?, badgeLabel? }[]`；`badgeLabel` 写成角标的 `aria-label` 与 `title`（如「待审定 2 张」），没给就保持原样 | 路由级页签（一个分区的子页）是**导航**：链接 + `aria-current="page"`，不是 `tablist`（D12）。已知取舍：角标的 `aria-label` 挂在无角色的 `<span>` 上（为保持旧测试 `getByLabelText('待审定 N 张')`），非 Chrome 的读屏器不一定读出，所以角标的数字旁仍应有可见文字 |
-| `Field` | `ui/field/Field.svelte`：`label`、`id`、`hint`、`error`、`required`；children 得到 `{ id, describedby, invalid }` | 标签在上，说明与错误在下（错误 `role="alert"`，输入框 `aria-describedby`）；必填 `*` 画在标签旁、不在 `<label>` 内；数字字段 `inputmode="decimal"` 右对齐 |
-| `Input` / `Textarea` / `Select` / `Label` | `ui/input/`、`ui/textarea/`、`ui/select/`、`ui/label/`；`Select.Trigger` 的 `size`：`sm` / `md` | 放进 `Field` 使用；`Input` 的普通与文件分支都用 `rounded-xl`（12px）。新页面优先用 `Select` / `Collapsible` |
-| `Tooltip` | `ui/tooltip/`；`Tooltip.Provider` 在 `app.svelte` 全局提供，默认延迟 300ms | 图标按钮的标签；表头缩写说明 |
-| `Popover` | `ui/popover/` | 就地展开的小浮层（同一页同时只开一个、`Esc` 收起） |
-| `Collapsible` | `ui/collapsible/` | 折叠段、已结束组。**用法**：`CollapsibleContent` 外面再包 `{#if open}` 时加 `forceMount`（让 `{#if}` 当开关）；Bits 的内容在 jsdom 里挂载即展开时会一直 `hidden`（见 `collapsible.test.ts`）。关闭态的内容留在 DOM 里带 `hidden` |
-| `Alert` | `ui/alert/`：`variant`：`info`（默认，`role="status"`）/ `warn` / `danger`（`role="alert"`）；`role` 可覆盖；配 `AlertTitle`、`AlertDescription`、`AlertAction` | 取代各处 `role="alert"` 的 `<p>` |
-| `Skeleton` | `ui/skeleton/`：一个 `animate-pulse` 的块，用 `class` 定尺寸；行 / 块 / 表三种预设在 `DataBlock` 里 | |
-| `Toast` | `ui/toast.ts`：`notify.success(msg)` / `notify.info(msg)`（3 秒自动消失）、`notify.error(msg)`（不自动消失，带「关闭」按钮）；`Toaster` 在 `app.svelte` 挂载（`ui/sonner/`，主题读 `lib/theme.ts`） | 操作结果；没有 `matchMedia` 时 `Toaster` 不渲染，页面测试里改为断言对 `notify` 的调用 |
-| `Separator`、`Card` | `ui/separator/`、`ui/card/`（`Card.Root`、`Header`、`Title`、`Description`、`Action`、`Content`、`Footer`） | 布局用；完整视图上可用卡片界定一类数据（一张表、一组指标、简报的一个小节），仍不把列表的每一行做成一张卡；`Card.Root` 用 `rounded-xl`（12px）与 1px `border-border`，无阴影 |
+| `Button` | `ui/button.tsx`：`variant`：`primary` / `outline`（默认）/ `ghost` / `link` / `destructive`；`size`：`sm`（28px，表格内）/ `md`（32px，默认）/ `icon`（28px 方形：主题切换、关闭）；`busy`（禁用 + `aria-busy` + 转圈）、`busyText`（忙时替换文案）；`asChild`（用 Radix `Slot` 把样式给子元素，如 `<a>`） | 一个页头或一段至多一个 `primary`；`outline` 用 `border-input`（1px `--input`）；导航用 `<a href>`，动作类的下划线按钮用 `variant="link"`；`link` 的 `sm` / `md` 都是 `h-auto px-0`，可内嵌在文字里 |
+| `Badge` | `ui/badge.tsx`：无 `variant`，只有中性底；`asChild` 渲染成 `<a>` | 不直接用；由 `StatusPill` 加语气 |
+| `DataTable`（`Table`） | `domain/DataTable.tsx`：`columns: Column<T>[]`（`key`、`header`、`align: 'left' \| 'num' \| 'center'`、`title` 表头提示、`cell(row)` 自定义单元格、`value` 纯文本取值、`cardLabel`、`hideInCards`）；`rows` 或 `groups: RowGroup<T>[]`（`key`、`label`、`rows`、`muted`、`collapsible`、`open` 初始状态、`onToggle`）；`rowKey`；`caption`；`headerGroups`（分组表头）；`expandable(row)` + 受控的 `expanded` / `onExpandedChange`；`muted(row)`；`cards: 'never' \| 'narrow'`；`ariaLabel`（给 `<table>` 和卡片列表一个可访问名称，不出现可见 caption）；`expandLabel(row, open)`（行展开按钮的可访问名称，默认「展开详情」，例如 `展开 MU` / `收起 MU`）；`pageSize`（默认 50，「显示更多」）；`sticky`（默认 true）。底层 `ui/table/` 的 `Table.Root` 有 `containerClass` | 数字列 `align: 'num'`；状态列用 `StatusPill`；已结束 / 作废 / 被取代的行置灰（`muted`），不删不隐藏；展开按钮可用 `Enter`，名称恒为「展开详情」、状态在 `aria-expanded`；空表接 `DataBlock` |
+| `ConfirmDialog`（`Dialog`） | `domain/ConfirmDialog.tsx`：`open` + `onOpenChange`、`title`、`consequence`（后果一句话）、`actionLabel`（动作名，不写「确定」）、`destructive`、`busy`、`onConfirm`、`confirmDisabled`（只禁用动作按钮，如必填项还没填）、`children`（可选的表单体，渲染在说明与按钮之间，如作废理由） | 不可逆动作必经；**确认后不自动关**，调用方做完事再 `open = false`；`busy` 时 `Esc` / 遮罩 / 取消都不响应；初始焦点在「取消」（有表单体时也一样；`busy` 时两个按钮都禁用），关闭后焦点回到打开前的元素；底层 `ui/dialog.tsx`（Radix `Dialog`）内容渲染在 Portal |
+| `Sheet` | `ui/sheet.tsx`：`SheetContent` 的 `side`、`width: 'sm' \| 'lg'`（24rem / 40rem，窄屏全宽，默认 `sm`） | 右侧抽屉 |
+| `Tabs` | `ui/tabs.tsx`（Radix `Tabs`） | 只用于**不改地址**的页内页签；方向键 / `Home` / `End` 由 Radix 负责。本版除画廊外没有页面使用它，保留为备用原语 |
+| `TabNav` | `domain/TabNav.tsx`：`label`、`items: { href, label, current, badge?, badgeLabel? }[]`；`badgeLabel` 写成角标的 `aria-label` 与 `title`（如「待审定 2 张」），没给就保持原样 | 路由级页签（一个分区的子页）是**导航**：链接 + `aria-current="page"`，不是 `tablist`（D12）。已知取舍：角标的 `aria-label` 挂在无角色的 `<span>` 上，非 Chrome 的读屏器不一定读出，所以角标的数字旁仍应有可见文字 |
+| `Field` | `domain/Field.tsx`：`label`、`id`、`hint`、`error`、`required`；`children` 是输入控件，`id` 与 `aria-describedby` 由调用方按 `id` 写 | 标签在上，说明与错误在下（错误 `role="alert"`，输入框 `aria-describedby`）；必填 `*` 画在标签旁、不在 `<label>` 内；数字字段 `inputmode="decimal"` 右对齐 |
+| `Input` / `Textarea` / `Select` / `Label` | `ui/input.tsx`、`ui/textarea.tsx`、`ui/select.tsx`、`ui/label.tsx`；`SelectTrigger` 的 `size`：`sm` / `md` | 放进 `Field` 使用；`Input` 的普通与文件分支都用 `rounded-xl`（12px）。新页面优先用 `Select` / `Collapsible` |
+| `Tooltip` | `ui/tooltip.tsx`：`Tooltip` / `TooltipTrigger` / `TooltipContent`；`TooltipProvider` 在应用根提供，默认延迟 300ms | 图标按钮的标签；表头缩写说明 |
+| `Popover` | `ui/popover.tsx` | 就地展开的小浮层（同一页同时只开一个、`Esc` 收起） |
+| `Collapsible` | `ui/collapsible.tsx`：`Collapsible` / `CollapsibleTrigger` / `CollapsibleContent` | 折叠段、已结束组。关闭态的内容留在 DOM 里带 `hidden` |
+| `Alert` | `ui/alert.tsx`：`variant`：`info`（默认，`role="status"`）/ `warn` / `danger`（`role="alert"`）；`role` 可覆盖；配 `AlertTitle`、`AlertDescription` | 取代各处 `role="alert"` 的 `<p>` |
+| `Skeleton` | `ui/skeleton.tsx`：一个 `animate-pulse` 的块，用 `class` 定尺寸；行 / 块 / 表三种预设在 `DataBlock` 里 | |
+| `Toast` | `ui/sonner.tsx`：`notify.success(msg)` / `notify.info(msg)`（3 秒自动消失）、`notify.error(msg)`（不自动消失，带「关闭」按钮）；`Toaster`（同一文件，sonner）在应用根挂载，主题读 `lib/theme.ts` | 操作结果；没有 `matchMedia` 时 `Toaster` 不渲染，页面测试里改为断言对 `notify` 的调用 |
+| `Separator`、`Card` | `ui/separator.tsx`、`ui/card.tsx`（`Card`、`CardHeader`、`CardTitle`、`CardDescription`、`CardContent`、`CardFooter`） | 布局用；完整视图上可用卡片界定一类数据（一张表、一组指标、简报的一个小节），仍不把列表的每一行做成一张卡；`Card` 用 `rounded-xl`（12px）与 1px `border-border`，无阴影 |
 
 ### 6.2 领域层
 
-导入路径形如 `import StatusPill from '$lib/ui/domain/StatusPill.svelte'`。
+导入路径形如 `import { StatusPill } from '@/components/domain/StatusPill'`。
 
 | 组件 | props | 职责 |
 | --- | --- | --- |
 | `StatusPill` | `{ domain: StatusDomain; value: string; text?: string; title?: string }` | 按第 4 节词汇表显示状态：圆点 + 文字，`running` 语气带 `animate-running`；`text` 覆盖文字（填好占位符的模板），语气不变；`title` 写原因。DOM 带 `data-domain` / `data-status` / `data-tone` |
-| `VersionChip` | `{ version: number \| string; latest?: number \| null; href?: string; latestHref?: string; ref?: string }` | 数字版本保持 `第 k 版` 与最新版本链接；合并实施扩展字符串版本用于账户 agent_version，显示真实版本标识；`ref`（`concept:<id>@<v>` / `know:<id>@<v>`）作原生 `title`，同时放 `data-ref` |
+| `VersionChip` | `{ version: number \| string; latest?: number \| null; href?: string; latestHref?: string; ref?: string }` | 数字版本保持 `第 k 版` 与最新版本链接；合并实施扩展字符串版本用于账户 agent_version，显示真实版本标识；`reference`（`concept:<id>@<v>` / `know:<id>@<v>`；React 里 `ref` 是保留属性，所以改名）作原生 `title`，同时放 `data-ref` |
 | `CutoffTime` | `{ at: string \| null \| undefined; label?: string }`（默认「截止」） | `{label} {fmtBeijing(at)}`，后缀是 `fmtBeijing` 的「北京」（D17，`lib/format.ts` 不改）；`<time datetime>` 的 `title` 是相对时间（「3 小时前」「45 分钟前」「2 天前」「刚刚」）；`at` 为空显示 `StatusPill block.not_computed`，不透传「—」；无法解析的值原样显示、不带提示 |
 | `SampleSize` | `{ n: number \| null; min?: number }`（默认 5） | `n = {n}`；`n < min`（含 0）加 `block.insufficient`；`null` 显示 `block.not_computed`（没算） |
 | `CalcVersion` | `{ version: string }` | `口径 ` + 等宽代码样式的版本号 |
 | `MetricValue` | `{ value: number \| null \| undefined; raw?: string \| null; unit?: string; digits?: number; signed?: boolean; percent?: boolean; currency?: boolean; tone?: 'updown' \| 'none' }`（`digits` 默认 2，`tone` 默认 `none`） | 等宽数字（`tabular-nums`），单位前加半角空格（`12 股`），`percent` 的值是小数（0.032 → `3.2%`，无空格），`signed` 给正数加 `+`；`updown` 时正 `text-up`、负 `text-down`、零不着色；`-0.00` 归一成 `0.00`；`null` / `undefined` / `NaN` 显示 `block.not_computed`；传非空 `raw` 时优先显示原文，不解析或舍入后端 Decimal 字符串，`unit` 仍保留，长值可换行。`currency`（v3.2 spec §7）时 `body` 走 `format.ts` 的 `moneyText`（`raw` 与 `value` 都适用：两位小数、前缀 `$`、负数 `-$12.34`、空仍显示 `block.not_computed`），`$` 前缀替代单位后缀，`tone` 的符号判断不变 |
-| `PlanLevels` | `{ low: number \| null; high: number \| null; stop: number \| null; target1: number \| null; shares?: number \| null; lead?: string; sharesLabel?: string }` | 一行标准写法 `入场 $95.10–$97.30 · 止损 $91.40 · T1 $104.70`（v3.2 spec §7：价格是金额，两位小数带 `$` 前缀），有股数时加 ` · 建议 120 股`；`lead`（默认「入场」）换掉区间前的词，`sharesLabel`（默认「建议」，空字符串则只写 `120 股`）换掉股数前的词（区间用 U+2013）；props 是数字，而接口里的价位是字符串（`"95.10"`）：**调用方用 `Number()` 转换**再传（接口不变；无法转成数字的值按缺失处理）。缺的价位写「没算」，四个都缺时是一个 `block.not_computed` 徽标。`PlanLevels.test.ts` 钉住的是数字格式（`$` 两位小数、U+2013、缺值写「没算」）和 `lead` / `sharesLabel` 的默认值 |
-| `RefLink` | `{ ref: string; onFact?: (key) => void; onCall?: (ref) => void; expanded?: boolean }` | 一条引用的渲染：`fact:` 有 `onFact` 时是调用回调的链接式按钮，否则纯文字；`call:` 有 `onCall`（调用方能展开）时是 `aria-expanded` 按钮，否则纯文字；其余（`know:`、`concept:`、`user:` 等）纯文字。列表外壳与展开的工具调用区域归调用方 |
+| `PlanLevels` | `{ low: number \| null; high: number \| null; stop: number \| null; target1: number \| null; shares?: number \| null; lead?: string; sharesLabel?: string }` | 一行标准写法 `入场 $95.10–$97.30 · 止损 $91.40 · T1 $104.70`（v3.2 spec §7：价格是金额，两位小数带 `$` 前缀），有股数时加 ` · 建议 120 股`；`lead`（默认「入场」）换掉区间前的词，`sharesLabel`（默认「建议」，空字符串则只写 `120 股`）换掉股数前的词（区间用 U+2013）；props 是数字，而接口里的价位是字符串（`"95.10"`）：**调用方用 `Number()` 转换**再传（接口不变；无法转成数字的值按缺失处理）。缺的价位写「没算」，四个都缺时是一个 `block.not_computed` 徽标。`components/domain/domain.test.tsx` 钉住的是数字格式（`$` 两位小数、U+2013、缺值写「没算」）和 `lead` / `sharesLabel` 的默认值 |
+| `RefLink` | `{ reference: string; onFact?: (key) => void; onCall?: (ref) => void; expanded?: boolean }` | 一条引用的渲染：`fact:` 有 `onFact` 时是调用回调的链接式按钮，否则纯文字；`call:` 有 `onCall`（调用方能展开）时是 `aria-expanded` 按钮，否则纯文字；其余（`know:`、`concept:`、`user:` 等）纯文字。列表外壳与展开的工具调用区域归调用方 |
 | `SourceBadge` | `{ source: string; fallback?: boolean }` | 数据来源名（等宽）；`fallback` 时加淡警告底与文字「备源」 |
 | `DataBlock` | `{ state; message?; skeleton?: 'row' \| 'block' \| 'table'; onRetry?; retryLabel?: string; page?: boolean; children? }` | 第 5 节五态包装；`degraded` 先 `Alert` 再渲染 `children`，`error` 有 `onRetry` 时加一个按钮（默认「重试」），`page` 撑满内容区（`min-h-[50vh]`） |
-| `ErrorBoundary` | `{ resetKey?: string; className?: string; children }`（只在 `frontend/`） | 子树渲染抛错时只在这一块显示中文说明与「重试」，壳和其余内容照常；`resetKey` 变化（换地址、换调用）自动重试。用在路由内容外与每张工具结果卡外 |
-| `PageHeader` | `{ title: string; level?: 1 \| 2 \| 3; meta?: Snippet; actions?: Snippet }`（`level` 默认 2） | 标题 + `meta` 次要行 + 右侧一个动作区（`data-slot="page-header-actions"`）。**迁移时每个标题保持原有级别**（测试按 `level` 查标题） |
-| `Section` | `{ title?: string; level?: 2 \| 3 \| 4; description?: string; actions?: Snippet; children: Snippet }`（`level` 默认 3） | 分段；有标题时是 `aria-labelledby` 命名的 `region`；级别规则同上 |
-| `Icon` | `{ name: IconName; size?: 16 \| 20; label?: string }` | `@lucide/svelte` 的薄包装；无 `label` 时 `aria-hidden="true"`，有则 `role="img"` + `aria-label`。`icons.ts` 是显式映射表（逐个 `import X from '@lucide/svelte/icons/<name>'`），**加图标就是在这张表加一行** |
+| `ErrorBoundary` | `{ resetKey?: string; className?: string; children }` | 子树渲染抛错时只在这一块显示中文说明与「重试」，壳和其余内容照常；`resetKey` 变化（换地址、换调用）自动重试。用在路由内容外与每张工具结果卡外 |
+| `PageHeader` | `{ title: string; level?: 1 \| 2 \| 3; meta?: ReactNode; actions?: ReactNode }`（`level` 默认 2） | 标题 + `meta` 次要行 + 右侧一个动作区（`data-slot="page-header-actions"`）。**迁移时每个标题保持原有级别**（测试按 `level` 查标题） |
+| `Section` | `{ title?: string; level?: 2 \| 3 \| 4; description?: string; actions?: ReactNode; children: ReactNode }`（`level` 默认 3） | 分段；有标题时是 `aria-labelledby` 命名的 `region`；级别规则同上 |
+| `Icon` | `{ name: IconName; size?: 16 \| 20; label?: string }` | `lucide-react` 的薄包装；无 `label` 时 `aria-hidden="true"`，有则 `role="img"` + `aria-label`。`icons.ts` 是显式映射表（逐个从 `lucide-react` 具名 import），**加图标就是在这张表加一行** |
 
 `icons.ts` 现有图标：`calendar-days`、`search`、`clipboard-list`、`database`、`book-open`、`wrench`、`settings`、`activity`、`bell`、`sun-moon`、`x`、`check`、`chevron-down`、`chevron-right`、`info`、`external-link`、`refresh-cw`、`triangle-alert`、`circle-x`、`loader`、`menu`、`panel-left-close`、`panel-left-open`、`eye`、`map`、`toggle-left`、`message-square`、`layout-grid`、`message-circle`、`panel-left`、`wallet`、`trending-up`、`list`、`history`、`clock`、`plus`、`arrow-up-right`、`corner-down-right`。
 
-### 6.2.1 首页组件（`web/src/lib/home/`）
+### 6.2.1 页面组合件（`frontend/src/features/<页面>/`）
 
-v3.1 首页（`routes/Home.svelte`）的组合件：只组合通用层与领域层原语，取数走 `lib/api.ts` 的 `get/post/put`；接口字段见 `types.ts`（照抄 Task 5 的接口契约表，金额与价位是字符串，展示用 `MetricValue` 的 `raw`，不做浮点运算）。所有写入接口先 `confirmed=false` 拿 `preview`，经 `ConfirmDialog` 复述确认后才 `confirmed=true`（A18）。
+每个页面一个目录，只组合通用层与领域层原语；取数走 `api/queries.ts` 的 `use…` 钩子（TanStack Query，一个 GET 接口一个钩子，数据保留到某次写入按 `INVALIDATES` 失效表让它过期），写入走 `api/mutations.ts` 的两步写。接口字段见 `api/types.ts`（线上的字段名；金额与价位是字符串，展示用 `MetricValue` 的 `raw`，不做浮点运算）。所有写入接口先 `confirmed=false` 拿 `preview`，经 `ConfirmDialog` 复述确认后才 `confirmed=true`（A18）。
 
-布局（`Home.svelte`）：v3.2.1 工作台根组件组装三栏 `Shell`；左栏七个完整视图与对话列表，中间按 hash 切换，右侧四个抽屉面板（仪表、行情、定时任务、工具）。对话常驻，仅隐藏；切视图与切对话不取消已开始的 SSE，一轮结束后仍在原对话展示。对话正文与输入限宽 760px（消息滚动区撑满中间区域，滚动条在中间区域右缘，不压在正文列上），正文 13px / 1.55，助手保持纯文本；简报仍用 Markdown。`⌘/Ctrl+K` 在任意视图切回最近对话并聚焦输入。
+页面的地址、数据块五态与加载中 / 失败的表现由 `page-states.test.tsx` 逐页检查。
+
+页面里还用到四个领域组件，不在画廊里（画廊只展示 6.1、6.2 两张表的组件），放在 `components/domain/`：
 
 | 组件 | props | 职责 |
 | --- | --- | --- |
-| `types.ts` | — | 接口契约的类型与 `errorText`（把 `{"error": "code: 说明"}` 的中文部分取出来） |
-| `markdown.ts` + `Markdown.svelte` | `{ source }` | 简报 Markdown 解析成块结构（标题 / 段落 / `-` 列表 / `|` 表格 / `**粗体**`，不认识的行按段落），用 `{#each}` 渲染，表格用 `ui/table`；不输出 HTML 字符串、不用 `{@html}` |
-| `TodayActions.svelte` | `{ actions, onChanged? }` | 今日操作卡；空列表显示「今天没有需要操作的事项」，`PageCard` 的标题旁显示操作条数；`stop_hit_unresolved` 排第一；每行可带进对话；「确认已挂单」两步确认；卖出类动作带「记成交」；v3.5 的 `target_sell`（到目标位的卖出）行排序见 `home/action-order.ts`（与仪表面板共用；排在 `sell_next_open` 之后、`unchecked` 之前）：「记成交」预填方向为卖出、股数为这次的 `sell_quantity`（v3.3 的换仓卖出行与「撤回」已随换仓去掉）；`stale_quantity` 的止损单行文案取 `text`，仍是「确认已挂单」；历史简报不渲染本组件，没有写入按钮 |
-| `PlanCard.svelte` | `{ card, expanded?, onChanged? }` | 一份计划卡：状态、价位（`PlanLevels`）、下一个交易日的操作（`plan_action`）；持仓另有浮动盈亏、已持有天数、止损单状态；已结束显示平仓结果；展开拉 `GET /api/plans/{id}` 看变化记录；pending 显示「最新收盘高于入场区间」、可取消计划；open 可调高止损；v3.5：价位区用 `PlanTargets` 列三个目标位与各自来源，另有所处阶段一行（已到第几目标位 / 下一个目标位 / 三个都已到）、每档卖出的股数、计划来自哪几个买入信号、「钱不够，差 X 美元」，已平仓离场原因认「趋势破坏」（v3.3 的换仓行已去掉）；根节点带 `id="plan-{plan_id}"`；expanded 控制初始展开，仍可手动折叠；「带进对话」走 ContextChip 事件 |
-| `PlanCards.svelte` | `{ id?, onChanged? }` | 三组：持仓、待入场、已结束（折叠）；空组走 `DataBlock` 的 `empty` 态显示原因；「持仓」组标题旁「补录持仓」打开不带 `plan_id` 的 `TradeForm`（宿主补录计划，spec §6.6）；订阅 plans(group)，写入后 invalidateAll；id 自动展开变化记录（含已结束及默认页之外的对象） |
-| `AccountStrip.svelte` | `{ account?, onChanged?, tag? }` | 默认读 today store（可显式传 account 快照）；写入后 invalidateAll 并追加本地操作说明。账户卡：现金 / 总资产 / 浮动盈亏 / 已实现盈亏；现金为负显示 `notes`；「记出入金」「对账」入口；可在标题旁显示 `tag`（历史简报标「最新」） |
-| `TradeForm.svelte` / `CashFlowForm.svelte` / `ReconcileForm.svelte` | `{ bind:open, onDone? }`（TradeForm 另有 `ticker`/`planId`/`shares`（数字或字符串）/`side`（默认买入，目标位卖出传 `sell`）预填） | 三个写入表单（Dialog）：预填、失败保留草稿与 `request_id`、表单内 `Alert` 显示原因；提交先拿 `preview` 再 `ConfirmDialog` 确认写入。v3.2 spec §7：TradeForm 的「时间」拆成「日期（美东）」「时间（美东）」两个原生控件（`type="date"` / `type="time" step="60"`，默认 `nowInNewYork()`，提交拼 `newYorkIso` 带美东偏移）；出入金与对账的日期也是 `type="date"` 控件，提交口径不变 |
-| `SettingsSheet.svelte` | `{ bind:open, onSaved? }` | 设置（`Sheet`）：运行时 / 提供方 / 模型，选项来自 `GET /api/settings/options`，每项可在 `Select` 与自由 `Input` 间切换；保存 `PUT /api/settings`，错误用 toast 显示原因 |
-| `RetrospectPanel.svelte` | `无` | 复盘（v3.2 spec §10）：顶部周汇总（`Select` 切周，本周与之前 8 周，值用各周周五；已结束 / 照做 / 有偏差、R 合计、已实现盈亏与周初周末总资产带 `$`）、中间执行复盘 `ui/table`（每份已结束计划一行：股票、起止、计划说的 `PlanLevels`、实际做的、R、偏差标签 `StatusPill`（`retro_tag` 域，带 N 的句子经 `text` 传入）、假设结果一句）、底部规则检验两张表（真实成交 / 假设结果）× 三个分组键，样本不足的组只显示样本数与「样本不足」，表头上方一行接口 `note`；执行复盘记录「可翻」：`limit` 阶梯 20 → 50 → 100（契约上限 100，不扩接口，「显示更多」按钮）。周汇总除数字与金额外还显示接口携带的 §5.4 明细：偏差各出现几次、已平仓各份一行（R 与离场原因、标签）、未买各份一行（结束原因与假设结果）、本周名单（新上榜 / 掉出 / 再次上榜最多）。`empty` 时整块「还没有已结束的计划」（B5）；共享 retrospectFor(week,limit)，全站写入后重取且保留当前周与条数 |
-| `WatchList.svelte`（v3.5） | `{ items, cap, selected? }` | 关注名单一览：标题「关注名单 · N / 30」，每只股票一行（代码、行业与「持仓」、`TonePill` 的趋势与今天的信号 / 指令 / 预警、离最近关键价位的距离），空名单提示「在对话里让助手把股票加进关注名单」；链接到 `#watch/{TICKER}` |
-| `CheckupCard.svelte`（v3.5） | `{ detail }` | 单只股票的体检：结论与理由、收盘上下各最近 4 个关键价位、买入计划（有则带 `PlanTargets`）、背景（估值、财报、行业）与该信号的计分；有买入信号而当天没出计划时写明原因 |
-| `SignalStats.svelte`（v3.5） | `{ kinds }` | 信号计分表：每种信号的出现次数与第 5 / 10 / 20 个交易日的样本数、上涨次数、平均涨跌；不足样本线写「样本不足」，空时「还没有信号记录」 |
-| `PlanTargets.svelte`（v3.5） | `{ levels, sources?, stage? }` | 三个目标位的列表：名称、价格、来源文字，已到的标记「已到」；没有价格的档不显示 |
-| `TonePill.svelte`（v3.5，`ui/domain/`） | `{ tone, text, title? }` | 文字来自接口（`trend_text`、信号 `text`、`outcome_text`）的状态药丸，页面不另存词表、只定语气；页面自己拥有词表的状态仍用 `StatusPill`，两者共用 `tone-style.ts` |
+| `PageCard` | `{ title: string; tag?: string; actions?: ReactNode; children }` | 完整视图的通用卡片外壳：标题、次要标记、标题行操作与正文；区域以标题命名 |
+| `QueryBlock` | `{ query; emptyMessage: string; skeleton?: 'row' \| 'block' \| 'table'; children }` | 把一个 TanStack Query 的结果接到 `DataBlock`：未回时加载中，失败时给中文原因与重试，「还没有运行记录」与 `data === null` 映射 `empty` |
+| `Markdown` | `{ source: string }` | 简报 Markdown 解析成块结构（标题 / 段落 / `-` 列表 / 表格 / `**粗体**`，不认识的行按段落）再渲染；不输出 HTML 字符串 |
+| `TonePill` | `{ tone; text: string; title?: string }` | 文字来自接口（`trend_text`、信号 `text`、`outcome_text`）的状态药丸，页面不另存词表、只定语气；页面自己拥有词表的状态仍用 `StatusPill`，两者共用 `tone-style.ts` |
 
-### 6.2.2 工作台壳与取数（`web/src/lib/shell/`、`stores/`）
+| 目录与组合件 | 职责 |
+| --- | --- |
+| `today/TodayPage`、`TodayActions`、`AccountStrip` | 今日：简报按小节渲染成文字卡片，右侧是始终最新的账户与所选日期的行情；日期选择器在页头；今日操作卡按最新 / 历史切换，空列表写「今天没有需要操作的事项」，`stop_hit_unresolved` 排第一（排序在 `lib/action-order.ts`，与仪表面板共用）；「确认已挂单」两步确认，卖出类动作带「记成交」；账户条显示现金、总资产与两个盈亏，带「记出入金」「对账」 |
+| `plans/PlansPage`、`PlanCard`、`PlanDetail`、`PlanTargets`、`PlanReference` | 计划与持仓：持仓、待入场、已结束（折叠）三组，空组走 `DataBlock` 的 `empty` 态；计划卡显示状态、价位（`PlanLevels`）、三个目标位（已到的标「已到」）、下一个交易日的操作；展开读 `GET /api/plans/{id}` 看变化记录；地址里的 id 自动展开；历史参照（`PlanReference`）写明回测的分组层级、截止日与样本数 |
+| `account/AccountPage`、`AccountMetrics`、`AccountPositions` | 账户：概览（含仓位占比与上限，`exposure.pct` 为 null 时写「—」）、持仓、成交 / 出入金 / 对账流水（显示更多最高 100 条）；对话里的账户快照卡复用 `AccountMetrics` 与 `AccountPositions` |
+| `market/MarketPage`、`MarketCard` | 行情：`MarketCard` 有 `brief`（简报旁）、`full`（行情页：板块 ETF 全表、宏观、关注的标的）与 `pane`（侧览：三行区制与全部 ETF）三种形态 |
+| `watch/WatchPage`、`WatchList`、`CheckupCard`、`SignalStats`、`PastSignals` | 关注：名单（「关注名单 · N / 30」，每只一行：代码、行业、趋势、信号、离最近关键价位的距离，链到 `#watch/{TICKER}`）、单只体检（结论与理由、关键价位、买入计划、背景、信号计分）、信号计分表（不足样本线写「样本不足」）与这只股票自己的历史信号（只陈述，不给胜率）；词与语气取自接口的 `*_text` 字段（`lib/watch-tone.ts`），页面不另存词表 |
+| `retrospect/RetrospectPage`、`WeeklySection`、`RulesSection`、`text.ts` | 复盘：周汇总、每份已结束计划一行的执行复盘、规则检验（小组不给数字）；一个请求读全部 |
+| `jobs/JobsPage`、`RunStatus` | 定时任务：计划表与运行记录；`RunStatus` 显示一次运行对应的简报状态 |
+| `settings/SettingsSheet`、`SettingsView` | 设置：运行时 / 提供方 / 模型，选项来自 `GET /api/settings/options`，每项可在 `Select` 与自由输入间切换；保存 `PUT /api/settings`，错误用 toast 显示原因 |
+| `writes/TradeForm`、`CashFlowForm`、`ReconcileForm`、`VoidDialog`、`PlanActions`、`FormDialog`、`WriteButtons`、`inputs.tsx` | 写入表单（挂载即打开，每次打开重新开始）：预填、失败保留草稿与 `request_id`、表单内 `Alert` 显示原因、提交中按钮 `busy`；`VoidDialog` 作废一条成交或出入金（记录保留并标记）；`PlanActions` 是确认止损单、调高止损、取消计划 |
 
-| 组件 / 模块 | API | 职责 |
-| --- | --- | --- |
-| `Shell` | `{ title, session, counts, chats, currentChatId, onNewChat, onOpenSettings, center: Snippet, drawerPane: Snippet<[DrawerPane]> }` | 三栏与响应式 Sheet；内容由两个 snippet 注入；不取业务数据。导出 dismissForChat()：窄屏等待 Sheet 关闭完成后交出焦点，临时隐藏侧览但保留桌面抽屉偏好；普通关闭仍恢复触发器焦点 |
-| `LeftRail` | `{ counts, chats, currentChatId, route, onNewChat, onNavigate? }` | 左栏宽度、折叠按钮与分段内容 |
-| `SegmentSwitch` | 无 props，消费 `layout` | 快捷入口 / 对话，`aria-pressed`；折叠时竖排图标 |
-| `QuickEntries` | `{ counts, route, onNavigate? }` | 今日、账户、行情、计划与持仓、关注（角标是 `counts.signals`，图标 `eye`）、复盘、定时任务七个 hash 链接与 `aria-current`；折叠时角标改圆点 |
-| `ChatList` | `{ chats, currentChatId, onNewChat, onNavigate? }` | 按 `last_message_at` 北京日期分今天 / 本周（周一起）/ 更早；无标题写「新对话」，只读标签；折叠后只剩新开动作 |
-| `TopBar` | `{ title, session, onToggleDrawer(pane, trigger), onOpenNav(trigger), onOpenSettings, drawerHidden? }` | 标题、数据时点与图标面板开关；无运行时写「还没有运行记录」；可选 drawerHidden 使窄屏临时关闭后按钮的 aria-pressed 与高亮反映实际可见状态，桌面偏好不变 |
-| `Drawer` | `{ drawerPane: Snippet<[DrawerPane]> }` | 桌面侧览容器；关闭时 `hidden` |
-| `layout.svelte.ts` | `layout`、`toggleNav()`、`setSegment(segment)`、`toggleDrawer(pane)` | 存 `ws.nav.collapsed`（`1` / 缺省展开）、`ws.nav.segment`（`quick` / `chats`）、`ws.drawer`（`dash` / `market` / `jobs` / `tools` / `closed`）；缺省 quick、dash，存储禁用仍可用；缺省 / 已保存的 quick 分段保持权威，最近对话的高亮只在用户选择 chats 时显示 |
-| `router.ts` | `parseHash(hash): Route`、`hrefOf(route)` | chat / view / gallery；七视图，plans / research 可带数字 id；未知回空 chat；`#_ui` 保持开发画廊 |
-| `resource.svelte.ts` | `createResource<T>(path: string \| (() => string \| null), opts?)` → `{ data, state, error, load(), invalidate() }` | 响应式读取自动订阅与首次加载；写入后失效保留旧数据直至新结果抵达；最后消费者卸载后停止自动重取；重新挂载取脏缓存；空路径 empty，旧请求不覆盖新路径 / 新请求 |
-| `stores/index.ts` | `today`、`market`、`runs`、`ledger`、`ledgerForLimit(limit)`、`account`、`plans(group)`、`research(group)`、`retrospect`、`retrospectFor(week,limit)`、`briefs`、`briefFor(session?)`、`chats`、`invalidateAll()` | 一接口一共享缓存，分组缓存按组复用；写入完成后统一失效 |
-| `stores/types.ts` | Task 3 页面契约类型 | 新类型以真实 JSON 为准：金额与数量字符串，Today 账户 cash / equity 可空；旧 home 类型的数字 quantity 在接入旧组件时须显式转换 |
+`lib/` 里与页面相关的纯函数：`format.ts`（`fmtBeijing`、`moneyText` 等）、`markdown.ts`（简报 Markdown 解析成块结构，只产出块，不产出 HTML 字符串）、`status.ts`（状态词汇表）、`router.ts`、`theme.ts`、`media.ts`、`backtest-text.ts`、`data.ts`。
 
-消费者在 Svelte 模板中直接读 `today.state` / `today.data` / `today.error`（或在 effect 中读）即订阅；组件外按需 `await today.load()`，普通非响应式读取不触发网络。动态路径函数可以读响应式状态；返回 null 时清空数据并转 empty。`invalidateAll()` 只立即刷新仍有消费者的资源，其余标脏等下次挂载。`errorDetails` 缺省开启以读取接口错误，错误经中文映射后展示；取数只经 `lib/api.ts`，不新加依赖。
+### 6.2.2 工作台壳与取数（`frontend/src/shell/`、`api/`、`lib/`）
 
-### 6.2.3 数据视图与抽屉（`web/src/lib/views/`、`drawer/`）
+| 组件 / 模块 | 职责 |
+| --- | --- |
+| `shell/Shell.tsx` | 三栏与响应式 `Sheet`：左栏、中心（页面路由的内容）、右侧侧览；不取业务数据 |
+| `shell/LeftRail.tsx`、`SegmentSwitch.tsx`、`QuickEntries.tsx`、`ChatList.tsx` | 左栏宽度与折叠；快捷入口 / 对话分段（`aria-pressed`，折叠时竖排图标）；快捷入口是今日、账户、行情、计划与持仓、关注（角标是信号数，图标 `eye`）、复盘、定时任务的 hash 链接与 `aria-current`（折叠时角标改圆点）；对话列表按 `last_message_at` 的北京日期分今天 / 本周（周一起）/ 更早，无标题写「新对话」 |
+| `shell/TopBar.tsx` | 标题、数据时点与图标面板开关；无运行时写「还没有运行记录」 |
+| `shell/Drawer.tsx`、`panes.tsx`、`DashboardPane.tsx`、`MarketPane.tsx`、`JobsPane.tsx`、`ToolsPane.tsx`、`tool-catalog.ts` | 侧览容器（关闭时 `hidden`）与四个面板：仪表（今日操作 / 账户 / 持仓与计划 / 今日信号 / 市场温度，今日信号取自 `GET /api/today` 的 `signals`，链到 `#watch/{TICKER}`）、行情、定时任务（最近 4 次与下次北京时间、当前纽约日历周的周报）、只读的工具目录（`tool-catalog.ts` 按四组列出对话可调用的工具、中文说明与写入类型，不提供搜索或发起动作） |
+| `shell/layout.ts` | 用户的布局选择（存储键与旧 `web/` 相同）：`ws.nav.collapsed`、`ws.nav.segment`（`quick` / `chats`）、`ws.drawer`（`dash` / `market` / `jobs` / `tools` / `closed`）；存储禁用时仍可用 |
+| `lib/router.ts` | `parseHash(hash): Route`、`hrefOf(route)`：对话 / 页面 / 画廊；plans 可带数字 id、watch 可带股票代码；未知地址回空对话；`#_ui` 是开发画廊 |
+| `api/client.ts`、`errors.ts` | `fetch` 封装；把 `{"error": "code: 说明"}` 的中文部分取出来，错误一律中文映射后展示 |
+| `api/queries.ts` | 每个 GET 一个钩子；`INVALIDATES`（写入种类 → 过期的查询键）与 `invalidateAfter`；数据保留旧值直至新结果抵达 |
+| `api/mutations.ts` | `useTwoStepWrite`：预览 → 确认 → 写入；同一份输入重试沿用原 `request_id`，改了输入换新的 |
+| `api/sse.ts` | 对话流的 SSE 读取：任意字节分片解析，取消时主动结束等待中的 reader，读取返回后与 EOF 刷新前重查中止 |
 
-| 组件 / 模块 | API | 职责 |
-| --- | --- | --- |
-| `registry.ts` | `ToolName`（31 个字面量）、`REGISTRY: Record<ToolName, ViewEntry>`、`viewFor(tool)` | 条目 `{ component, title(data) }`；未知工具回退 `GenericCard`；组件渲染调用时快照，动作跳对象页读取现状 |
-| `CallMeta` | `{ tool; ref; session; calledAt; write?: 'written' \| 'preview' \| 'replayed' }` | 裸工具名、真实调用编号与时点，不为页面接口编造调用编号 |
-| `labels.ts` | `FIELD_LABELS`、`TOOL_LABELS` | 工具中文标题与接口字段中文，覆盖后端共用 fixtures 的顶层键 |
-| `cards/SourceLine` | `{ meta: CallMeta; calcVersion? }` | 等宽来源行 `{tool} · call:N · {session}`；无 session 用北京时间；无 ref 写 `{tool} · 调用中`；有计算版本才附加 |
-| `cards/CardFrame` | `{ title, data, meta?, calcVersion?, badges?, contextChip?, children, emptyMessage? }` | 所有快照共用卡片标题、写入徽标、来源行、中文错误、空列表 / null 与待确认复述；单一对象在页头「就这个继续问」，多个计划 / 研究各行提供动作；错误 / preview 不显示写入动作；错误信封保留来源和中文原因，并抑制所有写入状态徽标 |
-| `cards/MarketCard` | `{ data: MarketData; meta?; full?; pane?; brief?; onBring?(chip) }` | 缺省四格与前两只领涨、ETF 前 6 行；full 展示 ETF 全表、宏观与关注表；pane 独立启用三行区制与全部 ETF / 关注表，不显示宏观，按 RS20 降序且不改原数据；brief 用于当日简报快照：全部 ETF 原顺序、完整广度与 SPY 20 日，不显示关注、宏观与行操作，并链到完整行情；ETF 表为紧凑表格（`data-density="compact"`：12px 字、单元格左右 4px、首尾列贴边、百分比不折行），在 320px 右栏带滚动条时（表格宽 279px）不折行；旧三种形态不变。watch.change_pct 已为百分点，展示前转为 MetricValue 的小数口径 |
-| `cards/PlanSnapshotCard` | `{ data: unknown; meta }` | 原始计划 / 包装行 / 列表及持仓快照；价位用 Number 转成 PlanLevels，缺值写「没算」；打开计划、预填 TradeForm、「就这个继续问」 |
-| `TodayView` | `{ session? }` | 今日页按简报小节渲染文字卡片，右侧为始终最新的账户与所选日期行情；日期选择器在页头；操作卡按最新 / 历史切换实时动作与历史文字；缺少 `sections` 时回退到整篇 markdown 卡片 |
-| `AccountView` | 无 props，自取共享 store | 五张卡：概览、持仓、成交、出入金、对账；概览与持仓共用账户数据，三张账本卡共用 ledger；表单动作位于所属卡片 |
-| `PageCard` | `{ title, tag?, actions?, children }` | 完整视图的通用卡片外壳，标题、次要标记、标题行操作与正文；区域以标题命名 |
-| `TodayColumns` | `{ aside, children }` | 今日页按容器宽度排为文字与右侧数字两栏、账户与行情并排或单列；右栏窄时内容在上 |
-| `cards/AccountMetrics` / `cards/AccountPositions` | `{ data: unknown }` | `AccountMetrics` 仅计算与展示账户概览指标（v3.3 加一行「仓位占比 X%（上限 Y%），剩余额度 $Z」：`exposure.pct` 为 null 时写「仓位占比 —（未提供账户资金）」，`incomplete` 时加「有持仓缺日线，占比偏低」，旧数据没有 `exposure` 键时整行不出现），`AccountPositions` 展示账户持仓；供页面与对话账户快照卡复用。现金警告、账本提示与仓位快照来源由父组件 `AccountView` / `AccountCard` 按各自顺序组合 |
-| `cards/AccountCard` | `{ data: unknown; meta? }` | 快照账户卡；组合 `AccountMetrics`、`AccountPositions`、对账差额与写入口。页面接口省略 meta，快照必须提供真实 CallMeta |
-| `cards/LevelsCard` / `TradeCard` / `NoteCard` | `{ data: unknown; meta }` | PlanLevels 与 ATR / 口径；成交、计划变化、止损单、平仓结果；保存的文字与写入徽标 |
-| `cards/AgendaCard` / `BarsTable` | `{ data: unknown; meta }` | facts agenda 四组清单（空组「无」）；日期 / 开高低收 / 量表格，数字右对齐 |
-| `cards/GenericCard` | `{ data: unknown; meta }` | 平面字典键值两列；字典列表取字段并集前 8 列并写剩余列数；其他 JSON 前 40 行可展开；空与缺值有原因 |
-| `views/tool-write.ts` | `isMutatingTool(tool)`、`toolWriteStatus(tool,data,error?)` | 显式写工具集合（含 ensure_data）；共享给终态刷新与 ToolCard。实际错误无徽标、write:false 为待确认、replay:true 为重放、其余成功写为已写入；读工具不显示写入徽标 |
-| `views/tool-catalog.ts` | `ToolWrite`、`TOOL_GROUPS`、`TOOL_CATALOG`、`toolsByGroup()` | 面板专用的 31 个工具目录：四组（读 16、计划 8、账本 4、关注 3）、中文说明与写入类型；工具名取自注册表，写入类型与后端目录一致性测试核对 |
-| `drawer/ToolsPane` | 无 props | 只读展示对话可调用的 31 个工具，按四组显示中文名、工具名、说明及写入标记；不提供搜索、工具参数或发起动作 |
-| `ResourceBlock` / `RunStatus` | `{ resource, emptyMessage, children }` / `{ brief }` | 共享 store 五态与重试，no_run 映射 empty；daily_run 状态，unfinished 额外徽标 |
-| `drawer/DashboardPane` | `{ onBring(chip) }` | 今日操作 / 账户 / 持仓与计划 / 今日信号（取自 `GET /api/today` 的 `signals`，链到 `#watch/{TICKER}`）/ 市场温度五块；今日操作复用两步确认接口和 TradeForm，排序与今日页共用 `home/action-order.ts`（`target_sell` 排在 `sell_next_open` 之后、`unchecked` 之前），`target_sell` 行的「记成交」预填卖出与 `sell_quantity`；止损确认保留预览请求的计划、价格与 request_id，独立于成交表单的预填目标；每个对象行可带进对话 |
-| `drawer/MarketPane` | `{ onBring(chip) }` | 共享 MarketCard 的 pane 模式，打开完整行情链接；回调只触发一次 |
-| `drawer/JobsPane` | `{ onBring(chip) }` | 最近 4 次与下次北京时间、当前纽约日历周一至周五窗口内的周报；同一天多次运行分别展示 |
-| `drawer/ToolsPane` | 无 props | 只读工具目录面板 |
-| `MarketView` / `JobsView` | 无 props，自取共享 store | 行情 full、任务计划与 20 行运行表；事实运行 ok 映射 run.success、error 仍为失败；manual_batch 显示手动、scheduled 显示定时。任务行分别展开 usage / 耗时 / 模型，链接 `#today?session=日期` |
-| `views/context.ts` | `ContextChip = { kind: 'ticker' \| 'plan' \| 'research'; ticker; id }`、`bringToChat(chip)`、`actionCompleted(text)` | 浏览器内事件 `workbench:bring` 的 detail 为 ContextChip，`workbench:action` 的 detail 为 `{ text }`；导出事件常量与事件类型；无 window 时不操作 |
+页面只请求同源的 `/api/*`；取数只经 `api/client.ts`，不新加直连。
 
-`ledgerForLimit(limit)` 校验 1–100 的整数并按 limit 共享缓存；20 复用 `ledger`，其余请求 `/api/ledger?limit=N`。`invalidateAll()` 同时刷新仍挂载的各条数资源；账户显示更多后保持当前条数，任一表达到当前条数时才能继续请求，最高 100。
+### 6.2.3 工具结果卡（`frontend/src/features/chat/`、`features/account/` 等）
 
-动作只有 confirmed=true 成功后才调用一次 `invalidateAll()` 与 `actionCompleted`。复用表单自己的 toast，不重复提示；表单的 onDone 不带提交数据，完成文案只写「已记录成交」「已记录出入金」「已记录对账」等真实概述，不把可能已被编辑的预填值冒充成交结果。Task 6 的 Home 在挂载时监听两个事件、卸载时移除监听：bring 交给对话芯片输入，action 追加到活动 / 最近对话的当前回合，仅本页保留，不持久化。抽屉直接调用 onBring，避免同一动作再发一次全局事件。
+对话里每次工具调用的结果按工具名渲染成一张卡，动作与页面上的一致。
 
-### 6.2.4 对话与完整视图组装（`web/src/lib/chat/`）
+| 模块 | 职责 |
+| --- | --- |
+| `chat/ToolCard.tsx` | 一次工具调用在各种状态下的外观：运行中、已完成但无 ref、被中断、有结果；历史里的卡进入视口才请求结果（`useToolCall`）；失败可重试且不妨碍文字；空 ref 显示「调用已完成，结果不可追溯」一类说明 |
+| `chat/ResultCards.tsx`（`ResultCard`） | 每种工具结果一种卡（行情、计划快照、账户、价位、成交、议程、日线表、通用键值卡等）；未知工具回退通用卡；渲染的是调用时的快照，动作跳到对象页读取现状 |
+| `chat/CallFrame.tsx` | 卡片外框：标题、写入徽标（已写入 / 待确认 / 重放）、来源行、中文错误、空列表与 null 的说明 |
+| `chat/labels.ts` | 工具的中文标题与接口字段的中文名 |
+| `chat/invalidations.ts` | 写类工具让哪些页面查询过期（键与页面写入的 `INVALIDATES` 相同）；`isMutatingTool`、`writeStatus`（实际错误无徽标、`write: false` 为待确认、`replay: true` 为重放） |
+| `chat/BringButton.tsx`、`chat/actions.ts` | 「带进对话」与「就这个继续问」：浏览器事件 `workbench:bring` 带一个上下文芯片；页面写入完成后用 `workbench:action` 把一句真实概述追加到屏幕上的对话里 |
 
-| 组件 / 模块 | API | 职责 |
-| --- | --- | --- |
-| `ChatPanel` | `{ chatId: string \| null, prefillChips?, prefillText?: {text,seq}, onWrote() }`；`focusInput()` / `appendFeedback(text)` / `createChat()` | 按对话保存消息与回合，保持原 SSE 的归属；start 帧保存 agent_session，tool_end 按出现顺序认领同名占位；发送在任何创建请求前同步加锁，创建/发送控件共享状态；Home 的新开对话也委托同一 createChat()，失败释放锁且保留草稿。观察到写工具完成后，在轮次最终清理中 invalidateAll / onWrote 一次（done、error、cancelled、EOF、用户中止均覆盖，多次写入合并）；只见 tool_start 不声称写入或回滚，纯文字正常轮刷新对话标题；取消与只读、忙碌提示保持原文；取消请求未返回前禁止下一轮，防止旧取消误伤新轮 |
-| `Turn` / `types.ts` | `{ turn: Turn（可绑定）, chatId, history? }`；`Turn` / `Block` | 直播按文字与工具的事件顺序；历史卡在文字之前；文字保持纯文本与换行；call:N 经 RefLink 滚动到本回合的卡片并暂时高亮。ChatPanel 绑定 item.turn，Turn 通过逐项 getter/setter 绑定 ToolCard.block，沿完整链共享结果状态与缓存 |
-| `ToolCard` | `{ block（可绑定）, chatId, agentSession, lazy? }` | loading 占位用 TOOL_LABELS（get_market 为「市场环境」），结果交 registry；历史进入视口才请求，观察器卸载断开；失败可重试且不妨碍文字；空 ref 显示「调用已完成，结果不可追溯」，`result_available=false` 的 SQL NULL 历史行显示「这次调用早于 v3.2.1，没有保留结果」empty 态；成功 JSON null（result_available=true）交注册表显示普通 empty；旧服务缺少字段时按 result 非 null 回退，截断结果明确降级；中断时只把尚在调用中的块转 error，取消写「已停止等待，调用结果未确认」、错误或意外断流写「调用未完成」，已完成块保留；无调用编号不提供重试 |
-| `ContextChips` / `context.ts` | `{ chips, onRemove? }`；`formatPrefix` / `parsePrefix` | ticker / plan / research 三种芯片；固定空格分隔前缀，只有开头连续的合法格式会还原；发送清空，可移除，普通方括号保留原文 |
-| `QuickPrompts` / `ChatEmpty` | `{ onSend, disabled? }` / `{ onNewChat, disabled? }` | 五句固定快捷入口（含「关注名单今天」）都直接发送；无对话时说明与新建入口，快捷提问可创建对话后发送 |
-| `sse.ts` | `readEvents(response,onEvent,signal?)` | 从 home 迁入；任意字节分片解析，取消时主动结束等待中的 reader，无需等下一帧；读取返回后与 EOF 刷新前重查中止，丢弃所有未交付的缓冲字节 |
-| `TodayView` / `PlansView` / `WatchView` / `RetrospectView` | `{ session? }` / `{ id? }` / `{ ticker? }`（路由给的 `#watch/{TICKER}`）/ 无 | 今日按简报小节（一句话、变化、持仓、信号、关注名单、信号计分、未处理）组合卡片，左侧文字、右侧账户与日期行情；计划详情支持已结束组及列表之外的 id；`WatchView` 是左名单一览与信号计分、右单只体检的两栏，未知股票显示接口给的 404 原因 |
+动作只有 `confirmed=true` 成功后才失效相关查询并报告一次；复用表单自己的 toast，不重复提示；完成文案只写「已记录成交」「已记录出入金」「已记录对账」等真实概述，不把可能已被编辑的预填值冒充成交结果。
 
-`retrospectFor(null,20)` 复用 `retrospect`；其余缓存按 week 与 limit（20 / 50 / 100）区分。`briefFor()` 与 `briefFor('latest')` 相同，历史按 session 复用；`briefs` 是简报列表。全部纳入 invalidateAll，刷新不重置 UI 日期与分页。页面操作仍先 preview 后 confirmed，复用表单自己的 toast；本地完成说明经 actionCompleted 追加到当前 / 最近对话，不入库。
+### 6.2.4 对话（`frontend/src/features/chat/`）
 
-开发画廊增加「视图卡片」（十一种用途的共用工具 fixtures）与「壳」（展开 / 折叠 / 窄屏三态缩略）；画廊仍只在开发包启用。
+| 组件 / 模块 | 职责 |
+| --- | --- |
+| `ChatPage`、`ChatPanel` | 对话页：屏幕上的这一场对话，或开第一场的入口；`ChatPanel` 按对话保存消息与回合，输入框在下方；对话常驻、仅隐藏，切页面与切对话不取消已开始的 SSE，一轮结束后仍在原对话展示 |
+| `store.ts`、`useChatTurn.ts` | 本次访问的对话状态（正在回答的回合、输入框里的内容、提示行）；挂在路由之外，切到别的页面回答照常到达；`Turn` / `Block` 按文字与工具事件的顺序排 |
+| `ChatTurns`、`ToolCalls` | 回合：问题带上下文芯片，回答按事件顺序给出文字与工具卡；历史卡在文字之前；文字保持纯文本与换行；`call:N` 经 `RefLink` 滚动到本回合的卡片并暂时高亮 |
+| `ChatComposer`、`QuickPrompts`、`ChatEmpty` | 输入区：上下文芯片、五句固定快捷提问（都直接发送）、输入框、发送与取消；无对话时的说明与新建入口 |
+| `ContextChips`、`context.ts` | ticker / 计划两种芯片（`[TICKER · 计划 #id] ` 前缀，固定空格分隔，只有开头连续的合法格式会还原）；发送清空，可移除，普通方括号保留原文 |
+
+对话正文与输入限宽 760px（消息滚动区撑满中间区域，滚动条在中间区域右缘，不压在正文列上），正文 13px / 1.55，助手保持纯文本；简报仍用 Markdown。`Cmd/Ctrl+K` 在任意页面切回最近对话并聚焦输入。
+
+开发画廊（`routes/UiGallery.tsx`）另有「视图卡片」与「壳」两段；画廊仍只在开发包启用。
 
 ### 6.3 已知取舍
 
@@ -315,7 +297,7 @@ v3.1 首页（`routes/Home.svelte`）的组合件：只组合通用层与领域�
 - **`RefLink` 的动作类引用**（`fact:` / `call:`）是 `Button variant="link"`，用 `text-[length:inherit]` 继承所在文字的字号并允许选中文字。`know:` / `concept:` 原来链到知识页与概念卡，两者已随 v2 移除，现在是纯文字。
 - **`StatusPill` 的文字不着状态色**，原因见第 2 节要点：淡底上的同色文字在浅色主题下对比度不足 AA。
 - **卡片视图里的长状态标签换行。** `Badge` 默认不换行（表格列宽按内容算，允许换行会把中文标签挤成一字一行）；`DataTable` 的 `cards="narrow"` 卡片里，徽标改为可换行、最宽到单元格宽度、圆角 10px（单行时仍是胶囊形），所以「Agent 未给出计划：模型调用失败，以下为规则基线」这样的长标签在 375px 下折成两行，不撑出屏幕。其他窄屏场景里放长标签，要自己给容器留宽度或换写法。
-- **`CutoffTime` 的相对时间用原生 `title`**，不用 `Tooltip`（不依赖 Provider，任何地方可用）。`VersionChip` 的 `ref` 同理。
+- **`CutoffTime` 的相对时间用原生 `title`**，不用 `Tooltip`（不依赖 Provider，任何地方可用）。`VersionChip` 的 `reference` 同理。
 
 ## 7. 交互规范
 
@@ -327,12 +309,12 @@ v3.1 首页（`routes/Home.svelte`）的组合件：只组合通用层与领域�
 - **表单**：标签在上；错误在字段下且 `aria-describedby`；数字字段 `inputmode="decimal"`、右对齐；日期时间字段注明时区。
 - **表格**：数字列右对齐等宽；文本列左对齐；状态列用 `StatusPill`；表头可带工具提示；超过 50 行的表分页或「显示更多」（接口已有 `total`）；已结束 / 作废 / 被取代的行置灰（`muted`），不删不隐藏。
 - **深浅色**：切换即时生效（图表重绘），所有颜色经令牌；`lib/theme.ts` 的 `getTheme()` / `toggleTheme()` / `onThemeChange()`。
-- **安全**：不使用 `{@html}`，不得为了样式引入。
+- **安全**：不使用 `dangerouslySetInnerHTML`，不得为了样式引入。
 - **文案**：错误原因一律中文映射，不显示英文码；相对时间只作工具提示，正文写绝对时间。
 
 ## 8. 图标与图表
 
-- 图标只用 `@lucide/svelte`，通过 `Icon` 组件；`icons.ts` 的映射表里仍有 v2 导航用过的图标，画廊「图标」段全部展示。不再出现 emoji（守护检查）。
+- 图标只用 `lucide-react`，通过 `Icon` 组件；`icons.ts` 的映射表里仍有 v2 导航用过的图标，画廊「图标」段全部展示。不再出现 emoji（守护检查）。
 - **图表组件已随 v2 移除**（ECharts 与 lightweight-charts 的封装 `lib/charts/` 连同两个依赖都已删除）。下面的规则保留，供以后重建图表时沿用：
   - 图表颜色在挂载与主题切换时从令牌（`--foreground`、`--muted-foreground`、`--border`、`--chart-*`）读成十六进制的主题对象，主题切换时销毁重建；系列色按来源角色（规则 / 自定 / Agent）而不是序号；图表背景用 `card`。
   - K 线：涨跌用 `--up` / `--down`；标记与价位线按 `--chart-rule` / `--chart-own` / `--chart-agent`；作废计划用 `--chart-fill` 淡显；代码里不写十六进制。候选标记（买入 / 卖出箭头、观察圆点）不带计划来源，统一用规则色 `--chart-rule`，方向靠形状；成交标记 B / S 用 `--up` / `--down`；价位线按计划来源三色。lightweight-charts 的线条描边直接认 `#rrggbbaa`，所以 `--chart-fill` 的透明度对作废计划的价位线有效。
@@ -349,11 +331,11 @@ v3.1 首页（`routes/Home.svelte`）的组合件：只组合通用层与领域�
 
 | 要做的事 | 步骤 |
 | --- | --- |
-| 加一个状态值 | 第 4 节「维护 `status.ts`」 |
-| 加一个图标 | 在 `web/src/lib/ui/domain/icons.ts` 加 import 与映射一行，画廊「图标」段自动出现；`Icon.test.ts` 里的名字表同步 |
-| 改令牌取值 | 改 `web/src/styles/tokens.css` 两套（浅 / 深）；`tokens.test.ts` 会检查两套令牌集合一致、十六进制、AA 对比度；本文第 2 节取值表同步 |
-| 加一个通用 / 领域组件 | 先查本文第 6 节有没有；没有再加，补 `*.test.ts`、画廊一段、本文第 6 节一行，同一个提交 |
-| 加一个工具视图 | 在 `views/registry.ts` 注册裸工具名与组件、在 `labels.ts` 补中文；在 `tool-catalog.ts` 补分组、写入类型与说明；快照卡用 `CardFrame` / `SourceLine` 保留真实 CallMeta，复用确认写入流程；补后端导出的共享 fixture、registry 渲染测试、画廊与本文第 6 节 API 表 |
-| 加一个页面 | 只组合第 6 节的原语；数据块用 `DataBlock`，状态用 `StatusPill`，缺值写「没算」；跑 `tests/test_frontend_design_guards.py` |
+| 加一个状态值 | 第 4 节「维护 `lib/status.ts`」 |
+| 加一个图标 | 在 `frontend/src/components/domain/icons.ts` 加 import 与映射一行，画廊「图标」段自动出现 |
+| 改令牌取值 | 改 `frontend/src/styles/tokens.css` 两套（浅 / 深）；`tokens.test.ts` 会检查两套令牌集合一致、十六进制、AA 对比度；本文第 2 节取值表同步 |
+| 加一个通用 / 领域组件 | 先查本文第 6 节有没有；没有再加，补 `*.test.tsx`、画廊一段、本文第 6 节一行，同一个提交 |
+| 加一个工具视图 | 在 `features/chat/ResultCards.tsx` 加这个工具的卡、在 `features/chat/labels.ts` 补中文、在 `features/chat/invalidations.ts` 登记它写什么；在 `shell/tool-catalog.ts` 补分组、写入类型与说明；快照卡用 `CallFrame` 保留真实调用信息，复用确认写入流程；补 `backend/testdata` 里的共享夹具与渲染测试、画廊与本文第 6 节 |
+| 加一个页面 | 只组合第 6 节的原语；数据块用 `DataBlock`，状态用 `StatusPill`，缺值写「没算」；跑 `frontend/src/design-guards.test.ts` |
 
 相关：设计依据见 [v2.10 spec](specs/2026-10-30-v2.10-design-system-and-ui-refactor-design.md)，实施步骤见 [v2.10 plan](plans/2026-10-30-v2.10-design-system-and-ui-refactor.md)。

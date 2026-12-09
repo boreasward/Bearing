@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -20,6 +21,8 @@ type Handler struct {
 	Context context.Context
 	Now     func() time.Time
 	Run     func(ctx context.Context, o service.Options) (service.RunResult, error)
+	// Getenv reads the environment (os.Getenv when nil): IA_DAILY_TIMEOUT is the time limit of a run.
+	Getenv func(string) string
 }
 
 type answer struct {
@@ -74,6 +77,16 @@ func (h *Handler) Daily(c *gin.Context) {
 		return
 	}
 	o.Now = h.Now().UTC()
+	getenv := h.Getenv
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	var err error
+	if o.Timeout, err = service.TimeoutFromEnv(getenv); err != nil {
+		message := err.Error()
+		c.PureJSON(http.StatusInternalServerError, answer{ExitCode: 1, Error: &message})
+		return
+	}
 	result, err := h.Run(h.Context, o)
 	out := answer{ExitCode: service.ExitCode(result, err)}
 	if err != nil {

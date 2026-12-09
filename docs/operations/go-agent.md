@@ -54,7 +54,7 @@ flowchart TB
 | `INVESTMENT_ASSISTANT_CONFIG` | `/opt/hermes-investment-assistant/config/investment-assistant.json`（同 Python） | 助手配置（`v3.brief_budget_minutes`、`v3.tool_result_max_bytes`、`v3.briefs_dir` 等） |
 | `INVESTMENT_ASSISTANT_RUNTIME_BASE` | `.local/v3` | 运行时目录，见下 |
 | `INVESTMENT_ASSISTANT_PI_BIN` | `~/.local/bin/pi` | Pi 启动器 |
-| `INVESTMENT_ASSISTANT_PI_DIR` | `~/.pi-ia` | Pi 专用配置目录（登录、`models.json`），见 [pi-unattended](pi-unattended.md) |
+| `INVESTMENT_ASSISTANT_PI_DIR` | `~/.pi-ia` | Pi 专用配置目录（登录、`models.json`），见 [pi-unattended](../archive/v3/operations/pi-unattended.md) |
 | `IA_AGENT_ADDR`、`IA_PORTFOLIO_ADDR`、`IA_RESEARCH_ADDR`、`IA_MARKETDATA_ADDR` | `127.0.0.1:8794 / 8793 / 8792 / 8791` | 监听与服务间地址 |
 
 代理变量（名字含 `proxy`）写在仓库根 `.env` 里也会带给 Pi。
@@ -103,7 +103,7 @@ agent mcp --session 2026-11-04 --mode chat --agent-session <编号> --env-file <
 
 **与 Python 的偏差（信封键序）**：给模型的信封 `ref` 在前，与 Python 相同；`data` / `detail` 内部的键 Go 按字典序排列，Python 按构造顺序。值与 `result_sha256`（两边都对排序后的 JSON 求哈希）不受影响。
 
-### 与 `mcpconfig.py` 的对应
+### `.pi/mcp.json` 的内容（与 Python 版 `mcpconfig.py` 的对应）
 
 | 项 | Python | Go |
 | --- | --- | --- |
@@ -115,11 +115,11 @@ agent mcp --session 2026-11-04 --mode chat --agent-session <编号> --env-file <
 | `cwd` | 仓库根 | 仓库根 |
 | `exposure` | `direct` | `direct` |
 
-测试：`internal/agent/runtime` 的 `TestMCPConfigMatchesPython`。
+测试：`internal/agent/runtime` 的 `TestMCPConfigMatchesFrozenPython`——Python 一侧那份配置冻结在 `internal/agent/runtime/testdata/mcpconfig_python.json`（占位符 `<command>`、`<env-file>`、`<root>`），Go 一侧生成的配置逐项对上它。
 
 ### 线上切换后 Pi 走哪条链路
 
-切换后定时简报与页面对话都由 Go `agent` 发起，Pi 调的是 `agent mcp`；`investment_assistant/toolsurface` 不再被任何进程启动（第 6 期删除）。
+切换后定时简报与页面对话都由 Go `agent` 发起，Pi 调的是 `agent mcp`；Python 的 `toolsurface` 已随 Python 一起从仓库删除（第 6 期）。
 
 ```mermaid
 flowchart TB
@@ -164,7 +164,7 @@ curl -sS -X POST 127.0.0.1:8794/internal/brief/run -d '{"session":"2026-11-04"}'
 
 前提：
 
-1. Pi 已按 [pi-unattended](pi-unattended.md) 装好并登录；
+1. Pi 已按 [pi-unattended](../archive/v3/operations/pi-unattended.md) 装好并登录；
 2. 本机 55433 上有一个新建的空库（脚本只接受本机 55433 的地址，其他一律拒绝）；
 3. 装有 `psql`，8790、8792–8794 端口空闲；
 4. 本机没有别的 Pi 任务在跑，或把 `INVESTMENT_ASSISTANT_RUNTIME_BASE` 设成它们用的目录（脚本默认用 `.local/pi-smoke/runtime`，与线上的锁互不可见）。
@@ -179,7 +179,21 @@ IA_SMOKE_PROVIDER=<提供方> IA_SMOKE_MODEL=<模型> backend/scripts/pi-smoke.s
 dropdb -h 127.0.0.1 -p 55433 -U test p4_smoke
 ```
 
-脚本迁移空库、灌 `contracts/mcp/seed.sql`，起 `portfolio`、`research`、`agent`、`gateway`（与工具面连同一个库），保存运行时后跑简报和一轮带工具调用的追问。通过的标准：简报议程完成；对话有 `done`、没有 `error`、至少一次工具调用。最后列出本次的工具调用记录。
+### 线上模式 `--live`
+
+线上切换的第 6 步用它（见 [go-cutover](go-cutover.md)）：
+
+```bash
+INVESTMENT_ASSISTANT_RUNTIME_BASE="$RUNTIME" INVESTMENT_ASSISTANT_DATABASE_URL=… \
+IA_SMOKE_PROVIDER=… IA_SMOKE_MODEL=… backend/scripts/pi-smoke.sh --live
+```
+
+- `INVESTMENT_ASSISTANT_RUNTIME_BASE` 必须在进程环境里**显式**给出线上服务用的那个已存在的目录，缺了或目录不存在就退出 1。冒烟起的 `agent` 因此和线上服务拿同一把 `<目录>/pi.lock`：冒烟期间线上对话得到 409，冒烟的简报遇到线上会话也会被拒，不会在 `~/.pi-ia` 上同时起两个 Pi。
+- 编译、连库、启动任何东西**之前**，脚本以只读方式对 `pi.lock` 探一次互斥锁（立即放开，文件不存在即空闲，不创建、不截断）。锁被占用（线上有对话或每日任务在跑）时打印「线上有 Pi 任务在用 pi.lock（持有者：…），本次不启动 Pi」并退出 1。`--dry-run --live` 在锁空闲时多打印一行「pi.lock：空闲」。
+- 线上模式下简报的工作目录写在线上的 `briefs/<种子交易日>/attempt-N`。
+- 不带 `--live` 时行为不变：运行时目录默认在 `.local/pi-smoke/runtime`。
+
+脚本迁移空库、灌 `backend/testdata/mcp/seed.sql`，起 `portfolio`、`research`、`agent`、`gateway`（与工具面连同一个库），保存运行时后跑简报和一轮带工具调用的追问。通过的标准：简报议程完成；对话有 `done`、没有 `error`、至少一次工具调用。最后列出本次的工具调用记录。
 
 ## 切换到 Go 版
 

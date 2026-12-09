@@ -1,6 +1,6 @@
 package facts_test
 
-// The facts job against the Python one (contracts/scenarios/job.*): the same rows in, the same result, run row, draft,
+// The facts job against the Python one (testdata/scenarios/job.*): the same rows in, the same result, run row, draft,
 // check-ups, signals, plans and events out. The collection goes through a stand-in for marketdata.
 
 import (

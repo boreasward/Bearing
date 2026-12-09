@@ -3,6 +3,7 @@ package service
 import (
 	"cmp"
 	"context"
+	"path/filepath"
 
 	"github.com/boreasward/Bearing/backend/internal/clients"
 	"github.com/boreasward/Bearing/backend/internal/platform/db"
@@ -28,7 +29,15 @@ func (d Deps) preflight(ctx context.Context, collect bool) error {
 			continue
 		}
 		address := d.Services[service.name]
-		err := clients.Healthy(ctx, address)
+		health, err := clients.Health(ctx, address)
+		if err == nil && service.name == "agent" {
+			switch {
+			case health.RuntimeBase == nil:
+				d.logf("preflight", "skipped", "agent: 没有报运行时目录")
+			case !sameDir(*health.RuntimeBase, d.Base):
+				return &RuntimeMismatch{Own: d.Base, Agent: *health.RuntimeBase}
+			}
+		}
 		var theirs string
 		if err == nil {
 			theirs, err = clients.Fingerprint(ctx, address)
@@ -46,4 +55,16 @@ func (d Deps) preflight(ctx context.Context, collect bool) error {
 		}
 	}
 	return nil
+}
+
+// sameDir says whether two spellings name the same directory: the same once cleaned, or the same once links are
+// resolved (both have to exist for that).
+func sameDir(a, b string) bool {
+	a, b = filepath.Clean(a), filepath.Clean(b)
+	if a == b {
+		return true
+	}
+	resolvedA, errA := filepath.EvalSymlinks(a)
+	resolvedB, errB := filepath.EvalSymlinks(b)
+	return errA == nil && errB == nil && resolvedA == resolvedB
 }

@@ -1,6 +1,6 @@
 package nasdaq_test
 
-// Each case of contracts/golden/adapters/earnings/nasdaq.* is served by a local server and compared with what Python's
+// Each case of testdata/golden/adapters/earnings/nasdaq.* is served by a local server and compared with what Python's
 // fetch_earnings_date made of it.
 
 import (

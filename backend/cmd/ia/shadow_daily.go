@@ -1,7 +1,7 @@
 package main
 
 // `ia shadow-run --daily`: one dump restored twice, the day's brief session taken back on both
-// (scripts/shadow/rollback.sql), then the whole daily job run by Python on the one and by Go on the other — no
+// (shadow_rollback.sql, embedded), then the whole daily job run by Python on the one and by Go on the other — no
 // collection, the fake runtime replaying the day's recorded tool calls, pushes into files — and everything compared.
 // Nothing here reaches out: no webhook, no Pi, and any proxy variable points nowhere. docs/operations/go-daily.md.
 
@@ -10,6 +10,7 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
+	_ "embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -66,12 +67,18 @@ func dailyScript(ctx context.Context, conn *gorm.DB, session string) ([]byte, in
 	return out.Bytes(), len(calls), nil
 }
 
+// rollbackSQL takes the day's brief session back in a restored copy (it was scripts/shadow/rollback.sql of 68e8a440;
+// TestShadowRollbackEmbedded holds it to that file's hash).
+//
+//go:embed shadow_rollback.sql
+var rollbackSQL string
+
 type rollbackStep struct {
 	name string
 	rows int64
 }
 
-// rollback runs the statements of rollback.sql in one transaction and says what each of them changed.
+// rollback runs the statements of the rollback script in one transaction and says what each of them changed.
 func rollback(ctx context.Context, url, file, session string) ([]rollbackStep, error) {
 	content, err := os.ReadFile(file)
 	if err != nil {
@@ -147,15 +154,15 @@ func logged(command *exec.Cmd, log string, accept ...int) (string, error) {
 	return stdout.String(), nil
 }
 
-// pythonDaily runs scripts/shadow/py_daily.py and returns the result it printed.
-func pythonDaily(ctx context.Context, plan shadowPlan, side shadowSide, root, run, script string) ([]byte, error) {
+// pythonDaily runs scripts/shadow/py_daily.py of the legacy checkout and returns the result it printed.
+func pythonDaily(ctx context.Context, plan shadowPlan, side shadowSide, _, run, script string) ([]byte, error) {
 	answer := filepath.Join(side.dir, "answer.json")
-	command := exec.CommandContext(ctx, plan.python, filepath.Join(root, "scripts", "shadow", "py_daily.py"),
+	command := legacyCommand(ctx, plan, "py_daily.py",
 		"--now", plan.now.Format(time.RFC3339), "--out", answer, "--script", script,
 		"--sink", filepath.Join(side.dir, shadowPushes))
 	environment := dailyEnvironment(plan, side, run)
-	environment["PYTHONPATH"] = root
-	command.Dir, command.Env = root, childEnv(environment)
+	environment["PYTHONPATH"] = plan.legacyRoot
+	command.Env = childEnv(environment)
 	if _, err := logged(command, filepath.Join(side.dir, "python.log")); err != nil {
 		return nil, err
 	}
@@ -178,7 +185,7 @@ func goDaily(ctx context.Context, plan shadowPlan, side shadowSide, root, run, s
 	if err := os.MkdirAll(work, 0o700); err != nil {
 		return nil, err
 	}
-	for _, name := range []string{"migrations", "backend", "agent", "docs", "config"} {
+	for _, name := range []string{"backend", "agent", "docs", "config"} {
 		if err := os.Symlink(filepath.Join(root, name), filepath.Join(work, name)); err != nil {
 			return nil, err
 		}
@@ -261,15 +268,14 @@ func seededDump(ctx context.Context, plan shadowPlan, root, run string) (dump st
 	if err != nil {
 		return "", err
 	}
-	_, err = db.Migrate(conn, filepath.Join(root, "migrations"), true)
+	_, err = db.Migrate(conn, filepath.Join(root, "backend", "migrations"), true)
 	closeConn(conn)
 	if err != nil {
 		return "", err
 	}
 	dump = filepath.Join(run, "seed.dump")
-	command := exec.CommandContext(ctx, plan.python, filepath.Join(root, "scripts", "shadow", "build_input.py"),
-		"--offline", "--database-url", url, "--out", dump)
-	command.Dir, command.Env = root, childEnv(map[string]string{"PYTHONPATH": root, "PYTHONDONTWRITEBYTECODE": "1"})
+	command := legacyCommand(ctx, plan, "build_input.py", "--offline", "--database-url", url, "--out", dump)
+	command.Env = childEnv(map[string]string{"PYTHONPATH": plan.legacyRoot, "PYTHONDONTWRITEBYTECODE": "1"})
 	_, err = logged(command, filepath.Join(run, "seed.log"))
 	return dump, err
 }
@@ -355,7 +361,7 @@ func runDailyShadow(ctx context.Context, plan shadowPlan, seed bool) (result sha
 		if plan.dump, err = seededDump(ctx, plan, root, run); err != nil {
 			return result, err
 		}
-		source = "输入：离线种子（scripts/shadow/build_input.py --offline）"
+		source = "输入：离线种子（legacy 检出的 scripts/shadow/build_input.py --offline）"
 	}
 
 	var sides [2]shadowSide
@@ -397,9 +403,13 @@ func runDailyShadow(ctx context.Context, plan shadowPlan, seed bool) (result sha
 	if err := os.WriteFile(scriptFile, script, 0o600); err != nil {
 		return result, err
 	}
+	rollbackFile := filepath.Join(run, "shadow_rollback.sql") // the embedded script, written where the run can be audited
+	if err := os.WriteFile(rollbackFile, []byte(rollbackSQL), 0o600); err != nil {
+		return result, err
+	}
 	var undone [2][]rollbackStep
 	for i, side := range sides {
-		if undone[i], err = rollback(ctx, side.url, filepath.Join(root, "scripts", "shadow", "rollback.sql"), session); err != nil {
+		if undone[i], err = rollback(ctx, side.url, rollbackFile, session); err != nil {
 			return result, err
 		}
 	}
@@ -459,7 +469,7 @@ func runDailyShadow(ctx context.Context, plan shadowPlan, seed bool) (result sha
 	for _, step := range undone[0] {
 		steps = append(steps, fmt.Sprintf("%s %d 行", step.name, step.rows))
 	}
-	preamble = append(preamble, "回退（两库执行同一段 scripts/shadow/rollback.sql）："+strings.Join(steps, "；"))
+	preamble = append(preamble, "回退（两库执行同一段 shadow_rollback.sql）："+strings.Join(steps, "；"))
 	if untouched := shadow.Unchanged(before, python); len(untouched) > 0 {
 		preamble = append(preamble, "本次没有新写入、只比到已有行的类别："+strings.Join(untouched, "、"))
 	}

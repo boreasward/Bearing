@@ -23,7 +23,7 @@ func configured(t *testing.T) RunInput {
 }
 
 func TestFakeRuntime(t *testing.T) {
-	script, err := LoadScript(filepath.Join(repoRoot(t), "contracts", "agent", "fake_scripts", "chat_tools.json"))
+	script, err := LoadScript(filepath.Join(repoRoot(t), "backend", "testdata", "agent", "fake_scripts", "chat_tools.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

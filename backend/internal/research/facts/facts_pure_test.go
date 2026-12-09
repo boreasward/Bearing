@@ -1,7 +1,7 @@
 package facts_test
 
 // The market view, industry strength, coverage, watch pool and exposure against facts/market.py, factors.py,
-// coverage.py, analysis/pool.py and facts/exposure.py (contracts/golden/facts and contracts/brief's brief.exposure).
+// coverage.py, analysis/pool.py and facts/exposure.py (testdata/golden/facts and testdata/brief's brief.exposure).
 
 import (
 	"encoding/json"

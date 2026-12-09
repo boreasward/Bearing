@@ -1,0 +1,71 @@
+{
+  "id": "20261209-1357-go-react-6",
+  "flow": "dev",
+  "title": "go-react-6",
+  "repo": "/Users/chenjianrui/workspaces/investment-assistant/.claude/worktrees/go-react-migration",
+  "worktree": "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261209-1357-go-react-6",
+  "base": "68e8a4402ad13f93a76f620705abff0ecdbc4499",
+  "created": "2026-12-09T05:57:11.925Z",
+  "short": "vr92j8",
+  "dir": "/Users/chenjianrui/.herdr/worktrees/go-react-migration/team-20261209-1357-go-react-6/docs/team/20261209-1357-go-react-6",
+  "qaRounds": 0,
+  "stages": [
+    {
+      "id": "pm",
+      "role": "pm",
+      "status": "passed",
+      "attempt": 1,
+      "terminals": [
+        "t5h"
+      ],
+      "outputs": [
+        "01-prd.md"
+      ],
+      "feedback": []
+    },
+    {
+      "id": "architect",
+      "role": "architect",
+      "status": "passed",
+      "attempt": 1,
+      "terminals": [
+        "t5j"
+      ],
+      "outputs": [
+        "02-architecture.md",
+        "tasks.json"
+      ],
+      "feedback": []
+    },
+    {
+      "id": "coder",
+      "role": "coder",
+      "status": "passed",
+      "attempt": 1,
+      "terminals": [
+        "t5k"
+      ],
+      "outputs": [
+        "03-coding-1.md"
+      ],
+      "feedback": []
+    },
+    {
+      "id": "qa",
+      "role": "qa",
+      "status": "passed",
+      "attempt": 1,
+      "terminals": [
+        "t5m"
+      ],
+      "outputs": [
+        "04-qa-1.md"
+      ],
+      "feedback": []
+    }
+  ],
+  "specs": {
+    "dir": "/Users/chenjianrui/Library/CloudStorage/OneDrive-个人/笔记库/06-specs/go-react-migration",
+    "prefix": "2026-12-09-go-react-6"
+  }
+}

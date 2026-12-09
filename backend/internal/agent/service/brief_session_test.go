@@ -22,6 +22,7 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/domain/basis"
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
 	"github.com/boreasward/Bearing/backend/internal/platform/contracttest"
+	"github.com/boreasward/Bearing/backend/internal/platform/pyapi"
 	"github.com/boreasward/Bearing/backend/internal/platform/runlock"
 	"github.com/boreasward/Bearing/backend/internal/platform/toolapi"
 	"github.com/boreasward/Bearing/backend/internal/portfolio"
@@ -129,7 +130,7 @@ var boom = runtime.ScriptItem{Kind: "error", Text: "boom"}
 
 func TestBriefSessionCompletes(t *testing.T) {
 	b := newBriefs(t)
-	file, err := runtime.LoadScript(filepath.Join(contracttest.Root(t), "contracts", "agent", "fake_scripts", "brief_agenda.json"))
+	file, err := runtime.LoadScript(filepath.Join(contracttest.Root(t), "backend", "testdata", "agent", "fake_scripts", "brief_agenda.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -361,4 +362,86 @@ func TestBriefRunLease(t *testing.T) {
 			t.Errorf("%d started, result %+v error %s", started, result, text(result.Error))
 		}
 	})
+}
+
+// R5-S4: a request that brings a lease the lock does not verify is refused with lease_invalid. The agent does not
+// take pi.lock for a caller that says it holds it: that is how two services on different runtime directories would
+// both run Pi.
+func TestBriefRunLeaseInvalid(t *testing.T) {
+	base := filepath.Join(t.TempDir(), "runtime")
+	t.Setenv("INVESTMENT_ASSISTANT_RUNTIME_BASE", base)
+	started := 0
+	host := service.BriefHost{
+		Assistant: func() (config.Assistant, error) { return config.DefaultAssistant(), nil },
+		Runtimes: func(runtime.Spec) (runtime.Runtime, error) {
+			started++
+			return nil, errors.New("must not start")
+		},
+	}
+	spec := runtime.Spec{Runtime: "fake", Provider: "p", Model: "m"}
+	check := func(when string) {
+		t.Helper()
+		_, err := service.RunSelectedBrief(context.Background(), host, service.BriefRequest{Session: briefDay,
+			Lease: strings.Repeat("0", 64), Spec: &spec})
+		var refused *pyapi.Error
+		if !errors.As(err, &refused) || refused.Status != 409 || refused.Code != service.LeaseInvalidCode ||
+			service.LeaseInvalidCode != "lease_invalid" {
+			t.Errorf("%s: %v", when, err)
+		}
+		if started != 0 {
+			t.Errorf("%s: a runtime was asked for", when)
+		}
+	}
+	check("nobody holds pi.lock")
+	if kind, held := runlock.Holder(base); held {
+		t.Errorf("the agent took pi.lock for the caller (%s)", kind)
+	}
+	release, err := runlock.Acquire(base, "brief")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	check("another session holds pi.lock") // still lease_invalid, not brief_running
+}
+
+func TestTurnsClosed(t *testing.T) {
+	turns := service.NewTurns()
+	if turns.Closed() {
+		t.Error("a new registry is closed")
+	}
+	turns.Shutdown()
+	if !turns.Closed() {
+		t.Error("a registry that was shut down is not closed")
+	}
+}
+
+// R5-S2: the agenda is read after the caller has gone away too, but not for ever: a research that does not answer
+// ends the session within AgendaTimeout.
+func TestAgendaBoundedAfterCancel(t *testing.T) {
+	b := newBriefs(t)
+	b.deps.Research = hangingAgenda{}
+	b.deps.AgendaTimeout = 200 * time.Millisecond
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		_, err := service.RunBriefSession(ctx, b.deps, briefDay)
+		done <- err
+	}()
+	cancel()
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), "agenda") {
+			t.Errorf("err = %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("the session is still waiting for the agenda a second after the caller left")
+	}
+}
+
+// hangingAgenda is a research that never answers get_agenda until its caller gives up.
+type hangingAgenda struct{}
+
+func (hangingAgenda) Tool(ctx context.Context, _ string, _ toolapi.Request) (toolapi.Result, error) {
+	<-ctx.Done()
+	return toolapi.Result{}, ctx.Err()
 }

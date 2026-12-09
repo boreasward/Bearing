@@ -1,6 +1,6 @@
 package repository_test
 
-// The same filing texts written by Python (contracts/scenarios, collect.filing_texts) and by Go: every column but the
+// The same filing texts written by Python (testdata/scenarios, collect.filing_texts) and by Go: every column but the
 // id and the row times must read the same, the content hash and revision included, so that one database collected by
 // both sides gets no duplicate revisions.
 

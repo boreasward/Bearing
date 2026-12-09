@@ -27,8 +27,14 @@ func errorNotice(reason, draft string) string {
 
 // push sends text to the signals channel and then records the time in column, so that a message that did not go out is
 // sent again by the next run.
+//
+// One message is sent whole, whatever the limit of the run says: all its parts go out under a limit of their own, not
+// the run's, so that a limit that runs out between two parts does not leave half a message that the next run would send
+// again from its first part. Whether the next message is started is for the caller to decide.
 func (d Deps) push(ctx context.Context, session basis.Date, kind, column, text string, o Options) error {
-	if err := notify.SendText(ctx, d.Notify, notify.Signals, text); err != nil {
+	sending, stop := context.WithTimeout(context.WithoutCancel(ctx), pushTimeout)
+	defer stop()
+	if err := notify.SendText(sending, d.Notify, notify.Signals, text); err != nil {
 		d.logf("push", "failed", "%s: %v", kind, err)
 		return &PushFailed{Kind: kind, Reason: err.Error()}
 	}

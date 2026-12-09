@@ -1,6 +1,6 @@
 package repository_test
 
-// One disposable schema per test, migrated with the repository's migrations/. Each case writes a batch twice and checks
+// One disposable schema per test, migrated with the repository's backend/migrations/. Each case writes a batch twice and checks
 // what Python's data/repo.py would have done.
 
 import (

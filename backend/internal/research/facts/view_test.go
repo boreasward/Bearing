@@ -2,7 +2,7 @@ package facts_test
 
 // The brief view against the database tests of the Python one (tests/test_v3_view.py, test_v3_brief.py,
 // test_backtest_view.py) and one day with everything at once: the draft and the final text, the stored holdings and
-// the actions must be Python's (contracts/scenarios/view.*).
+// the actions must be Python's (testdata/scenarios/view.*).
 
 import (
 	"encoding/json"

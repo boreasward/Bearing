@@ -1,4 +1,4 @@
-# Go 版镜像：前端生产构建、全部服务二进制（不带测试构建标记）、一个小运行层。Python 版镜像见 deploy/legacy-python/。
+# Go 版镜像：前端生产构建、全部服务二进制（不带测试构建标记）、一个小运行层。
 FROM node:22-bookworm-slim AS frontend
 WORKDIR /src/frontend
 ARG http_proxy
@@ -22,11 +22,11 @@ FROM debian:bookworm-slim
 ARG http_proxy
 ARG https_proxy
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates tzdata && rm -rf /var/lib/apt/lists/*
-# 服务以「有 migrations/ 和 backend/ 的目录」认定根目录，布局与仓库一致
+# 服务以「有 backend/migrations/ 的目录」认定根目录，布局与仓库一致
 WORKDIR /app
 COPY --from=backend /out/ ./backend/bin/
 COPY --from=frontend /src/frontend/dist ./frontend/dist
-COPY migrations ./migrations
+COPY backend/migrations ./backend/migrations
 COPY config ./config
 COPY agent/playbook.md agent/instructions.md ./agent/
 COPY docs/knowledge ./docs/knowledge

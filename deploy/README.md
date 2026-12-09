@@ -8,8 +8,7 @@
 | `systemd/` | Linux（不用容器）：六个常驻服务的用户单元，每日任务的 `.service` 与 `.timer` |
 | `../Dockerfile`、`docker-compose.yml` | 容器：一个镜像，六个常驻服务与按需的 `daily` |
 | `render.sh` | 把 `__REPO__`、`__HOME__` 换成实际路径 |
-| `pi-wrapper.sh` | 容器里调用宿主 Pi 的包装脚本，两版镜像都用 |
-| `legacy-python/` | Python 版的镜像、compose 与定时单元（第 6 期删除） |
+| `pi-wrapper.sh` | 容器里调用宿主 Pi 的包装脚本 |
 
 ```mermaid
 flowchart LR
@@ -40,9 +39,9 @@ deploy/render.sh --repo "$PWD" --home "$HOME"        # 默认写到 .local/deplo
 ## 各进程从哪里读配置
 
 - 模板里只有地址、端口、运行时目录和 `PATH`，没有任何密钥。数据库地址、账号、推送地址、SEC 标识等都在仓库根 `.env`（所以工作目录必须是仓库根）。
-- 代理变量写在 `.env` 里即可：`marketdata`（采集）、`agent`（带给 Pi）、推送与 `ia daily` 都会读。一个代理变量都没有时，macOS 上推送与 Nasdaq、SEC、FRED 采集走系统代理，Yahoo 与 Pi 直连；Linux 与容器里直连。规则见 [go-daily](../docs/operations/go-daily.md)「代理」。
+- **代理按服务注入，不写进 `.env`**：线上只有页面服务（对话，带给 Pi）走代理，每日任务与其余服务直连；把代理写进 `.env` 会让所有服务一起走那个会抖的代理。渲染时用 `render.sh --http-proxy <地址> --https-proxy <地址> --no-proxy <列表>`（都可选）只给 `agent` 的 plist 与 systemd 单元加 `HTTP_PROXY`、`HTTPS_PROXY`、`NO_PROXY`；没给就一个都不加，其余模板永远不加。值里不能有引号、反斜杠或换行；systemd 单元里的 `%` 会写成 `%%`。没有任何代理变量时，macOS 上推送与 Nasdaq、SEC、FRED 采集走系统代理，Yahoo 与 Pi 直连；Linux 与容器里直连。规则见 [go-daily](../docs/operations/go-daily.md)「代理」。
 - `INVESTMENT_ASSISTANT_RUNTIME_BASE` 由模板给出，全部进程相同：锁、简报文件都在它下面。
-- macOS 的 `gateway` 模板固定只听 `127.0.0.1`（和它接替的 `start.command` 一样，盖过 `.env` 的 `HERMES_DASHBOARD_HOST`）；systemd 与容器按 `.env`。
+- macOS 的 `gateway` 模板固定只听 `127.0.0.1`（盖过 `.env` 的 `HERMES_DASHBOARD_HOST`；它接替的 Python 版 `start.command` 也是强制本机）；systemd 与容器按 `.env`。
 
 ## systemd（用户单元）
 
@@ -56,7 +55,21 @@ docker compose -f deploy/docker-compose.yml up -d          # 六个常驻服务
 docker compose -f deploy/docker-compose.yml run --rm daily # 跑一次每日任务
 ```
 
-- 变量文件默认 `/root/investment-assistant.env`（`IA_ENV_FILE` 可改），卷与 Python 版相同。
+- 变量文件默认 `/root/investment-assistant.env`（`IA_ENV_FILE` 可改），卷沿用线上已有的目录。
+- `agent` 服务显式设了 `INVESTMENT_ASSISTANT_PI_BIN=/usr/local/bin/pi`、`INVESTMENT_ASSISTANT_PI_DIR=/home/ubuntu/.pi/agent`、`HOME=/home/ubuntu`：以 `user: "1000:1001"` 运行时没有 HOME，不写这三项 Pi 会落到 `/.local/bin/pi` 与 `/.pi-ia`。
+- systemd 的 `investment-assistant-go-daily.service` 用 `After=` 与 `Wants=` 依赖六个常驻服务单元，`Persistent=true` 的开机补跑不会赶在服务起来之前退出 2。
 - `network_mode: host`：只有 `gateway` 按配置对外监听，领域服务仍只听 `127.0.0.1`。
-- 定时：沿用 `legacy-python/investment-daily.timer` 的写法，让它触发 `ExecStart=/usr/bin/docker compose -f <路径>/docker-compose.yml run --rm daily`；时区要写在 `OnCalendar` 里（见 `systemd/investment-assistant-go-daily.timer`）。
+- 定时：用一个 systemd 的 `.timer` 触发一个 `.service`，`.service` 里 `ExecStart=/usr/bin/docker compose -f <路径>/docker-compose.yml run --rm daily`（`Type=oneshot`）。周二至周六北京时间 11:30 的 `.timer` 这样写，时区要写在 `OnCalendar` 里（`[Timer]` 段没有时区键；写法同 `systemd/investment-assistant-go-daily.timer`）：
+
+  ```ini
+  [Unit]
+  Description=Investment assistant daily run at 11:30 Asia/Shanghai
+
+  [Timer]
+  OnCalendar=Tue..Sat *-*-* 11:30:00 Asia/Shanghai
+  Persistent=true
+
+  [Install]
+  WantedBy=timers.target
+  ```
 - **已知限制**：停或重启 `agent` 容器时，主进程一退出容器里的进程全部被结束。会话正在写数据时重启，可能留下「业务已写入、`v3_tool_calls` 没有对应记录」。重启前确认没有对话或每日任务在跑。

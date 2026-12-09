@@ -1,5 +1,5 @@
 // Package golden reads the one-case-per-file answers the scripts of scripts/contracts took from the Python functions
-// (contracts/golden, and the cases of the other contracts directories), and compares them with what Go computes. It is
+// (testdata/golden, and the cases of the other testdata directories), and compares them with what Go computes. It is
 // a test helper.
 //
 // The rule: strings are equal verbatim (every Decimal is a string), numbers within a relative 1e-9 (the Python value
@@ -18,8 +18,6 @@ import (
 	"testing"
 
 	"github.com/boreasward/Bearing/backend/internal/platform/contracttest"
-
-	"github.com/boreasward/Bearing/backend/internal/platform/config"
 )
 
 const (
@@ -39,36 +37,32 @@ type Case struct {
 	FictionalAccount bool `json:"fictional_account"`
 }
 
-// Dir is contracts/golden of the repository.
+// Dir is testdata/golden of the repository.
 func Dir(t testing.TB) string {
 	t.Helper()
-	root, err := config.RepoRoot()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return filepath.Join(root, "contracts", "golden")
+	return contracttest.Testdata(t, "golden")
 }
 
-// Cases reads the cases of contracts/golden/<module> whose name starts with prefix ("" is all of them), sorted by
+// Cases reads the cases of testdata/golden/<module> whose name starts with prefix ("" is all of them), sorted by
 // name; none at all fails the test.
 func Cases(t testing.TB, module, prefix string) []Case {
 	t.Helper()
 	return read(t, filepath.Join(Dir(t), module), prefix)
 }
 
-// One reads one case of contracts/golden/<module>; a missing one fails the test.
+// One reads one case of testdata/golden/<module>; a missing one fails the test.
 func One(t testing.TB, module, name string) Case {
 	t.Helper()
 	return one(t, filepath.Join(Dir(t), module), name)
 }
 
-// ContractCases is Cases for contracts/<directory>, beside contracts/golden.
+// ContractCases is Cases for testdata/<directory>, beside testdata/golden.
 func ContractCases(t testing.TB, directory, prefix string) []Case {
 	t.Helper()
 	return read(t, filepath.Join(Dir(t), "..", directory), prefix)
 }
 
-// ContractOne is One for contracts/<directory>.
+// ContractOne is One for testdata/<directory>.
 func ContractOne(t testing.TB, directory, name string) Case {
 	t.Helper()
 	return one(t, filepath.Join(Dir(t), "..", directory), name)

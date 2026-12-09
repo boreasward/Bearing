@@ -1,8 +1,8 @@
-# frontend（React + TypeScript，迁移中）
+# frontend（React + TypeScript）
 
-v4 迁移的前端，逐期取代 `web/`（Svelte）。前后端分离：单独构建，只经 `/api` 与 Go 后端的 [gateway](../backend/README.md) 通信。整体方案见 [迁移设计](../docs/specs/2026-12-05-go-react-migration-design.md)，第 0 期的实施步骤见 [plan](../docs/plans/2026-12-05-go-react-migration.md)。
+v4 迁移的前端（取代了 Svelte 的 `web/`，后者已在第 6 期删除）。前后端分离：单独构建，只经 `/api` 与 Go 后端的 [gateway](../backend/README.md) 通信。整体方案见 [迁移设计](../docs/specs/2026-12-05-go-react-migration-design.md)，第 0 期的实施步骤见 [plan](../docs/plans/2026-12-05-go-react-migration.md)。
 
-**现状**：`web/` 的全部页面、写操作与设置面板（第 1+2 期）和对话（第 4 期）都有了 React 版；线上页面仍是 `web/`。
+**现状**：原 `web/` 的全部页面、写操作、设置面板与对话都有 React 版，由 `gateway` 托管；第 0 – 6 期已完成，待用户验收与切换（线上在切换前仍是 Python 与 Svelte 版，见[切换手册](../docs/operations/go-cutover.md)）。
 
 技术栈（spec §4.2）：Vite、React 19、TypeScript、Tailwind v4、shadcn/ui、TanStack Query、react-router（hash 路由）、lucide-react、sonner、Vitest + Testing Library。
 
@@ -43,10 +43,11 @@ src/styles/                tokens.css、app.css
 src/test/                  测试初始化、契约快照夹具（fixtures.ts）与设计守护规则
 src/design-guards.test.ts  设计守护
 src/page-states.test.tsx   每个页面与右侧面板的数据块：请求未回时显示加载中，返回 500 时给出原因与重试
-src/web-parity.test.ts     与 web/ 并存期间：令牌与映射必须一致
 ```
 
-## 从 `web/` 移植的部分
+## 历史：从 `web/` 移植的部分
+
+`web/` 已在第 6 期删除（最后版本在提交 `68e8a440`），下表记录当初哪些文件是照搬的，只作来历说明。
 
 | 这里 | 来源 | 约定 |
 | --- | --- | --- |
@@ -80,7 +81,7 @@ flowchart LR
 
 页面只请求同源的 `/api/*`，不直连任何服务端口。读到的数据一直保留，直到某次写入按失效表让它过期。同一份输入提交失败后重试沿用原 `request_id`（写入结果丢失时不会重复写），改了输入换新的。
 
-右侧面板与 `web/` 同为四个：仪表（今日操作、账户、持仓与计划、今日信号、市场温度）、行情、定时任务、工具清单。「带进对话」在仪表与行情两个侧栏。对话里的结果卡与 `web/` 同样带「就这个继续问」、持仓行的「带进对话」、账户卡的「记出入金」「对账」和计划卡的「记成交」。与 `web/` 的差异：各页面本身（今日、账户、计划等）上没有「带进对话」「就这个继续问」；页面写操作后对话里的反馈行用该操作的提示语（如「已上调止损」，`web/` 的计划页统一写「已更新计划与持仓」）；主题切换在左栏底部。
+右侧面板与原 `web/` 同为四个：仪表（今日操作、账户、持仓与计划、今日信号、市场温度）、行情、定时任务、工具清单。「带进对话」在仪表与行情两个侧栏。对话里的结果卡与原 `web/` 同样带「就这个继续问」、持仓行的「带进对话」、账户卡的「记出入金」「对账」和计划卡的「记成交」。与原 `web/` 的差异：各页面本身（今日、账户、计划等）上没有「带进对话」「就这个继续问」；页面写操作后对话里的反馈行用该操作的提示语（如「已上调止损」，`web/` 的计划页统一写「已更新计划与持仓」）；主题切换在左栏底部。
 
 ## 页面
 
@@ -99,7 +100,7 @@ flowchart LR
 
 ## 写操作与设置
 
-7 个写接口都是两步：表单提交发 `confirmed: false` 取复述，确认对话框里再用同一个 `request_id` 发 `confirmed: true`。失败时表单保留已填内容并给出中文原因；请求进行中按钮禁用，重复点击只发一次。账本里每条有效的成交与出入金可以作废（`web/` 里没有这个入口）。
+7 个写接口都是两步：表单提交发 `confirmed: false` 取复述，确认对话框里再用同一个 `request_id` 发 `confirmed: true`。失败时表单保留已填内容并给出中文原因；请求进行中按钮禁用，重复点击只发一次。账本里每条有效的成交与出入金可以作废（原 `web/` 里没有这个入口）。
 
 设置面板（左栏底部）打开时读 `GET /api/settings` 与 `/api/settings/options`，三项齐全后 `PUT /api/settings`；成功后关闭并让设置与对话列表重读。两个请求都经 `gateway` 到 Go 的 `agent`，不需要 Python 在运行。
 
@@ -115,18 +116,9 @@ flowchart LR
 
 store 挂在路由之外，切到别的页面回答照常到达。`Cmd/Ctrl+K` 回到对话并聚焦输入框。历史对话里每张工具卡进入可视区才请求结果。写工具返回预览（`write: false`）时不让任何页面过期。
 
-## 页面对照
-
-`scripts/page-parity.mjs` 用系统 Chrome 无头模式比较旧页面与新页面在同一份数据上显示的数字与文字（16 项：各页面、设置与四个右侧面板）。两套服务要先自己起好，指向同一个一次性库：
-
-```bash
-node scripts/page-parity.mjs --old http://127.0.0.1:8798 --new http://127.0.0.1:8790 --plan 1 --chat <对话 id>
-```
-
-脚本只打开页面，不提交表单；有任何差异时退出码为 1，逐页文本写到 `.local/parity/`。
 
 ## 设计守护
 
-令牌与用法见 [设计标准](../docs/design-system.md)。`src/design-guards.test.ts` 扫描 `src/`（测试文件与 `src/test/` 除外），规则与 `tests/test_frontend_design_guards.py` 相同：禁原色与黑白类名、十六进制与 `rgb()/hsl()/oklch()` 颜色、emoji、`<style`、裸 `<button>`（只许在 `components/ui/button.tsx`）、原生对话框、`dangerouslySetInnerHTML`。`components/ui/` 下的 shadcn 组件只受裸 `<button>` 一条约束。
+令牌与用法见 [设计标准](../docs/design-system.md)。`src/design-guards.test.ts` 扫描 `src/`（测试文件与 `src/test/` 除外），规则承自 Svelte 版的设计守护（Python 测试已随 `tests/` 删除）：禁原色与黑白类名、十六进制与 `rgb()/hsl()/oklch()` 颜色、emoji、`<style`、裸 `<button>`（只许在 `components/ui/button.tsx`）、原生对话框、`dangerouslySetInnerHTML`。`components/ui/` 下的 shadcn 组件只受裸 `<button>` 一条约束。
 
 `components/ui/button.tsx` 按 shadcn/ui 的结构写，颜色只用现有令牌（没有 `secondary`、`accent`）。以后用 shadcn CLI 加组件时同样要改成现有令牌，并确认它没有改写 `app.css`。

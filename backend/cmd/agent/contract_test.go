@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -81,8 +82,13 @@ func TestAgentGETOnAnEmptyDatabase(t *testing.T) {
 func TestHealthz(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	engine(t, nil).ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/internal/healthz", nil))
-	if recorder.Code != http.StatusOK || recorder.Body.String() != `{"status":"ok"}` {
-		t.Fatalf("%d %s", recorder.Code, recorder.Body.String())
+	var body struct {
+		Status      string
+		RuntimeBase string `json:"runtime_base"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil || recorder.Code != http.StatusOK ||
+		body.Status != "ok" || !filepath.IsAbs(body.RuntimeBase) { // runtime_base: see TestHealthzRuntimeBase of the handler
+		t.Fatalf("%d %s %v", recorder.Code, recorder.Body.String(), err)
 	}
 }
 

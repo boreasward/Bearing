@@ -62,8 +62,8 @@ func TestMCPReadsOnlyTheEnvFile(t *testing.T) {
 
 	// a repository whose .env would lead elsewhere
 	fake := t.TempDir()
-	for _, dir := range []string{"migrations", "backend"} {
-		if err := os.Mkdir(filepath.Join(fake, dir), 0o755); err != nil {
+	for _, dir := range []string{"backend/migrations"} {
+		if err := os.MkdirAll(filepath.Join(fake, dir), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}

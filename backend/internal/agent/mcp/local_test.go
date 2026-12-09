@@ -22,13 +22,13 @@ func mustJSON(t *testing.T, value any) []byte {
 func TestGetConceptMatchesExport(t *testing.T) {
 	s := newSurface(t, contracttest.MCPSeededDB(t))
 	catalog := s.call(env("brief", "concept"), "get_concept", `{}`)
-	if err := contracttest.Exact(repoFile(t, "contracts", "mcp", "results", "get_concept.json"), catalog.Data); err != nil {
+	if err := contracttest.Exact(repoFile(t, "backend", "testdata", "mcp", "results", "get_concept.json"), catalog.Data); err != nil {
 		t.Errorf("the catalog (%s):\n%v", catalog.Error, err)
 	}
 	if blank := s.call(env("brief", "concept"), "get_concept", `{"concept_id":""}`); string(blank.Data) != string(catalog.Data) {
 		t.Errorf("an empty id is the catalog: %s", blank.Error)
 	}
-	cards := decode[map[string]json.RawMessage](t, repoFile(t, "contracts", "mcp", "results", "concept_cards.json"))
+	cards := decode[map[string]json.RawMessage](t, repoFile(t, "backend", "testdata", "mcp", "results", "concept_cards.json"))
 	if len(cards) < 40 {
 		t.Fatalf("%d cards", len(cards))
 	}
@@ -69,7 +69,7 @@ func TestSaveSummary(t *testing.T) {
 	if out.Error != "" {
 		t.Fatal(out.Error)
 	}
-	if err := contracttest.Equivalent(repoFile(t, "tests", "fixtures", "tool_results", "save_summary.json"), out.Data); err != nil {
+	if err := contracttest.Equivalent(repoFile(t, "backend", "testdata", "fixtures", "tool_results", "save_summary.json"), out.Data); err != nil {
 		t.Errorf("the row:\n%v", err)
 	}
 	// a second summary replaces the first and leaves the rest of the brief alone

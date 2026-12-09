@@ -21,6 +21,7 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
 	"github.com/boreasward/Bearing/backend/internal/platform/db"
 	"github.com/boreasward/Bearing/backend/internal/platform/pyapi"
+	"github.com/boreasward/Bearing/backend/internal/platform/runlock"
 )
 
 // Deps is what the service is built from. Now and Assistant are read once per request.
@@ -77,7 +78,18 @@ func New(d Deps) *gin.Engine {
 	h := &handler.Handler{DB: d.DB, Now: d.Now, Assistant: d.Assistant, PiDir: d.PiDir, Runtimes: d.Runtimes,
 		Turns: d.Turns, MCP: d.MCP, Playbook: d.Playbook}
 
-	engine.GET("/internal/healthz", func(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"status": "ok"}) })
+	engine.GET("/internal/healthz", func(c *gin.Context) {
+		// the runtime directory this agent resolved: its pi.lock is the one the daily job's lease is checked against
+		var base any
+		if d.Assistant != nil {
+			if cfg, err := d.Assistant(); err == nil {
+				if resolved, err := runlock.RuntimeBase(cfg); err == nil {
+					base = resolved
+				}
+			}
+		}
+		c.JSON(http.StatusOK, gin.H{"status": "ok", "runtime_base": base})
+	})
 	engine.GET("/api/briefs", h.Briefs)
 	engine.GET("/api/briefs/latest", h.LatestBrief)
 	engine.GET("/api/briefs/:session", h.Brief)

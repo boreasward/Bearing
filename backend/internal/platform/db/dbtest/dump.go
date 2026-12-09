@@ -6,7 +6,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// Dump runs each query, which returns one text column, with the session in UTC: what contracts/scenarios holds of the
+// Dump runs each query, which returns one text column, with the session in UTC: what testdata/scenarios holds of the
 // tables a step wrote.
 func Dump(t *testing.T, conn *gorm.DB, queries map[string]string) map[string][]string {
 	t.Helper()
