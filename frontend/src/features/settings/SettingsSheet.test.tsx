@@ -67,7 +67,7 @@ describe('settings sheet', () => {
     expect(box('模型')).toHaveTextContent('example-model')
     expect(api.urls().sort()).toEqual(['GET /api/settings', 'GET /api/settings/options'])
     await userEvent.click(box('运行时'))
-    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['pi', 'fake'])
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['pi', 'agy', 'fake'])
   })
 
   it('saves the chosen and typed values, says so, closes, and reads again next time', async () => {
