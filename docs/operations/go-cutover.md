@@ -1,5 +1,9 @@
 # 切换到 Go 版
 
+> **生产上线状态（2026-12-12）**：v4（Go + React）已合并入 `main` 并**在 Google Cloud VM 上以原生二进制 + PM2 正式切换上线**（前端由 PM2 下的 `ia-gateway` 直接托管，每日任务由宿主机系统级 `systemd` 定时器运行，对外经 Tailscale 内网由 `personal-vps` Nginx 提供 HTTPS/SSE 反代，美西节点直连外网无本地代理）。生产配置、开机自启、日志轮转与回滚命令见 [deploy/pm2/README.md](../../deploy/pm2/README.md)，日常发版见项目内 skill `.agents/skills/push-ia-prod/SKILL.md`。
+>
+> 下文保留原「本机 macOS 从 Python 版切换到 Go 版」的八步手册与回滚流程作为参考（由 `backend/scripts/cutover_manual_test.go` 守护）。
+
 把本机线上从 Python 版换到 Go 版的步骤。**本仓库的任何脚本都不会替你执行这些步骤**；标着「需授权」的步骤在执行前要先得到使用者同意。哪些命令在一次性环境里演练过，见各期运行目录里的演练记录。
 
 - **执行时 `main` 仍是 Python 版**：Go 服务从钉在 `ACCEPTED_SHA`（你验收的那个提交）的 worktree 运行；`main` 要到第 8 步才快进到这个提交。

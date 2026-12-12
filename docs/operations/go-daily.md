@@ -76,7 +76,7 @@ sequenceDiagram
 
 库指纹由库名、库 oid、服务器端口与启动时间算出，不含主机名与凭据。
 
-服务都由 launchd / systemd 保活（`KeepAlive` / `Restart=always`）：开机或崩溃后几秒内会回来。定时任务撞上某个服务不在时按上表退出非零，处理办法是看该服务的日志、确认健康后手工再跑一次 `ia daily run`（带上与定时任务相同的 `INVESTMENT_ASSISTANT_RUNTIME_BASE`，命令见 [go-cutover](go-cutover.md#整体回滚)与它的「观察期」）。
+服务在生产 GCP VM 上由 **PM2** 保活（`autorestart: true` + `pm2 startup systemd`，详见 [deploy/pm2/README.md](../../deploy/pm2/README.md)），本机或自建 Linux 也可由 launchd / systemd 保活（`KeepAlive` / `Restart=always`）：开机或崩溃后几秒内会回来。定时任务撞上某个服务不在时按上表退出非零，处理办法是看该服务的日志、确认健康后手工再跑一次 `ia daily run`（带上与定时任务相同的 `INVESTMENT_ASSISTANT_RUNTIME_BASE`，生产为 `/var/lib/investment-assistant`；本机命令见 [go-cutover](go-cutover.md#整体回滚合并前)与它的「观察期」）。
 
 手工检查：
 
@@ -155,7 +155,7 @@ for port in 8791 8792 8793 8794 8795; do curl -fsS "http://127.0.0.1:$port/inter
 
 ### 代理
 
-> 这一节讲 **读取** 规则。代理变量怎么到进程里，见 [deploy/README](../../deploy/README.md)：按服务注入，只有 `agent`（对话里的 Pi）带代理，每日任务（`ia daily run`）与其余服务不设，`.env` 里也不写。
+> 这一节讲 **读取** 规则。**美西 GCP VM 生产环境直连外网，不配置任何代理变量**（环境文件与 PM2 / systemd 单元中均不含 `*_proxy` 与 `NODE_USE_ENV_PROXY`）。若在需要代理的本机 macOS 环境运行，代理按服务注入，见 [deploy/README](../../deploy/README.md)：只有 `agent`（对话里的 Pi）带代理，每日任务（`ia daily run`）与其余服务不设，`.env` 里也不写。
 
 推送与 Nasdaq、SEC、FRED 采集按 Python `requests` 的规则选代理（`backend/internal/platform/httpx/proxy.go`）：
 

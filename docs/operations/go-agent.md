@@ -1,6 +1,6 @@
 # Go `agent`：运行、锁、Pi 与切换
 
-v4 第 4 期的 `agent` 服务：对话、简报与设置页的接口，模型用的工具面（`agent mcp`），Pi 运行时和简报会话。接口与内部结构见 [backend/README](../../backend/README.md#agent默认-1270018794)。**线上仍是 Python 版**：这一版只在一次性库上跑过 `fake` 运行时，还没有用真实 Pi 跑过。
+`agent` 服务负责对话、简报与设置页接口，模型用的工具面（`agent mcp`），Pi 运行时和简报会话。接口与内部结构见 [backend/README](../../backend/README.md#agent默认-1270018794)。**线上已切至 Go 版（2026-12-12）**：生产运行于 GCP VM 原生二进制 + PM2（`ia-agent`，监听 `127.0.0.1:8794`），经宿主机包装脚本 `bin/pi` 调用 `/opt/pi-agent` 与 `/opt/pi-node`，公网 SSE 链路与 `agent mcp` 32 个工具均已实机验收，详见 [deploy/pm2/README.md](../../deploy/pm2/README.md)。
 
 ```mermaid
 flowchart LR
@@ -41,7 +41,8 @@ flowchart TB
 - `agent mcp` 发现 stdin 结束，或收到 SIGINT / SIGTERM / SIGHUP：不再接新请求，让在途的那次调用做完、写 `v3_tool_calls`（`call:N`）后退出，最长等 2 分钟。所以不会出现「业务写入了、审计行没有」。
 - Pi 与 `agent` 同一进程组（同 Python）。
 - macOS 与 Linux 用同一套做法：macOS 没有 `Pdeathsig`，管道写端随进程消失是两边都有的行为。
-- 进程管理器按组清理时不能连工具进程一起杀（`agent` 停机只结束 Pi，不等工具进程）：`agent` 的 LaunchAgent 设 `AbandonProcessGroup`，systemd 单元设 `KillMode=process`。`KillMode=mixed` 不行：主进程一退出就会 SIGKILL 组里剩下的进程。容器做不到这一点，见 [deploy/README](../../deploy/README.md)。
+- 进程管理器按组清理时不能连工具进程一起杀（`agent` 停机只结束 Pi，不等工具进程）：生产 PM2 对 `ia-agent` 设 `kill_timeout: 150000` 与 `treekill: false`（见 [deploy/pm2/ecosystem.config.cjs](../../deploy/pm2/ecosystem.config.cjs)）；macOS LaunchAgent 设 `AbandonProcessGroup`，systemd 单元设 `KillMode=process`。`KillMode=mixed` 不行：主进程一退出就会 SIGKILL 组里剩下的进程。容器做不到这一点，见 [deploy/README](../../deploy/README.md)。
+- 宿主机运行托管版 Pi 时：`agent` 启动 Pi 使用精简白名单 `PATH`（不含 `/opt/pi-node/current/bin`），因此生产环境通过包装脚本（[deploy/pm2/pi-wrapper.sh](../../deploy/pm2/pi-wrapper.sh)）先补齐 `PATH` 再 `exec /opt/pi-agent/bin/pi`。
 - Pi 的提问以 `--` 之后的参数传入，`-3% …`、`--help` 这样的开头按正文处理（`@` 开头仍被 Pi 当作文件引用，Python 版同样）。
 
 ## 变量

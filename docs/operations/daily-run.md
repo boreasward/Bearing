@@ -53,11 +53,12 @@ ia daily settings set --runtime pi --provider <提供方> --model <模型 id>   
 
 ## 定时安装
 
-模板在 `deploy/launchd/local.investment-assistant.go.daily.plist`（macOS）与 `deploy/systemd/investment-assistant-go-daily.{service,timer}`（Linux），容器用 `deploy/docker-compose.yml` 的 `daily` 服务。渲染与安装都是手工的一步：`deploy/render.sh` 把 `__REPO__`、`__HOME__` 换成实际路径、写到 `.local/deploy/`（不安装、不加载），之后按 [deploy/README.md](../../deploy/README.md) 与 [go-cutover](go-cutover.md) 的步骤装载；本仓库没有任何脚本替你装。重新加载用 `launchctl bootout gui/$(id -u)/<标签>` 与 `launchctl bootstrap gui/$(id -u) <plist>`，不用 `load` / `unload`。
+- **生产（GCP VM + PM2）**：使用宿主机系统级 `systemd` 定时器 `deploy/pm2/investment-assistant-go-daily.{service,timer}`（周二至周六 `11:30:00 Asia/Shanghai` 直接执行 `/opt/investment-assistant-go/backend/bin/ia daily run --env-file /opt/investment-assistant-go/.env`），与 PM2 托管的 6 个常驻服务共用 `INVESTMENT_ASSISTANT_RUNTIME_BASE=/var/lib/investment-assistant` 与 `/opt/pi-agent`，日志写入 `/var/lib/investment-assistant/logs/go-daily.{stdout,stderr}.log`，详见 [deploy/pm2/README.md](../../deploy/pm2/README.md)。
+- **本机 / 备选模板**：macOS 用 `deploy/launchd/local.investment-assistant.go.daily.plist`，Linux 用户单元用 `deploy/systemd/investment-assistant-go-daily.{service,timer}`，容器用 `deploy/docker-compose.yml` 的 `daily` 服务。渲染与安装都是手工的一步：`deploy/render.sh` 把 `__REPO__`、`__HOME__` 换成实际路径、写到 `.local/deploy/`（不安装、不加载），之后按 [deploy/README.md](../../deploy/README.md) 与 [go-cutover](go-cutover.md) 的步骤装载；本仓库没有任何脚本替你装。macOS 重新加载用 `launchctl bootout gui/$(id -u)/<标签>` 与 `launchctl bootstrap gui/$(id -u) <plist>`，不用 `load` / `unload`。
 
-下次运行的推算读取配置 JSON 的 `v3.daily_weekdays`（缺省 `[2, 3, 4, 5, 6]`，ISO 星期 1 为周一）、`v3.daily_hour`（11）、`v3.daily_minute`（30），按 `Asia/Shanghai` 找严格晚于现在的下一个时刻。这些配置只用于推算，不改变 launchd / systemd 的触发时间：修改时间时须同步修改配置和已安装的 `StartCalendarInterval`（或 timer 的 `OnCalendar`），否则页面显示的下次运行会与实际触发不一致。星期须为 1–7 的非空整数子集，小时 0–23、分钟 0–59。
+下次运行的推算读取配置 JSON 的 `v3.daily_weekdays`（缺省 `[2, 3, 4, 5, 6]`，ISO 星期 1 为周一）、`v3.daily_hour`（11）、`v3.daily_minute`（30），按 `Asia/Shanghai` 找严格晚于现在的下一个时刻。这些配置只用于推算，不改变 systemd / launchd 的触发时间：修改时间时须同步修改配置和已安装的 timer `OnCalendar`（或 macOS `StartCalendarInterval`），否则页面显示的下次运行会与实际触发不一致。星期须为 1–7 的非空整数子集，小时 0–23、分钟 0–59。
 
-模板里设了 `INVESTMENT_ASSISTANT_RUNTIME_BASE`（简报与草稿目录的上级，`~/Library/Application Support/investment-assistant`）和 `PI_CODING_AGENT_DIR`（专用 Pi 目录）。它们优先于 `.env`，所以每日任务与 `agent`、`scheduler` 的取值**必须相同**：它们共用其下的 `pi.lock` 做单进程互斥，不同就会各拿一把锁，简报会话与页面对话可能同时起 Pi 进程，简报文件也会分散在两个目录；开跑前检查会发现 `agent` 与本进程的目录不一致并拒绝开跑。日志路径写在 plist 里（macOS 为 `~/Library/Application Support/investment-assistant/logs/go-daily.stdout.log` 与 `go-daily.stderr.log`）。
+模板里设了 `INVESTMENT_ASSISTANT_RUNTIME_BASE`（生产 GCP VM 为 `/var/lib/investment-assistant`；macOS 为 `~/Library/Application Support/investment-assistant`）和 `INVESTMENT_ASSISTANT_PI_DIR` / `PI_CODING_AGENT_DIR`（生产为 `/opt/pi-agent`；macOS 为 `~/.pi-ia`）。它们优先于 `.env`，所以每日任务与 `agent`、`scheduler` 的取值**必须相同**：它们共用其下的 `pi.lock` 做单进程互斥，不同就会各拿一把锁，简报会话与页面对话可能同时起 Pi 进程，简报文件也会分散在两个目录；开跑前检查会发现 `agent` 与本进程的目录不一致并拒绝开跑。
 
 ## 页面「定时任务」
 

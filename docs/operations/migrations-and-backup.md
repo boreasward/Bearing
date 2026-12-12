@@ -27,7 +27,7 @@
 
 016–031 建出的业务表，除 033 的保留清单外都由 033 删除；033 已于 2026-11-06 在真实库执行，这些表已不在库里。LangGraph 的检查点表不是迁移建的，033 用 `DROP TABLE IF EXISTS` 一并删除。
 
-`schema_migrations` 的记法没有变：Go 与 Python 两边共用这张账本表，混着跑不会重复执行。真实库的账本与物理 schema 一致（2026-11-06 执行 032 时核对并补记）。
+`schema_migrations` 的记法没有变：Go 与 Python 两边共用这张账本表，混着跑不会重复执行。生产 PostgreSQL 16 运行在 GCP VM（监听 `127.0.0.1:5432` 与 Tailscale 内网 `100.123.74.78:5432`，`investment_assistant` 库账本已执行至 `041_v3_6_backtest.sql`），与物理 schema 一致。
 
 ## `ia migrate`
 
@@ -56,7 +56,7 @@ pg_restore --list .local/backups/before-<编号>-<时间戳>.dump | head -5     
 
 记下大小与 sha256。执行迁移：`ia migrate`（每个文件已是单事务）；执行后统计受影响表的行数并记录。切换到 Go 版时的备份是 [go-cutover](go-cutover.md) 第 1 步的一部分。
 
-恢复：先停服务（`gateway`、`research`、`portfolio`、`agent`、`scheduler`、`marketdata` 与定时任务），再
+恢复：先停服务——生产 GCP VM 上停 PM2 进程（`pm2 stop ia-gateway ia-scheduler ia-agent ia-portfolio ia-research ia-marketdata`）并停用每日定时器（`sudo systemctl stop investment-assistant-go-daily.timer`），再执行：
 
 ```bash
 pg_restore --clean --if-exists -d "$INVESTMENT_ASSISTANT_DATABASE_URL" <备份文件>

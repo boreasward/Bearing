@@ -1,0 +1,29 @@
+# System-level systemd unit for Go daily run on GCP VM (paired with PM2 services).
+# Copy to /etc/systemd/system/investment-assistant-go-daily.service and replace <user>
+# with the OS account running PM2 (e.g. pm2-<user>.service).
+[Unit]
+Description=Investment assistant (Go) daily run
+After=network-online.target postgresql.service pm2-<user>.service
+Wants=network-online.target postgresql.service
+
+[Service]
+Type=oneshot
+User=<user>
+Group=<user>
+WorkingDirectory=/opt/investment-assistant-go
+ExecStart=/opt/investment-assistant-go/backend/bin/ia daily run --env-file /opt/investment-assistant-go/.env
+Environment="TZ=Asia/Shanghai"
+Environment="HOME=/var/lib/investment-assistant/home"
+Environment="INVESTMENT_ASSISTANT_RUNTIME_BASE=/var/lib/investment-assistant"
+Environment="INVESTMENT_ASSISTANT_CONFIG=/var/lib/investment-assistant/config/local.json"
+Environment="INVESTMENT_ASSISTANT_PI_BIN=/opt/investment-assistant-go/bin/pi"
+Environment="INVESTMENT_ASSISTANT_PI_DIR=/opt/pi-agent"
+Environment="PI_CODING_AGENT_DIR=/opt/pi-agent"
+Environment="IA_MARKETDATA_ADDR=127.0.0.1:8791"
+Environment="IA_RESEARCH_ADDR=127.0.0.1:8792"
+Environment="IA_PORTFOLIO_ADDR=127.0.0.1:8793"
+Environment="IA_AGENT_ADDR=127.0.0.1:8794"
+Environment="IA_SCHEDULER_ADDR=127.0.0.1:8795"
+Environment="PATH=/opt/pi-node/current/bin:/usr/local/bin:/usr/bin:/bin"
+StandardOutput=append:/var/lib/investment-assistant/logs/go-daily.stdout.log
+StandardError=append:/var/lib/investment-assistant/logs/go-daily.stderr.log

@@ -6,7 +6,7 @@
 
 前置条件：
 
-- macOS（本机服务用 LaunchAgent；Linux 见 [deploy](../deploy/README.md)）
+- 开发机 macOS（本机测试/运行用 `dev.sh` 或 LaunchAgent）；生产环境为 Linux（GCP VM 原生二进制 + PM2 + `systemd` 每日定时器 + PostgreSQL 16，见 [deploy/pm2/README.md](../deploy/pm2/README.md) 与 [deploy/README.md](../deploy/README.md)）
 - Go 1.23（`go.mod` 固定 `go 1.23`；命令带 `GOTOOLCHAIN=local`，不让工具链被自动抬高）
 - Node.js 22 或更新版本（构建前端并跑前端测试）
 - PostgreSQL 17（本机用 Homebrew `postgresql@17`）
@@ -30,9 +30,9 @@ cd backend && GOTOOLCHAIN=local go build -o bin/ ./cmd/gateway ./cmd/marketdata 
 | --- | --- | --- |
 | `INVESTMENT_ASSISTANT_DATABASE_URL` | 是 | PostgreSQL 连接串；`ia`、`portfolio`、`research`、`agent`、`scheduler` 都读它 |
 | `SEC_USER_AGENT` | 是 | `名字 邮箱`；`marketdata` 读它，缺失或不含 `@` 时，走 EDGAR 的采集（申报列表、基本面、行业）会失败 |
-| `INVESTMENT_ASSISTANT_CONFIG` | 否 | 配置文件路径，本机为 `config/local.json`；不设则读 `/opt/hermes-investment-assistant/config/investment-assistant.json`，文件不存在就全用默认值 |
-| `INVESTMENT_ASSISTANT_RUNTIME_BASE` | 否 | 运行时目录：`pi.lock`、简报与草稿在它下面（`briefs/`）、对话工作目录；不设则落在仓库本地 `.local/v3/`；本机为 `~/Library/Application Support/investment-assistant` |
-| `INVESTMENT_ASSISTANT_PI_DIR` | 否 | Pi 专用配置目录，缺省 `~/.pi-ia` |
+| `INVESTMENT_ASSISTANT_CONFIG` | 否 | 配置文件路径，本机为 `config/local.json`，生产 GCP VM 为 `/var/lib/investment-assistant/config/local.json`；不设则读 `/opt/hermes-investment-assistant/config/investment-assistant.json`，文件不存在就全用默认值 |
+| `INVESTMENT_ASSISTANT_RUNTIME_BASE` | 否 | 运行时目录：`pi.lock`、简报与草稿在它下面（`briefs/`）、对话工作目录；不设则落在仓库本地 `.local/v3/`；生产 GCP VM 为 `/var/lib/investment-assistant`，macOS 本机为 `~/Library/Application Support/investment-assistant` |
+| `INVESTMENT_ASSISTANT_PI_DIR` | 否 | Pi 专用配置目录，生产 GCP VM 为 `/opt/pi-agent`，缺省 `~/.pi-ia` |
 | `FRED_API_KEY` | 否 | FRED 利差；未配置时事实任务记「未配置」 |
 | `DISCORD_WEBHOOK_SIGNALS` | 否 | 每日任务的推送地址；配置文件 `notify.webhooks` 优先 |
 | `IA_SERVER_PORT`、`IA_MARKETDATA_ADDR`、`IA_RESEARCH_ADDR`、`IA_PORTFOLIO_ADDR`、`IA_AGENT_ADDR`、`IA_SCHEDULER_ADDR` | 否 | 各服务的端口与回环地址，缺省 8790、8791、8792、8793、8794、8795 |

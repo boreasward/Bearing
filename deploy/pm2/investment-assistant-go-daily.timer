@@ -1,0 +1,9 @@
+[Unit]
+Description=Investment assistant (Go) daily run at 11:30 Asia/Shanghai
+
+[Timer]
+OnCalendar=Tue..Sat *-*-* 11:30:00 Asia/Shanghai
+Persistent=true
+
+[Install]
+WantedBy=timers.target
