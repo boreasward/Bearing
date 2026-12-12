@@ -120,7 +120,7 @@ agent mcp --session 2026-11-04 --mode chat --agent-session <编号> --env-file <
 
 ### `agy` 运行时权限边界与授权
 
-- **宿主机授权**：在运行节点执行 `agy login --no-browser` 完成 Google OAuth 登录，可用 `agy login --status` 与 `agy models` 验证。设置三元组中 `runtime` 为 `agy`，`provider` 固定为 `antigravity`，`model` 为模型 slug（如 `gemini-4-neon-high`）。
+- **宿主机授权**：在运行节点执行 `agy login --no-browser` 完成 Google OAuth 登录，可用 `agy login --status` 与 `agy models` 验证。无桌面 keyring 的 Linux 主机经 SSH 登录后会写入 `<AGY_HOME>/.gemini/antigravity-cli/antigravity-oauth-token-unified-session` 标记文件；`agent` 检测到该标记时自动向子进程注入 `SSH_CONNECTION=1`，使 PM2 / systemd 后台服务可直接读取文件凭证。设置三元组中 `runtime` 为 `agy`，`provider` 固定为 `antigravity`，`model` 为模型 slug（如 `gemini-4-neon-high`）。
 - **权限边界**：每次调用通过临时 `--settings`（不落盘、不使用 `--dangerously-skip-permissions`）设置 `toolPermission: "request-review"`、`enableTerminalSandbox: false`，仅 `allow` 放行 `mcp(ia/*)`、`read_url(*)` 与 `ia` MCP schema 目录只读，显式 `deny` 封锁 `command(*)`、`write_file(*)`、`execute_url(*)`、`download_url(*)` 与 `<workdir>/.pi/ia.env` 读取。
 - **进程守护**：与 Pi 共用 `pi-guard` 生命线守护与 `KillAll()`；取消/超时/退出只结束 `agy`，保留 `agent mcp` 完成在途审计写入。
 
