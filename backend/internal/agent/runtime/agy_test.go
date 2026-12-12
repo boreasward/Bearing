@@ -33,25 +33,26 @@ func TestAgyStreamMapping(t *testing.T) {
 		configureFakeAgy(t, binary, map[string]any{
 			"lines": []string{
 				`not json diagnostic line`,
-				`{"type":"init","conversation_id":"conv-001"}`,
-				`{"type":"step_update","step_type":"tool","state":"ACTIVE","tool_name":"read_file","tool_info":{"parameters":{"Path":"/home/u/.gemini/antigravity-cli/mcp/ia/get_positions.json"}}}`,
-				`{"type":"step_update","step_type":"tool","state":"DONE","tool_name":"read_file","tool_info":{"output":"{}"}}`,
-				`{"type":"step_update","step_type":"tool","state":"ACTIVE","tool_name":"call_mcp_tool","tool_info":{"parameters":{"ServerName":"other","ToolName":"ignored"}}}`,
-				`{"type":"step_update","step_type":"tool","state":"DONE","tool_name":"call_mcp_tool","tool_info":{"parameters":{"ServerName":"other","ToolName":"ignored"},"output":"{\"ref\":\"call:99\"}"}}`,
-				`{"type":"step_update","step_type":"tool","state":"ACTIVE","tool_name":"call_mcp_tool","tool_info":{"parameters":{"ServerName":"ia","ToolName":"get_positions"}}}`,
-				`{"type":"step_update","step_type":"tool","state":"DONE","tool_name":"call_mcp_tool","tool_info":{"parameters":{"ServerName":"ia","ToolName":"get_positions"},"output":"{\"ref\":\"call:12\",\"rows\":[]}"}}`,
-				`{"type":"step_update","step_type":"tool","state":"ACTIVE","tool_name":"call_mcp_tool","tool_info":{"parameters":{"ServerName":"ia","ToolName":"get_news"}}}`,
-				`{"type":"step_update","step_type":"tool","state":"ERROR","tool_name":"call_mcp_tool","tool_info":{"parameters":{"ServerName":"ia","ToolName":"get_news"},"output":"{\"ref\":\"call:13\",\"error\":\"upstream\"}"}}`,
-				`{"type":"step_update","step_type":"tool","state":"ACTIVE","tool_name":"mcp__ia__get_quote","tool_info":{}}`,
-				`{"type":"step_update","step_type":"tool","state":"DONE","tool_name":"mcp__ia__get_quote","tool_info":{"output":"{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"ref\\\":\\\"call:14\\\"}\"}]}"}}`,
-				`{"type":"step_update","step_type":"tool","state":"ACTIVE","tool_name":"search_web","tool_info":{"parameters":{"query":"NVDA"}}}`,
-				`{"type":"step_update","step_type":"tool","state":"DONE","tool_name":"search_web","tool_info":{"output":"{\"ref\":\"call:999\"}"}}`,
-				`{"type":"step_update","step_type":"tool","state":"ACTIVE","tool_name":"read_url_content","tool_info":{"parameters":{"url":"https://example.com"}}}`,
-				`{"type":"step_update","step_type":"tool","state":"DONE","tool_name":"read_url_content","tool_info":{"output":"ok"}}`,
-				`{"type":"step_update","step_type":"agent_response","state":"ACTIVE","text_delta":"第一段"}`,
-				`{"type":"step_update","step_type":"agent_response","state":"DONE","text_delta":"第二段","usage":{"input_tokens":100,"output_tokens":40,"total_tokens":140}}`,
-				`{"type":"step_update","step_type":"agent_response","state":"DONE","usage":{"input_tokens":50,"output_tokens":10,"total_tokens":60}}`,
-				`{"type":"result","conversation_id":"conv-001","status":"SUCCESS","response":"第一段第二段"}`,
+				`{"event":"init","conversation_id":"conv-001","init":{"model":"gemini-4-neon-high","permission_mode":"request-review"}}`,
+				`{"event":"step_update","step_update":{"conversation_id":"conv-001","step_index":0,"state":"DONE","step_type":"user_input"}}`,
+				`{"event":"step_update","step_update":{"conversation_id":"conv-001","step_index":1,"state":"ACTIVE","step_type":"tool","tool_name":"read_file","tool_info":{"name":"read_file","parameters":{"Path":"/home/u/.gemini/antigravity-cli/mcp/ia/get_positions.json"}}}}`,
+				`{"event":"step_update","step_update":{"conversation_id":"conv-001","step_index":1,"state":"DONE","step_type":"tool","tool_name":"read_file","tool_info":{"name":"read_file","output":"{}"}}}`,
+				`{"event":"step_update","step_update":{"conversation_id":"conv-001","step_index":2,"state":"ACTIVE","step_type":"tool","tool_name":"call_mcp_tool","tool_info":{"name":"call_mcp_tool","parameters":{"ServerName":"other","ToolName":"ignored"}}}}`,
+				`{"event":"step_update","step_update":{"conversation_id":"conv-001","step_index":2,"state":"DONE","step_type":"tool","tool_name":"call_mcp_tool","tool_info":{"name":"call_mcp_tool","parameters":{"ServerName":"other","ToolName":"ignored"},"output":"{\"ref\":\"call:99\"}"}}}`,
+				`{"event":"step_update","step_update":{"conversation_id":"conv-001","step_index":3,"state":"ACTIVE","step_type":"tool","tool_name":"call_mcp_tool","tool_info":{"name":"call_mcp_tool","parameters":{"ServerName":"ia","ToolName":"get_positions"}}}}`,
+				`{"event":"step_update","step_update":{"conversation_id":"conv-001","step_index":3,"state":"DONE","step_type":"tool","tool_name":"call_mcp_tool","tool_info":{"name":"call_mcp_tool","parameters":{"ServerName":"ia","ToolName":"get_positions"},"output":"{\"ref\":\"call:12\",\"rows\":[]}"}}}`,
+				`{"event":"step_update","step_update":{"conversation_id":"conv-001","step_index":4,"state":"ACTIVE","step_type":"tool","tool_name":"call_mcp_tool","tool_info":{"name":"call_mcp_tool","parameters":{"ServerName":"ia","ToolName":"get_news"}}}}`,
+				`{"event":"step_update","step_update":{"conversation_id":"conv-001","step_index":4,"state":"ERROR","step_type":"tool","tool_name":"call_mcp_tool","tool_info":{"name":"call_mcp_tool","parameters":{"ServerName":"ia","ToolName":"get_news"},"output":"{\"ref\":\"call:13\",\"error\":\"upstream\"}"}}}`,
+				`{"event":"step_update","step_update":{"conversation_id":"conv-001","step_index":5,"state":"ACTIVE","step_type":"tool","tool_name":"mcp__ia__get_quote","tool_info":{}}}`,
+				`{"event":"step_update","step_update":{"conversation_id":"conv-001","step_index":5,"state":"DONE","step_type":"tool","tool_name":"mcp__ia__get_quote","tool_info":{"output":"{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"ref\\\":\\\"call:14\\\"}\"}]}"}}}`,
+				`{"event":"step_update","step_update":{"conversation_id":"conv-001","step_index":6,"state":"ACTIVE","step_type":"tool","tool_name":"search_web","tool_info":{"name":"search_web","parameters":{"query":"NVDA"}}}}`,
+				`{"event":"step_update","step_update":{"conversation_id":"conv-001","step_index":6,"state":"DONE","step_type":"tool","tool_name":"search_web","tool_info":{"name":"search_web","output":"{\"ref\":\"call:999\"}"}}}`,
+				`{"event":"step_update","step_update":{"conversation_id":"conv-001","step_index":7,"state":"ACTIVE","step_type":"tool","tool_name":"read_url_content","tool_info":{"name":"read_url_content","parameters":{"url":"https://example.com"}}}}`,
+				`{"event":"step_update","step_update":{"conversation_id":"conv-001","step_index":7,"state":"DONE","step_type":"tool","tool_name":"read_url_content","tool_info":{"name":"read_url_content","output":"ok"}}}`,
+				`{"event":"step_update","step_update":{"conversation_id":"conv-001","step_index":8,"state":"ACTIVE","step_type":"agent_response","text_delta":"第一段"}}`,
+				`{"event":"step_update","step_update":{"conversation_id":"conv-001","step_index":8,"state":"DONE","step_type":"agent_response","text_delta":"第二段","usage":{"input_tokens":100,"output_tokens":40,"total_tokens":140}}}`,
+				`{"event":"step_update","step_update":{"conversation_id":"conv-001","step_index":9,"state":"DONE","step_type":"agent_response","usage":{"input_tokens":50,"output_tokens":10,"total_tokens":60}}}`,
+				`{"event":"result","result":{"conversation_id":"conv-001","status":"SUCCESS","response":"第一段第二段"}}`,
 			},
 		})
 		events, err := collect(t, context.Background(), NewAgy(binary), agyInput(t), nil)
@@ -84,9 +85,9 @@ func TestAgyStreamMapping(t *testing.T) {
 		binary := fakeAgy(t)
 		configureFakeAgy(t, binary, map[string]any{
 			"lines": []string{
-				`{"type":"init","conversation_id":"conv-fallback"}`,
-				`{"type":"step_update","step_type":"agent_response","state":"DONE","usage":{"input_tokens":12,"output_tokens":8,"total_tokens":20}}`,
-				`{"type":"result","conversation_id":"conv-fallback","status":"SUCCESS","response":"合并回答"}`,
+				`{"event":"init","conversation_id":"conv-fallback","init":{}}`,
+				`{"event":"step_update","step_update":{"step_type":"agent_response","state":"DONE","usage":{"input_tokens":12,"output_tokens":8,"total_tokens":20}}}`,
+				`{"event":"result","result":{"conversation_id":"conv-fallback","status":"SUCCESS","response":"合并回答"}}`,
 			},
 		})
 		events, err := collect(t, context.Background(), NewAgy(binary), agyInput(t), nil)
@@ -108,8 +109,8 @@ func TestAgyStreamMapping(t *testing.T) {
 			binary := fakeAgy(t)
 			configureFakeAgy(t, binary, map[string]any{
 				"lines": []string{
-					`{"type":"step_update","step_type":"agent_response","state":"ACTIVE","text_delta":"部分"}`,
-					`{"type":"result","status":"` + status + `"}`,
+					`{"event":"step_update","step_update":{"step_type":"agent_response","state":"ACTIVE","text_delta":"部分"}}`,
+					`{"event":"result","result":{"status":"` + status + `"}}`,
 				},
 			})
 			events, err := collect(t, context.Background(), NewAgy(binary), agyInput(t), nil)
@@ -126,7 +127,7 @@ func TestAgyStreamMapping(t *testing.T) {
 		binary := fakeAgy(t)
 		configureFakeAgy(t, binary, map[string]any{
 			"lines": []string{
-				`{"type":"result","status":"ERROR","error":"quota exceeded"}`,
+				`{"event":"result","result":{"status":"ERROR","error":"quota exceeded"}}`,
 			},
 		})
 		events, err := collect(t, context.Background(), NewAgy(binary), agyInput(t), nil)
@@ -142,7 +143,7 @@ func TestAgyStreamMapping(t *testing.T) {
 		binary := fakeAgy(t)
 		configureFakeAgy(t, binary, map[string]any{
 			"lines": []string{
-				`{"type":"result","status":"ERROR"}`,
+				`{"event":"result","result":{"status":"ERROR"}}`,
 			},
 		})
 		events, err := collect(t, context.Background(), NewAgy(binary), agyInput(t), nil)
@@ -158,8 +159,8 @@ func TestAgyStreamMapping(t *testing.T) {
 		binary := fakeAgy(t)
 		configureFakeAgy(t, binary, map[string]any{
 			"lines": []string{
-				`{"type":"init","conversation_id":"conv-eof"}`,
-				`{"type":"step_update","step_type":"agent_response","state":"ACTIVE","text_delta":"半截"}`,
+				`{"event":"init","conversation_id":"conv-eof","init":{}}`,
+				`{"event":"step_update","step_update":{"step_type":"agent_response","state":"ACTIVE","text_delta":"半截"}}`,
 			},
 		})
 		events, err := collect(t, context.Background(), NewAgy(binary), agyInput(t), nil)
@@ -186,7 +187,7 @@ func TestAgyArgvEnvAndSettings(t *testing.T) {
 	log := filepath.Join(t.TempDir(), "record.json")
 	configureFakeAgy(t, binary, map[string]any{
 		"record": log,
-		"lines":  []string{`{"type":"result","status":"SUCCESS","response":"ok"}`},
+		"lines":  []string{`{"event":"result","result":{"status":"SUCCESS","response":"ok"}}`},
 	})
 
 	in := agyInput(t)
@@ -333,8 +334,8 @@ func TestAgyConversationPersistence(t *testing.T) {
 		configureFakeAgy(t, binary, map[string]any{
 			"record": log,
 			"lines": []string{
-				`{"type":"init","conversation_id":"conv-turn-1"}`,
-				`{"type":"result","conversation_id":"conv-turn-1","status":"SUCCESS","response":"第一轮"}`,
+				`{"event":"init","conversation_id":"conv-turn-1","init":{}}`,
+				`{"event":"result","result":{"conversation_id":"conv-turn-1","status":"SUCCESS","response":"第一轮"}}`,
 			},
 		})
 		in := agyInput(t)
@@ -367,7 +368,7 @@ func TestAgyConversationPersistence(t *testing.T) {
 		configureFakeAgy(t, binary, map[string]any{
 			"record": log,
 			"lines": []string{
-				`{"type":"result","conversation_id":"conv-turn-2","status":"SUCCESS","response":"第二轮"}`,
+				`{"event":"result","result":{"conversation_id":"conv-turn-2","status":"SUCCESS","response":"第二轮"}}`,
 			},
 		})
 		if _, err := collect(t, context.Background(), NewAgy(binary), in, nil); err != nil {
@@ -393,8 +394,8 @@ func TestAgyConversationPersistence(t *testing.T) {
 		configureFakeAgy(t, binary, map[string]any{
 			"record": log,
 			"lines": []string{
-				`{"type":"init","conversation_id":"conv-brief"}`,
-				`{"type":"result","conversation_id":"conv-brief","status":"SUCCESS","response":"简报"}`,
+				`{"event":"init","conversation_id":"conv-brief","init":{}}`,
+				`{"event":"result","result":{"conversation_id":"conv-brief","status":"SUCCESS","response":"简报"}}`,
 			},
 		})
 
@@ -445,7 +446,7 @@ func TestAgyCancelTimeoutAndKillAll(t *testing.T) {
 		log, marker := files(t)
 		configureFakeAgy(t, binary, map[string]any{
 			"record": log,
-			"lines":  []string{`{"type":"step_update","step_type":"agent_response","state":"ACTIVE","text_delta":"慢"}`},
+			"lines":  []string{`{"event":"step_update","step_update":{"step_type":"agent_response","state":"ACTIVE","text_delta":"慢"}}`},
 			"hang":   true,
 			"drain":  marker,
 		})
@@ -466,7 +467,7 @@ func TestAgyCancelTimeoutAndKillAll(t *testing.T) {
 		log, marker := files(t)
 		configureFakeAgy(t, binary, map[string]any{
 			"record": log,
-			"lines":  []string{`{"type":"step_update","step_type":"agent_response","state":"ACTIVE","text_delta":"先说一句"}`},
+			"lines":  []string{`{"event":"step_update","step_update":{"step_type":"agent_response","state":"ACTIVE","text_delta":"先说一句"}}`},
 			"hang":   true,
 			"drain":  marker,
 		})
