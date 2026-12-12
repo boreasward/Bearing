@@ -1,0 +1,10 @@
+# Orca worktree 自动化配置
+# 创建新 worktree 时同步未入库的本地配置文件，并初始化 Go / React 开发环境。
+worktree:
+  include:
+    - .env
+    - config/local.json
+
+scripts:
+  setup: |
+    bash backend/scripts/worktree-setup.sh
