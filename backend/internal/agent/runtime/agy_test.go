@@ -309,6 +309,18 @@ func TestAgyArgvEnvAndSettings(t *testing.T) {
 	if !slices.Contains(rec2.Env, "EXTRA=1") || !slices.Contains(rec2.Env, "PATH=/custom") {
 		t.Errorf("env_extra not applied: %q", rec2.Env)
 	}
+
+	// Headless Linux SSH OAuth session marker injects SSH_CONNECTION=1 so agy loads file-backed credentials
+	markerDir := filepath.Join(agyHome, ".gemini", "antigravity-cli")
+	if err := os.MkdirAll(markerDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(markerDir, "antigravity-oauth-token-unified-session"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(buildAgyEnv(nil), "SSH_CONNECTION=1") {
+		t.Errorf("expected SSH_CONNECTION=1 when headless oauth session marker exists, got %q", buildAgyEnv(nil))
+	}
 }
 
 func TestAgyConversationPersistence(t *testing.T) {

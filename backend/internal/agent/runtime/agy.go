@@ -25,12 +25,18 @@ func NewAgy(binary string) Runtime { return &agy{binary: binary} }
 
 func (a *agy) Name() string { return "agy" }
 
-// buildAgyEnv is the allow list: HOME (from AgyHome), a fixed PATH, inherited proxy variables; extra last.
+// buildAgyEnv is the allow list: HOME (from AgyHome), a fixed PATH, inherited proxy variables, headless SSH session
+// hint when agy stored file-backed OAuth credentials under AgyHome, and extra last.
 func buildAgyEnv(extra map[string]string) []string {
 	home := AgyHome()
 	env := []string{
 		"HOME=" + home,
 		"PATH=" + home + "/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+	}
+	if _, err := os.Stat(filepath.Join(home, ".gemini", "antigravity-cli", "antigravity-oauth-token-unified-session")); err == nil {
+		// On headless Linux hosts without org.freedesktop.secrets, agy login --no-browser over SSH writes a
+		// file-backed OAuth token that agy only loads when SSH_CONNECTION is set.
+		env = append(env, "SSH_CONNECTION=1")
 	}
 	for _, entry := range os.Environ() {
 		if name, _, _ := strings.Cut(entry, "="); strings.Contains(strings.ToLower(name), "proxy") {
