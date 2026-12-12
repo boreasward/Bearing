@@ -104,7 +104,14 @@ func isExecutable(path string) bool {
 	if path == "" {
 		return false
 	}
-	info, err := os.Stat(path)
+	resolved := path
+	if !strings.ContainsRune(path, os.PathSeparator) {
+		var err error
+		if resolved, err = exec.LookPath(path); err != nil {
+			return false
+		}
+	}
+	info, err := os.Stat(resolved)
 	return err == nil && info.Mode().IsRegular() && info.Mode()&0o111 != 0
 }
 
@@ -186,10 +193,15 @@ func Check(ctx context.Context, spec Spec, piDir string) []string {
 			problems = append(problems, "agy 运行时的提供方必须为 antigravity")
 		}
 		binary := AgyBinary()
-		cmd := exec.CommandContext(ctx, binary, "login", "--status")
+		checkCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(checkCtx, binary, "login", "--status")
 		cmd.Env = buildAgyEnv(nil)
 		err := cmd.Run()
 		var exited *exec.ExitError
+		if err != nil && checkCtx.Err() != nil {
+			return append(problems, "无法运行 agy login --status（"+checkCtx.Err().Error()+"）")
+		}
 		if err != nil && !errors.As(err, &exited) {
 			return append(problems, "无法运行 agy login --status（"+osError(err, binary)+"）")
 		}

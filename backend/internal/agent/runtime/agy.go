@@ -76,6 +76,11 @@ func agySettingsJSON(workdir, agyHome string) (string, error) {
 		"download_url(*)",
 		"read_file(" + absEnvFile + ")",
 	}
+	if resolved, err := filepath.EvalSymlinks(absWorkdir); err == nil {
+		if resolvedEnv := filepath.Join(resolved, ".pi", envFileName); resolvedEnv != absEnvFile {
+			settings.Permissions.Deny = append(settings.Permissions.Deny, "read_file("+resolvedEnv+")")
+		}
+	}
 	var buf bytes.Buffer
 	encoder := json.NewEncoder(&buf)
 	encoder.SetEscapeHTML(false)

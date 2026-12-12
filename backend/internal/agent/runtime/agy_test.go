@@ -260,8 +260,16 @@ func TestAgyArgvEnvAndSettings(t *testing.T) {
 		"download_url(*)",
 		"read_file(" + filepath.Join(absWorkdir, ".pi", "ia.env") + ")",
 	}
+	if resolved, err := filepath.EvalSymlinks(absWorkdir); err == nil {
+		if resolvedEnv := filepath.Join(resolved, ".pi", "ia.env"); resolvedEnv != filepath.Join(absWorkdir, ".pi", "ia.env") {
+			wantDeny = append(wantDeny, "read_file("+resolvedEnv+")")
+		}
+	}
 	if !slices.Equal(settings.Permissions.Deny, wantDeny) {
 		t.Errorf("deny = %q\nwant %q", settings.Permissions.Deny, wantDeny)
+	}
+	if slices.Contains(rec.Argv, "--dangerously-skip-permissions") {
+		t.Errorf("agy argv must not pass --dangerously-skip-permissions: %q", rec.Argv)
 	}
 
 	env := map[string]string{}

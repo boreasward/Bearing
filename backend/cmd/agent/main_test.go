@@ -29,3 +29,23 @@ func TestRunRefusesToStartWithoutADatabase(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestPiVariablesAdoptsRuntimeAndProxyKeys(t *testing.T) {
+	for _, key := range []string{
+		"INVESTMENT_ASSISTANT_PI_BIN",
+		"INVESTMENT_ASSISTANT_PI_DIR",
+		"INVESTMENT_ASSISTANT_AGY_BIN",
+		"INVESTMENT_ASSISTANT_AGY_HOME",
+		"HTTPS_PROXY",
+		"no_proxy",
+	} {
+		if !piVariables(key) {
+			t.Errorf("expected piVariables(%q) = true", key)
+		}
+	}
+	for _, key := range []string{"INVESTMENT_ASSISTANT_DATABASE_URL", "FRED_API_KEY", "SERVER_PWD"} {
+		if piVariables(key) {
+			t.Errorf("expected piVariables(%q) = false", key)
+		}
+	}
+}
