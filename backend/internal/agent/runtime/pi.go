@@ -92,49 +92,20 @@ func (p *pi) Run(ctx context.Context, in RunInput, out chan<- Event) error {
 
 	total := map[string]int{"input": 0, "output": 0, "total": 0}
 	var stopReason, errorMessage string
-	cancelled := func() {
-		process.reap()
-		out <- Event{Kind: "cancelled"}
-	}
-	timedOut := func() {
-		process.reap()
-		out <- Event{Kind: "error", Text: "timeout"}
-	}
-	deadline := time.Now().Add(in.Timeout)
-	for open := true; open; {
-		if ctx.Err() != nil {
-			cancelled()
-			return nil
+	finished := runLoop(ctx, process, in.Timeout, out, func(line []byte) {
+		record, ok := parseRecord(line)
+		if !ok {
+			return
 		}
-		select {
-		case <-ctx.Done():
-		case line, more := <-process.lines:
-			if !more {
-				open = false
-				break
+		if record.event.Kind == "usage" {
+			for key := range total {
+				total[key] += record.event.Usage[key]
 			}
-			record, ok := parseRecord(line)
-			if !ok {
-				continue
-			}
-			if record.event.Kind == "usage" {
-				for key := range total {
-					total[key] += record.event.Usage[key]
-				}
-				stopReason, errorMessage = record.stopReason, record.errorMessage
-			}
-			out <- record.event
-		case <-time.After(pollInterval): // as in Python, a deadline is only noticed while the stream is quiet
-			if !time.Now().Before(deadline) {
-				timedOut()
-				return nil
-			}
+			stopReason, errorMessage = record.stopReason, record.errorMessage
 		}
-	}
-	select { // the stream is closed: the process should be exiting
-	case <-process.exited:
-	case <-time.After(reapWait):
-		timedOut()
+		out <- record.event
+	})
+	if !finished {
 		return nil
 	}
 	if stopReason == "error" {
@@ -146,6 +117,47 @@ func (p *pi) Run(ctx context.Context, in RunInput, out chan<- Event) error {
 	}
 	out <- Event{Kind: "done", Usage: total}
 	return nil
+}
+
+// runLoop drains proc.lines until EOF, context cancellation, or timeout. On cancellation or timeout it reaps proc,
+// emits the terminal event, and returns false. When the stream closes and proc exits within reapWait it returns true.
+func runLoop(ctx context.Context, proc *process, timeout time.Duration, out chan<- Event, onLine func([]byte)) bool {
+	cancelled := func() {
+		proc.reap()
+		out <- Event{Kind: "cancelled"}
+	}
+	timedOut := func() {
+		proc.reap()
+		out <- Event{Kind: "error", Text: "timeout"}
+	}
+	deadline := time.Now().Add(timeout)
+	for open := true; open; {
+		if ctx.Err() != nil {
+			cancelled()
+			return false
+		}
+		select {
+		case <-ctx.Done():
+		case line, more := <-proc.lines:
+			if !more {
+				open = false
+				break
+			}
+			onLine(line)
+		case <-time.After(pollInterval): // as in Python, a deadline is only noticed while the stream is quiet
+			if !time.Now().Before(deadline) {
+				timedOut()
+				return false
+			}
+		}
+	}
+	select { // the stream is closed: the process should be exiting
+	case <-proc.exited:
+		return true
+	case <-time.After(reapWait):
+		timedOut()
+		return false
+	}
 }
 
 // process is a started Pi, with its stdout as lines.

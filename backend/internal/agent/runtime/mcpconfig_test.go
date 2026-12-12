@@ -54,6 +54,28 @@ func TestWriteMCPConfig(t *testing.T) {
 		t.Errorf("%v\nwant %v", got["mcpServers"]["ia"], want)
 	}
 
+	agyConfigPath := filepath.Join(workdir, ".agents", "mcp_config.json")
+	agyData, err := os.ReadFile(agyConfigPath)
+	if err != nil {
+		t.Fatalf("missing .agents/mcp_config.json: %v", err)
+	}
+	var gotAgy map[string]map[string]map[string]any
+	if err := json.Unmarshal(agyData, &gotAgy); err != nil {
+		t.Fatal(err)
+	}
+	wantAgy := map[string]any{
+		"command": executable,
+		"args": []any{"mcp", "--session", "2026-11-04", "--mode", "chat", "--agent-session", "chat-abc-3",
+			"--env-file", envFile},
+		"cwd": repoRoot(t),
+	}
+	if !reflect.DeepEqual(gotAgy["mcpServers"]["ia"], wantAgy) {
+		t.Errorf(".agents/mcp_config.json: %v\nwant %v", gotAgy["mcpServers"]["ia"], wantAgy)
+	}
+	if agyInfo, err := os.Stat(agyConfigPath); err != nil || agyInfo.Mode().Perm() != 0o644 {
+		t.Errorf(".agents/mcp_config.json mode %v (err %v)", agyInfo, err)
+	}
+
 	info, err := os.Stat(envFile)
 	if err != nil {
 		t.Fatal(err)
@@ -84,6 +106,28 @@ func TestWriteMCPConfig(t *testing.T) {
 	if info, _ := os.Stat(envFile); info.Mode().Perm() != 0o600 {
 		t.Errorf("mode after rewrite %v", info.Mode())
 	}
+	agyData2, err := os.ReadFile(agyConfigPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(agyData2), `"chat-abc-5"`) {
+		t.Errorf(".agents/mcp_config.json not rewritten: %s", agyData2)
+	}
+}
+
+func TestWriteMCPConfigCleansEnvFileOnAgentsWriteError(t *testing.T) {
+	workdir := t.TempDir()
+	// Make .agents a regular file so MkdirAll(<workdir>/.agents) fails.
+	if err := os.WriteFile(filepath.Join(workdir, ".agents"), []byte("blocker"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err := WriteMCPConfig(workdir, MCPInput{Mode: "chat", DatabaseURL: "postgresql://h/db"})
+	if err == nil {
+		t.Fatal("expected error when .agents cannot be created")
+	}
+	if _, statErr := os.Stat(filepath.Join(workdir, ".pi", "ia.env")); !os.IsNotExist(statErr) {
+		t.Errorf("ia.env was not cleaned up on failure: %v", statErr)
+	}
 }
 
 func TestWriteMCPConfigRefusesWhatTheFileCannotHold(t *testing.T) {
@@ -98,9 +142,9 @@ func TestWriteMCPConfigRefusesWhatTheFileCannotHold(t *testing.T) {
 			if err == nil || err.Error() != "env_file_unsafe: INVESTMENT_ASSISTANT_DATABASE_URL" {
 				t.Fatalf("err = %v", err)
 			}
-			for _, file := range []string{"ia.env", "mcp.json"} {
-				if _, err := os.Stat(filepath.Join(workdir, ".pi", file)); err == nil {
-					t.Errorf("%s was written", file)
+			for _, rel := range []string{filepath.Join(".pi", "ia.env"), filepath.Join(".pi", "mcp.json"), filepath.Join(".agents", "mcp_config.json")} {
+				if _, err := os.Stat(filepath.Join(workdir, rel)); err == nil {
+					t.Errorf("%s was written", rel)
 				}
 			}
 		})
