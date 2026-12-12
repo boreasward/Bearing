@@ -217,30 +217,51 @@ type agyRecord struct {
 }
 
 // parseAgyLine decodes one agy stream-json NDJSON line; non-JSON or unrelated events are skipped.
+// Real agy 1.5.x wire format uses top-level "event" with nested payload keys ("step_update", "result").
 func parseAgyLine(line []byte) (agyRecord, bool) {
-	var event map[string]any
-	if !utf8.Valid(line) || json.Unmarshal(line, &event) != nil {
+	var envelope map[string]any
+	if !utf8.Valid(line) || json.Unmarshal(line, &envelope) != nil {
 		return agyRecord{}, false
 	}
-	switch kind, _ := event["type"].(string); kind {
+	switch kind, _ := envelope["event"].(string); kind {
 	case "init":
-		convID, _ := event["conversation_id"].(string)
+		convID, _ := envelope["conversation_id"].(string)
+		if convID == "" {
+			if initBody, ok := envelope["init"].(map[string]any); ok {
+				convID, _ = initBody["conversation_id"].(string)
+			}
+		}
 		if convID == "" {
 			return agyRecord{}, false
 		}
 		return agyRecord{conversationID: convID}, true
 	case "step_update":
-		return parseAgyStepUpdate(event)
+		payload, ok := envelope["step_update"].(map[string]any)
+		if !ok {
+			return agyRecord{}, false
+		}
+		rec, ok := parseAgyStepUpdate(payload)
+		if ok && rec.conversationID == "" {
+			rec.conversationID, _ = payload["conversation_id"].(string)
+		}
+		return rec, ok
 	case "result":
-		convID, _ := event["conversation_id"].(string)
-		status, _ := event["status"].(string)
-		response, _ := event["response"].(string)
+		payload, ok := envelope["result"].(map[string]any)
+		if !ok {
+			return agyRecord{}, false
+		}
+		convID, _ := payload["conversation_id"].(string)
+		if convID == "" {
+			convID, _ = envelope["conversation_id"].(string)
+		}
+		status, _ := payload["status"].(string)
+		response, _ := payload["response"].(string)
 		return agyRecord{
 			conversationID: convID,
 			isResult:       true,
 			status:         status,
 			response:       response,
-			errText:        agyErrorText(event["error"]),
+			errText:        agyErrorText(payload["error"]),
 		}, true
 	}
 	return agyRecord{}, false
