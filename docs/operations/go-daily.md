@@ -178,7 +178,7 @@ flowchart TB
 ## 命令行
 
 ```bash
-ia daily run [--no-collect] [--runtime pi|fake --provider … --model …] [--env-file 文件]
+ia daily run [--no-collect] [--runtime pi|agy|fake --provider … --model …] [--env-file 文件]
 ia daily settings show | options | set --runtime … --provider … --model …
 ```
 

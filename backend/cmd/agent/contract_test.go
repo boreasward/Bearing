@@ -45,6 +45,7 @@ func piDir(t *testing.T) string {
 
 func engine(t *testing.T, conn *gorm.DB) http.Handler {
 	t.Helper()
+	t.Setenv("INVESTMENT_ASSISTANT_AGY_BIN", filepath.Join(t.TempDir(), "no-agy"))
 	return agent.New(agent.Deps{DB: conn, Now: clock, Assistant: assistant, PiDir: piDir(t)})
 }
 

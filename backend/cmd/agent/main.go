@@ -25,9 +25,10 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/platform/runlock"
 )
 
-// piVariables are what the Pi process inherits from the repository's .env, where the Python services read them.
+// piVariables are what the agent runtimes (Pi and agy) inherit from the repository's .env.
 func piVariables(key string) bool {
 	return key == "INVESTMENT_ASSISTANT_PI_BIN" || key == "INVESTMENT_ASSISTANT_PI_DIR" ||
+		key == "INVESTMENT_ASSISTANT_AGY_BIN" || key == "INVESTMENT_ASSISTANT_AGY_HOME" ||
 		strings.Contains(strings.ToLower(key), "proxy")
 }
 

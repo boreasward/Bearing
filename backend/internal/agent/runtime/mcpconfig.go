@@ -42,7 +42,7 @@ type mcpServer struct {
 	Command  string   `json:"command"`
 	Args     []string `json:"args"`
 	Cwd      string   `json:"cwd"`
-	Exposure string   `json:"exposure"`
+	Exposure string   `json:"exposure,omitempty"`
 }
 
 // WriteMCPConfig writes both files and returns the path of mcp.json and what removes the env file again. The user and
@@ -91,23 +91,49 @@ func WriteMCPConfig(workdir string, in MCPInput) (path string, cleanup func(), e
 		return "", cleanup, err
 	}
 	remove := func() { _ = os.Remove(envFile) }
+	args := []string{"mcp", "--session", in.Session.String(), "--mode", in.Mode, "--agent-session", in.AgentSession,
+		"--env-file", envFile}
 	var file mcpFile
-	file.Servers.IA = mcpServer{Command: executable, Cwd: cwd, Exposure: "direct", Args: []string{"mcp",
-		"--session", in.Session.String(), "--mode", in.Mode, "--agent-session", in.AgentSession, "--env-file", envFile}}
+	file.Servers.IA = mcpServer{Command: executable, Cwd: cwd, Exposure: "direct", Args: args}
+	body, err := encodeMCPFile(file)
+	if err != nil {
+		remove()
+		return "", cleanup, err
+	}
+	path = filepath.Join(dir, "mcp.json")
+	if err := writeFile(path, body, 0o644); err != nil {
+		remove()
+		return "", cleanup, err
+	}
+
+	agentsDir := filepath.Join(workdir, ".agents")
+	if err := os.MkdirAll(agentsDir, 0o755); err != nil {
+		remove()
+		return "", cleanup, err
+	}
+	var agyFile mcpFile
+	agyFile.Servers.IA = mcpServer{Command: executable, Cwd: cwd, Args: args}
+	agyBody, err := encodeMCPFile(agyFile)
+	if err != nil {
+		remove()
+		return "", cleanup, err
+	}
+	if err := writeFile(filepath.Join(agentsDir, "mcp_config.json"), agyBody, 0o644); err != nil {
+		remove()
+		return "", cleanup, err
+	}
+	return path, remove, nil
+}
+
+func encodeMCPFile(file mcpFile) ([]byte, error) {
 	var body bytes.Buffer
 	encoder := json.NewEncoder(&body)
 	encoder.SetEscapeHTML(false)
 	encoder.SetIndent("", "  ")
 	if err := encoder.Encode(file); err != nil {
-		remove()
-		return "", cleanup, err
+		return nil, err
 	}
-	path = filepath.Join(dir, "mcp.json")
-	if err := writeFile(path, body.Bytes(), 0o644); err != nil {
-		remove()
-		return "", cleanup, err
-	}
-	return path, remove, nil
+	return body.Bytes(), nil
 }
 
 // envFileName is the file that holds the database address.

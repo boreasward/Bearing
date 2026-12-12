@@ -10,6 +10,7 @@
     ],
     "runtimes": [
       "pi",
+      "agy",
       "fake"
     ]
   },

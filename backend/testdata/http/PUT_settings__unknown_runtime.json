@@ -1,6 +1,6 @@
 {
   "body": {
-    "error": "未知运行时：gpt（可选 pi、fake）"
+    "error": "未知运行时：gpt（可选 pi、agy、fake）"
   },
   "request": {
     "body": {

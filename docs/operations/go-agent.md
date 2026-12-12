@@ -1,6 +1,6 @@
-# Go `agent`：运行、锁与 Pi
+# Go `agent`：运行、锁与运行时（`agy` / `pi`）
 
-`agent` 服务负责对话、简报与设置页接口，模型用的工具面（`agent mcp`），Pi 运行时和简报会话。接口与内部结构见 [backend/README](../../backend/README.md#agent默认-1270018794)。**线上已切至 Go 版（2026-12-12）**：生产运行于 GCP VM 原生二进制 + PM2（`ia-agent`，监听 `127.0.0.1:8794`），经宿主机包装脚本 `bin/pi` 调用 `/opt/pi-agent` 与 `/opt/pi-node`，公网 SSE 链路与 `agent mcp` 32 个工具均已实机验收，详见 [deploy/pm2/README.md](../../deploy/pm2/README.md)。
+`agent` 服务负责对话、简报与设置页接口，模型用的工具面（`agent mcp`），`agy` / `pi` / `fake` 运行时和简报会话。接口与内部结构见 [backend/README](../../backend/README.md#agent默认-1270018794)。**线上已切至 Go 版（2026-12-12）**：生产运行于 GCP VM 原生二进制 + PM2（`ia-agent`，监听 `127.0.0.1:8794`），支持 `agy`（Antigravity CLI，`antigravity` 提供方）与宿主机 `bin/pi`，公网 SSE 链路与 `agent mcp` 32 个工具均已实机验收，详见 [deploy/pm2/README.md](../../deploy/pm2/README.md)。
 
 ```mermaid
 flowchart LR
@@ -56,6 +56,8 @@ flowchart TB
 | `INVESTMENT_ASSISTANT_RUNTIME_BASE` | `.local/v3` | 运行时目录，见下 |
 | `INVESTMENT_ASSISTANT_PI_BIN` | `~/.local/bin/pi` | Pi 启动器 |
 | `INVESTMENT_ASSISTANT_PI_DIR` | `~/.pi-ia` | Pi 专用配置目录（登录、`models.json`），见 [pi-unattended](../archive/v3/operations/pi-unattended.md) |
+| `INVESTMENT_ASSISTANT_AGY_BIN` | `~/.local/bin/agy` | Antigravity CLI（`agy`）启动器 |
+| `INVESTMENT_ASSISTANT_AGY_HOME` | 进程 `HOME` | `agy` 子进程使用的 `HOME`（含 `~/.gemini/antigravity-cli/` 登录凭证；生产可设为已 `agy login --no-browser` 授权的宿主机用户目录，不影响 `ia-agent` 自身 `HOME` 隔离） |
 | `IA_AGENT_ADDR`、`IA_PORTFOLIO_ADDR`、`IA_RESEARCH_ADDR`、`IA_MARKETDATA_ADDR` | `127.0.0.1:8794 / 8793 / 8792 / 8791` | 监听与服务间地址 |
 
 代理变量（名字含 `proxy`）写在仓库根 `.env` 里也会带给 Pi。
@@ -78,7 +80,7 @@ flowchart TB
 
 不带凭据的调用（第三方直接打 `/internal/brief/run`、`agent brief run`、对话）只能自己对 `pi.lock` 加锁，每日任务运行时一律得到忙。要冒用凭据得读到本用户的 0600 文件并在持有者存活期间使用，超出单用户本机的威胁模型（防的是误并发，不是恶意代码）。
 - **部署时 `INVESTMENT_ASSISTANT_RUNTIME_BASE` 必须设成绝对路径，且全部服务与定时任务使用同一个目录**（生产 GCP VM 为 `/var/lib/investment-assistant`）。
-- 对话工作目录 `<运行时目录>/chats/<chat_id>/`，简报 `<运行时目录>/briefs/<交易日>/attempt-<n>/`；每个工作目录下的 `.pi/` 里有 `mcp.json`；`ia.env`（权限 0600，含数据库地址）只在该轮对话或该次尝试进行时存在。
+- 对话工作目录 `<运行时目录>/chats/<chat_id>/`，简报 `<运行时目录>/briefs/<交易日>/attempt-<n>/`；每个工作目录下同时生成 `.pi/mcp.json`（供 Pi）与 `.agents/mcp_config.json`（供 `agy`），共用同一份 `.pi/ia.env`（权限 0600，含数据库地址，仅在轮次/尝试进行时存在）。`agy` 对话续接把 `conversation_id` 存于 `<workdir>/.agy/conversation_id`（0600），简报每次 attempt 无状态。
 
 ## `agent mcp`
 
@@ -116,7 +118,13 @@ agent mcp --session 2026-11-04 --mode chat --agent-session <编号> --env-file <
 | `cwd` | 仓库根 |
 | `exposure` | `direct` |
 
-### 线上 Pi 调用链路
+### `agy` 运行时权限边界与授权
+
+- **宿主机授权**：在运行节点执行 `agy login --no-browser` 完成 Google OAuth 登录，可用 `agy login --status` 与 `agy models` 验证。设置三元组中 `runtime` 为 `agy`，`provider` 固定为 `antigravity`，`model` 为模型 slug（如 `gemini-4-neon-high`）。
+- **权限边界**：每次调用通过临时 `--settings`（不落盘、不使用 `--dangerously-skip-permissions`）设置 `toolPermission: "request-review"`、`enableTerminalSandbox: false`，仅 `allow` 放行 `mcp(ia/*)`、`read_url(*)` 与 `ia` MCP schema 目录只读，显式 `deny` 封锁 `command(*)`、`write_file(*)`、`execute_url(*)`、`download_url(*)` 与 `<workdir>/.pi/ia.env` 读取。
+- **进程守护**：与 Pi 共用 `pi-guard` 生命线守护与 `KillAll()`；取消/超时/退出只结束 `agy`，保留 `agent mcp` 完成在途审计写入。
+
+### 线上调用链路
 
 定时简报与页面对话均由 Go `agent` 发起，Pi 经 `.pi/mcp.json` 调用 `agent mcp`：
 

@@ -16,6 +16,12 @@ var fake struct {
 	err  error
 }
 
+var fakeAgyBin struct {
+	once sync.Once
+	path string
+	err  error
+}
+
 // repoRoot is the repository root: four directories above this package.
 func repoRoot(t *testing.T) string {
 	t.Helper()
@@ -49,6 +55,35 @@ func fakePi(t *testing.T) string {
 		t.Fatal(err)
 	}
 	path := filepath.Join(t.TempDir(), "pi")
+	if err := os.WriteFile(path, data, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// fakeAgy builds testdata/fakeagy once and returns a copy of it in its own directory, so each test can put fake.json
+// next to its binary.
+func fakeAgy(t *testing.T) string {
+	t.Helper()
+	fakeAgyBin.once.Do(func() {
+		dir, err := os.MkdirTemp("", "fakeagy")
+		if err != nil {
+			fakeAgyBin.err = err
+			return
+		}
+		fakeAgyBin.path = filepath.Join(dir, "agy")
+		if out, err := exec.Command("go", "build", "-o", fakeAgyBin.path, "./testdata/fakeagy").CombinedOutput(); err != nil {
+			fakeAgyBin.err = &exec.Error{Name: string(out), Err: err}
+		}
+	})
+	if fakeAgyBin.err != nil {
+		t.Fatal(fakeAgyBin.err)
+	}
+	data, err := os.ReadFile(fakeAgyBin.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "agy")
 	if err := os.WriteFile(path, data, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -109,6 +144,9 @@ func TestMain(m *testing.M) {
 	code := m.Run()
 	if fake.path != "" {
 		_ = os.RemoveAll(filepath.Dir(fake.path))
+	}
+	if fakeAgyBin.path != "" {
+		_ = os.RemoveAll(filepath.Dir(fakeAgyBin.path))
 	}
 	os.Exit(code)
 }

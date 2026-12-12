@@ -56,6 +56,7 @@ func newHarness(t *testing.T, mutate func(*agent.Deps)) *harness {
 	t.Setenv("INVESTMENT_ASSISTANT_RUNTIME_BASE", h.base)
 	t.Setenv("INVESTMENT_ASSISTANT_PI_DIR", piDir)
 	t.Setenv("INVESTMENT_ASSISTANT_PI_BIN", filepath.Join(scratch, "pi-bin"))
+	t.Setenv("INVESTMENT_ASSISTANT_AGY_BIN", filepath.Join(scratch, "no-agy"))
 	h.deps = agent.Deps{
 		DB: conn, Now: func() time.Time { return contracttest.SeedNow },
 		Assistant: func() (config.Assistant, error) { return config.DefaultAssistant(), nil },

@@ -71,9 +71,13 @@ func TestDailyRunEndpoint(t *testing.T) {
 	if post(""); !asked.Collect || asked.Spec != nil || asked.Now.Hour() != 3 {
 		t.Errorf("%+v", asked)
 	}
-	if post(`{"collect": false, "spec": {"runtime": "fake", "provider": "p", "model": "m"}}`); asked.Collect ||
-		asked.Spec == nil || asked.Spec.Model != "m" {
-		t.Errorf("%+v", asked)
+	if status, _ := post(`{"collect": false, "spec": {"runtime": "fake", "provider": "p", "model": "m"}}`); status != 200 ||
+		asked.Collect || asked.Spec == nil || asked.Spec.Model != "m" {
+		t.Errorf("%d %+v", status, asked)
+	}
+	if status, _ := post(`{"collect": false, "spec": {"runtime": "agy", "provider": "antigravity", "model": "gemini-4-neon-high"}}`); status != 200 ||
+		asked.Collect || asked.Spec == nil || asked.Spec.Runtime != "agy" || asked.Spec.Provider != "antigravity" || asked.Spec.Model != "gemini-4-neon-high" {
+		t.Errorf("agy spec: %d %+v", status, asked)
 	}
 	asked = service.Options{}
 	for _, bad := range []string{`{"collect": 1}`, `[1]`, `{"spec": {"runtime": "fake"}}`,
@@ -82,6 +86,10 @@ func TestDailyRunEndpoint(t *testing.T) {
 		if status != 400 || string(body["exit_code"]) != "2" || string(body["error"]) == "null" || !asked.Now.IsZero() {
 			t.Errorf("%s: %d %s", bad, status, body["error"])
 		}
+	}
+	if status, body := post(`{"spec": {"runtime": "other", "provider": "p", "model": "m"}}`); status != 400 ||
+		string(body["error"]) != `"spec 需要 runtime（pi、agy 或 fake）、provider、model 全部给出"` {
+		t.Errorf("unknown runtime error: %d %s", status, body["error"])
 	}
 }
 

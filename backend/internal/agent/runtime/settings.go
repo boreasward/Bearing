@@ -13,10 +13,30 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 )
 
 // Names are the runtimes a user can pick.
-var Names = []string{"pi", "fake"}
+var Names = []string{"pi", "agy", "fake"}
+
+// AgyProvider is the single provider exposed by the agy runtime.
+const AgyProvider = "antigravity"
+
+const (
+	defaultAgyBin    = "~/.local/bin/agy"
+	agyModelsTimeout = 5 * time.Second
+)
+
+// AgyBinary is the agy launcher: INVESTMENT_ASSISTANT_AGY_BIN, else ~/.local/bin/agy.
+func AgyBinary() string { return expandUser(envOr("INVESTMENT_ASSISTANT_AGY_BIN", defaultAgyBin)) }
+
+// AgyHome is the HOME directory passed to agy subprocesses: INVESTMENT_ASSISTANT_AGY_HOME, else HOME.
+func AgyHome() string {
+	if value := strings.TrimSpace(os.Getenv("INVESTMENT_ASSISTANT_AGY_HOME")); value != "" {
+		return expandUser(value)
+	}
+	return os.Getenv("HOME")
+}
 
 // DefaultPiDir is the dedicated Pi configuration directory: INVESTMENT_ASSISTANT_PI_DIR, else ~/.pi-ia.
 func DefaultPiDir() string {
@@ -50,8 +70,21 @@ type Choices struct {
 }
 
 // Options is what a user can pick: the providers known to the Pi directory (models.json and auth.json) and each
-// provider's model ids from models.json. A file that cannot be read or understood counts as empty.
+// provider's model ids from models.json, plus antigravity and `agy models` when AgyBinary() is executable.
+// A file that cannot be read or understood counts as empty.
 func Options(piDir string) Choices {
+	providers, models := piOptions(piDir)
+	if binary := AgyBinary(); isExecutable(binary) {
+		providers = append(providers, AgyProvider)
+		ctx, cancel := context.WithTimeout(context.Background(), agyModelsTimeout)
+		models[AgyProvider] = agyModels(ctx, binary)
+		cancel()
+	}
+	slices.Sort(providers)
+	return Choices{Runtimes: slices.Clone(Names), Providers: slices.Compact(providers), Models: models}
+}
+
+func piOptions(piDir string) ([]string, map[string][]string) {
 	models := modelsOf(filepath.Join(piDir, "models.json"))
 	providers := []string{}
 	for name := range models {
@@ -64,7 +97,50 @@ func Options(piDir string) Choices {
 		}
 	}
 	slices.Sort(providers)
-	return Choices{Runtimes: slices.Clone(Names), Providers: slices.Compact(providers), Models: models}
+	return slices.Compact(providers), models
+}
+
+func isExecutable(path string) bool {
+	if path == "" {
+		return false
+	}
+	resolved := path
+	if !strings.ContainsRune(path, os.PathSeparator) {
+		var err error
+		if resolved, err = exec.LookPath(path); err != nil {
+			return false
+		}
+	}
+	info, err := os.Stat(resolved)
+	return err == nil && info.Mode().IsRegular() && info.Mode()&0o111 != 0
+}
+
+func agyModels(ctx context.Context, binary string) []string {
+	cmd := exec.CommandContext(ctx, binary, "models")
+	cmd.Env = buildAgyEnv(nil)
+	output, err := cmd.Output()
+	if err != nil {
+		return []string{}
+	}
+	seen := map[string]bool{}
+	models := []string{}
+	for _, raw := range strings.Split(string(output), "\n") {
+		trimmed := strings.TrimSpace(raw)
+		if trimmed == "" || strings.HasPrefix(trimmed, "Fetching") {
+			continue
+		}
+		slug, _, hasTab := strings.Cut(raw, "\t")
+		if !hasTab {
+			continue
+		}
+		slug = strings.TrimSpace(slug)
+		if slug == "" || seen[slug] {
+			continue
+		}
+		seen[slug] = true
+		models = append(models, slug)
+	}
+	return models
 }
 
 // modelsOf reads {"providers": {name: {"models": [{"id": …}]}}}; one shape that is not understood empties the whole.
@@ -105,13 +181,37 @@ func modelsOf(path string) map[string][]string {
 }
 
 // Check says why spec cannot be saved; empty means it can. A provider of Pi that the dedicated directory does not know
-// is asked about with "pi auth check", run with this process's own environment, as Python runs it.
+// is asked about with "pi auth check", run with this process's own environment, as Python runs it. For agy, the
+// provider must be antigravity and "agy login --status" must exit 0 under buildAgyEnv.
 func Check(ctx context.Context, spec Spec, piDir string) []string {
 	var problems []string
 	if !slices.Contains(Names, spec.Runtime) {
 		problems = append(problems, unknownRuntime(spec.Runtime).Error())
 	}
-	if spec.Runtime != "pi" || slices.Contains(Options(piDir).Providers, spec.Provider) {
+	if spec.Runtime == "agy" {
+		if spec.Provider != AgyProvider {
+			problems = append(problems, "agy 运行时的提供方必须为 antigravity")
+		}
+		binary := AgyBinary()
+		checkCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(checkCtx, binary, "login", "--status")
+		cmd.Env = buildAgyEnv(nil)
+		err := cmd.Run()
+		var exited *exec.ExitError
+		if err != nil && checkCtx.Err() != nil {
+			return append(problems, "无法运行 agy login --status（"+checkCtx.Err().Error()+"）")
+		}
+		if err != nil && !errors.As(err, &exited) {
+			return append(problems, "无法运行 agy login --status（"+osError(err, binary)+"）")
+		}
+		if err != nil {
+			problems = append(problems, "agy 未登录（请先在宿主机执行 agy login --no-browser）")
+		}
+		return problems
+	}
+	piProviders, _ := piOptions(piDir)
+	if spec.Runtime != "pi" || slices.Contains(piProviders, spec.Provider) {
 		return problems
 	}
 	binary := PiBinary()
@@ -149,6 +249,8 @@ func Build(spec Spec, caller ToolCaller) (Runtime, error) {
 	switch spec.Runtime {
 	case "pi":
 		return NewPi(""), nil
+	case "agy":
+		return NewAgy(""), nil
 	case "fake":
 		script, _ := ScriptFromEnv()
 		return NewFake(script, caller), nil
