@@ -1,6 +1,6 @@
 # 项目约定
 
-- **主干开发为主。** 默认直接在 `main` 上开发、测试和提交，不另开分支或 worktree。只有用户明确要求隔离时才用分支或 worktree，完成后快进合并回 `main`，并删除该分支和 worktree。
+- **Worktree 隔离开发。** 不直接在 `main` 上开发；新特性与改动统一在项目内 `.worktrees/` 目录下创建独立 worktree 与特性分支进行开发、测试与提交。特性分支命名规范：`feature/{date}-{特性中文名}`（`date` 为创建 worktree 的日期，格式 `YYYY-MM-DD`，如 `feature/2026-12-12-回测图表优化`）；对应 worktree 目录放于 `.worktrees/` 下（已加入 `.gitignore`）。验收通过后合并回 `main`，并及时删除已合并的 worktree 与分支。
 - **文档位置。** 设计 spec 放 `docs/specs/YYYY-MM-DD-<topic>-design.md`，实施 plan 放 `docs/plans/YYYY-MM-DD-<topic>.md`，写成后只增不改；功能、架构与运维文档随代码同一个提交更新。分类与维护规则见 `docs/README.md`。
 - **Roadmap 记录。** roadmap 是仓库里的 `docs/roadmap.md`，直接修改。v2 的路线与功能文档已归档到 `docs/archive/v2/`，只读。spec / plan 仍在 `docs/specs/`、`docs/plans/`。
 
