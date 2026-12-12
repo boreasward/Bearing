@@ -4,7 +4,7 @@
 
 ## 系统现在是什么样
 
-v4（迁移到 Go + React）第 0 期至第 6 期已全部完成、合并入 `main` 并于 **2026-12-12 正式上线生产**：生产运行在 Google Cloud VM（原生 Linux amd64 二进制 + **PM2** 托管 6 个 Go 常驻服务 + `ia-gateway` 直接托管 `frontend/dist` + 宿主机系统级 `systemd` 每日定时器），经 Tailscale 内网由 `personal-vps` Nginx 提供公网 HTTPS 与无缓冲 SSE 反代，不存放源码、不使用 Docker。代码在 `backend/`（Go 服务与 `ia` 命令）、`frontend/`（React）、`deploy/`（生产 PM2 模板见 [deploy/pm2/README.md](../deploy/pm2/README.md)，本机 LaunchAgent / systemd / Docker 模板见 [deploy/README.md](../deploy/README.md)），日常发版由项目内 skill `.agents/skills/push-ia-prod/SKILL.md` 驱动；冻结的测试夹具在 `backend/testdata/`，迁移文件在 `backend/migrations/`。Go 版对话的运行见 [go-agent](operations/go-agent.md)，每日任务见 [go-daily](operations/go-daily.md)，切换手册与生产上线说明见 [go-cutover](operations/go-cutover.md)；历史 Python 代码仅存于历史提交 `68e8a440`。
+v4（迁移到 Go + React）第 0 期至第 6 期已全部完成、合并入 `main` 并于 **2026-12-12 正式上线生产**：生产运行在 Google Cloud VM（原生 Linux amd64 二进制 + **PM2** 托管 6 个 Go 常驻服务 + `ia-gateway` 直接托管 `frontend/dist` + 宿主机系统级 `systemd` 每日定时器），经 Tailscale 内网由 `personal-vps` Nginx 提供公网 HTTPS 与无缓冲 SSE 反代，不存放源码、不使用 Docker。代码在 `backend/`（Go 服务与 `ia` 命令）、`frontend/`（React）、`deploy/`（生产 PM2 模板见 [deploy/pm2/README.md](../deploy/pm2/README.md)，本机 LaunchAgent / systemd / Docker 模板见 [deploy/README.md](../deploy/README.md)），日常发版由项目内 skill `.agents/skills/push-ia-prod/SKILL.md` 驱动；冻结的测试夹具在 `backend/testdata/`，迁移文件在 `backend/migrations/`。Go 版对话的运行见 [go-agent](operations/go-agent.md)，每日任务见 [go-daily](operations/go-daily.md)；历史 Python 代码仅存于历史提交 `68e8a440`。
 
 v3 的各期（v3.0 至 v3.6：事实层与工具面、每日简报与计划线、复盘与研究、三栏工作台、仓位上限与换仓、A 股的加入与撤销、关注名单与趋势体检、回测）按版本记在 [roadmap.md](roadmap.md) 与 [CHANGELOG](../CHANGELOG.md)；每一期的设计在 [specs/](specs/)、实施 plan 在 [plans/](plans/)，各次上线的执行记录在 [archive/v3/operations/](archive/v3/operations/)。
 
@@ -57,11 +57,9 @@ v2 的路线、功能、架构、概念卡与运维文档已移入 [archive/v2/]
 | [daily-run.md](operations/daily-run.md) | 每日任务的业务说明与运维：五件事、体检、信号与计划（买入计划只来自买入信号、持仓目标位与止损、信号计分）、命令行（`ia daily run|settings`）与退出码、定时安装、重跑与补查、简报与草稿位置、Discord、周报、预算与重试、故障排查 |
 | [migrations-and-backup.md](operations/migrations-and-backup.md) | 迁移清单 001–041（文件在 `backend/migrations/`）、`ia migrate` 的用法与「未备份」拒绝、`pg_dump` 备份与恢复、一次性测试库的起法；历次真实库执行记录在[归档](archive/v3/operations/migrations-and-backup.md) |
 | [go-yfinance-parity.md](operations/go-yfinance-parity.md) | v4 第 0 期闸门：go-yfinance 与现有 yfinance 链路的对照（2026-12-06）：结论为通过（复权收盘价 Yahoo 自身抖动，按相对容差 5e-6 比较，其余逐位相等）、抖动证据、裁决、重跑命令（已随 Python 删除，保留作记录）、结果与逐位相等口径下的差异清单 |
-| [go-shadow-run.md](operations/go-shadow-run.md) | v4 第 3 期影子运行：同一份 dump 上 Python 与 Go 各跑事实任务与回测再比对；用法、报告读法、抹平规则、合并后用真实库 dump 连续 5 个交易日的做法、本期结果 |
 | [backtest.md](operations/backtest.md) | 回测（v3.6）：两条命令（`ia facts backtest-fetch`、`backtest-run`）与退出码、补数据的耗时与中断后接着跑、股票池、运行报告怎么看、什么时候要重跑、回测不含什么、排查、第一次真实运行与已知限制 |
 | [go-agent.md](operations/go-agent.md) | Go `agent`：生产 PM2 与宿主机 Pi 运行、端口、`pi.lock` 与运行时目录、Pi 包装脚本、`agent mcp`、简报会话与真实 Pi 冒烟脚本 |
-| [go-daily.md](operations/go-daily.md) | Go 版每日任务：`ia daily run` 与 `scheduler`、PM2 / systemd 保活、锁与 lease、开跑前检查、失败时的行为、推送、命令行与影子运行 |
-| [go-cutover.md](operations/go-cutover.md) | v4 上线状态（2026-12-12 已于 GCP VM + PM2 上线）与原 macOS 切换/回滚手册参考 |
+| [go-daily.md](operations/go-daily.md) | Go 版每日任务：`ia daily run` 与 `scheduler`、PM2 / systemd 保活、锁与 lease、开跑前检查、失败时的行为、推送与命令行 |
 | [v3-facts.md](operations/v3-facts.md) | 事实任务与工具面：`ia facts run|show` 与退出码、草稿位置、`v3` 与 `backtest` 配置键、工具面（`agent mcp`，32 个工具）；试跑与冒烟记录在[归档](archive/v3/operations/v3-facts.md) |
 
 ### v3 运维文档（已归档）

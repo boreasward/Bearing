@@ -168,58 +168,6 @@ func TestMCPConfigQuotesInOtherValues(t *testing.T) {
 	}
 }
 
-// AC-45: the configuration Pi reads is the one investment_assistant/runtime/mcpconfig.py wrote, with `agent mcp` in
-// the place of `python -m investment_assistant.toolsurface`. testdata/mcpconfig_python.json is what mcpconfig.write
-// produced for this input (session 2026-11-04, brief, agent session brief-2026-11-04-1) on 68e8a440; the three values
-// that belong to the machine are written <command>, <env-file> and <root>. Until phase 6 the test ran the Python
-// function itself (python-tests.md has that run); the file is its frozen answer.
-func TestMCPConfigMatchesFrozenPython(t *testing.T) {
-	root := repoRoot(t)
-	ours := t.TempDir()
-	path, _, err := WriteMCPConfig(ours, MCPInput{Session: basis.DateOf(time.Date(2026, 11, 4, 0, 0, 0, 0, time.UTC)),
-		Mode: "brief", AgentSession: "brief-2026-11-04-1", DatabaseURL: "postgresql://h/db"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	read := func(path string) (servers map[string]map[string]any) {
-		data, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var file struct {
-			Servers map[string]map[string]any `json:"mcpServers"`
-		}
-		if err := json.Unmarshal(data, &file); err != nil {
-			t.Fatal(err)
-		}
-		return file.Servers
-	}
-	goServers, pyServers := read(path), read(filepath.Join("testdata", "mcpconfig_python.json"))
-	if len(goServers) != 1 || len(pyServers) != 1 || goServers["ia"] == nil || pyServers["ia"] == nil {
-		t.Fatalf("servers %v / %v", goServers, pyServers)
-	}
-	goArgs, pyArgs := goServers["ia"]["args"].([]any), pyServers["ia"]["args"].([]any)
-	envFile := filepath.Join(ours, ".pi", "ia.env")
-	for i, arg := range pyArgs {
-		if arg == "<env-file>" {
-			pyArgs[i] = envFile
-		}
-	}
-	if goArgs[0] != "mcp" || pyArgs[0] != "-m" || pyArgs[1] != "investment_assistant.toolsurface" ||
-		!reflect.DeepEqual(goArgs[1:], pyArgs[2:]) {
-		t.Errorf("args\n %v\n %v", goArgs, pyArgs)
-	}
-	if pyServers["ia"]["cwd"] != "<root>" || goServers["ia"]["cwd"] != root {
-		t.Errorf("cwd: %v, want %s (frozen: %v)", goServers["ia"]["cwd"], root, pyServers["ia"]["cwd"])
-	}
-	if goServers["ia"]["exposure"] != pyServers["ia"]["exposure"] {
-		t.Errorf("exposure: %v / %v", goServers["ia"]["exposure"], pyServers["ia"]["exposure"])
-	}
-	if len(goServers["ia"]) != len(pyServers["ia"]) {
-		t.Errorf("keys differ: %v / %v", goServers["ia"], pyServers["ia"])
-	}
-}
-
 // What a killed process left behind is removed; other files of the working directories stay.
 func TestSweepEnvFiles(t *testing.T) {
 	base := t.TempDir()

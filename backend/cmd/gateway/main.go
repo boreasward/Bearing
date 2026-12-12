@@ -2,7 +2,6 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"net"
@@ -46,7 +45,7 @@ func run() error {
 	srv := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	fmt.Fprintf(os.Stderr, "gateway listening on http://%s (python → %s, portfolio → %s, research → %s, agent → %s)\n",
-		addr, cmp.Or(cfg.PythonUpstream, "无"), cfg.PortfolioAddr, cfg.ResearchAddr, cfg.AgentAddr)
+	fmt.Fprintf(os.Stderr, "gateway listening on http://%s (portfolio → %s, research → %s, agent → %s)\n",
+		addr, cfg.PortfolioAddr, cfg.ResearchAddr, cfg.AgentAddr)
 	return httpserver.Run(ctx, srv, httpserver.Grace)
 }

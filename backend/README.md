@@ -1,6 +1,6 @@
 # backend（Go）
 
-v4 迁移的 Go 后端：gin + gorm，单仓单 module，**按领域拆成多个服务**（每个服务一个进程）。整体方案见 [迁移设计](../docs/specs/2026-12-05-go-react-migration-design.md)（服务划分在 §11），第 0 期的实施步骤见 [plan](../docs/plans/2026-12-05-go-react-migration.md)。第 0 – 6 期已完成，待用户验收与切换（[切换手册](../docs/operations/go-cutover.md)）。
+v4 的 Go 后端：gin + gorm，单仓单 module，**按领域拆成多个服务**（每个服务一个进程）。整体方案见 [迁移设计](../docs/specs/2026-12-05-go-react-migration-design.md)（服务划分在 §11），生产部署见 [deploy/pm2/README.md](../deploy/pm2/README.md)。
 
 ## 要求
 
@@ -11,7 +11,7 @@ v4 迁移的 Go 后端：gin + gorm，单仓单 module，**按领域拆成多个
 ```text
 cmd/gateway/                  对外唯一入口
 cmd/marketdata/               外部数据采集服务（第 3 期起可采集写库）
-cmd/ia/                       运维命令（不常驻）：migrate、facts、daily、shadow-run
+cmd/ia/                       运维命令（不常驻）：migrate、facts、daily
 internal/gateway/             鉴权、路由表、反向代理、静态文件
 internal/marketdata/          marketdata 服务；datasource/yahoo/ 是 go-yfinance 的唯一入口，yahooparity/ 是它的对照
 internal/archtest/            结构规则检查
@@ -25,8 +25,8 @@ cmd/scheduler/                每日任务的内部触发接口
 internal/scheduler/           每日任务流程（service.RunDaily，`ia daily run` 与触发接口共用）
 internal/agent/               简报、对话与设置（handler / service / repository / model / runtime / mcp）
 internal/portfolio/           账本、计划、今日、复盘与 7 个写接口（handler / service / repository / model / analysis）
-internal/research/            读接口与工具（handler / view / tools）、事实任务（facts/）、回测（backtest/）、
-                              影子运行比对（shadow/）与研究侧的表（model、repository）
+internal/research/            读接口与工具（handler / view / tools）、事实任务（facts/）、回测（backtest/）
+                              与研究侧的表（model、repository）
 internal/clients/             服务之间的内部 HTTP 客户端（portfolio、research、marketdata、agent）
 internal/platform/runlock/    pi.lock 与调用方持锁凭据（agent、scheduler 共用）
 internal/platform/notify/     Discord 推送
@@ -52,12 +52,11 @@ OWNERSHIP.md                  表归属登记
 | `INVESTMENT_ASSISTANT_ALLOW_DROP_V2_TABLES` | 空 | 设为 `1` 才允许 033 删除有数据的 v2 表 |
 | `IA_MIGRATIONS_DIR` | `<仓库根>/backend/migrations` | 迁移目录 |
 | `IA_STATIC_DIR` | `<仓库根>/frontend/dist` | 前端构建产物 |
-| `IA_SERVER_PORT` | `8790` | 对外端口。**不读 `HERMES_DASHBOARD_PORT`**（那是 Python 服务的） |
+| `IA_SERVER_PORT` | `8790` | 对外端口（不读 `HERMES_DASHBOARD_PORT`） |
 | `HERMES_DASHBOARD_HOST` | `127.0.0.1` | 监听地址 |
 | `HERMES_DASHBOARD_USER` | `jianjustin` | Basic Auth 用户名 |
 | `SERVER_PWD` / `HERMES_DASHBOARD_PASSWORD` | 无 | Basic Auth 密码，前者优先 |
 | `HERMES_DASHBOARD_ALLOW_PUBLIC` | 空 | `1` / `true` / `yes` 时允许绑定非回环地址（仍要求有密码） |
-| `IA_PYTHON_UPSTREAM` | 空（没有上游） | 设了才把路由表没点名的 `/api/` 请求转给它；空时这类请求回 404 `{"error":"not found"}` |
 | `IA_MARKETDATA_ADDR` | `127.0.0.1:8791` | `marketdata` 监听地址，只能是回环地址 |
 | `IA_PORTFOLIO_ADDR` | `127.0.0.1:8793` | `portfolio` 监听地址，只能是回环地址；`gateway` 据此把计划、账户、账本、复盘与写接口转给它 |
 | `IA_RESEARCH_ADDR` | `127.0.0.1:8792` | `research` 监听地址，只能是回环地址；`gateway` 据此把关注、信号统计、市场、回测、运行记录转给它 |
@@ -131,7 +130,7 @@ flowchart TD
   S -- 否 --> N["404 {error:not found}"]
 ```
 
-- **路由表**在 `internal/gateway/routes.go` 的 `Routes`，分两类规则：**精确模式**（必须写方法，路径按 `/` 分段逐段相等，`{}` 匹配任意一个非空段）与**前缀**（兜底 `/api/` → Python 上游 `IA_PYTHON_UPSTREAM`）。精确模式优先；尾斜杠、`HEAD`、没登记的方法、多出的路径段走兜底：设了上游就照旧进 Python，没设（默认，切换后的状态）就回 404，不向任何地址转发。`gateway` 自己不写业务接口。启动时校验每个去向都有代理，缺了启动失败并写明去向名。Go 服务不可达时由它自己的代理答 `502 {error:upstream_unavailable}`，不会回落 Python。
+- **路由表**在 `internal/gateway/routes.go` 的 `Routes`，全部为**精确模式**（必须写方法，路径按 `/` 分段逐段相等，`{}` 匹配任意一个非空段）。未命中路由表的请求（尾斜杠、`HEAD` / `OPTIONS` / `DELETE` 等未登记方法、多余路径段、未知 `/api/` 路径）直接返回 404 `{"error":"not found"}`。`gateway` 自己不写业务接口。启动时校验每个去向都有代理，缺了启动失败并写明去向名。Go 服务不可达时由它自己的代理答 `502 {error:upstream_unavailable}`。
 
   | 方法 | 路径 | 去向 |
   | --- | --- | --- |
@@ -140,11 +139,8 @@ flowchart TD
   | GET | `/api/watchlist`、`/api/watchlist/{}`、`/api/signals/stats`、`/api/market`、`/api/backtest`、`/api/backtest/reference`、`/api/backtest/history`、`/api/runs` | research（`IA_RESEARCH_ADDR`） |
   | GET | `/api/briefs`、`/api/briefs/latest`、`/api/briefs/{}`、`/api/chats`、`/api/chats/{}`、`/api/chats/{}/calls`、`/api/settings`、`/api/settings/options` | agent（`IA_AGENT_ADDR`） |
   | POST、PUT | `POST /api/chats`、`/api/chats/{}/messages`、`/api/chats/{}/cancel`，`PUT /api/settings` | agent |
-  | 其余 | 没有业务接口；任何未登记的方法或路径 | Python |
 
-  落到 Python 兜底的只有这些情形：尾斜杠（`/api/briefs/`）、`HEAD` / `OPTIONS` / `DELETE` 等没登记的方法、登记路径上多出的段、完全未知的 `/api/` 路径。Python 没在运行时它们返回 502 `upstream_unavailable`，页面不会发出这些请求。
-
-  `/api/plans/abc` 这类非整数段也进 Go，由 Go 复现 Python 的 400。
+  `/api/plans/abc` 这类非整数段会转发到 `portfolio`，由业务服务返回 400。
 - **代理**原样转发方法、路径、查询串、请求头（含 `Authorization`，所以浏览器只认证一次）与请求体，响应逐段刷出（SSE）；上游中途断开时客户端连接也被掐断，不会看起来像正常结束。
 - **鉴权与绑定地址**的规则与 Python 版相同：非回环地址要同时设 `HERMES_DASHBOARD_ALLOW_PUBLIC` 与密码。
 - **静态文件**来自 `IA_STATIC_DIR`（先在 `frontend/` 执行 `npm run build`）；只提供 `/` 与 `/assets/`。
@@ -226,20 +222,9 @@ go run ./cmd/ia facts backtest-run                    # 用已补的日线重放
 - 与 Python 版的差别：行业分类一次请求发给 `marketdata`（SEC 代码表只读一次），所以这部分的进度行在它答复后一起打印；`marketdata` 连不上时整条命令以「回测失败：marketdata 不可达」结束，不逐只记失败。
 - 小样本联网测试同样需要一次性库与指向它的 `marketdata`：`go test -tags live -run Live -v ./internal/research/backtest/`。
 
-## 影子运行（`ia shadow-run`）
-
-```bash
-cd backend
-go run ./cmd/ia shadow-run --dump <pg_dump -Fc 文件> --session <交易日> --python <装好依赖的 python>
-```
-
-同一份 dump 还原到两个一次性库，保留 Python 的检出（提交 `68e8a440`）与 Go 各跑一次事实任务（可加回测）再比对。构造输入、读报告、抹平规则，以及合并后用真实库 dump 的做法见 [`docs/operations/go-shadow-run.md`](../docs/operations/go-shadow-run.md)。
-
-整个每日任务的对照（`--daily`，含离线种子 `--seed`）见 [`docs/operations/go-daily.md`](../docs/operations/go-daily.md#影子运行)。
-
 ## 每日任务：`scheduler`（默认 `127.0.0.1:8795`）与 `ia daily`
 
-同一个流程两个入口：定时器跑 `ia daily run`（参数、stdout 与退出码沿用 Python 版 `daily run`），手工触发用 `scheduler` 的 `POST /internal/daily/run`。步骤、锁、开跑前检查、推送与影子运行见 [go-daily](../docs/operations/go-daily.md)；部署模板见 [deploy](../deploy/README.md)，从 Python 版切换见 [go-cutover](../docs/operations/go-cutover.md)。
+同一个流程两个入口：定时器跑 `ia daily run`，手工触发用 `scheduler` 的 `POST /internal/daily/run`。步骤、锁、开跑前检查与推送见 [go-daily](../docs/operations/go-daily.md)；部署模板见 [deploy](../deploy/README.md) 与 [deploy/pm2/README.md](../deploy/pm2/README.md)。
 
 ## `portfolio`（默认 `127.0.0.1:8793`）与 `research`（默认 `127.0.0.1:8792`）
 
@@ -300,7 +285,7 @@ INVESTMENT_ASSISTANT_DATABASE_URL=postgresql://... go run ./cmd/agent
 - **工具面配置**：每轮写 `<workdir>/.pi/mcp.json`（启动 `agent mcp`）和 `<workdir>/.pi/ia.env`（权限 0600，`agent` 自己正在用的数据库地址、助手配置路径和三个服务地址）。取值含单引号、换行或 `${` 时拒绝启动会话（`env_file_unsafe: <变量名>`）。
 - **fake**：默认构建里选 `fake` 只有 `done`。要按脚本回放，用 `go build -tags fakescript` 并设 `IA_AGENT_FAKE_SCRIPT=<脚本>`（只用于测试与对照）。
 
-测试用 `testdata/fakepi` 编出的假可执行文件，从不启动真实 Pi。与 Python 的锁互通由一个按 `lock.py` 语义持锁的 Go 子进程（`internal/platform/runlock/locktest`）代替，测试不需要 Python 解释器。
+测试用 `testdata/fakepi` 编出的假可执行文件，从不启动真实 Pi。
 
 与 Python 的差别：Python 把仓库根 `.env` 交给工具面进程，库地址可能与页面服务实际用的不同；Go 传的是自己解析出的值。
 

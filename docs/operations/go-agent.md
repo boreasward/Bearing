@@ -1,4 +1,4 @@
-# Go `agent`：运行、锁、Pi 与切换
+# Go `agent`：运行、锁与 Pi
 
 `agent` 服务负责对话、简报与设置页接口，模型用的工具面（`agent mcp`），Pi 运行时和简报会话。接口与内部结构见 [backend/README](../../backend/README.md#agent默认-1270018794)。**线上已切至 Go 版（2026-12-12）**：生产运行于 GCP VM 原生二进制 + PM2（`ia-agent`，监听 `127.0.0.1:8794`），经宿主机包装脚本 `bin/pi` 调用 `/opt/pi-agent` 与 `/opt/pi-node`，公网 SSE 链路与 `agent mcp` 32 个工具均已实机验收，详见 [deploy/pm2/README.md](../../deploy/pm2/README.md)。
 
@@ -62,22 +62,22 @@ flowchart TB
 
 ## `pi.lock` 与运行时目录
 
-同一时刻只跑一个 Pi 会话（对话或简报）：`<运行时目录>/pi.lock` 上的非阻塞 `flock`，文件里记着持有者是 `chat` 还是 `brief`。Python 页面服务、Python 每日任务与 Go `agent` 用同一个文件才能互相挡住。
+同一时刻只跑一个 Pi 会话（对话或简报）：`<运行时目录>/pi.lock` 上的非阻塞 `flock`，文件里记着持有者是 `chat` 还是 `brief`，供 `agent` 对话与每日任务互斥。
 
-- 运行时目录是 `v3.briefs_dir` 的父目录；`v3.briefs_dir` 缺省为 `$INVESTMENT_ASSISTANT_RUNTIME_BASE/briefs`，再缺省 `.local/v3/briefs`（相对路径按仓库根算）。路径按 Python `pathlib` 的写法规整（多重斜杠、结尾斜杠、`/.` 去掉，`..` 保留），两边解析出同一个 `pi.lock`。
+- 运行时目录是 `v3.briefs_dir` 的父目录；`v3.briefs_dir` 缺省为 `$INVESTMENT_ASSISTANT_RUNTIME_BASE/briefs`，再缺省 `.local/v3/briefs`（相对路径按仓库根算）。
 - 实现在 `internal/platform/runlock`，`agent` 与 `scheduler` 共用。
 
 ### 调用方持锁（lease）
 
 每日任务从事实任务之前到周报推送结束持同一把锁，而简报会话跑在 `agent` 里。持锁方因此取一份凭据：
 
-1. 对 `pi.lock` 加锁并写 `brief`（与 Python 每日任务写的字一样）；
+1. 对 `pi.lock` 加锁并写 `brief`；
 2. 对 `pi.lock.lease`（权限 0600）加锁，写入 32 字节随机数的十六进制。
 
-`agent` 认一份凭据要同时满足：`pi.lock` 正被持有且内容是 `brief`；`pi.lock.lease` 的锁正被别人持有；文件内容与凭据相等。持有者一退出（含 `SIGKILL`）内核就放开这两把锁，残留的凭据文件随即失效——即使紧接着 Python 每日任务以 `brief` 拿到了 `pi.lock`。
+`agent` 认一份凭据要同时满足：`pi.lock` 正被持有且内容是 `brief`；`pi.lock.lease` 的锁正被别人持有；文件内容与凭据相等。持有者一退出（含 `SIGKILL`）内核就放开这两把锁，残留的凭据文件随即失效。
 
 不带凭据的调用（第三方直接打 `/internal/brief/run`、`agent brief run`、对话）只能自己对 `pi.lock` 加锁，每日任务运行时一律得到忙。要冒用凭据得读到本用户的 0600 文件并在持有者存活期间使用，超出单用户本机的威胁模型（防的是误并发，不是恶意代码）。
-- **部署时 `INVESTMENT_ASSISTANT_RUNTIME_BASE` 必须设成绝对路径，并且与 Python 服务和定时任务用的是同一个目录**。两边解析出不同目录时锁互相看不见，两个 Pi 会话会同时跑。
+- **部署时 `INVESTMENT_ASSISTANT_RUNTIME_BASE` 必须设成绝对路径，且全部服务与定时任务使用同一个目录**（生产 GCP VM 为 `/var/lib/investment-assistant`）。
 - 对话工作目录 `<运行时目录>/chats/<chat_id>/`，简报 `<运行时目录>/briefs/<交易日>/attempt-<n>/`；每个工作目录下的 `.pi/` 里有 `mcp.json`；`ia.env`（权限 0600，含数据库地址）只在该轮对话或该次尝试进行时存在。
 
 ## `agent mcp`
@@ -104,23 +104,21 @@ agent mcp --session 2026-11-04 --mode chat --agent-session <编号> --env-file <
 
 **与 Python 的偏差（信封键序）**：给模型的信封 `ref` 在前，与 Python 相同；`data` / `detail` 内部的键 Go 按字典序排列，Python 按构造顺序。值与 `result_sha256`（两边都对排序后的 JSON 求哈希）不受影响。
 
-### `.pi/mcp.json` 的内容（与 Python 版 `mcpconfig.py` 的对应）
+### `.pi/mcp.json` 的内容
 
-| 项 | Python | Go |
-| --- | --- | --- |
-| 服务器名 | `ia` | `ia` |
-| `command` | 仓库 `.venv` 的 `python` | 正在运行的 `agent` 可执行文件 |
-| 前导参数 | `-m investment_assistant.toolsurface` | `mcp` |
-| `--session` `--mode` `--agent-session` | 交易日、`brief`/`chat`、会话编号 | 相同 |
-| `--env-file` | 每日任务给的文件，否则仓库 `.env` | 本次运行写的 `.pi/ia.env` |
-| `cwd` | 仓库根 | 仓库根 |
-| `exposure` | `direct` | `direct` |
+| 项 | 取值 |
+| --- | --- |
+| 服务器名 | `ia` |
+| `command` | 正在运行的 `agent` 可执行文件 |
+| 前导参数 | `mcp` |
+| `--session` `--mode` `--agent-session` | 交易日、`brief`/`chat`、会话编号 |
+| `--env-file` | 本次运行写的 `.pi/ia.env` |
+| `cwd` | 仓库根 |
+| `exposure` | `direct` |
 
-测试：`internal/agent/runtime` 的 `TestMCPConfigMatchesFrozenPython`——Python 一侧那份配置冻结在 `internal/agent/runtime/testdata/mcpconfig_python.json`（占位符 `<command>`、`<env-file>`、`<root>`），Go 一侧生成的配置逐项对上它。
+### 线上 Pi 调用链路
 
-### 线上切换后 Pi 走哪条链路
-
-切换后定时简报与页面对话都由 Go `agent` 发起，Pi 调的是 `agent mcp`；Python 的 `toolsurface` 已随 Python 一起从仓库删除（第 6 期）。
+定时简报与页面对话均由 Go `agent` 发起，Pi 经 `.pi/mcp.json` 调用 `agent mcp`：
 
 ```mermaid
 flowchart TB
@@ -182,7 +180,7 @@ dropdb -h 127.0.0.1 -p 55433 -U test p4_smoke
 
 ### 线上模式 `--live`
 
-线上切换的第 6 步用它（见 [go-cutover](go-cutover.md)）：
+需要与运行中的线上服务共用 `pi.lock` 做冒烟时使用：
 
 ```bash
 INVESTMENT_ASSISTANT_RUNTIME_BASE="$RUNTIME" INVESTMENT_ASSISTANT_DATABASE_URL=… \
@@ -196,11 +194,9 @@ IA_SMOKE_PROVIDER=… IA_SMOKE_MODEL=… backend/scripts/pi-smoke.sh --live
 
 脚本迁移空库、灌 `backend/testdata/mcp/seed.sql`，起 `portfolio`、`research`、`agent`、`gateway`（与工具面连同一个库），保存运行时后跑简报和一轮带工具调用的追问。通过的标准：简报议程完成；对话有 `done`、没有 `error`、至少一次工具调用。最后列出本次的工具调用记录。
 
-## 切换到 Go 版
+## 部署注意事项
 
-步骤见 [go-cutover](go-cutover.md)，部署模板与渲染脚本见 [deploy/README](../../deploy/README.md)。和 `agent` 有关的两点：
+生产 PM2 模板见 [deploy/pm2/README.md](../../deploy/pm2/README.md)，本机/备选模板与渲染脚本见 [deploy/README](../../deploy/README.md)。和 `agent` 有关的两点：
 
-- Pi 的 MCP 配置由正在跑会话的那一版写，见上文「线上切换后 Pi 走哪条链路」。
-- 构建 `agent` 时**不要**带 `-tags fakescript`；`INVESTMENT_ASSISTANT_RUNTIME_BASE` 全部进程取同一个绝对路径。
-
-与 Python 的已知差别见 [backend/README](../../backend/README.md#agent默认-1270018794) 各小节。
+- 构建 `agent` 时**不要**带 `-tags fakescript`；
+- `INVESTMENT_ASSISTANT_RUNTIME_BASE` 全部进程取同一个绝对路径。

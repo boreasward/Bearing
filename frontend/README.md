@@ -2,7 +2,7 @@
 
 v4 迁移的前端（取代了 Svelte 的 `web/`，后者已在第 6 期删除）。前后端分离：单独构建，只经 `/api` 与 Go 后端的 [gateway](../backend/README.md) 通信。整体方案见 [迁移设计](../docs/specs/2026-12-05-go-react-migration-design.md)，第 0 期的实施步骤见 [plan](../docs/plans/2026-12-05-go-react-migration.md)。
 
-**现状**：原 `web/` 的全部页面、写操作、设置面板与对话都有 React 版，由 `gateway` 托管；第 0 – 6 期已完成，待用户验收与切换（线上在切换前仍是 Python 与 Svelte 版，见[切换手册](../docs/operations/go-cutover.md)）。
+**现状**：原 `web/` 的全部页面、写操作、设置面板与对话均已由 React 版实现并由 `gateway` 托管，已合并入 `main` 并在 GCP VM 生产上线（见 [deploy/pm2/README.md](../deploy/pm2/README.md)）。
 
 技术栈（spec §4.2）：Vite、React 19、TypeScript、Tailwind v4、shadcn/ui、TanStack Query、react-router（hash 路由）、lucide-react、sonner、Vitest + Testing Library。
 
@@ -102,7 +102,7 @@ flowchart LR
 
 7 个写接口都是两步：表单提交发 `confirmed: false` 取复述，确认对话框里再用同一个 `request_id` 发 `confirmed: true`。失败时表单保留已填内容并给出中文原因；请求进行中按钮禁用，重复点击只发一次。账本里每条有效的成交与出入金可以作废（原 `web/` 里没有这个入口）。
 
-设置面板（左栏底部）打开时读 `GET /api/settings` 与 `/api/settings/options`，三项齐全后 `PUT /api/settings`；成功后关闭并让设置与对话列表重读。两个请求都经 `gateway` 到 Go 的 `agent`，不需要 Python 在运行。
+设置面板（左栏底部）打开时读 `GET /api/settings` 与 `/api/settings/options`，三项齐全后 `PUT /api/settings`；成功后关闭并让设置与对话列表重读。两个请求都经 `gateway` 转发到 `agent`。
 
 ## 对话
 

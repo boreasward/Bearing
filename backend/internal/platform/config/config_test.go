@@ -11,7 +11,7 @@ var keys = []string{
 	"INVESTMENT_ASSISTANT_DATABASE_URL", "INVESTMENT_ASSISTANT_TEST_DATABASE_URL",
 	"INVESTMENT_ASSISTANT_ALLOW_DROP_V2_TABLES", "HERMES_DASHBOARD_HOST", "HERMES_DASHBOARD_PORT",
 	"HERMES_DASHBOARD_USER", "SERVER_PWD", "HERMES_DASHBOARD_PASSWORD", "HERMES_DASHBOARD_ALLOW_PUBLIC",
-	"IA_SERVER_PORT", "IA_PYTHON_UPSTREAM", "IA_STATIC_DIR", "IA_MIGRATIONS_DIR", "IA_MARKETDATA_ADDR",
+	"IA_SERVER_PORT", "IA_STATIC_DIR", "IA_MIGRATIONS_DIR", "IA_MARKETDATA_ADDR",
 	"IA_PORTFOLIO_ADDR", "IA_RESEARCH_ADDR", "IA_AGENT_ADDR", "INVESTMENT_ASSISTANT_CONFIG",
 	"IA_SCHEDULER_ADDR",
 }
@@ -52,7 +52,6 @@ func TestLoadDefaults(t *testing.T) {
 	want := Config{
 		MigrationsDir:       filepath.Join(root, "backend", "migrations"),
 		StaticDir:           filepath.Join(root, "frontend", "dist"),
-		PythonUpstream:      "", // none: the gateway forwards nothing it has no route for
 		MarketdataAddr:      "127.0.0.1:8791",
 		PortfolioAddr:       "127.0.0.1:8793",
 		ResearchAddr:        "127.0.0.1:8792",
@@ -123,7 +122,6 @@ func TestEnvFileUnderEnv(t *testing.T) {
 
 func TestOverrides(t *testing.T) {
 	clearEnv(t)
-	t.Setenv("IA_PYTHON_UPSTREAM", "http://127.0.0.1:9999")
 	t.Setenv("IA_STATIC_DIR", "/tmp/static")
 	t.Setenv("IA_MIGRATIONS_DIR", "/tmp/migrations")
 	t.Setenv("IA_MARKETDATA_ADDR", "127.0.0.1:9001")
@@ -133,7 +131,7 @@ func TestOverrides(t *testing.T) {
 	t.Setenv("HERMES_DASHBOARD_HOST", "0.0.0.0")
 	t.Setenv("INVESTMENT_ASSISTANT_TEST_DATABASE_URL", "test-url")
 	cfg := load(t, "")
-	if cfg.PythonUpstream != "http://127.0.0.1:9999" || cfg.StaticDir != "/tmp/static" ||
+	if cfg.StaticDir != "/tmp/static" ||
 		cfg.MigrationsDir != "/tmp/migrations" || cfg.MarketdataAddr != "127.0.0.1:9001" ||
 		cfg.PortfolioAddr != "127.0.0.1:9003" || cfg.ResearchAddr != "127.0.0.1:9002" || cfg.AgentAddr != "127.0.0.1:9004" ||
 		cfg.Server.Host != "0.0.0.0" || cfg.TestDatabaseURL != "test-url" {

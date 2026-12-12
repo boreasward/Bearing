@@ -1,4 +1,4 @@
-# Go 版 systemd 用户单元模板（deploy/render.sh 生成）。对外入口（8787）：鉴权、托管 frontend/dist、按路由表转发；不设 Python 上游。
+# Go 版 systemd 用户单元模板（deploy/render.sh 生成）。对外入口（8787）：鉴权、托管 frontend/dist、按路由表转发。
 [Unit]
 Description=Investment assistant (Go) gateway
 After=network-online.target

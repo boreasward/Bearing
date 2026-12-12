@@ -2,87 +2,16 @@ package yahoo
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/url"
-	"os"
-	"slices"
-	"strings"
 	"testing"
-	"time"
 
 	"github.com/wnjoon/go-yfinance/pkg/client"
 )
 
-// chartCase is testdata/chart_nulls.json: one raw chart answer and what it was asked for.
-type chartCase struct {
-	Ticker, Start, End string
-	Answer             json.RawMessage
-}
-
-// pythonBars is what scripts/contracts/yahoo_chart.py made of the same answer with the live collector's code.
-type pythonBars struct {
-	Bars []struct {
-		Date, Open, High, Low, Close string
-		AdjClose                     string `json:"adj_close"`
-		Volume                       int64
-		SplitFactor                  string `json:"split_factor"`
-	}
-	Skipped []string
-}
-
-func readJSON(t *testing.T, path string, into any) {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal(data, into); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func answering(status int, body string) getter {
 	return func(string, url.Values) (*client.Response, error) {
 		return &client.Response{StatusCode: status, Body: body}, nil
-	}
-}
-
-func TestChartAnswerIsReadLikePython(t *testing.T) {
-	var in chartCase
-	var want pythonBars
-	readJSON(t, "testdata/chart_nulls.json", &in)
-	readJSON(t, "testdata/chart_nulls.python.json", &want)
-
-	source := &liveSource{get: answering(200, string(in.Answer))}
-	bars, skipped, err := (&Client{source: source}).DailyBars(context.Background(), in.Ticker, day(in.Start), day(in.End))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	var got, wanted []string
-	for _, b := range bars {
-		got = append(got, strings.Join([]string{b.Date.Format(time.DateOnly), b.Open.StringFixed(6),
-			b.High.StringFixed(6), b.Low.StringFixed(6), b.Close.StringFixed(6), b.AdjClose.StringFixed(6),
-			b.SplitFactor.StringFixed(6)}, " "))
-	}
-	for _, b := range want.Bars {
-		wanted = append(wanted, strings.Join([]string{b.Date, b.Open, b.High, b.Low, b.Close, b.AdjClose, b.SplitFactor}, " "))
-	}
-	if !slices.Equal(got, wanted) {
-		t.Errorf("bars:\n go     %q\n python %q", got, wanted)
-	}
-	for i := range min(len(bars), len(want.Bars)) {
-		if bars[i].Volume != want.Bars[i].Volume {
-			t.Errorf("%s volume: go %d, python %d", want.Bars[i].Date, bars[i].Volume, want.Bars[i].Volume)
-		}
-	}
-	var days []string
-	for _, d := range skipped {
-		days = append(days, d.Format(time.DateOnly))
-	}
-	if !slices.Equal(days, want.Skipped) {
-		t.Errorf("skipped: go %v, python %v", days, want.Skipped)
 	}
 }
 

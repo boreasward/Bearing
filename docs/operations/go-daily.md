@@ -1,6 +1,6 @@
 # Go 版每日任务
 
-每日任务的 Go 版：采集与事实、简报会话、终稿、Discord 推送、周报。步骤与取值与 Python 版相同；业务说明（五件事、体检、信号与计划、周报、简报文件在哪）见 [daily-run.md](daily-run.md)，Python 版的原文归档在 [archive/v3/operations/daily-run.md](../archive/v3/operations/daily-run.md)。切换步骤见 [go-cutover.md](go-cutover.md)。
+每日任务的 Go 版：采集与事实、简报会话、终稿、Discord 推送、周报。业务说明（五件事、体检、信号与计划、周报、简报文件在哪）见 [daily-run.md](daily-run.md)，生产部署见 [deploy/pm2/README.md](../../deploy/pm2/README.md)。
 
 ## 谁来跑
 
@@ -57,7 +57,7 @@ sequenceDiagram
 
 ## 锁与 lease
 
-整段运行持同一把 `<运行目录>/pi.lock`（持有者记为 `brief`），和 Python 版、Go 对话是同一把锁，互相排斥。简报会话在 `agent` 里跑：`RunDaily` 把一次性的 lease 交给它，`agent` 核对 lease 属于当前持锁者才在锁下运行；没有 lease 的请求照常撞锁。细节见 [go-agent.md](go-agent.md)。
+整段运行持同一把 `<运行目录>/pi.lock`（持有者记为 `brief`），与页面对话互斥。简报会话在 `agent` 里跑：`RunDaily` 把一次性的 lease 交给它，`agent` 核对 lease 属于当前持锁者才在锁下运行；没有 lease 的请求照常撞锁。细节见 [go-agent.md](go-agent.md)。
 
 `<运行目录>` 由配置的 `v3.briefs_dir` 决定，所以 `scheduler`（或 `ia`）与 `agent`、`research` 要读同一份配置、从同一个工作目录启动。
 
@@ -76,7 +76,7 @@ sequenceDiagram
 
 库指纹由库名、库 oid、服务器端口与启动时间算出，不含主机名与凭据。
 
-服务在生产 GCP VM 上由 **PM2** 保活（`autorestart: true` + `pm2 startup systemd`，详见 [deploy/pm2/README.md](../../deploy/pm2/README.md)），本机或自建 Linux 也可由 launchd / systemd 保活（`KeepAlive` / `Restart=always`）：开机或崩溃后几秒内会回来。定时任务撞上某个服务不在时按上表退出非零，处理办法是看该服务的日志、确认健康后手工再跑一次 `ia daily run`（带上与定时任务相同的 `INVESTMENT_ASSISTANT_RUNTIME_BASE`，生产为 `/var/lib/investment-assistant`；本机命令见 [go-cutover](go-cutover.md#整体回滚合并前)与它的「观察期」）。
+服务在生产 GCP VM 上由 **PM2** 保活（`autorestart: true` + `pm2 startup systemd`，详见 [deploy/pm2/README.md](../../deploy/pm2/README.md)），本机或自建 Linux 也可由 launchd / systemd 保活（`KeepAlive` / `Restart=always`）：开机或崩溃后几秒内会回来。定时任务撞上某个服务不在时按上表退出非零，处理办法是看该服务的日志、确认健康后手工再跑一次 `ia daily run`（带上与定时任务相同的 `INVESTMENT_ASSISTANT_RUNTIME_BASE`，生产为 `/var/lib/investment-assistant`）。
 
 手工检查：
 
@@ -100,7 +100,7 @@ for port in 8791 8792 8793 8794 8795; do curl -fsS "http://127.0.0.1:$port/inter
 
 ### 为什么 agent 不可用不再定稿
 
-第 5 期曾把「agent 连不上」当成会话失败：议程问 `research`，照常定稿并推送一份没有模型内容的简报，而定稿的日子之后不会再补。Python 版没有独立的 agent 进程，那条约定照搬的是「运行时起不来」，不适用于「agent 进程暂时不在」。11:30 碰上 agent 重启、部署或崩溃时，现在退出 1 并保持草稿，重跑即可补出完整简报；定时任务退出 1 且日志是「agent 不可用」时，先等 agent 起来再手工重跑，而不是直接回滚（见 [go-cutover](go-cutover.md) 的「观察期」）。
+第 5 期曾把「agent 连不上」当成会话失败：议程问 `research`，照常定稿并推送一份没有模型内容的简报，而定稿的日子之后不会再补。11:30 碰上 agent 重启、部署或崩溃时，现在退出 1 并保持草稿，重跑即可补出完整简报；定时任务退出 1 且日志是「agent 不可用」时，先等 agent 起来再手工重跑。
 
 ## 总时限
 
@@ -189,49 +189,4 @@ ia daily settings show | options | set --runtime … --provider … --model …
 - stderr 另有 `daily: step=…` 步骤日志；
 - 参数错误的用法行写的是 `ia …`，`error:` 后面的句子相同。
 
-`ia daily run` 比 Python 命令多一个 `--timeout`（整次运行的总时限，见上文「总时限」）。`--env-file` 与仓库 `.env` 的用法同 `load_dotenv`：进程环境里已有的变量优先。`settings set` 只写三个键，不像设置页那样把别的运行时的对话改成只读（Python 命令行也不改）。
-
-## 切换期间：与 Python 版互斥
-
-切换期间（Python 版还没有停）两版用同一把锁。Go 每日任务持锁时：经 `gateway` 或 Python 页面服务发对话得到 409 `brief_running`，Python `daily run`、第二个 `ia daily run`、触发接口都是忙，没有 lease 的 `/internal/brief/run` 与 `agent brief run` 被拒。Python 持锁时 `ia daily run` 退出 3，什么都不写。发起进程被杀后锁由内核释放，`agent` 随请求断开结束会话与 Pi。两个方向的自动化测试在 `backend/cmd/ia/daily_lock_test.go` 与 `backend/internal/platform/runlock/runlock_test.go`：Python 一侧用 `backend/internal/platform/runlock/locktest` 的子进程，按 Python 版 `lock.py` 的语义持锁、也按那种方式抢锁，不需要 Python；当时用真实 Python 程序做的对照留在运行记录里（`docs/team/20261209-1357-go-react-6/python-tests.md`）。Python 版停掉之后这一节只剩历史意义。
-
-## 影子运行
-
-同一份 dump 上让 Python 与 Go 各跑一次**整个**每日任务并比对。切换前和观察期都用它。Python 一侧来自保留 Python 的检出（`--legacy-root`，建法见 [go-shadow-run.md](go-shadow-run.md#前提)），不给时命令最先退出 2。
-
-```bash
-cd backend
-# 离线种子：一条命令可重跑，不需要任何外部数据
-go run ./cmd/ia shadow-run --daily --seed --legacy-root ../.local/legacy-68e8a440 --python <装好依赖的 python> \
-  --server postgresql://test@127.0.0.1:55433/workbench_test_p6
-
-# 真实 dump（pg_dump -Fc）。--config 传线上配置的路径即可，工具只读它的副本
-go run ./cmd/ia shadow-run --daily --dump <文件> --session <交易日> --config <线上 config> \
-  --legacy-root ../.local/legacy-68e8a440 --python <python> \
-  --server postgresql://test@127.0.0.1:55433/workbench_test_p6 --out ../.local/shadow
-```
-
-退出码：0 零差异，1 有差异，2 跑不起来。`--self-check` 比对前改 Go 一侧终稿的一个字符，应当报出并退出 1。`--keep` 保留两个库。
-
-```mermaid
-flowchart TB
-  D[dump] --> R1[(p5_sd_py)]
-  D --> R2[(p5_sd_go)]
-  R1 --> S[脚本：当日简报模式工具调用 + 总结]
-  R1 --> B[两库执行同一段 shadow_rollback.sql]
-  R2 --> B
-  B --> P[Python run_daily]
-  B --> G[Go：research、portfolio、agent + ia daily run]
-  S --> P
-  S --> G
-  P --> C[比对与报告]
-  G --> C
-```
-
-**不会碰到外面**：数据库只认本机 55433 且自建自删；配置用副本（去掉 `notify`，输出目录改到本次运行目录下）；推送写进 `pushes.jsonl`；运行时是 `fake`，Pi 路径指向一个只留记号的脚本（出现记号即失败）；代理变量指向一个没人监听的地址；Go 服务在一个没有 `.env` 的目录里启动。
-
-**回退**（`backend/cmd/ia/shadow_rollback.sql`，原是 `scripts/shadow/rollback.sql`）：真实 dump 取自当天任务跑完之后，所以两边都先抹掉当天会话与推送的结果——持仓复查、信号复核结论、买入信号的去向（`active_plan`、`earnings` 是事实任务自己的，保留）、被否决作废与因论点失效改过的计划、当天会话新建的计划（连同记在它上面的成交与事件）、简报行、简报模式的工具调用。宿主复查对计划的改动不回退。报告列出每一步改了几行。
-
-**看报告**（`<out>/<交易日>-<随机>/report.md`）：开头是脚本条数与两边实际执行条数、会话尝试次数、回退行数、「本次没有新写入、只比到已有行的类别」；然后是每类两边条数与差异数，差异逐条列在后面。「空跑检查」出现说明这次比对没有意义（工具调用没按脚本执行，或没有任何推送）。脚本只放一遍：当天议程没做完时两边都在第 2 次尝试停下，次数不随时间变化。
-
-抹平的只有：自增 id、本次运行写下的时刻（两边共用的固定时刻照比）、运行号、耗时、两边各自的目录前缀。报告里有数据原文，只留在 `.local/`，不要提交。
+`ia daily run` 支持 `--timeout`（整次运行的总时限，见上文「总时限」）。`--env-file` 与仓库 `.env` 的用法为进程环境里已有的变量优先。`settings set` 只写三个键，不像设置页那样把别的运行时的对话改成只读。

@@ -7,7 +7,6 @@ frontend/dist
 backend/bin
 docs
 !docs/knowledge
-reports
 *.md
 !agent/playbook.md
 !agent/instructions.md

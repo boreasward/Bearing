@@ -3,11 +3,6 @@ package main
 // The daily job against the other ways into a session, each a process of its own: one lock. The gateway, the agent,
 // the scheduler and ia are compiled; research and portfolio are stand-ins that can hold a step. Every Pi is the
 // stand-in of the agent's tests.
-//
-// Until phase 6 the other language was a real one: a Python page service, a Python daily run and a Python process
-// holding the lock. Python is gone; what a running Python session looks like to Go is a process that locks pi.lock
-// the way investment_assistant/runtime/lock.py does (locktest). The cases that needed the Python programs themselves
-// are listed in docs/team/20261209-1357-go-react-6/python-tests.md.
 
 import (
 	"bytes"
@@ -32,13 +27,7 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/platform/contracttest"
 	"github.com/boreasward/Bearing/backend/internal/platform/db"
 	"github.com/boreasward/Bearing/backend/internal/platform/db/dbtest"
-	"github.com/boreasward/Bearing/backend/internal/platform/runlock/locktest"
 )
-
-func TestMain(m *testing.M) {
-	locktest.Serve() // the holder process of locktest.Hold; returns at once otherwise
-	os.Exit(m.Run())
-}
 
 const lockSession = "2026-11-06" // a Friday: the weekly report is a step too
 
@@ -189,7 +178,7 @@ func newLockRig(t *testing.T) *lockRig {
 		"INVESTMENT_ASSISTANT_RUNTIME_BASE=" + r.runtime,
 		"IA_AGENT_ADDR=" + r.agentAddr, "IA_RESEARCH_ADDR=" + address, "IA_PORTFOLIO_ADDR=" + address,
 		"IA_MARKETDATA_ADDR=" + address, "IA_SCHEDULER_ADDR=" + r.schedulerAddr, "IA_SERVER_PORT=" + gatewayPort,
-		"IA_PYTHON_UPSTREAM=http://127.0.0.1:1", "IA_STATIC_DIR=" + r.work, "SERVER_PWD=pw", "HERMES_DASHBOARD_USER=u",
+		"IA_STATIC_DIR=" + r.work, "SERVER_PWD=pw", "HERMES_DASHBOARD_USER=u",
 		"IA_DAILY_NOW=2026-11-07T03:30:00Z", "IA_NOTIFY_SINK=" + r.sink,
 	}
 	r.start(r.repo, r.agentAddr, r.agent)
@@ -467,43 +456,6 @@ func TestSchedulerRunBlocksChats(t *testing.T) {
 	r.drain() // the weekly report
 	if got := <-answered; !strings.HasPrefix(got, "200 ") || !strings.Contains(got, `"status":"final"`) {
 		t.Errorf("the run: %s", got)
-	}
-}
-
-// AC-30 (it was AC-31 of phase 5): a holder written after lock.py, as a brief session and as a chat turn, makes
-// `ia daily run` answer busy with exit 3 and write nothing; once it has let go the job runs. The holder is a process
-// of its own (locktest.Hold), as the Python session was.
-func TestDailyRunBusyUnderLegacyHolder(t *testing.T) {
-	r := newLockRig(t)
-	busy := `{"session": null, "status": "busy", "attempts": 0, "complete": false, "pushed": false, ` +
-		`"weekly_pushed": false, "brief_path": null}` + "\n"
-	for _, kind := range []string{"brief", "chat"} {
-		release := locktest.Hold(t, r.runtime, kind)
-		code, stdout, errOut := r.command(r.repo, r.ia, "daily", "run", "--no-collect")
-		release()
-		if code != 3 || stdout != busy {
-			t.Errorf("%s: %d %q %s", kind, code, stdout, errOut)
-		}
-	}
-	var rows int
-	r.conn.Raw("SELECT count(*) FROM v3_briefs").Scan(&rows)
-	_, err := os.Stat(filepath.Join(r.runtime, "briefs"))
-	r.mu.Lock()
-	asked := append([]string(nil), r.asked...)
-	r.mu.Unlock()
-	if rows != 0 || !os.IsNotExist(err) || len(asked) != 0 {
-		t.Errorf("%d rows, briefs %v, asked %v", rows, err, asked)
-	}
-
-	// let go: the job runs to the end (the day's agenda is complete, so the brief is final)
-	r.mu.Lock()
-	r.complete = true
-	r.mu.Unlock()
-	d := r.startDaily()
-	r.drain() // the brief
-	r.drain() // the weekly report
-	if err := <-d.done; err != nil || !strings.Contains(d.out.String(), `"status": "final"`) {
-		t.Fatalf("after the holders let go: %v %s %s", err, d.out.String(), d.errOut.String())
 	}
 }
 

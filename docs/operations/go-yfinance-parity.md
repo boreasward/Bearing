@@ -255,7 +255,7 @@ TSLA 两边没有相同链接，标题并列（只记录，不判失败）：
 
 ## 第 3 期采集对照（`ia collect-parity`，已删除）
 
-> **第 6 期说明**：`ia collect-parity` 与它依赖的 `scripts/shadow/py_collect.py` 已随 Python 一并删除，下面保留当时的做法与结果作记录；与 Python 采集的对照现在只剩冻结的夹具（见本节末表）与第 3 期留下的影子运行（[go-shadow-run](go-shadow-run.md)，Python 一侧用 `--legacy-root`）。
+> **说明**：`ia collect-parity`、`ia shadow-run` 与它们依赖的旧 Python 脚本均已移除，下面保留当时的做法与结果作记录；采集对照的冻结夹具见本节末表。
 
 第 0 期对照的是取数库本身；这一节对照的是整条采集链路写进数据库的行。同一组股票、同一个已收盘交易日、同一个采集时刻，Python（`facts.collect.collect_daily`，经 `scripts/shadow/py_collect.py`，业务代码不改）与 Go（`marketdata` 的采集服务）各写进一个新建的一次性库，逐表比对后删库。
 

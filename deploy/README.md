@@ -2,7 +2,7 @@
 
 **当前生产方案（2026-12-12 上线）**：Google Cloud VM 原生 Linux amd64 二进制 + **PM2** 托管 6 个 Go 常驻服务（`ia-gateway` 直接托管 `frontend/dist`）+ 宿主机系统级 `systemd` 每日定时器 + Tailscale 内网通信 + `personal-vps` Nginx HTTPS/SSE 反代，详见 [pm2/README.md](pm2/README.md)。日常发布使用项目内 skill `.agents/skills/push-ia-prod/SKILL.md`（本地交叉编译并仅同步运行产物，不上传源码）。
 
-本仓库内所有模板均只供参考与渲染，没有任何脚本会自动安装、加载或重启服务。本机 macOS 切换历史步骤见 [docs/operations/go-cutover.md](../docs/operations/go-cutover.md)。
+本仓库内所有模板均只供参考与渲染，没有任何脚本会自动安装、加载或重启服务。
 
 | 位置 | 内容 |
 | --- | --- |
@@ -46,7 +46,7 @@ deploy/render.sh --repo "$PWD" --home "$HOME"        # 默认写到 .local/deplo
 - 模板里只有地址、端口、运行时目录和 `PATH`，没有任何密钥。数据库地址、账号、推送地址、SEC 标识等都在仓库根 `.env`（所以工作目录必须是仓库根）。
 - **代理按服务注入，不写进 `.env`**：线上只有页面服务（对话，带给 Pi）走代理，每日任务与其余服务直连；把代理写进 `.env` 会让所有服务一起走那个会抖的代理。渲染时用 `render.sh --http-proxy <地址> --https-proxy <地址> --no-proxy <列表>`（都可选）只给 `agent` 的 plist 与 systemd 单元加 `HTTP_PROXY`、`HTTPS_PROXY`、`NO_PROXY`；没给就一个都不加，其余模板永远不加。值里不能有引号、反斜杠或换行；systemd 单元里的 `%` 会写成 `%%`。没有任何代理变量时，macOS 上推送与 Nasdaq、SEC、FRED 采集走系统代理，Yahoo 与 Pi 直连；Linux 与容器里直连。规则见 [go-daily](../docs/operations/go-daily.md)「代理」。
 - `INVESTMENT_ASSISTANT_RUNTIME_BASE` 由模板给出，全部进程相同：锁、简报文件都在它下面。
-- macOS 的 `gateway` 模板固定只听 `127.0.0.1`（盖过 `.env` 的 `HERMES_DASHBOARD_HOST`；它接替的 Python 版 `start.command` 也是强制本机）；systemd 与容器按 `.env`。
+- macOS 的 `gateway` 模板固定只听 `127.0.0.1`（盖过 `.env` 的 `HERMES_DASHBOARD_HOST`）；systemd 与容器按 `.env`。
 
 ## systemd（用户单元）
 

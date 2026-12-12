@@ -1,5 +1,5 @@
-// Package runlock is the lock that lets one unattended model session run at a time (runtime/lock.py): a non-blocking
-// flock on <base>/pi.lock, shared by the daily brief and every chat turn of both the Python and the Go services.
+// Package runlock is the lock that lets one unattended model session run at a time: a non-blocking
+// flock on <base>/pi.lock, shared by the daily brief and every chat turn.
 //
 // The daily job holds it from before the facts job until the last push, while the brief session itself runs in the
 // agent service. The job therefore takes a lease: the lock plus a token that is only honoured while the process that
@@ -25,7 +25,7 @@ import (
 const (
 	lockName  = "pi.lock"
 	leaseName = "pi.lock.lease"
-	// briefKind is the word Python's daily job writes: whoever reads it answers brief_running.
+	// briefKind is the holder tag written by the daily job: whoever reads it answers brief_running.
 	briefKind = "brief"
 	// leaseWait outlasts a concurrent VerifyLease, which holds the lease file for the length of one system call.
 	leaseWait = time.Second

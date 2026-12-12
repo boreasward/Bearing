@@ -235,9 +235,6 @@ func TestTemplatesContent(t *testing.T) {
 				t.Errorf("%s: %s = %q", name, key, environment[key])
 			}
 		}
-		if _, set := environment["IA_PYTHON_UPSTREAM"]; set {
-			t.Errorf("%s: a Python upstream", name)
-		}
 		if name == "daily" {
 			if !slices.Equal(agent.ProgramArguments, []string{"/srv/ia/backend/bin/ia", "daily", "run", "--env-file", "/srv/ia/.env"}) ||
 				agent.RunAtLoad || agent.KeepAlive || len(agent.StartCalendarInterval) != 5 {
@@ -357,9 +354,6 @@ func TestComposeFile(t *testing.T) {
 			if service.Environment[key] != value { // loopback only, whatever the env file says
 				t.Errorf("%s: %s = %q", name, key, service.Environment[key])
 			}
-		}
-		if _, set := service.Environment["IA_PYTHON_UPSTREAM"]; set {
-			t.Errorf("%s: a Python upstream", name)
 		}
 	}
 	// R5-D7: run as 1000:1001, the agent must not fall back to /.local/bin/pi and /.pi-ia

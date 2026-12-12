@@ -27,19 +27,18 @@ func init() { gin.SetMode(gin.TestMode) }
 // client never uses a system proxy: every address in these tests is local.
 var client = &http.Client{Transport: &http.Transport{Proxy: nil, DisableCompression: true}, Timeout: 10 * time.Second}
 
-// serve starts a gateway in front of upstream. An empty password means no authentication.
-func serve(t *testing.T, upstream, password, staticDir string) *httptest.Server {
+// serve starts a gateway whose service upstreams all point at addr. An empty password means no authentication.
+func serve(t *testing.T, addr, password, staticDir string) *httptest.Server {
 	t.Helper()
 	if staticDir == "" {
 		staticDir = t.TempDir()
 	}
 	engine, err := New(config.Config{
-		PythonUpstream: upstream,
-		PortfolioAddr:  "127.0.0.1:1",
-		ResearchAddr:   "127.0.0.1:1",
-		AgentAddr:      "127.0.0.1:1",
-		StaticDir:      staticDir,
-		Server:         config.ServerConfig{Host: "127.0.0.1", User: "jianjustin", Password: password},
+		PortfolioAddr: addr,
+		ResearchAddr:  addr,
+		AgentAddr:     addr,
+		StaticDir:     staticDir,
+		Server:        config.ServerConfig{Host: "127.0.0.1", User: "jianjustin", Password: password},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -53,10 +52,10 @@ func upstream(t *testing.T, handler http.HandlerFunc) string {
 	t.Helper()
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
-	return server.URL
+	return hostOf(t, server)
 }
 
-// closedUpstream is an address nothing listens on.
+// closedUpstream is a host:port nothing listens on.
 func closedUpstream(t *testing.T) string {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
@@ -65,7 +64,7 @@ func closedUpstream(t *testing.T) string {
 	}
 	addr := listener.Addr().String()
 	listener.Close()
-	return "http://" + addr
+	return addr
 }
 
 type reply struct {
@@ -111,7 +110,7 @@ func expect(t *testing.T, got reply, status int, body string) {
 
 func ok(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
-	io.WriteString(w, `{"from":"python"}`)
+	io.WriteString(w, `{"from":"upstream"}`)
 }
 
 func TestHealthzNoAuth(t *testing.T) {
@@ -125,21 +124,21 @@ func TestAuthRequired(t *testing.T) {
 		"", basic("jianjustin", "wrong"), basic("someone", "pw"), "Bearer pw", "Basic !!!",
 		"Basic " + base64.StdEncoding.EncodeToString([]byte("no-colon")),
 	} {
-		got := send(t, "GET", g.URL+"/api/unlisted", authorization, "")
+		got := send(t, "GET", g.URL+"/api/account", authorization, "")
 		expect(t, got, 401, `{"error":"unauthorized"}`)
 		if challenge := got.header.Get("WWW-Authenticate"); challenge != `Basic realm="Hermes Investment Assistant"` {
 			t.Fatalf("WWW-Authenticate = %q", challenge)
 		}
 	}
-	for _, path := range []string{"/", "/assets/app.js", "/nope"} {
+	for _, path := range []string{"/", "/assets/app.js", "/nope", "/api/unlisted"} {
 		if got := send(t, "GET", g.URL+path, "", ""); got.status != 401 {
 			t.Fatalf("%s without authentication: %d", path, got.status)
 		}
 	}
-	expect(t, send(t, "GET", g.URL+"/api/unlisted", basic("jianjustin", "pw"), ""), 200, `{"from":"python"}`)
+	expect(t, send(t, "GET", g.URL+"/api/account", basic("jianjustin", "pw"), ""), 200, `{"from":"upstream"}`)
 
 	open := serve(t, upstream(t, ok), "", "")
-	expect(t, send(t, "GET", open.URL+"/api/unlisted", "", ""), 200, `{"from":"python"}`)
+	expect(t, send(t, "GET", open.URL+"/api/account", "", ""), 200, `{"from":"upstream"}`)
 }
 
 func TestProxyForwardsAuthorization(t *testing.T) {
@@ -150,7 +149,7 @@ func TestProxyForwardsAuthorization(t *testing.T) {
 	}), "pw", "")
 	// Lower-case scheme-independent bytes must arrive untouched, so use the exact header the client sent.
 	header := basic("jianjustin", "pw")
-	send(t, "GET", g.URL+"/api/unlisted", header, "")
+	send(t, "GET", g.URL+"/api/account", header, "")
 	if got := <-seen; got != header {
 		t.Fatalf("upstream saw %q, client sent %q", got, header)
 	}
@@ -167,9 +166,9 @@ func TestProxyForwardsBody(t *testing.T) {
 		w.WriteHeader(400)
 		io.WriteString(w, `{"error":"invalid","detail":"数量必须为正"}`)
 	}), "", "")
-	got := send(t, "POST", g.URL+"/api/unlisted?q=a%2Fb&x=1;y=2", "", body, "Content-Type", "application/json; charset=utf-8")
+	got := send(t, "POST", g.URL+"/api/trades?q=a%2Fb&x=1;y=2", "", body, "Content-Type", "application/json; charset=utf-8")
 	expect(t, got, 400, `{"error":"invalid","detail":"数量必须为正"}`)
-	want := request{"POST", "/api/unlisted?q=a%2Fb&x=1;y=2", "application/json; charset=utf-8", body}
+	want := request{"POST", "/api/trades?q=a%2Fb&x=1;y=2", "application/json; charset=utf-8", body}
 	if r := <-seen; r != want {
 		t.Fatalf("upstream saw %+v\nwant %+v", r, want)
 	}
@@ -189,7 +188,7 @@ func TestProxyStreamsSSE(t *testing.T) {
 		io.WriteString(w, "event: b\ndata: {}\n\n")
 	}), "", "")
 
-	response, err := client.Post(g.URL+"/api/unlisted/1/messages", "application/json", strings.NewReader("{}"))
+	response, err := client.Post(g.URL+"/api/chats/1/messages", "application/json", strings.NewReader("{}"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,7 +240,7 @@ func TestProxyAbortsTruncatedStream(t *testing.T) {
 		w.(http.Flusher).Flush()
 		panic(http.ErrAbortHandler)
 	}), "", "")
-	response, err := client.Get(g.URL + "/api/unlisted/1/events")
+	response, err := client.Post(g.URL+"/api/chats/1/messages", "application/json", strings.NewReader("{}"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -253,7 +252,7 @@ func TestProxyAbortsTruncatedStream(t *testing.T) {
 
 func TestProxyUpstreamDown(t *testing.T) {
 	g := serve(t, closedUpstream(t), "", "")
-	got := send(t, "GET", g.URL+"/api/unlisted", "", "")
+	got := send(t, "GET", g.URL+"/api/account", "", "")
 	expect(t, got, 502, `{"error":"upstream_unavailable"}`)
 	if kind := got.header.Get("Content-Type"); !strings.HasPrefix(kind, "application/json") {
 		t.Fatalf("Content-Type = %q", kind)
@@ -336,7 +335,7 @@ func TestStaticNotBuilt(t *testing.T) {
 	g := serve(t, upstream(t, ok), "", dir)
 	expect(t, send(t, "GET", g.URL+"/", "", ""), 503,
 		`{"error":"frontend_not_built","expected":"`+filepath.Join(dir, "index.html")+`"}`)
-	expect(t, send(t, "GET", g.URL+"/api/unlisted", "", ""), 200, `{"from":"python"}`)
+	expect(t, send(t, "GET", g.URL+"/api/account", "", ""), 200, `{"from":"upstream"}`)
 
 	absent := serve(t, upstream(t, ok), "", filepath.Join(dir, "no", "such", "dist"))
 	if got := send(t, "GET", absent.URL+"/", "", ""); got.status != 503 {
@@ -379,24 +378,20 @@ func TestResolveBindHost(t *testing.T) {
 	}
 }
 
-// Phase 0 has exactly one destination: every /api/... path, existing or not, goes to Python and comes back as is.
-func TestRouteTableSendsUnmigratedAPIToPython(t *testing.T) {
-	last := Routes[len(Routes)-1]
-	if last != (Route{Prefix: "/api/", Target: TargetPython}) {
-		t.Fatalf("the last route is %+v, want the /api/ -> python fallback", last)
-	}
+// Anything not matched by a route rule gets 404 from the gateway directly; an upstream's own 404 body is kept as is.
+func TestUnmatchedAPIReturns404(t *testing.T) {
 	for _, method := range []string{"GET", "POST", "PUT", "PATCH", "DELETE"} {
-		if target, found := Resolve(method, "/api/nope"); !found || target != TargetPython {
-			t.Fatalf("%s /api/nope -> %q %v", method, target, found)
+		if target, found := Resolve(method, "/api/nope"); found {
+			t.Fatalf("%s /api/nope -> %q %v, want unmatched", method, target, found)
 		}
 	}
-	for _, path := range []string{"/", "/api", "/healthz", "/assets/app.js", "/apix/today"} {
+	for _, path := range []string{"/", "/api", "/api/", "/healthz", "/assets/app.js", "/apix/today"} {
 		if target, found := Resolve("GET", path); found {
 			t.Fatalf("%s resolved to %q", path, target)
 		}
 	}
 	g := serve(t, upstream(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/empty" {
+		if r.URL.Path == "/api/plans/999" {
 			w.WriteHeader(404)
 			return
 		}
@@ -406,29 +401,31 @@ func TestRouteTableSendsUnmigratedAPIToPython(t *testing.T) {
 		io.WriteString(w, "{\n  \"error\": \"not found\"\n}")
 	}), "", "")
 	for _, method := range []string{"GET", "DELETE"} {
-		got := send(t, method, g.URL+"/api/nope", "", "")
-		expect(t, got, 404, "{\n  \"error\": \"not found\"\n}")
-		if got.header.Get("X-Seen") != method+" /api/nope" {
-			t.Fatalf("X-Seen = %q", got.header.Get("X-Seen"))
-		}
+		expect(t, send(t, method, g.URL+"/api/nope", "", ""), 404, `{"error":"not found"}`)
 	}
-	expect(t, send(t, "GET", g.URL+"/api/empty", "", ""), 404, "")
+	// an upstream 404 is returned verbatim (including empty body without gin appending its own text)
+	got := send(t, "GET", g.URL+"/api/plans/1", "", "")
+	expect(t, got, 404, "{\n  \"error\": \"not found\"\n}")
+	if got.header.Get("X-Seen") != "GET /api/plans/1" {
+		t.Fatalf("X-Seen = %q", got.header.Get("X-Seen"))
+	}
+	expect(t, send(t, "GET", g.URL+"/api/plans/999", "", ""), 404, "")
 }
 
 func TestResolvePrefersTheLongestPrefixAndMethod(t *testing.T) {
 	table := []Route{
-		{Prefix: "/api/", Target: TargetPython},
+		{Prefix: "/api/", Target: TargetResearch},
 		{Prefix: "/api/bars/", Target: "marketdata"},
-		{Prefix: "/api/plans/", Method: "GET", Target: "portfolio"},
+		{Prefix: "/api/plans/", Method: "GET", Target: TargetPortfolio},
 	}
 	for _, c := range []struct {
 		method, path string
 		want         Target
 	}{
 		{"GET", "/api/bars/AAPL", "marketdata"},
-		{"GET", "/api/plans/1", "portfolio"},
-		{"POST", "/api/plans/1", TargetPython},
-		{"GET", "/api/briefs", TargetPython},
+		{"GET", "/api/plans/1", TargetPortfolio},
+		{"POST", "/api/plans/1", TargetResearch},
+		{"GET", "/api/briefs", TargetResearch},
 	} {
 		if got, found := resolve(table, c.method, c.path); !found || got != c.want {
 			t.Errorf("%s %s -> %q %v, want %q", c.method, c.path, got, found, c.want)
@@ -437,9 +434,9 @@ func TestResolvePrefersTheLongestPrefixAndMethod(t *testing.T) {
 }
 
 func TestNewRejectsBadUpstream(t *testing.T) {
-	for _, raw := range []string{"", "127.0.0.1:8787", "ftp://x", "http://"} {
-		if _, err := New(config.Config{PythonUpstream: raw}); err == nil {
-			t.Errorf("upstream %q accepted", raw)
+	for _, raw := range []string{"", "http://127.0.0.1:8787", "bad host"} {
+		if _, err := New(config.Config{PortfolioAddr: raw, ResearchAddr: "127.0.0.1:2", AgentAddr: "127.0.0.1:4"}); err == nil {
+			t.Errorf("PortfolioAddr %q accepted", raw)
 		}
 	}
 }
@@ -449,7 +446,7 @@ func TestNewRejectsRouteWithoutProxy(t *testing.T) {
 	saved := Routes
 	t.Cleanup(func() { Routes = saved })
 	Routes = append([]Route{{Prefix: "/api/plans", Method: "GET", Target: "ledger"}}, saved...)
-	_, err := New(config.Config{PythonUpstream: "http://127.0.0.1:1", PortfolioAddr: "127.0.0.1:3", ResearchAddr: "127.0.0.1:2", AgentAddr: "127.0.0.1:4", StaticDir: t.TempDir()})
+	_, err := New(config.Config{PortfolioAddr: "127.0.0.1:3", ResearchAddr: "127.0.0.1:2", AgentAddr: "127.0.0.1:4", StaticDir: t.TempDir()})
 	if err == nil || !strings.Contains(err.Error(), "ledger") {
 		t.Fatalf("err = %v, want an error naming the missing destination ledger", err)
 	}
@@ -472,7 +469,7 @@ func TestProxyClientCanceledIsSilent(t *testing.T) {
 		case <-r.Context().Done():
 		}
 	})
-	parsed, _ := url.Parse(target)
+	parsed, _ := url.Parse("http://" + target)
 	proxy := httpserver.NewProxy(parsed)
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -491,7 +488,7 @@ func TestProxyClientCanceledIsSilent(t *testing.T) {
 	}
 
 	// Any other failure still answers 502 with the usual body.
-	down, _ := url.Parse(closedUpstream(t))
+	down, _ := url.Parse("http://" + closedUpstream(t))
 	recorder = httptest.NewRecorder()
 	httpserver.NewProxy(down).ServeHTTP(recorder, httptest.NewRequest("GET", "/api/briefs", nil))
 	if recorder.Code != 502 || recorder.Body.String() != `{"error":"upstream_unavailable"}` {

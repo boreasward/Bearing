@@ -119,7 +119,7 @@ ia daily settings show        # 运行时与模型设置（show / options / set�
 - 回测的两条命令、耗时、退出码、运行报告的读法与什么时候要重跑见 [operations/backtest.md](operations/backtest.md)。
 - `daily run` 的退出码、同日重跑与补查、预算与重试、定时安装见 [operations/daily-run.md](operations/daily-run.md)；进程怎么协作见 [go-daily](operations/go-daily.md)。
 - 页面（今日操作与简报、账户、行情、计划与持仓、关注、复盘、回测、定时任务、对话，另有设置面板与只读的工具面板）及其 `/api/...` 接口由 `gateway` 托管与转发，接口清单与认证见 [backend/README.md](../backend/README.md)。
-- 对话的运行、锁、Pi 目录与真实 Pi 冒烟见 [go-agent](operations/go-agent.md)；从 Python 版切换到 Go 版的步骤见 [go-cutover](operations/go-cutover.md)。
+- 对话的运行、锁、Pi 目录与真实 Pi 冒烟见 [go-agent](operations/go-agent.md)；生产 GCP VM + PM2 部署见 [deploy/pm2/README.md](../deploy/pm2/README.md)。
 - 组件画廊只在开发模式可用：`cd frontend && npm run dev`，再打开 `#_ui`。
 
 ## 测试

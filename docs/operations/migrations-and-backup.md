@@ -54,7 +54,7 @@ shasum -a 256 .local/backups/before-<编号>-<时间戳>.dump
 pg_restore --list .local/backups/before-<编号>-<时间戳>.dump | head -5     # 能读出目录才算备份可用
 ```
 
-记下大小与 sha256。执行迁移：`ia migrate`（每个文件已是单事务）；执行后统计受影响表的行数并记录。切换到 Go 版时的备份是 [go-cutover](go-cutover.md) 第 1 步的一部分。
+记下大小与 sha256。执行迁移：`ia migrate`（每个文件已是单事务）；执行后统计受影响表的行数并记录。
 
 恢复：先停服务——生产 GCP VM 上停 PM2 进程（`pm2 stop ia-gateway ia-scheduler ia-agent ia-portfolio ia-research ia-marketdata`）并停用每日定时器（`sudo systemctl stop investment-assistant-go-daily.timer`），再执行：
 

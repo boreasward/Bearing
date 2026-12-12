@@ -1,4 +1,4 @@
-// Package config reads the environment and the repository's .env the way the Python services do.
+// Package config reads the environment and the repository's .env.
 package config
 
 import (
@@ -16,16 +16,15 @@ import (
 type Config struct {
 	DatabaseURL     string // INVESTMENT_ASSISTANT_DATABASE_URL
 	TestDatabaseURL string // INVESTMENT_ASSISTANT_TEST_DATABASE_URL
-	MigrationsDir   string // IA_MIGRATIONS_DIR, default <repo>/backend/migrations
-	StaticDir       string // IA_STATIC_DIR, default <repo>/frontend/dist
-	PythonUpstream  string // IA_PYTHON_UPSTREAM; empty: no Python behind the gateway
-	MarketdataAddr  string // IA_MARKETDATA_ADDR
-	PortfolioAddr   string // IA_PORTFOLIO_ADDR
-	ResearchAddr    string // IA_RESEARCH_ADDR
-	AgentAddr       string // IA_AGENT_ADDR
-	SchedulerAddr   string // IA_SCHEDULER_ADDR
-	// AssistantConfigPath is the assistant configuration file (INVESTMENT_ASSISTANT_CONFIG, default the Python
-	// deployment path); LoadAssistant reads it, and a missing file is the defaults.
+	MigrationsDir  string // IA_MIGRATIONS_DIR, default <repo>/backend/migrations
+	StaticDir      string // IA_STATIC_DIR, default <repo>/frontend/dist
+	MarketdataAddr string // IA_MARKETDATA_ADDR
+	PortfolioAddr  string // IA_PORTFOLIO_ADDR
+	ResearchAddr   string // IA_RESEARCH_ADDR
+	AgentAddr      string // IA_AGENT_ADDR
+	SchedulerAddr  string // IA_SCHEDULER_ADDR
+	// AssistantConfigPath is the assistant configuration file (INVESTMENT_ASSISTANT_CONFIG); LoadAssistant reads it,
+	// and a missing file is the defaults.
 	AssistantConfigPath string
 	AllowDropV2         bool // INVESTMENT_ASSISTANT_ALLOW_DROP_V2_TABLES == "1"
 	Server              ServerConfig
@@ -34,7 +33,7 @@ type Config struct {
 // ServerConfig is the public entry point (gateway).
 type ServerConfig struct {
 	Host        string // HERMES_DASHBOARD_HOST
-	Port        int    // IA_SERVER_PORT; HERMES_DASHBOARD_PORT belongs to the Python service and is not read
+	Port        int    // IA_SERVER_PORT; HERMES_DASHBOARD_PORT is ignored
 	User        string // HERMES_DASHBOARD_USER
 	Password    string // SERVER_PWD, else HERMES_DASHBOARD_PASSWORD
 	AllowPublic bool   // HERMES_DASHBOARD_ALLOW_PUBLIC is 1, true or yes
@@ -112,8 +111,8 @@ func Load(envFile string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	// The assistant configuration file is where Python looks: INVESTMENT_ASSISTANT_CONFIG, else the deployment path
-	// (investment_assistant/runtime_paths.py). A file that does not exist is the defaults, so no repository root is needed.
+	// The assistant configuration file is INVESTMENT_ASSISTANT_CONFIG, else the default deployment path.
+	// A file that does not exist is the defaults, so no repository root is needed.
 	assistantPath := or(get("INVESTMENT_ASSISTANT_CONFIG"), defaultAssistantPath)
 
 	port := defaultPort
@@ -134,7 +133,6 @@ func Load(envFile string) (Config, error) {
 		TestDatabaseURL:     get("INVESTMENT_ASSISTANT_TEST_DATABASE_URL"),
 		MigrationsDir:       migrationsDir,
 		StaticDir:           staticDir,
-		PythonUpstream:      get("IA_PYTHON_UPSTREAM"),
 		MarketdataAddr:      or(get("IA_MARKETDATA_ADDR"), defaultMarketdataAddr),
 		PortfolioAddr:       or(get("IA_PORTFOLIO_ADDR"), defaultPortfolioAddr),
 		ResearchAddr:        or(get("IA_RESEARCH_ADDR"), defaultResearchAddr),

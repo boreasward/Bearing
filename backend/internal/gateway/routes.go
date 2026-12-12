@@ -6,8 +6,6 @@ import "strings"
 type Target string
 
 const (
-	// TargetPython is the Python service: what it answers now is only what no rule names.
-	TargetPython Target = "python"
 	// TargetPortfolio is the portfolio service: plans, account, ledger, retrospect, today and the write interfaces.
 	TargetPortfolio Target = "portfolio"
 	// TargetResearch is the research service: watchlist, signal statistics, market, backtest and run records.
@@ -19,8 +17,8 @@ const (
 // Route sends a request to Target. A route is either an exact pattern or a prefix, never both.
 //
 //   - Pattern matches the path segment by segment ("/"-separated); "{}" matches any one non-empty segment. A pattern
-//     route must name its Method, so a path that is migrated for GET only keeps going to Python for every other method.
-//   - Prefix matches the start of the path (the Phase 0 form). An empty Method matches every method.
+//     route must name its Method.
+//   - Prefix matches the start of the path. An empty Method matches every method.
 type Route struct {
 	Method  string
 	Pattern string
@@ -28,8 +26,7 @@ type Route struct {
 	Target  Target
 }
 
-// Routes is the one table that decides where an /api/ request goes. Exact rules win over prefixes, so anything a rule
-// does not name exactly (a trailing slash, HEAD, an unlisted method) keeps the behaviour it has on Python today.
+// Routes is the one table that decides where an /api/ request goes. Anything not matched by a rule gets a 404.
 var Routes = []Route{
 	// portfolio: reads
 	{Method: "GET", Pattern: "/api/today", Target: TargetPortfolio},
@@ -68,8 +65,6 @@ var Routes = []Route{
 	{Method: "POST", Pattern: "/api/chats/{}/messages", Target: TargetAgent},
 	{Method: "POST", Pattern: "/api/chats/{}/cancel", Target: TargetAgent},
 	{Method: "PUT", Pattern: "/api/settings", Target: TargetAgent},
-	// whatever no rule names exactly (a trailing slash, HEAD, an unlisted method or path) stays on Python
-	{Prefix: "/api/", Target: TargetPython},
 }
 
 // Resolve returns the target of the matching exact rule, else of the longest matching prefix.

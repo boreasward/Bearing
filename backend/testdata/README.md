@@ -328,4 +328,4 @@ flowchart LR
 | `brief/` | 简报排版：给定视图数据，渲染出的 Markdown（`brief.render.*`、`brief.error.*`）；简报分节 `split_brief` 的输入与结果（`brief.split.*`，给 `agent` 的简报页） | `export_brief_cases`（见上表） |
 | `scenarios/` | 数据库场景：用 Python 灌一个一次性 schema，存下灌好的行，跑一步 Python 并存下结果；Go 把同样的行载进自己的 schema，跑自己的那一步，结果要一样（体检与信号、计划复查、简报装配、事实任务、回测）。采集写库的两个场景（`collect.*`，`scripts/contracts/collect_scenarios.py`）同样如此，但输入是虚构的上游应答或写库行：`collect.writes` 跑九个数据族三轮，逐表比较写下的行与 `data_fetch_runs`；`collect.filing_texts` 用固定路径写公告原文，逐位比较 `content_hash` 与 `revision`（原文的本地路径计入哈希，只能这样比） | `export_scenario_cases`（见上表） |
 
-行时间与随机 id 在导出时固定下来，重复导出没有 diff（原脚本的测试守着）。两边整条链路的端到端对照见 [影子运行](../../docs/operations/go-shadow-run.md) 与 [采集对照](../../docs/operations/go-yfinance-parity.md)。
+行时间与随机 id 在导出时固定下来，重复导出没有 diff（原脚本的测试守着）。Yahoo 采集对照口径与记录见 [采集对照](../../docs/operations/go-yfinance-parity.md)。

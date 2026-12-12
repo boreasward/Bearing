@@ -2,7 +2,7 @@
 
 定时器在北京时间 11:30（周二至周六，美股收盘后的早晨）触发一条命令 `ia daily run`。
 本文是它的运维说明：它做什么、命令与退出码、怎么装、重跑与补查、简报落在哪、预算与重试、故障排查。
-进程怎么协作（锁与 lease、开跑前检查、总时限、推送与代理）见 [go-daily](go-daily.md)；从线上的 Python 版切到 Go 版的步骤与回滚见 [go-cutover](go-cutover.md)。
+进程怎么协作（锁与 lease、开跑前检查、总时限、推送与代理）见 [go-daily](go-daily.md)；生产 GCP VM + PM2 部署见 [deploy/pm2/README.md](../../deploy/pm2/README.md)。
 Python 版的原文（含 v3.1 / v3.2 的验收对照表与上线冒烟记录）归档在 [archive/v3/operations/daily-run.md](../archive/v3/operations/daily-run.md)。
 
 ## 一天做五件事（spec §5；v3.5 起按关注名单的体检与信号，周末日加周报）
@@ -54,7 +54,7 @@ ia daily settings set --runtime pi --provider <提供方> --model <模型 id>   
 ## 定时安装
 
 - **生产（GCP VM + PM2）**：使用宿主机系统级 `systemd` 定时器 `deploy/pm2/investment-assistant-go-daily.{service,timer}`（周二至周六 `11:30:00 Asia/Shanghai` 直接执行 `/opt/investment-assistant-go/backend/bin/ia daily run --env-file /opt/investment-assistant-go/.env`），与 PM2 托管的 6 个常驻服务共用 `INVESTMENT_ASSISTANT_RUNTIME_BASE=/var/lib/investment-assistant` 与 `/opt/pi-agent`，日志写入 `/var/lib/investment-assistant/logs/go-daily.{stdout,stderr}.log`，详见 [deploy/pm2/README.md](../../deploy/pm2/README.md)。
-- **本机 / 备选模板**：macOS 用 `deploy/launchd/local.investment-assistant.go.daily.plist`，Linux 用户单元用 `deploy/systemd/investment-assistant-go-daily.{service,timer}`，容器用 `deploy/docker-compose.yml` 的 `daily` 服务。渲染与安装都是手工的一步：`deploy/render.sh` 把 `__REPO__`、`__HOME__` 换成实际路径、写到 `.local/deploy/`（不安装、不加载），之后按 [deploy/README.md](../../deploy/README.md) 与 [go-cutover](go-cutover.md) 的步骤装载；本仓库没有任何脚本替你装。macOS 重新加载用 `launchctl bootout gui/$(id -u)/<标签>` 与 `launchctl bootstrap gui/$(id -u) <plist>`，不用 `load` / `unload`。
+- **本机 / 备选模板**：macOS 用 `deploy/launchd/local.investment-assistant.go.daily.plist`，Linux 用户单元用 `deploy/systemd/investment-assistant-go-daily.{service,timer}`，容器用 `deploy/docker-compose.yml` 的 `daily` 服务。渲染与安装都是手工的一步：`deploy/render.sh` 把 `__REPO__`、`__HOME__` 换成实际路径、写到 `.local/deploy/`（不安装、不加载），之后按 [deploy/README.md](../../deploy/README.md) 的说明装载；本仓库没有任何脚本替你装。macOS 重新加载用 `launchctl bootout gui/$(id -u)/<标签>` 与 `launchctl bootstrap gui/$(id -u) <plist>`，不用 `load` / `unload`。
 
 下次运行的推算读取配置 JSON 的 `v3.daily_weekdays`（缺省 `[2, 3, 4, 5, 6]`，ISO 星期 1 为周一）、`v3.daily_hour`（11）、`v3.daily_minute`（30），按 `Asia/Shanghai` 找严格晚于现在的下一个时刻。这些配置只用于推算，不改变 systemd / launchd 的触发时间：修改时间时须同步修改配置和已安装的 timer `OnCalendar`（或 macOS `StartCalendarInterval`），否则页面显示的下次运行会与实际触发不一致。星期须为 1–7 的非空整数子集，小时 0–23、分钟 0–59。
 
@@ -64,7 +64,7 @@ ia daily settings set --runtime pi --provider <提供方> --model <模型 id>   
 
 左栏 `#jobs` 显示周几、时间、`Asia/Shanghai` 时区与下次运行，以及缺省 20 行的事实运行 / 简报状态、推送与错误；展开行可看用量、耗时与模型。「打开当天简报」跳 `#today?session=YYYY-MM-DD`。顶栏的定时任务侧览只列最近 4 次、下次运行与本周周报窗口；它与完整视图共用 `/api/runs` 缓存，不触发任务。交易日按纽约日历，页面时间按北京显示。
 
-修改 `daily_weekdays` / `daily_hour` / `daily_minute` 后，核对已安装 plist 的 `StartCalendarInterval`，并按 [go-cutover](go-cutover.md) 的做法重新加载对应服务；页面的 `schedule.next_at` 只证明配置推算，不能证明 launchd 已同步。
+修改 `daily_weekdays` / `daily_hour` / `daily_minute` 后，核对已安装定时器（生产 systemd timer 或本机 plist 的 `StartCalendarInterval`）并重新加载；页面的 `schedule.next_at` 只证明配置推算，不能证明定时器已同步。
 
 ## 同一交易日重跑与漏跑补查
 

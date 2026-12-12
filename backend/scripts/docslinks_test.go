@@ -112,15 +112,15 @@ func brokenLinks(root string, documents []string) []string {
 }
 
 func TestLiveDocLinks(t *testing.T) {
-	root := repoPath(t)
+	root := repository(t)
 	documents, err := liveDocuments(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(documents) < 30 {
+	if len(documents) < 25 {
 		t.Fatalf("only %d live documents found, the walk is wrong: %v", len(documents), documents)
 	}
-	for _, want := range []string{"README.md", "docs/README.md", "docs/operations/go-cutover.md", "backend/README.md", "frontend/README.md", "deploy/README.md"} {
+	for _, want := range []string{"README.md", "docs/README.md", "backend/README.md", "frontend/README.md", "deploy/README.md"} {
 		if !slices.Contains(documents, filepath.Join(root, filepath.FromSlash(want))) {
 			t.Errorf("%s is not among the live documents", want)
 		}
