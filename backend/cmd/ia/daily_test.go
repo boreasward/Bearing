@@ -131,6 +131,7 @@ func TestDailySettings(t *testing.T) {
 	}
 	t.Setenv("INVESTMENT_ASSISTANT_PI_DIR", work)
 	t.Setenv("INVESTMENT_ASSISTANT_PI_BIN", filepath.Join(work, "pi"))
+	t.Setenv("INVESTMENT_ASSISTANT_AGY_BIN", filepath.Join(work, "no-agy"))
 	stored := func() (n int) {
 		conn.Raw("SELECT count(*) FROM v3_settings").Scan(&n)
 		return n
@@ -144,6 +145,10 @@ func TestDailySettings(t *testing.T) {
 	sameAsPython(t, "settings_set_empty_value", set("pi", "", "m")...)
 	sameAsPython(t, "settings_set_missing_arguments", "settings", "set", "--runtime", "fake")
 	sameAsPython(t, "settings_set_unknown_runtime", set("other", "p", "m")...)
+	if code, _, stderr := runIA(t, "daily", "settings", "set", "--runtime", "other", "--provider", "p", "--model", "m"); code != 2 ||
+		!strings.Contains(stderr, "--runtime {pi,agy,fake}") {
+		t.Errorf("settings set usage: %d %q", code, stderr)
+	}
 	t.Setenv("INVESTMENT_ASSISTANT_PI_BIN", "/nonexistent/pi")
 	sameAsPython(t, "settings_set_pi_missing", set("pi", "nope", "m")...)
 	if stored() != 0 {
@@ -156,6 +161,68 @@ func TestDailySettings(t *testing.T) {
 	}
 	t.Setenv("INVESTMENT_ASSISTANT_DATABASE_URL", "")
 	sameAsPython(t, "settings_show_no_database", "settings", "show")
+}
+
+func TestDailySettingsAgy(t *testing.T) {
+	_, work := dailySchema(t)
+	t.Setenv("INVESTMENT_ASSISTANT_PI_DIR", work)
+	t.Setenv("INVESTMENT_ASSISTANT_AGY_BIN", filepath.Join(work, "no-agy"))
+
+	// missing agy binary
+	if code, stdout, stderr := runIA(t, "daily", "settings", "set", "--runtime", "agy", "--provider", "antigravity", "--model", "gemini-4-neon-high"); code != 2 ||
+		stdout != "" || !strings.Contains(stderr, "无法运行 agy login --status") {
+		t.Fatalf("missing binary: %d %q %q", code, stdout, stderr)
+	}
+
+	// agy login --status fails
+	failBin := filepath.Join(work, "agy-fail")
+	if err := os.WriteFile(failBin, []byte("#!/bin/sh\nexit 1\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("INVESTMENT_ASSISTANT_AGY_BIN", failBin)
+	if code, stdout, stderr := runIA(t, "daily", "settings", "set", "--runtime", "agy", "--provider", "antigravity", "--model", "gemini-4-neon-high"); code != 2 ||
+		stdout != "" || !strings.Contains(stderr, "agy 未登录") {
+		t.Fatalf("not logged in: %d %q %q", code, stdout, stderr)
+	}
+	if code, stdout, stderr := runIA(t, "daily", "settings", "set", "--runtime", "agy", "--provider", "xai", "--model", "gemini-4-neon-high"); code != 2 ||
+		stdout != "" || !strings.Contains(stderr, "agy 运行时的提供方必须为 antigravity") {
+		t.Fatalf("wrong provider: %d %q %q", code, stdout, stderr)
+	}
+
+	// agy login --status succeeds
+	okBin := filepath.Join(work, "agy-ok")
+	if err := os.WriteFile(okBin, []byte("#!/bin/sh\nif [ \"$1\" = \"login\" ] && [ \"$2\" = \"--status\" ]; then exit 0; fi\nexit 1\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("INVESTMENT_ASSISTANT_AGY_BIN", okBin)
+	if code, stdout, stderr := runIA(t, "daily", "settings", "set", "--runtime", "agy", "--provider", "antigravity", "--model", "gemini-4-neon-high"); code != 0 ||
+		stdout != "已保存。\n" || stderr != "" {
+		t.Fatalf("save agy: %d %q %q", code, stdout, stderr)
+	}
+	if code, stdout, stderr := runIA(t, "daily", "settings", "show"); code != 0 ||
+		stdout != `{"runtime": "agy", "provider": "antigravity", "model": "gemini-4-neon-high"}`+"\n" || stderr != "" {
+		t.Fatalf("show agy: %d %q %q", code, stdout, stderr)
+	}
+}
+
+func TestDailyRunAgySpec(t *testing.T) {
+	dailySchema(t)
+	var asked service.Options
+	runDailyJob = func(_ context.Context, _ service.Deps, o service.Options) (service.RunResult, error) {
+		asked = o
+		return service.RunResult{Status: "draft"}, nil
+	}
+	t.Cleanup(func() { runDailyJob = service.RunDaily })
+
+	code, _, stderr := runIA(t, "daily", "run", "--no-collect", "--runtime", "agy", "--provider", "antigravity", "--model", "gemini-4-neon-high")
+	if code != 0 || stderr != "" || asked.Spec == nil || asked.Spec.Runtime != "agy" ||
+		asked.Spec.Provider != "antigravity" || asked.Spec.Model != "gemini-4-neon-high" {
+		t.Fatalf("run agy: exit %d, stderr %q, spec %+v", code, stderr, asked.Spec)
+	}
+	if code, _, stderr := runIA(t, "daily", "run", "--runtime", "other"); code != 2 ||
+		!strings.Contains(stderr, "[--runtime {pi,agy,fake}]") {
+		t.Errorf("run usage: %d %q", code, stderr)
+	}
 }
 
 func TestDailyRunArgs(t *testing.T) {

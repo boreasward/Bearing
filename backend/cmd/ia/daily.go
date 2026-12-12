@@ -31,7 +31,9 @@ import (
 // runDailyJob is the job; the tests put another in its place to see what it is given.
 var runDailyJob = service.RunDaily
 
-const settingsUsage = "[-h] --runtime {pi,fake} --provider PROVIDER --model MODEL"
+func settingsUsage() string {
+	return fmt.Sprintf("[-h] --runtime {%s} --provider PROVIDER --model MODEL", strings.Join(runtime.Names, ","))
+}
 
 // usageError is argparse's two lines on stderr and exit code 2.
 func usageError(c *cobra.Command, usage, format string, args ...any) error {
@@ -69,7 +71,8 @@ func badRuntime(c *cobra.Command, usage, value string) error {
 	if !c.Flags().Changed("runtime") || slices.Contains(runtime.Names, value) {
 		return nil
 	}
-	return usageError(c, usage, "argument --runtime: invalid choice: '%s' (choose from 'pi', 'fake')", value)
+	choices := "'" + strings.Join(runtime.Names, "', '") + "'"
+	return usageError(c, usage, "argument --runtime: invalid choice: '%s' (choose from %s)", value, choices)
 }
 
 func newDailyCommand() *cobra.Command {
@@ -84,7 +87,8 @@ func newDailyCommand() *cobra.Command {
 func pythonList(names []string) string { return "['" + strings.Join(names, "', '") + "']" }
 
 func newDailyRunCommand() *cobra.Command {
-	const usage = "[-h] [--no-collect] [--runtime {pi,fake}] [--provider PROVIDER] [--model MODEL] [--env-file ENV_FILE] [--timeout DURATION]"
+	usage := fmt.Sprintf("[-h] [--no-collect] [--runtime {%s}] [--provider PROVIDER] [--model MODEL] [--env-file ENV_FILE] [--timeout DURATION]",
+		strings.Join(runtime.Names, ","))
 	var noCollect bool
 	var timeout string
 	var spec service.Spec
@@ -123,7 +127,7 @@ func newDailyRunCommand() *cobra.Command {
 	}
 	flags := command.Flags()
 	flags.BoolVar(&noCollect, "no-collect", false, "跳过采集，直接用库里已有的数据")
-	flags.StringVar(&spec.Runtime, "runtime", "", "临时指定运行时 pi|fake（需与 --provider/--model 同给）")
+	flags.StringVar(&spec.Runtime, "runtime", "", fmt.Sprintf("临时指定运行时 %s（需与 --provider/--model 同给）", strings.Join(runtime.Names, "|")))
 	flags.StringVar(&spec.Provider, "provider", "", "临时指定提供方")
 	flags.StringVar(&spec.Model, "model", "", "临时指定模型")
 	flags.StringVar(&envFile, "env-file", "", "数据库连接所在的环境文件（默认加载仓库 .env）")
@@ -297,9 +301,10 @@ func newSettingsOptionsCommand() *cobra.Command {
 
 func newSettingsSetCommand() *cobra.Command {
 	var spec runtime.Spec
-	command := strict(&cobra.Command{Use: "set", Short: "保存设置（保存前检查可用性）"}, settingsUsage)
+	usage := settingsUsage()
+	command := strict(&cobra.Command{Use: "set", Short: "保存设置（保存前检查可用性）"}, usage)
 	command.RunE = func(c *cobra.Command, _ []string) error {
-		if err := badRuntime(c, settingsUsage, spec.Runtime); err != nil {
+		if err := badRuntime(c, usage, spec.Runtime); err != nil {
 			return err
 		}
 		missing := []string{}
@@ -309,7 +314,7 @@ func newSettingsSetCommand() *cobra.Command {
 			}
 		}
 		if len(missing) > 0 {
-			return usageError(c, settingsUsage, "the following arguments are required: %s", strings.Join(missing, ", "))
+			return usageError(c, usage, "the following arguments are required: %s", strings.Join(missing, ", "))
 		}
 		if spec.Runtime == "" || spec.Provider == "" || spec.Model == "" {
 			fmt.Fprintln(c.ErrOrStderr(), "settings set 需要 --runtime、--provider、--model 全部给出")
@@ -323,7 +328,7 @@ func newSettingsSetCommand() *cobra.Command {
 		return saveSettings(c.Context(), c, conn, spec)
 	}
 	flags := command.Flags()
-	flags.StringVar(&spec.Runtime, "runtime", "", "运行时 pi|fake")
+	flags.StringVar(&spec.Runtime, "runtime", "", "运行时 "+strings.Join(runtime.Names, "|"))
 	flags.StringVar(&spec.Provider, "provider", "", "提供方")
 	flags.StringVar(&spec.Model, "model", "", "模型")
 	return command

@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -61,8 +62,8 @@ func options(body io.Reader) (service.Options, string) {
 		out.Collect = *in.Collect
 	}
 	if spec := in.Spec; spec != nil {
-		if spec.Runtime != "pi" && spec.Runtime != "fake" || spec.Provider == "" || spec.Model == "" {
-			return out, "spec 需要 runtime（pi 或 fake）、provider、model 全部给出"
+		if !slices.Contains([]string{"pi", "agy", "fake"}, spec.Runtime) || spec.Provider == "" || spec.Model == "" {
+			return out, "spec 需要 runtime（pi、agy 或 fake）、provider、model 全部给出"
 		}
 		out.Spec = spec
 	}
