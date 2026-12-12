@@ -142,4 +142,104 @@ describe('settings sheet', () => {
     await userEvent.click(screen.getByRole('button', { name: '重试' }))
     await waitFor(() => expect(box('运行时')).toHaveTextContent('pi'))
   })
+
+  describe('agy runtime linkage', () => {
+    const AGY_OPTIONS = {
+      runtimes: ['pi', 'agy', 'fake'],
+      providers: ['antigravity', 'example'],
+      models: { antigravity: ['gemini-4-neon-high'], example: ['example-model'] },
+    }
+
+    it('switches to agy, links antigravity provider and models, and submits PUT /api/settings', async () => {
+      const api = mockApi({
+        'GET /api/settings': { status: 200, body: { runtime: 'pi', provider: 'example', model: 'example-model' } },
+        'GET /api/settings/options': { status: 200, body: AGY_OPTIONS },
+        'PUT /api/settings': (call) => ({ status: 200, body: call.body }),
+      })
+      renderWithClient(<Harness />)
+      await openSheet()
+      await waitFor(() => expect(box('运行时')).toHaveTextContent('pi'))
+
+      await userEvent.click(box('运行时'))
+      await userEvent.click(screen.getByRole('option', { name: 'agy' }))
+
+      expect(box('提供方')).toHaveTextContent('antigravity')
+      expect(box('模型')).toHaveTextContent('选择模型')
+      expect(screen.getByRole('button', { name: '保存' })).toBeDisabled()
+
+      await userEvent.click(box('提供方'))
+      expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['antigravity'])
+      await userEvent.click(screen.getByRole('option', { name: 'antigravity' }))
+
+      await userEvent.click(box('模型'))
+      expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['gemini-4-neon-high'])
+      await userEvent.click(screen.getByRole('option', { name: 'gemini-4-neon-high' }))
+
+      await userEvent.click(screen.getByRole('button', { name: '保存' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      expect(puts(api.calls).map((c) => c.body)).toEqual([
+        { runtime: 'agy', provider: 'antigravity', model: 'gemini-4-neon-high' },
+      ])
+    })
+
+    it('clears antigravity provider/model and excludes antigravity when switching back to pi', async () => {
+      mockApi({
+        'GET /api/settings': { status: 200, body: { runtime: 'agy', provider: 'antigravity', model: 'gemini-4-neon-high' } },
+        'GET /api/settings/options': { status: 200, body: AGY_OPTIONS },
+      })
+      renderWithClient(<Harness />)
+      await openSheet()
+      await waitFor(() => expect(box('运行时')).toHaveTextContent('agy'))
+
+      await userEvent.click(box('运行时'))
+      await userEvent.click(screen.getByRole('option', { name: 'pi' }))
+
+      expect(box('提供方')).toHaveTextContent('选择提供方')
+      expect(screen.getByRole('textbox', { name: /^模型/ })).toHaveValue('')
+      expect(screen.getByRole('button', { name: '保存' })).toBeDisabled()
+
+      await userEvent.click(box('提供方'))
+      expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['example'])
+    })
+
+    it('falls back to text input for provider when agy is selected without antigravity in options', async () => {
+      mockApi({
+        'GET /api/settings': { status: 200, body: { runtime: 'pi', provider: 'example', model: 'example-model' } },
+        'GET /api/settings/options': {
+          status: 200,
+          body: { runtimes: ['pi', 'agy'], providers: ['example'], models: { example: ['example-model'] } },
+        },
+      })
+      renderWithClient(<Harness />)
+      await openSheet()
+      await waitFor(() => expect(box('运行时')).toHaveTextContent('pi'))
+
+      await userEvent.click(box('运行时'))
+      await userEvent.click(screen.getByRole('option', { name: 'agy' }))
+
+      expect(screen.getByRole('textbox', { name: /^提供方/ })).toHaveValue('antigravity')
+      expect(screen.getByRole('textbox', { name: /^模型/ })).toHaveValue('')
+    })
+
+    it('keeps all providers for fake runtime and preserves compatible model when switching to agy', async () => {
+      mockApi({
+        'GET /api/settings': { status: 200, body: { runtime: 'fake', provider: 'antigravity', model: 'gemini-4-neon-high' } },
+        'GET /api/settings/options': { status: 200, body: AGY_OPTIONS },
+      })
+      renderWithClient(<Harness />)
+      await openSheet()
+      await waitFor(() => expect(box('运行时')).toHaveTextContent('fake'))
+
+      await userEvent.click(box('提供方'))
+      expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['antigravity', 'example'])
+      await userEvent.click(screen.getByRole('option', { name: 'antigravity' }))
+
+      await userEvent.click(box('运行时'))
+      await userEvent.click(screen.getByRole('option', { name: 'agy' }))
+
+      expect(box('提供方')).toHaveTextContent('antigravity')
+      expect(box('模型')).toHaveTextContent('gemini-4-neon-high')
+      expect(screen.getByRole('button', { name: '保存' })).toBeEnabled()
+    })
+  })
 })

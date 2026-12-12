@@ -19,6 +19,14 @@ const FIELDS = [
 ] as const
 type Key = (typeof FIELDS)[number][0]
 
+const AGY_PROVIDER = 'antigravity'
+
+function providersFor(runtime: string, providers: string[]): string[] {
+  if (runtime === 'agy') return providers.includes(AGY_PROVIDER) ? [AGY_PROVIDER] : []
+  if (runtime === 'pi') return providers.filter((p) => p !== AGY_PROVIDER)
+  return providers
+}
+
 type FormProps = { current: Settings; options: SettingsOptions; chatId: string | null; onSaved: () => void }
 
 function SettingsForm({ current, options, chatId, onSaved }: FormProps) {
@@ -33,16 +41,26 @@ function SettingsForm({ current, options, chatId, onSaved }: FormProps) {
   const inFlight = useRef(false)
   const itemsOf: Record<Key, string[]> = {
     runtime: options.runtimes,
-    provider: options.providers,
+    provider: providersFor(draft.runtime, options.providers),
     model: options.models[draft.provider] ?? [],
   }
   const ready = FIELDS.every(([key]) => draft[key].trim() !== '')
 
-  /** Picking another provider drops a model it does not have. */
+  /** Picking runtime or provider keeps dependent fields compatible. */
   const pick = (key: Key, value: string) =>
     setDraft((before) => {
       const next = { ...before, [key]: value }
-      if (key === 'provider' && !(options.models[value] ?? []).includes(before.model)) next.model = ''
+      if (key === 'runtime') {
+        if (value === 'agy') {
+          next.provider = AGY_PROVIDER
+          if (!(options.models[AGY_PROVIDER] ?? []).includes(before.model)) next.model = ''
+        } else if (value === 'pi' && before.provider === AGY_PROVIDER) {
+          next.provider = ''
+          next.model = ''
+        }
+      } else if (key === 'provider' && !(options.models[value] ?? []).includes(before.model)) {
+        next.model = ''
+      }
       return next
     })
 
