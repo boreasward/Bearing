@@ -14,6 +14,8 @@ const BIND_HOST = process.env.IA_BIND_HOST || "127.0.0.1"; // Set to Tailscale I
 const SERVER_PORT = process.env.IA_SERVER_PORT || "8787";
 const PI_DIR = process.env.IA_PI_DIR || "/opt/pi-agent";
 const PI_NODE_BIN = process.env.IA_PI_NODE_BIN || "/opt/pi-node/current/bin";
+const AGY_BIN = process.env.IA_AGY_BIN || "/home/chenjianrui/.local/bin/agy";
+const AGY_HOME = process.env.IA_AGY_HOME || ""; // Set to user HOME holding ~/.gemini OAuth tokens (e.g. /home/chenjianrui)
 
 const commonEnv = {
   TZ: "Asia/Shanghai",
@@ -81,6 +83,8 @@ module.exports = {
         INVESTMENT_ASSISTANT_PI_BIN: `${APP_DIR}/bin/pi`,
         INVESTMENT_ASSISTANT_PI_DIR: PI_DIR,
         PI_CODING_AGENT_DIR: PI_DIR,
+        INVESTMENT_ASSISTANT_AGY_BIN: AGY_BIN,
+        ...(AGY_HOME ? { INVESTMENT_ASSISTANT_AGY_HOME: AGY_HOME } : {}),
         PATH: `${PI_NODE_BIN}:/usr/local/bin:/usr/bin:/bin`,
       },
     },

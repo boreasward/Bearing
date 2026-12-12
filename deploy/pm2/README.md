@@ -15,7 +15,7 @@ flowchart LR
   D --> P
   D --> A
   S["ia-scheduler 127.0.0.1:8795"] -.手动触发.-> D
-  A --> PI["bin/pi → /opt/pi-agent + /opt/pi-node"]
+  A --> AGY["agy（Antigravity CLI）或 bin/pi"]
   R & P & A & M & D --> DB[(PostgreSQL 16)]
 ```
 
@@ -34,7 +34,7 @@ flowchart LR
 - **不存源码、不带测试标记**：构建命令固定 `CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath`（**不带** `-tags fakescript`）。远端运行目录（`/opt/investment-assistant-go`）仅包含 `backend/bin/`、`backend/migrations/`、`frontend/dist/`、`agent/{playbook.md,instructions.md}`、`docs/knowledge/`、`config/`（不含 `local.json`），以及远端本地维护的 `.env` 软链、`bin/pi` 与 `ecosystem.config.cjs`。
 - **密钥与环境**：所有密钥、数据库连接串、Webhook 与页面密码仅存于远端 `/etc/investment-assistant.env`（权限 `600`），通过 `APP_DIR/.env` 软链供各服务按 `cwd` 自动加载。美西 GCP VM 直连外网，环境文件中**不得残留**任何 `*_proxy` 或 `NODE_USE_ENV_PROXY` 变量。
 - **共享运行时目录与 `pi.lock`**：全部 6 个 PM2 服务与 `investment-assistant-go-daily.service` 必须使用同一个 `INVESTMENT_ASSISTANT_RUNTIME_BASE`（线上为 `/var/lib/investment-assistant`），保证 `pi.lock`、`briefs/`、`chats/` 与 `logs/` 统一落盘。
-- **`ia-agent` 优雅退出**：`ecosystem.config.cjs` 对 `ia-agent` 显式配置 `kill_timeout: 150000` 与 `treekill: false`，避免 PM2 重启时连带强杀正在写 `v3_tool_calls` 的 `agent mcp` 子进程（最长等待 2 分钟 `drainGrace`）。
+- **`ia-agent` 优雅退出与运行时**：`ecosystem.config.cjs` 对 `ia-agent` 显式配置 `kill_timeout: 150000` 与 `treekill: false`，避免 PM2 重启时连带强杀正在写 `v3_tool_calls` 的 `agent mcp` 子进程（最长等待 2 分钟 `drainGrace`）。支持 `agy`（Antigravity CLI）与 `pi` 两种生产运行时：使用 `agy` 时在 `ia-agent` 环境变量中设置 `INVESTMENT_ASSISTANT_AGY_BIN`（如 `/home/<user>/.local/bin/agy`）与 `INVESTMENT_ASSISTANT_AGY_HOME`（如 `/home/<user>`，指向已通过 `agy login --no-browser` 授权的 Google OAuth 目录），保持 `ia-agent` 自身 `HOME=/var/lib/investment-assistant/home` 隔离不变。
 - **端口与网络隔离**：5 个领域服务仅监听 `127.0.0.1:8791–8795`；`ia-gateway` 仅监听 Tailscale 内网地址（`HERMES_DASHBOARD_HOST=<Tailscale IP>`、`HERMES_DASHBOARD_ALLOW_PUBLIC=1`、`IA_SERVER_PORT=8787`），`0.0.0.0` 无暴露。
 
 ## 首次部署与日常发布
@@ -81,6 +81,8 @@ cd /opt/investment-assistant-go && \
   INVESTMENT_ASSISTANT_RUNTIME_BASE=/var/lib/investment-assistant \
   INVESTMENT_ASSISTANT_PI_BIN=/opt/investment-assistant-go/bin/pi \
   INVESTMENT_ASSISTANT_PI_DIR=/opt/pi-agent \
+  INVESTMENT_ASSISTANT_AGY_BIN=/home/<user>/.local/bin/agy \
+  INVESTMENT_ASSISTANT_AGY_HOME=/home/<user> \
   ./backend/bin/ia daily settings show
 systemctl list-timers investment-assistant-go-daily.timer
 ```

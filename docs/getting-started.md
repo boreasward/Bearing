@@ -11,7 +11,7 @@
 - Node.js 22 或更新版本（构建前端并跑前端测试）
 - PostgreSQL 17（本机用 Homebrew `postgresql@17`）
 - SEC EDGAR 用户标识（`名字 邮箱`）
-- 简报会话与页面对话要用 [Pi](operations/go-agent.md)（只在真的要跑模型时才需要）
+- 简报会话与页面对话要用 [agy（Antigravity CLI）或 Pi](operations/go-agent.md)（只在真的要跑模型时才需要）
 
 ```bash
 cd frontend && npm ci && npm run build && cd ..          # 产出 frontend/dist，gateway 托管的就是它；dist 不入库
@@ -33,6 +33,7 @@ cd backend && GOTOOLCHAIN=local go build -o bin/ ./cmd/gateway ./cmd/marketdata 
 | `INVESTMENT_ASSISTANT_CONFIG` | 否 | 配置文件路径，本机为 `config/local.json`，生产 GCP VM 为 `/var/lib/investment-assistant/config/local.json`；不设则读 `/opt/hermes-investment-assistant/config/investment-assistant.json`，文件不存在就全用默认值 |
 | `INVESTMENT_ASSISTANT_RUNTIME_BASE` | 否 | 运行时目录：`pi.lock`、简报与草稿在它下面（`briefs/`）、对话工作目录；不设则落在仓库本地 `.local/v3/`；生产 GCP VM 为 `/var/lib/investment-assistant`，macOS 本机为 `~/Library/Application Support/investment-assistant` |
 | `INVESTMENT_ASSISTANT_PI_DIR` | 否 | Pi 专用配置目录，生产 GCP VM 为 `/opt/pi-agent`，缺省 `~/.pi-ia` |
+| `INVESTMENT_ASSISTANT_AGY_BIN` / `INVESTMENT_ASSISTANT_AGY_HOME` | 否 | Antigravity CLI（`agy`）可执行文件与凭证 `HOME`（缺省 `~/.local/bin/agy` 与进程 `HOME`） |
 | `FRED_API_KEY` | 否 | FRED 利差；未配置时事实任务记「未配置」 |
 | `DISCORD_WEBHOOK_SIGNALS` | 否 | 每日任务的推送地址；配置文件 `notify.webhooks` 优先 |
 | `IA_SERVER_PORT`、`IA_MARKETDATA_ADDR`、`IA_RESEARCH_ADDR`、`IA_PORTFOLIO_ADDR`、`IA_AGENT_ADDR`、`IA_SCHEDULER_ADDR` | 否 | 各服务的端口与回环地址，缺省 8790、8791、8792、8793、8794、8795 |
