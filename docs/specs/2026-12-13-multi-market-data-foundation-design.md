@@ -14,15 +14,16 @@
 
 目前 `ia-marketdata` 仅服务美股单市场，存在两块明显短板：
 
-1. **市场覆盖单一**：代码校验（`domain/identity`、`platform/universe`）、表结构（`price_bars` 以裸 `ticker` 为键）与数据源全部围绕美股构建，无法采集和沉淀 A 股与港股的大盘指数及个股/ETF 行情。
+1. **市场覆盖单一**：代码校验（`domain/identity`、`platform/universe`）、表结构（`price_bars` 以裸 `ticker` 为键）与数据源全部围绕美股构建，无法采集和沉淀 A 股与港股的大盘指数及个股行情。
 2. **美股日线依赖单一来源**：美股财报日已有 `Yahoo + Nasdaq` 主备源，但最核心的日线（`bars`）一直只有 `yfinance` 单源（早期评估过的免注册源 Stooq 因缺少拆股与分红复权数据未能启用）。一旦 Yahoo 接口限流、Crumb 失效或个别标的返回异常，日线采集没有同等级备源兜底。
 
 **用户决定（2026-12-13）**：
 - 本次目标聚焦在**把 `ia-marketdata` 数据底座做牢**，暂不设计下游如何查看或调用（不碰体检、交易计划、多币种账户、对话工具与前端页面）。
 - 同时接入 **A 股、港股** 数据源，并**一并升级美股**数据源；数据源只使用**免费接口（允许免费注册取 API Key）**，已选定注册 **Tiingo**（免费 Starter 档），配合各市场免注册公开接口组建主备源。
-- 第一期数据范围定在**日频（EOD）基础行情底座**三块内容：**标的与指数基础档案**、**三大市场核心大盘指数日线**、**个股与 ETF 日线 + 复权事件（拆股送转、现金分红）**；不做盘中实时报价，也不做 A 股/港股财报、公告与新闻。
+- 第一期数据范围定在**日频（EOD）基础行情底座**三块内容：**标的与指数基础档案**、**三大市场核心大盘指数日线**、**个股日线与复权事件（拆股送转、现金分红）**；不做盘中实时报价，也不做 A 股/港股财报、公告与新闻。
+- 第一期只覆盖**个股和指数**，三个市场的 ETF 均不纳入新增底座。
 - **按需建档，首次建档同步一段历史行情**。不做全市场名录同步。回填窗口和失败处理由设计者在 §5.6 提议。
-- 存储架构选定**方案 1**，保留 `price_bars` 的列、索引及读写口径，新建统一多市场底座表，将「交易日原始未复权日线」与「除权分红公司行动事件」分离存储，美股个股/ETF 采集在过渡期同步双写回旧 `price_bars`。
+- 存储架构选定**方案 1**，保留 `price_bars` 的列、索引及读写口径，新建统一多市场底座表，将「交易日原始未复权日线」与「除权分红公司行动事件」分离存储，美股个股采集在过渡期同步双写回旧 `price_bars`。
 
 ---
 
@@ -30,20 +31,21 @@
 
 ### 目标
 
-1. **统一多市场证券身份与档案表（`md_securities`）**：建立覆盖美股（`US`）、A 股（`CN`）、港股（`HK`）及三种资产类型（`stock` / `etf` / `index`）的规范化 `security_id`，保存中英文简称、交易所、计价币种、上市状态与厂商代码映射，彻底消除跨市场/跨品种同码冲突（如 `000001.SH` 上证指数 vs `000001.SZ` 平安银行，港股 `00700.HK` vs Yahoo `0700.HK`）。
+1. **统一多市场证券身份与档案表（`md_securities`）**：建立覆盖美股（`US`）、A 股（`CN`）、港股（`HK`）及两种资产类型（`stock` / `index`）的规范化 `security_id`，保存中英文简称、交易所、计价币种、上市状态与厂商代码映射，彻底消除跨市场/跨品种同码冲突（如 `000001.SH` 上证指数 vs `000001.SZ` 平安银行，港股 `00700.HK` vs Yahoo `0700.HK`）。
 2. **「未复权原始日线 + 独立公司行动事件」真值存储（`md_daily_bars` + `md_corporate_actions`）**：
-   - 日线表只存交易日原始未复权（Raw）开高低收、成交量（个股/ETF 统一为「股」）与原币成交额，支持追加 `revision` 与 `fetched_at <= cutoff` 时点回溯；
+   - 日线表只存交易日原始未复权（Raw）开高低收、成交量（个股统一为「股」）与原币成交额，支持追加 `revision` 与 `fetched_at <= cutoff` 时点回溯；
    - 拆股/送转比例、每股现金分红（含分红币种）及配股参数独立存入 `md_corporate_actions`；
    - 提供纯函数复权引擎，按需确定性派生 `raw`（不复权）、`split_only`（仅拆股送转复权）、`qfq`（前复权/全收益前推）、`hfq`（后复权）序列。
 3. **三市场全部配齐免费「主源 + 备源」**：
    - **美股**：升级接入 `Tiingo` 作为 `Yahoo Finance` 的正式日线与拆股分红备源；美股大盘指数配 `Yahoo`（主）+ `东方财富 / 腾讯全球指数`（备）。
    - **A 股**：接入 `东方财富`（主）+ `腾讯财经`（备），核心中证/上证指数辅以 `中证指数官网`，沪深个股对 `Tiingo` 的可选支持以 §5.1 实测为准。
    - **港股**：接入 `东方财富`（主，原生中文简称与港币成交额）+ `Yahoo Finance` / `腾讯财经`（备，独立拆股分红与日线兜底）。
-4. **线上美股零回归升级**：现有 `POST /internal/collect` 的 `bars` 数据族与 `POST /internal/backtest/bars` 自动获得 `Tiingo` 备源能力；美股日常采集在写入新底座三张表的同时继续按原口径双写 `price_bars`，下游 `ia-research` 与 `ia-portfolio` 无需改一行代码。
+4. **兼容现有美股业务**。现有 `bars` 采集和回测日线接口仅为已确认的美股个股增加 Tiingo 备源。日常采集的美股个股按原口径双写 `price_bars`，保留 `ia-research` 与 `ia-portfolio` 的读取方式。
 5. **入库硬校验与跨源对账能力**：所有数据源响应在入库前经过统一的 OHLCV / 除权因子合法性闸门；底座内置主备源重叠区间对账能力（核对未复权收盘价与拆股比例偏差并记入 `data_fetch_runs.detail`），杜绝单位错位（手 vs 股）或残缺行静默入库。
 
 ### 非目标
 
+- 不新增 ETF 档案、日线、公司行动、备源或跨源对账。为保持美股业务不变，现有 SPY、QQQ 等 ETF 仍走原有 Yahoo 采集和回测路径，日常只写旧 `price_bars`，不改历史记录（设计者判断）。
 - 不开发盘中实时/分钟级行情、盘口（Level 1/2）或 WebSocket 订阅。
 - 不接入 A 股、港股的财务报表、财报预约日、行业分类、监管公告或新闻资讯。
 - 不修改 `ia-research`（每日事实任务、体检、信号、回测逻辑、MCP 工具面）、`ia-portfolio`（账本与交易计划）、`ia-agent`、`ia-scheduler`（暂不为 A/港股新增 LaunchAgent 定时任务）及 `frontend/`。
@@ -80,7 +82,7 @@
 
 | 方案 | 核心做法 | 优势 | 代价与风险 | 结论 |
 | --- | --- | --- | --- | --- |
-| **方案 1：独立底座表 + 原始未复权日线与公司行动事件分离** | 保留旧 `price_bars` 的列和索引，新增 `md_securities`、`md_daily_bars`（存未复权 OHLCV/成交额）、`md_corporate_actions`（存拆股送转与现金分红）；复权按需纯函数计算；美股双写旧 `price_bars` | 各源可按未复权价格对账，事件修订与行情分开，旧读路径保持不变 | 过渡期美股多一次双写（开销需实测）；Yahoo 写入新表前需结合全区间拆股事件逆算还原未复权价 | **用户选定** |
+| **方案 1：独立底座表 + 原始未复权日线与公司行动事件分离** | 保留旧 `price_bars` 的列和索引，新增 `md_securities`、`md_daily_bars`（存未复权 OHLCV/成交额）、`md_corporate_actions`（存拆股送转与现金分红）；复权按需纯函数计算；美股个股双写旧 `price_bars` | 各源可按未复权价格对账，事件修订与行情分开，旧读路径保持不变 | 过渡期美股个股多一次双写（开销需实测）；Yahoo 写入新表前需结合全区间拆股事件逆算还原未复权价 | **用户选定** |
 | **方案 2：独立底座表 + 沿用预复权落库与历史修订追加** | 新建多市场表但不拆事件表，入库前把 A/港股折算成「仅拆股复权价 + 全复权 `adj_close`」，遇除权整段历史追加新 `revision` | 与现有美股指标层读取结构同构 | A/港股分红送转频繁，各厂商历史复权因子舍入精度不一，主备切换极易误触发数千根历史重取与冗余 `revision`，难以跨源对账 | 未选 |
 | **方案 3：在现有 `price_bars` 原地扩列** | 给 `price_bars` 加 `market`、`asset_type`、`turnover` 等列，三市场个股与指数混存一表 | 表最少，无过渡期双写 | `research` 与 `portfolio` 多处裸 `WHERE ticker = ?` 直读 `price_bars`，改唯一键或混入非美股/指数行极易污染线上业务；同样难以跨源对账 | 未选 |
 
@@ -94,16 +96,16 @@
 
 - **标准格式**：`<MARKET>:<ASSET_TYPE>:<CODE>`
   - `MARKET`：`US` | `CN` | `HK`
-  - `ASSET_TYPE`：`stock` | `etf` | `index`
+  - `ASSET_TYPE` 仅允许 `stock` 和 `index`
   - `CODE` 规范化规则：
     1. **美股 (`US`)**：
-       - `stock` / `etf`：大写字母/数字代码，多股类统一用连字符 `-`（如 `US:stock:AAPL`、`US:stock:BRK-B`、`US:etf:SPY`；输入 `BRK.B` 时规范化为 `BRK-B`，与 Yahoo / Tiingo 一致，且对普通美股个股与 `identity.StockID` 输出完全相同）。
+       - `stock`：大写字母/数字代码，多股类统一用连字符 `-`（如 `US:stock:AAPL`、`US:stock:BRK-B`，输入 `BRK.B` 时规范化为 `BRK-B`，与 Yahoo / Tiingo 一致，且对普通美股个股与 `identity.StockID` 输出完全相同）。
        - `index`：不带厂商前缀的大写标准指数码（如 `US:index:SPX`、`US:index:NDX`、`US:index:IXIC`、`US:index:DJI`）。
     2. **A 股 (`CN`)**：
-       - `stock` / `etf` / `index`：统一为 `6位数字.<SH|SZ|BJ>`（如 `CN:stock:600519.SH`、`CN:stock:300750.SZ`、`CN:stock:835185.BJ`、`CN:etf:510300.SH`、`CN:index:000300.SH`、`CN:index:000001.SH`、`CN:index:399001.SZ`）。
+       - `stock` / `index`：统一为 `6位数字.<SH|SZ|BJ>`（如 `CN:stock:600519.SH`、`CN:stock:300750.SZ`、`CN:stock:835185.BJ`、`CN:index:000300.SH`、`CN:index:000001.SH`、`CN:index:399001.SZ`）。
        - 拒绝裸 6 位数字直接作为 `CODE`（因为 `000001` 在沪市是上证指数、在深市是平安银行；`000300.SH` 也必须靠 `asset_type=index` 与潜在证券代码明确区分）。
     3. **港股 (`HK`)**：
-       - `stock` / `etf`：统一按港交所标准 **5 位前导零数字** + `.HK`（如 `HK:stock:00700.HK`、`HK:stock:00005.HK`、`HK:etf:02800.HK`、`HK:etf:82800.HK`；调用方传 `700.HK` 或 `0700.HK` 时自动左补零规范化为 `00700.HK`）。
+       - `stock`：统一按港交所标准 **5 位前导零数字** + `.HK`（如 `HK:stock:00700.HK`、`HK:stock:00005.HK`，调用方传 `700.HK` 或 `0700.HK` 时自动左补零规范化为 `00700.HK`）。
        - `index`：标准指数码（如 `HK:index:HSI`、`HK:index:HSCEI`、`HK:index:HSTECH`）。
 
 - **厂商代码转换规则**（优先读 `md_securities.vendor_symbols` 中的显式映射，未配置时按确定性规则推导）：
@@ -119,17 +121,15 @@
 | `CN:stock:600519.SH` | `600519.SS` | `600519` | `1.600519` | `sh600519` | — |
 | `CN:stock:000001.SZ` | `000001.SZ` | `000001` | `0.000001` | `sz000001` | — |
 | `CN:stock:835185.BJ` | — | — | `0.835185` | `bj835185` | — |
-| `CN:etf:510300.SH` | `510300.SS` | — | `1.510300` | `sh510300` | — |
 | `CN:index:000300.SH` | `000300.SS` | — | `1.000300` | `sh000300` | `000300` |
 | `CN:index:399006.SZ` | `399006.SZ` | — | `0.399006` | `sz399006` | — |
 | `HK:stock:00005.HK` | `0005.HK`（去首位 0 保 4 位） | — | `116.00005` | `hk00005` | — |
 | `HK:stock:00700.HK` | `0700.HK`（去首位 0 保 4 位） | — | `116.00700` | `hk00700` | — |
-| `HK:etf:82800.HK` | `82800.HK`（首位非 0 保 5 位） | — | `116.82800` | `hk82800` | — |
 | `HK:index:HSI` | `^HSI` | — | `100.HSI` | `hkHSI` | — |
 | `HK:index:HSCEI` | `^HSCE` | — | `100.HSCEI` | `hkHSCEI` | — |
 | `HK:index:HSTECH` | `HSTECH.HK` | — | `124.HSTECH` | `hkHSTECH` | — |
 
-> 厂商映射和免费档权限均需在实施时实测。表中 Tiingo 沪深数字代码仅为候选值。只有免费账号能核对证券身份、交易所、历史区间和事件口径时，才为相应沪深个股启用 Tiingo。A 股首期验收独立验证东方财富和腾讯。北交所、ETF 和指数不依赖 Tiingo 的 A 股覆盖。
+> 厂商映射和免费档权限均需在实施时实测。表中 Tiingo 沪深数字代码仅为候选值。只有免费账号能核对证券身份、交易所、历史区间和事件口径时，才为相应沪深个股启用 Tiingo。A 股首期验收独立验证东方财富和腾讯。北交所和指数不依赖 Tiingo 的 A 股覆盖。
 
 ---
 
@@ -154,11 +154,11 @@
 - **核心列**：
   - `security_id TEXT PRIMARY KEY`
   - `market TEXT NOT NULL CHECK (market IN ('US', 'CN', 'HK'))`
-  - `asset_type TEXT NOT NULL CHECK (asset_type IN ('stock', 'etf', 'index'))`
+  - `asset_type TEXT NOT NULL CHECK (asset_type IN ('stock', 'index'))`
   - `code TEXT NOT NULL`
   - `exchange TEXT NOT NULL`（`US` / `NYSE` / `NASDAQ` / `AMEX` / `SSE` / `SZSE` / `BSE` / `HKEX` / `INDEX`）
   - `name_zh TEXT`、`name_en TEXT`
-  - `currency TEXT NOT NULL CHECK (currency IN ('USD', 'CNY', 'HKD'))`（按该证券柜台**实际交易报价币种**填写：如普通港股 `HK:stock:00700.HK` 为 `HKD`，港交所人民币双柜台 `HK:etf:82800.HK` 为 `CNY`，不可简单按 `market = 'HK'` 硬编码为 `HKD`；指数填所在市场成交额计价币种，点位语义由 `asset_type = 'index'` 标识；设计者判断）
+  - `currency TEXT NOT NULL CHECK (currency IN ('USD', 'CNY', 'HKD'))`（按该证券柜台**实际交易报价币种**填写：如普通港股 `HK:stock:00700.HK` 为 `HKD`，港交所人民币柜台股票按实际报价填 `CNY`，不可简单按 `market = 'HK'` 硬编码为 `HKD`；指数填所在市场成交额计价币种，点位语义由 `asset_type = 'index'` 标识；设计者判断）
   - `lot_size INTEGER CHECK (lot_size IS NULL OR lot_size > 0)`
   - `status TEXT NOT NULL DEFAULT 'unknown' CHECK (status IN ('active', 'delisted', 'halted', 'unknown'))`
   - `listed_date DATE`、`delisted_date DATE`
@@ -169,7 +169,6 @@
   - `created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()`
   - `updated_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()`
   - `UNIQUE (market, asset_type, code)`
-  - 部分唯一索引 `CREATE UNIQUE INDEX IF NOT EXISTS idx_md_securities_tradable_code ON md_securities (market, code) WHERE asset_type IN ('stock', 'etf')`（设计者判断：美/A/港同一市场内股票与 ETF 共享交易所证券代码空间、互不重码，仅指数可能与证券同号如 `000300`；该约束从库层面杜绝同一标的被重复记成 `stock` 和 `etf` 两条 `security_id`）
 
 #### 2. `md_daily_bars`（标准未复权日线表，只追加修订行）
 - **写入语义**：仅当同一 `(security_id, trade_date)` 尚无记录，或最新 `revision` 的 `open / high / low / close / prev_close / volume / turnover` 有实质变化（价格比较到小数点后 6 位；若新抓到的可选列 `prev_close` 或 `turnover` 为 `NULL` 而库内最新行已有值且其余 OHLCV 完全一致，视为无变化不追加降级行）时，才插入 `revision + 1`。
@@ -182,7 +181,7 @@
   - `low NUMERIC(20,6) NOT NULL CHECK (low > 0)`
   - `close NUMERIC(20,6) NOT NULL CHECK (close > 0)`
   - `prev_close NUMERIC(20,6) CHECK (prev_close IS NULL OR prev_close > 0)`
-  - `volume BIGINT NOT NULL CHECK (volume >= 0)`（个股/ETF 统一为**股**；指数按源返回存，无成交量指数存 `0`）
+  - `volume BIGINT NOT NULL CHECK (volume >= 0)`（个股统一为**股**；指数按源返回存，无成交量指数存 `0`）
   - `turnover NUMERIC(24,4) CHECK (turnover IS NULL OR turnover >= 0)`（原币成交额，缺省为 `NULL`）
   - `revision INTEGER NOT NULL CHECK (revision >= 1)`
   - `source TEXT NOT NULL CHECK (source IN ('yfinance', 'tiingo', 'eastmoney', 'tencent', 'csindex'))`
@@ -239,10 +238,12 @@
 
 | 数据族 | 市场范围 | 主源 | 备源 | 采集与事务行为 |
 | --- | --- | --- | --- | --- |
-| `md_securities` | `US` / `CN` / `HK` | `US`: SEC `company_tickers` + 内置 ETF/指数种子<br>`CN` / `HK`: 东方财富证券元数据 + 核心指数种子 | `US`: Tiingo Meta（配了 Key 时）<br>`CN` / `HK`: 腾讯行情头元数据 | 仅补齐目标标的可核实的档案字段，首次建档及未完成时自动执行 §5.6 |
+| `md_securities` | `US` / `CN` / `HK` | `US`: SEC `company_tickers` + 核心指数种子<br>`CN` / `HK`: 东方财富证券元数据 + 核心指数种子 | `US`: Tiingo Meta（配了 Key 时）<br>`CN` / `HK`: 腾讯行情头元数据 | 仅补齐目标标的可核实的档案字段，首次建档及未完成时自动执行 §5.6 |
 | `md_index_bars` | `US` / `CN` / `HK` 核心指数 | `US`: Yahoo Finance<br>`CN`: 东方财富 K 线 (`fqt=0`)<br>`HK`: 东方财富 K 线 (`fqt=0`) | `US`: 东方财富全球指数 / 腾讯<br>`CN`: 中证指数（中证/上证系）/ 腾讯<br>`HK`: 腾讯 / Yahoo Finance | 单事务确保 `md_securities` 存在后写入 `md_daily_bars`（指数无 `md_corporate_actions`） |
-| `md_daily_bars` | `US` / `CN` / `HK` 个股与 ETF | `US`: Yahoo Finance<br>`CN`: 东方财富 (`fqt=0` + 分红送配)<br>`HK`: 东方财富 (`116.*` `fqt=0` + 分红拆股) | `US`: **Tiingo EOD**<br>`CN`: 腾讯 (`day` + `qfq` 除权事件)；沪深个股可选 `Tiingo` 第三备源<br>`HK`: **Yahoo Finance** / 腾讯 (`hk*`) | **单标的原子事务**：同时更新 `md_securities`（若带回简称）、追加 `md_daily_bars` 未复权日线与 `md_corporate_actions` 事件 |
-| `bars`（现有美股每日族，原位升级） | `US` 个股与 ETF | Yahoo Finance | **Tiingo EOD**（未配 `TIINGO_API_KEY` 时自动仅跑主源） | 保持现有 `POST /internal/collect` 契约完全不变：同一事务内既按旧拆股复权口径写 `price_bars`（含 `olderBarsInTheNewBasis` 逻辑），又同步双写 `md_securities` + `md_daily_bars` + `md_corporate_actions`。裸美股代码的 `stock` vs `etf` 消歧顺序（设计者判断）：① 优先复用 `md_securities` 中已存在的 `(market='US', code)` 记录；② 未登记时读同次 Yahoo Chart 响应自带的 `meta.instrumentType`（`ETF` → `etf`，零额外请求）及内置美股 ETF 集合（`SPY` + `V3.SectorETFs`）；③ 首次走 Tiingo 时优先使用已核实的映射或元数据。类型无法确认时保留旧美股写入，在台账标记 `identity_pending`，下一次采集重试建档，禁止猜作股票 |
+| `md_daily_bars` | `US` / `CN` / `HK` 个股 | `US`: Yahoo Finance<br>`CN`: 东方财富 (`fqt=0` + 分红送配)<br>`HK`: 东方财富 (`116.*` `fqt=0` + 分红拆股) | `US`: **Tiingo EOD**<br>`CN`: 腾讯 (`day` + `qfq` 除权事件)；沪深个股可选 `Tiingo` 第三备源<br>`HK`: **Yahoo Finance** / 腾讯 (`hk*`) | **单标的原子事务**：同时更新 `md_securities`（若带回简称）、追加 `md_daily_bars` 未复权日线与 `md_corporate_actions` 事件 |
+| `bars`（原有美股日线） | 已确认的美股个股 | Yahoo Finance | Tiingo EOD（需配置 `TIINGO_API_KEY`） | 同一事务内按旧口径写 `price_bars`（含 `olderBarsInTheNewBasis` 逻辑），并同步档案、原始日线和公司行动。 |
+
+对旧接口传入的裸代码，先识别现有基准和配置中的行业基金，再结合已核实的档案与行情元数据判定类型。明确为 ETF 的标的沿用原路径。身份不明或证据冲突时保留原有采集行为，记录 `identity_pending`，不猜作个股、不启用新增备源、不写 `md_*`。
 
 #### 3. 四个关键口径与脏数据防御规则
 
@@ -251,8 +252,8 @@
    - 因此凡通过 Yahoo 拉取日线写入 `md_daily_bars` 时，若请求的 `end` 早于该市场当前本地日期 `today`，适配器必须将拆股事件查询上界延伸到 `today`（即取满 `[start, today]` 的 `events.splits`），对每一天 $d$ 乘回所有 $t > d$ 的拆股因子 $\prod_{t > d} S_t$ 还原出当日真实未复权成交价（成交量除以同一累积因子并四舍五入为 `int64`），仅将目标区间内的事件按除权前每股口径保存。区间外事件仅用于还原，不入库。若还原所需拆股链不全，禁止写入推测的未复权价。
    - 相反，`Tiingo` 原生同时提供未复权 `open..close, volume` 与全复权 `adjClose`、`splitFactor`、`divCash`：写入 `md_daily_bars` 直接用原生未复权列；当 `Tiingo` 作为备源双写回旧 `price_bars` 时，用截至同一价格基准日的全部后续 `splitFactor` 折算成与 Yahoo 一致的「仅拆股复权 OHLC + 全复权 `adjClose`」。
 2. **A 股与港股成交量单位归一**：
-   - `md_daily_bars.volume` 对所有 `stock` 与 `etf` 统一定义为**股（shares）**。
-   - 东方财富与腾讯的 A 股个股/ETF K 线成交量单位为「手」（1 手 = 100 股），适配器层入库前统一 `× 100`（科创板、北交所及 ETF 在东财/腾讯 K 线接口中的返回单位须在真实响应核对门禁中用当日成交额 `turnover / close` 比值自动验算：若 `turnover / (volume_in_shares * close)` 偏离 `[0.5, 2.0]` 区间则立刻告警拦截，从根本上杜绝乘错 100 倍！）。
+   - `md_daily_bars.volume` 对所有 `stock` 统一定义为**股（shares）**。
+   - 东方财富与腾讯的 A 股个股成交量按各接口实测单位转换。确认以手为单位时每手换算为 100 股。成交量和成交额均有效时核验 `turnover / (volume_in_shares * close)`，偏离 `[0.5, 2.0]` 时拦截并告警。
    - 港股在东方财富与 Yahoo 中返回单位本身为「股」，结合 `turnover / (volume * close)` 比值同样自动护航。
 3. **停牌与残缺行处理**：
    - 停牌日若上游不返回 K 线，或返回 `volume = 0` 且开高低收全空/为 0，一律跳过不伪造日线行（与现有美股 `skipped` 规则一致）。若停牌日上游返回有效前收盘且 `volume = 0`、OHLC 均为正数，仅在真实交易日发生零成交时才保留；A 股全天停牌默认不写 `md_daily_bars` 行。
@@ -269,9 +270,9 @@
 
 ### 5.5 `ia-marketdata` 内部接口与跨源对账契约
 
-保持 `ia-marketdata` 仅监听本地回环（`127.0.0.1:8791`，无外网暴露），现有接口签名与行为 100% 保留：
-- `POST /internal/collect`（现有，内部 `bars` 族自动获得 `Tiingo` 备源与新旧表双写）
-- `POST /internal/backtest/bars`（现有，升级支持 `Yahoo + Tiingo` 主备源拉取美股回测历史）
+`ia-marketdata` 继续仅监听本地回环 `127.0.0.1:8791`，现有接口签名保持不变。
+- `POST /internal/collect` 为已确认的美股个股增加 `Tiingo` 备源与新旧表双写。
+- `POST /internal/backtest/bars` 为已确认的美股个股增加 `Tiingo` 备源，保持只读。
 - `POST /internal/backtest/sectors`、`GET /internal/healthz`、`GET /internal/dbid`（现有不变）
 
 为底座采集与核验新增一个内部接口。在 `internal/clients/marketdata` 采用独立的客户端接口，避免扩展现有 `Client` 使下游测试替身失效。此项为设计者判断。
@@ -295,8 +296,9 @@
 #### 范围与触发
 
 - 新接口仅接受显式 `targets` 或主动启用的核心指数集合。先校验身份，再展开、过滤、去重。`markets` 只做筛选，单独传市场不会列举证券。无有效目标、未知数据族、请求的日线类型与目标不匹配且未请求档案时，返回 400，不发起上游请求。即便上游以名录形式返回证券资料，也只保存被请求的记录。
-- 首次请求 `md_securities` 自动为股票、ETF 补 `md_daily_bars` 和同期公司行动，为指数补 `md_index_bars`。直接请求日线也自动建档。显式与自动任务合并，同一标的同一区间只拉一遍，正常分页、重试和主动对账除外。已有完整档案单独刷新名称等信息时无需再次拉日线。
-- 旧美股 `bars` 日常采集和按需补采复用同一次行情响应完成首轮双写。旧回测接口保持只返回区间数据，绝不通过回测触发建档。新接口独立采集只写底座和台账，避免手工历史回填反向改动线上美股数据。
+- 新接口对不支持的资产类型返回 400。若请求标为个股但上游证明属于基金，则拒绝该标的并记录类型不符，不写入底座。
+- 首次请求 `md_securities` 自动为股票补 `md_daily_bars` 和同期公司行动，为指数补 `md_index_bars`。直接请求日线也自动建档。显式与自动任务合并，同一标的同一区间只拉一遍，正常分页、重试和主动对账除外。已有完整档案单独刷新名称等信息时无需再次拉日线。
+- 旧美股 `bars` 对已确认个股的日常采集和按需补采复用同一次行情响应完成首轮双写。旧回测接口保持只返回区间数据，绝不通过回测触发建档。新接口独立采集只写底座和台账，避免手工历史回填反向改动线上美股数据。
 
 #### 回填区间
 
@@ -319,15 +321,16 @@
 
 1. **代表性标的实测矩阵与回归样本**
    - 实测须遵守各平台免费许可。可提交的夹具仅保留允许存储与分享的脱敏内容，受限数据在本地核对，仓库用合成样本覆盖同一规则。
-   - **美股**：`US:stock:AAPL`（含历史拆股与分红，核对 Yahoo 逆算未复权价 vs Tiingo 原生未复权价逐日一致）、`US:stock:NVDA`（2024-06-10 10 拆 1 大比例拆股，重点验证 `end < 2024-06-10` 子区间逆算）、`US:etf:SPY`、`US:index:SPX`、`US:index:NDX`。
-   - **A 股**：`CN:stock:600519.SH`（沪市主板高价股+高派现）、`CN:stock:002594.SZ`（比亚迪，2025-07-29 高送转除权样例）、`CN:stock:688981.SH`（科创板，核对成交量手/股单位）、`CN:stock:300750.SZ`（创业板）、`CN:stock:835185.BJ`（北交所，核对东财/腾讯支持度）、`CN:etf:510300.SH`、`CN:index:000300.SH`、`CN:index:000001.SH`。
-   - **港股**：`HK:stock:00700.HK`（腾讯控股，核对 5 位码转 Yahoo `0700.HK` 及港币分红）、`HK:stock:00005.HK`（汇丰控股，4 位前导零转换 `0005.HK`）、`HK:etf:02800.HK`、`HK:etf:82800.HK`（人民币柜台 5 位码保留）、`HK:index:HSI`、`HK:index:HSTECH`。
+   - **美股**：`US:stock:AAPL`（含历史拆股与分红，核对 Yahoo 逆算未复权价 vs Tiingo 原生未复权价逐日一致）、`US:stock:NVDA`（2024-06-10 10 拆 1 大比例拆股，重点验证 `end < 2024-06-10` 子区间逆算）、`US:index:SPX`、`US:index:NDX`。
+   - **A 股**：`CN:stock:600519.SH`（沪市主板高价股+高派现）、`CN:stock:002594.SZ`（比亚迪，2025-07-29 高送转除权样例）、`CN:stock:688981.SH`（科创板，核对成交量手/股单位）、`CN:stock:300750.SZ`（创业板）、`CN:stock:835185.BJ`（北交所，核对东财/腾讯支持度）、`CN:index:000300.SH`、`CN:index:000001.SH`。
+   - **港股**：`HK:stock:00700.HK`（腾讯控股，核对 5 位码转 Yahoo `0700.HK` 及港币分红）、`HK:stock:00005.HK`（汇丰控股，4 位前导零转换 `0005.HK`）、`HK:index:HSI`、`HK:index:HSTECH`。
 2. **跨源对账通过标准**：
-   - 美股 `Yahoo`（逆算未复权）与 `Tiingo`（原生未复权）在上述股票和 ETF 样本近 2 年重叠交易日的 `open/high/low/close` 相对误差 $\le 10^{-4}$，拆股日与比例 100% 一致；
+   - 美股 `Yahoo`（逆算未复权）与 `Tiingo`（原生未复权）在上述个股样本近 2 年重叠交易日的 `open/high/low/close` 相对误差 $\le 10^{-4}$，拆股日与比例 100% 一致；
    - A 股 `东方财富` 与 `腾讯财经`（Tiingo 仅在实测支持时参与）在样本近 1 年重叠交易日的未复权 `close` 完全一致（误差 $\le 0.01$ 元），`turnover / (volume * close)` 均落在合理均价区间 `[0.85, 1.15]`（证明手/股换算零错误）；
    - 港股 `东方财富`、`腾讯财经` 与 `Yahoo Finance` 在样本近 1 年重叠交易日的未复权 `close` 误差 $\le 0.01$ 港元。
 3. **兼容与架构红线验收**：
-   - `internal/archtest` 全部通过；
+   - `internal/archtest` 全部通过。
+   - 验证新接口拒绝不支持的资产类型，防止把基金误存为个股。原美股任务中的 SPY、QQQ 继续按原口径采集和回测，不新增 Tiingo 请求，不写入三张底座表。
    - 现有 `marketdata`、`research`、`portfolio`、`agent`、`scheduler`、`gateway` 全套测试（含 `TestCollectionWritesLikePython` 金样测试）零回归通过；
    - 未配置 `TIINGO_API_KEY` 时服务正常启动、美股照常跑 Yahoo、无未捕获报错；模拟 Yahoo 503 且 Tiingo 有效时正确双写 `price_bars` 与 `md_*`。若 Tiingo 密钥无效，明确报告备源失败，保留既有数据。日志和台账不得出现密钥。
 
