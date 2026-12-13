@@ -16,7 +16,7 @@ ia facts show --session YYYY-MM-DD
 ```
 
 - `run` 的 stdout 是一行 JSON（`run_id`、`session`、`status`、`error`、`checkups`、`signals`、`draft_path`、`review`——当天的计划复查结果 `{changes, unchecked, errors}`；一份计划的复查失败只回滚它自己，不中断运行）。
-- 采集经 `marketdata` 服务，所以要先起 `marketdata`（与 `research`）；生产 GCP VM 上这些服务由 PM2 保活（见 [deploy/pm2/README.md](../../deploy/pm2/README.md) 与 [go-daily](go-daily.md)）。
+- 采集经 `marketdata` 服务，所以要先起 `marketdata`（与 `research`）；本机生产上这些服务由 PM2 保活（见 [deploy/pm2/README.md](../../deploy/pm2/README.md) 与 [go-daily](go-daily.md)）。
 
 退出码（两个子命令同一套）：
 
@@ -41,7 +41,7 @@ ia facts backtest-run                      # 用已补的日线重放买入信�
 
 ## 草稿文件在哪
 
-按优先级取三处之一：配置键 `v3.briefs_dir`（见下）→ 环境变量 `INVESTMENT_ASSISTANT_RUNTIME_BASE` 下的 `briefs/` → 都没设时仓库本地 `.local/v3/briefs/`。生产 GCP VM 设 `INVESTMENT_ASSISTANT_RUNTIME_BASE=/var/lib/investment-assistant`，草稿落在 `/var/lib/investment-assistant/briefs/<交易日>.draft.md`（macOS 本机落在 `~/Library/Application Support/investment-assistant/briefs/<交易日>.draft.md`）。
+按优先级取三处之一：配置键 `v3.briefs_dir`（见下）→ 环境变量 `INVESTMENT_ASSISTANT_RUNTIME_BASE` 下的 `briefs/` → 都没设时仓库本地 `.local/v3/briefs/`。本机 macOS 生产设 `INVESTMENT_ASSISTANT_RUNTIME_BASE=$HOME/Library/Application Support/investment-assistant`，草稿落在 `~/Library/Application Support/investment-assistant/briefs/<交易日>.draft.md`。
 
 草稿是十个章节的简报去掉 agent 部分的宿主版（章节见 [daily-run.md](daily-run.md)，草稿显示九个标题）；标题下写明「二次确认未完成」，页脚含「金额单位美元」。基准（SPY）当日日线缺失时，运行记录 `status=error`、退出码 1，草稿只剩标题、缺失原因与页脚；此时若有持仓，第一行写「今天无法检查止损」（这是设计好的错误路径，不是崩溃）。
 

@@ -1,6 +1,6 @@
 # Go `agent`：运行、锁与运行时（`agy` / `pi`）
 
-`agent` 服务负责对话、简报与设置页接口，模型用的工具面（`agent mcp`），`agy` / `pi` / `fake` 运行时和简报会话。接口与内部结构见 [backend/README](../../backend/README.md#agent默认-1270018794)。**线上已切至 Go 版（2026-12-12）**：生产运行于 GCP VM 原生二进制 + PM2（`ia-agent`，监听 `127.0.0.1:8794`），支持 `agy`（Antigravity CLI，`antigravity` 提供方）与宿主机 `bin/pi`，公网 SSE 链路与 `agent mcp` 32 个工具均已实机验收，详见 [deploy/pm2/README.md](../../deploy/pm2/README.md)。
+`agent` 服务负责对话、简报与设置页接口，模型用的工具面（`agent mcp`），`agy` / `pi` / `fake` 运行时和简报会话。接口与内部结构见 [backend/README](../../backend/README.md#agent默认-1270018794)。**线上已迁回本机 macOS 生产（2026-12-13）**：生产运行于本机 macOS 原生二进制 + PM2（`ia-agent`，监听 `127.0.0.1:8794`），支持本机 `agy`（Antigravity CLI，`antigravity` 提供方，复用 macOS Keychain OAuth）与 `~/.local/bin/pi`，公网 SSE 链路与 `agent mcp` 32 个工具均已实机验收，详见 [deploy/pm2/README.md](../../deploy/pm2/README.md)。
 
 ```mermaid
 flowchart LR
@@ -79,7 +79,7 @@ flowchart TB
 `agent` 认一份凭据要同时满足：`pi.lock` 正被持有且内容是 `brief`；`pi.lock.lease` 的锁正被别人持有；文件内容与凭据相等。持有者一退出（含 `SIGKILL`）内核就放开这两把锁，残留的凭据文件随即失效。
 
 不带凭据的调用（第三方直接打 `/internal/brief/run`、`agent brief run`、对话）只能自己对 `pi.lock` 加锁，每日任务运行时一律得到忙。要冒用凭据得读到本用户的 0600 文件并在持有者存活期间使用，超出单用户本机的威胁模型（防的是误并发，不是恶意代码）。
-- **部署时 `INVESTMENT_ASSISTANT_RUNTIME_BASE` 必须设成绝对路径，且全部服务与定时任务使用同一个目录**（生产 GCP VM 为 `/var/lib/investment-assistant`）。
+- **部署时 `INVESTMENT_ASSISTANT_RUNTIME_BASE` 必须设成绝对路径，且全部服务与定时任务使用同一个目录**（本机 macOS 生产为 `$HOME/Library/Application Support/investment-assistant`）。
 - 对话工作目录 `<运行时目录>/chats/<chat_id>/`，简报 `<运行时目录>/briefs/<交易日>/attempt-<n>/`；每个工作目录下同时生成 `.pi/mcp.json`（供 Pi）与 `.agents/mcp_config.json`（供 `agy`），共用同一份 `.pi/ia.env`（权限 0600，含数据库地址，仅在轮次/尝试进行时存在）。`agy` 对话续接把 `conversation_id` 存于 `<workdir>/.agy/conversation_id`（0600），简报每次 attempt 无状态。
 
 ## `agent mcp`

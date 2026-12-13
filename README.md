@@ -8,7 +8,7 @@
 
 ## 现在能做什么
 
-- **每日任务**：`ia daily run` 一条命令做五件事——采集八族数据、给关注名单与持仓做体检并记信号、复查计划与持仓（宿主计算，含止损纪律）、发草稿、跑简报会话并推送 Discord；`ia daily settings` 管运行时与模型。生产由 GCP VM 宿主机 `systemd` 定时触发（配合 PM2 托管的常驻服务，见 [deploy/pm2](deploy/pm2/README.md)），本机也提供 LaunchAgent / 用户级 systemd 模板（见 [deploy](deploy/README.md)）。
+- **每日任务**：`ia daily run` 一条命令做五件事——采集八族数据、给关注名单与持仓做体检并记信号、复查计划与持仓（宿主计算，含止损纪律）、发草稿、跑简报会话并推送 Discord；`ia daily settings` 管运行时与模型。本机生产由 macOS LaunchAgent 定时触发（配合 PM2 托管的 6 个常驻服务，见 [deploy/pm2](deploy/pm2/README.md)），也提供全套 LaunchAgent / systemd 模板（见 [deploy](deploy/README.md)）。
 - **MCP 工具面**：`agent mcp` 以 stdio 给模型提供 32 个工具（brief 21 个、chat 32 个，读事实、算与保存计划、记成交与账户、复查结论）。
 - **页面与对话**：`gateway` 托管一个页面——今日操作、今日简报、账户、行情、计划与持仓（计划是一条跨天的线）、关注、复盘、回测、定时任务，以及与 agent 的流式对话；页面接口见 [backend/README](backend/README.md)。
 - **事实任务**：`ia facts run` 采集并算体检与信号（每日任务的前几步就是它），`ia facts show` 打印草稿；`ia facts backtest-fetch` / `backtest-run` 是手动的回测。

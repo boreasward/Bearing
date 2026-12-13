@@ -6,7 +6,7 @@
 
 前置条件：
 
-- 开发机 macOS（本机测试/运行用 `dev.sh` 或 LaunchAgent）；生产环境为 Linux（GCP VM 原生二进制 + PM2 + `systemd` 每日定时器 + PostgreSQL 16，见 [deploy/pm2/README.md](../deploy/pm2/README.md) 与 [deploy/README.md](../deploy/README.md)）
+- 本机 macOS 兼开发与生产：开发测试用 `dev.sh` 与 `55433` 一次性测试库；生产运行为本机原生 Go 二进制 + PM2（6 常驻服务）+ macOS LaunchAgent 每日定时器 + Homebrew PostgreSQL 17，经 Tailscale 与 `personal-vps` Nginx 对外提供 HTTPS（见 [deploy/pm2/README.md](../deploy/pm2/README.md) 与 [deploy/README.md](../deploy/README.md)）
 - Go 1.23（`go.mod` 固定 `go 1.23`；命令带 `GOTOOLCHAIN=local`，不让工具链被自动抬高）
 - Node.js 22 或更新版本（构建前端并跑前端测试）
 - PostgreSQL 17（本机用 Homebrew `postgresql@17`）
@@ -30,9 +30,9 @@ cd backend && GOTOOLCHAIN=local go build -o bin/ ./cmd/gateway ./cmd/marketdata 
 | --- | --- | --- |
 | `INVESTMENT_ASSISTANT_DATABASE_URL` | 是 | PostgreSQL 连接串；`ia`、`portfolio`、`research`、`agent`、`scheduler` 都读它 |
 | `SEC_USER_AGENT` | 是 | `名字 邮箱`；`marketdata` 读它，缺失或不含 `@` 时，走 EDGAR 的采集（申报列表、基本面、行业）会失败 |
-| `INVESTMENT_ASSISTANT_CONFIG` | 否 | 配置文件路径，本机为 `config/local.json`，生产 GCP VM 为 `/var/lib/investment-assistant/config/local.json`；不设则读 `/opt/hermes-investment-assistant/config/investment-assistant.json`，文件不存在就全用默认值 |
-| `INVESTMENT_ASSISTANT_RUNTIME_BASE` | 否 | 运行时目录：`pi.lock`、简报与草稿在它下面（`briefs/`）、对话工作目录；不设则落在仓库本地 `.local/v3/`；生产 GCP VM 为 `/var/lib/investment-assistant`，macOS 本机为 `~/Library/Application Support/investment-assistant` |
-| `INVESTMENT_ASSISTANT_PI_DIR` | 否 | Pi 专用配置目录，生产 GCP VM 为 `/opt/pi-agent`，缺省 `~/.pi-ia` |
+| `INVESTMENT_ASSISTANT_CONFIG` | 否 | 配置文件路径，本机生产为仓库内 `config/local.json`；不设则读 `/opt/hermes-investment-assistant/config/investment-assistant.json`，文件不存在就全用默认值 |
+| `INVESTMENT_ASSISTANT_RUNTIME_BASE` | 否 | 运行时目录：`pi.lock`、简报与草稿在它下面（`briefs/`）、对话工作目录；不设则落在仓库本地 `.local/v3/`；本机 macOS 生产为 `~/Library/Application Support/investment-assistant` |
+| `INVESTMENT_ASSISTANT_PI_DIR` | 否 | Pi 专用配置目录，本机生产与缺省均为 `~/.pi-ia` |
 | `INVESTMENT_ASSISTANT_AGY_BIN` / `INVESTMENT_ASSISTANT_AGY_HOME` | 否 | Antigravity CLI（`agy`）可执行文件与凭证 `HOME`（缺省 `~/.local/bin/agy` 与进程 `HOME`） |
 | `FRED_API_KEY` | 否 | FRED 利差；未配置时事实任务记「未配置」 |
 | `DISCORD_WEBHOOK_SIGNALS` | 否 | 每日任务的推送地址；配置文件 `notify.webhooks` 优先 |
@@ -120,7 +120,7 @@ ia daily settings show        # 运行时与模型设置（show / options / set�
 - 回测的两条命令、耗时、退出码、运行报告的读法与什么时候要重跑见 [operations/backtest.md](operations/backtest.md)。
 - `daily run` 的退出码、同日重跑与补查、预算与重试、定时安装见 [operations/daily-run.md](operations/daily-run.md)；进程怎么协作见 [go-daily](operations/go-daily.md)。
 - 页面（今日操作与简报、账户、行情、计划与持仓、关注、复盘、回测、定时任务、对话，另有设置面板与只读的工具面板）及其 `/api/...` 接口由 `gateway` 托管与转发，接口清单与认证见 [backend/README.md](../backend/README.md)。
-- 对话的运行、锁、Pi 目录与真实 Pi 冒烟见 [go-agent](operations/go-agent.md)；生产 GCP VM + PM2 部署见 [deploy/pm2/README.md](../deploy/pm2/README.md)。
+- 对话的运行、锁、Pi/`agy` 目录与真实冒烟见 [go-agent](operations/go-agent.md)；本机 macOS + PM2 生产部署见 [deploy/pm2/README.md](../deploy/pm2/README.md)。
 - 组件画廊只在开发模式可用：`cd frontend && npm run dev`，再打开 `#_ui`。
 
 ## 测试

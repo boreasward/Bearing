@@ -1,12 +1,12 @@
 # 部署模板（Go 版）
 
-**当前生产方案（2026-12-12 上线）**：Google Cloud VM 原生 Linux amd64 二进制 + **PM2** 托管 6 个 Go 常驻服务（`ia-gateway` 直接托管 `frontend/dist`）+ 宿主机系统级 `systemd` 每日定时器 + Tailscale 内网通信 + `personal-vps` Nginx HTTPS/SSE 反代，详见 [pm2/README.md](pm2/README.md)。日常发布使用项目内 skill `.agents/skills/push-ia-prod/SKILL.md`（本地交叉编译并仅同步运行产物，不上传源码）。
+**当前生产方案（2026-12-13 迁回本机 macOS）**：本机 macOS 原生 Go 二进制 + **PM2** 托管 6 个常驻服务（`ia-gateway` 直接托管 `frontend/dist`）+ macOS **LaunchAgent** 每日定时器（`local.investment-assistant.go.daily.plist`）+ 本机 PostgreSQL 17 + Tailscale 内网通信 + `personal-vps` Nginx HTTPS/SSE 反代，详见 [pm2/README.md](pm2/README.md)。日常发布使用项目内 skill `.agents/skills/push-ia-prod/SKILL.md`。
 
 本仓库内所有模板均只供参考与渲染，没有任何脚本会自动安装、加载或重启服务。
 
 | 位置 | 内容 |
 | --- | --- |
-| `pm2/` | **生产方案（GCP VM / Linux）**：PM2 六服务编排模板（`ecosystem.config.cjs`）、宿主机 Pi 包装脚本（`pi-wrapper.sh`）与系统级每日任务单元，见 [pm2/README.md](pm2/README.md) |
+| `pm2/` | **生产方案（本机 macOS / 兼容 Linux）**：PM2 六服务编排模板（`ecosystem.config.cjs`），以及 Linux 备选 Pi 包装脚本（`pi-wrapper.sh`）与系统级每日任务单元，见 [pm2/README.md](pm2/README.md) |
 | `launchd/` | macOS 本机：六个常驻服务与每日任务各一个 LaunchAgent |
 | `systemd/` | Linux（用户单元模板）：六个常驻服务的用户单元，每日任务的 `.service` 与 `.timer` |
 | `../Dockerfile`、`docker-compose.yml` | 容器（备选，生产已改用原生二进制 + PM2）：一个镜像，六个常驻服务与按需的 `daily` |
@@ -27,9 +27,9 @@ flowchart LR
   S[scheduler :8795] -.手动触发.-> D
 ```
 
-**验证到哪一步**（2026-12-12）：
-- **生产（`pm2/`）**：已在 GCP VM（Ubuntu 26.04）实机部署并验收——本地交叉编译 7 个 Linux amd64 静态二进制与 `frontend/dist` 同步至 `/opt/investment-assistant-go`，PM2 6 个常驻服务 `online`（`ia-gateway` 托管前端并监听 Tailscale 内网 `:8787`，`ia-agent` 配置 `kill_timeout: 150000` / `treekill: false`），`pm2-logrotate` 与 `pm2 startup systemd` 已启用，系统级 `investment-assistant-go-daily.{service,timer}` 通过 `systemd-analyze verify` 并启用，经 `personal-vps` Nginx 反代公网 HTTPS 全量只读接口与 Pi SSE 链路实测通过。
-- **本机 / 备选模板**（2026-12-09）：`launchd/` 模板与渲染结果过了 `plutil -lint`，进程按模板里的命令行与环境起过（没有用 `launchctl` 加载）；`systemd/` 用户单元未用 `systemd-analyze` 校验；`Dockerfile` / `docker-compose.yml` 只做了 YAML 解析断言与 Go 构建命令交叉编译。
+**验证到哪一步**（2026-12-13）：
+- **本机生产（`pm2/` + `launchd/daily`）**：已迁回本机 macOS（PostgreSQL 17），由 PM2 托管 6 个原生 Go 常驻服务（`ia-gateway` 托管前端并监听 Tailscale 内网 `100.93.79.113:8787`，`ia-agent` 配置 `kill_timeout: 150000` / `treekill: false` 与按服务代理 `127.0.0.1:1082`），`pm2-logrotate` 与 `pm2 startup launchd` 已启用，每日任务由 `~/Library/LaunchAgents/local.investment-assistant.go.daily.plist` 装载，经 `personal-vps` Nginx 反代公网 HTTPS 全量只读接口与 `agy` SSE 链路实测通过。
+- **全 LaunchAgent / Linux 备选模板**（2026-12-09）：`launchd/` 全套模板与渲染结果过了 `plutil -lint`，进程按模板里的命令行与环境起过；`systemd/` 用户单元未用 `systemd-analyze` 校验；`Dockerfile` / `docker-compose.yml` 只做了 YAML 解析断言与 Go 构建命令交叉编译。
 
 ## 渲染
 
