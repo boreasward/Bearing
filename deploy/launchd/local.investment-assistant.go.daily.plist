@@ -76,6 +76,10 @@
         <string>127.0.0.1:8795</string>
         <key>PI_CODING_AGENT_DIR</key>
         <string>__HOME__/.pi-ia</string>
+        <key>INVESTMENT_ASSISTANT_AGY_BIN</key>
+        <string>__HOME__/.local/bin/agy</string>
+        <key>INVESTMENT_ASSISTANT_AGY_HOME</key>
+        <string>__HOME__</string>
         <key>PATH</key>
         <string>__HOME__/.local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
     </dict>

@@ -1,141 +1,120 @@
 ---
 name: push-ia-prod
 description: >-
-  Build Linux amd64 Go binaries and React frontend dist locally (no source code
-  uploaded), rsync only runtime artifacts to gcp-vm:/opt/investment-assistant-go,
-  restart the 6 PM2-managed Go services, and verify health, DB fingerprints, ports,
-  and public HTTPS endpoints. Use when deploying investment-assistant changes to
-  production on gcp-vm.
+  Build native macOS Go binaries and React frontend dist locally on main,
+  run pending PostgreSQL migrations if any, restart the 6 local PM2-managed
+  Go services, and verify health, DB fingerprints, listening ports, LaunchAgent
+  daily timer, and public HTTPS endpoints. Use when deploying
+  investment-assistant changes to local macOS production.
 ---
 
-# 发布 investment-assistant 到生产环境（GCP VM + PM2）
+# 发布 investment-assistant 到本机生产环境（macOS + PM2 + LaunchAgent）
 
-将本仓库当前代码在**本机交叉编译**为 Linux amd64 静态二进制与 React `frontend/dist` 产物，仅同步运行必需文件（**不上传任何源码与本地密钥**）至 `gcp-vm`，随后滚动重启 PM2 托管的 6 个 Go 服务并完成全链路验收。
+在主仓库 `/Users/chenjianrui/workspaces/investment-assistant`（干净的 `main` 分支）编译 7 个原生 Go 二进制与 React `frontend/dist` 产物，按需执行 PostgreSQL 迁移，随后滚动重启本机 PM2 托管的 6 个 Go 常驻服务并完成本机与公网 HTTPS 全链路验收。
 
 ## 生产拓扑与约束
 
-- **主机**：`chenjianrui@100.123.74.78`（Tailscale 内网直连，SSH 密钥 `~/.ssh/gcp_server`）
-- **运行目录**：`/opt/investment-assistant-go`
-  - `/.env`：软链指向 `/etc/investment-assistant.env`（仅在远端维护，同步时排除）
-  - `/bin/pi`：宿主机 Pi 包装脚本，注入 `/opt/pi-node/current/bin` 后执行 `/opt/pi-agent/bin/pi`（同步时排除）
-  - `/ecosystem.config.cjs`：PM2 编排配置（同步时排除；变更时需单独同步并 `pm2 startOrReload`）
-- **运行时目录**：`/var/lib/investment-assistant`（共享 `pi.lock`、`briefs/`、`chats/`、`logs/`、`config/local.json`）
-- **公网入口**：`https://investment.jianjustin.fun`（`personal-vps` `100.87.237.118` Nginx HTTPS/SSE 反代 → `http://100.123.74.78:8787`）
+- **主机**：本机 macOS（`macbook-air`，Tailscale `100.93.79.113`）
+- **主仓库运行目录**：`/Users/chenjianrui/workspaces/investment-assistant`（`main` 分支）
+  - `/.env`：本地密钥与数据库配置（权限 `600`，不入库，**不得写入任何 `*_proxy` 变量**）
+  - `/config/local.json`：本机助手配置（含 OneDrive 笔记库路径，不入库）
+  - `/.local/pm2/ecosystem.local.cjs`：本机 PM2 包装配置（注入本机路径、`IA_BIND_HOST=100.93.79.113`、仅对 `ia-agent` 注入代理 `http://127.0.0.1:1082`，引用 `deploy/pm2/ecosystem.config.cjs`）
+- **运行时目录**：`$HOME/Library/Application Support/investment-assistant`（共享 `pi.lock`、`briefs/`、`chats/`、`logs/`、`sec-monitor/`）
+- **每日定时任务**：`~/Library/LaunchAgents/local.investment-assistant.go.daily.plist`（周二至周六 11:30 `Asia/Shanghai`）
+- **数据库**：本机 Homebrew PostgreSQL 17（`127.0.0.1:5432/investment_assistant`）
+- **公网入口**：`https://investment.jianjustin.fun`（`personal-vps` `100.87.237.118` Nginx HTTPS/SSE 反代 → `http://100.93.79.113:8787`）
 - **严禁事项**：
   - 不带 `-tags fakescript` 构建生产二进制；
-  - 不上传源码、`config/local.json`、`.env` 或测试夹具；
   - 不向仓库或终端输出任何密码、API Key、Webhook URL；
+  - 不向 `.env` 写入任何 `*_proxy` 变量（代理仅通过 `.local/pm2/ecosystem.local.cjs` 注入 `ia-agent`）；
   - `pi.lock` 被占用（对话或每日任务正在执行）时，**禁止强行重启 `ia-agent`**，须等待释放或先向用户确认。
 
 ## 执行步骤
 
 ### 1. 发布前检查
 
-1. 在本地确认当前分支与工作区状态（默认应从干净的 `main` 发布；若在特性分支或有未提交改动，先向用户确认）：
+1. 在主仓库确认当前分支与工作区状态（默认从干净的 `main` 发布；若在特性分支或有未提交改动，先向用户确认）：
    ```bash
    git status -sb
    git log -n 3 --oneline
    ```
-2. 检查远端 `pi.lock` 是否空闲，并确认是否有未执行的 SQL 迁移：
+2. 检查本机 `pi.lock` 是否空闲，并确认是否有未执行的 SQL 迁移：
    ```bash
-   ssh -i ~/.ssh/gcp_server -o BatchMode=yes chenjianrui@100.123.74.78 '
-   python3 -c "
+   python3 -c '
    import fcntl, os
-   p = \"/var/lib/investment-assistant/pi.lock\"
+   p = os.path.expanduser("~/Library/Application Support/investment-assistant/pi.lock")
    if os.path.exists(p):
        fd = os.open(p, os.O_RDONLY)
        try:
            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
            fcntl.flock(fd, fcntl.LOCK_UN)
-           print(\"pi.lock: IDLE\")
+           print("pi.lock: IDLE")
        except BlockingIOError:
-           print(\"pi.lock: BUSY\")
+           print("pi.lock: BUSY")
            raise SystemExit(1)
        finally:
            os.close(fd)
    else:
-       print(\"pi.lock: NOT_EXISTS\")
-   "
-   sudo -u postgres psql -d investment_assistant -Atc "SELECT filename FROM schema_migrations ORDER BY filename DESC LIMIT 3;"
+       print("pi.lock: NOT_EXISTS")
    '
+   psql -d investment_assistant -Atc "SELECT filename FROM schema_migrations ORDER BY filename DESC LIMIT 3;"
    ```
-   若本地 `backend/migrations/` 包含远端尚未执行的 `.sql` 文件，须先告知用户并在同步产物后、重启服务前执行迁移（必要时先做 `pg_dump`）。
+   若 `backend/migrations/` 包含库中尚未执行的 `.sql` 文件，须先告知用户并执行 `pg_dump -Fc -d investment_assistant -f .local/backups/before-migrate-$(date +%Y%m%d-%H%M%S).dump` 留好备份，再在编译后执行 `./backend/bin/ia migrate`。
 
-### 2. 本地编译与打包运行产物
+### 2. 本地编译运行产物
 
-在仓库根目录执行，产物统一暂存于 `.local/prod-bundle/`（已加入 `.gitignore`）：
+在主仓库根目录执行（**严禁带 `-tags fakescript`**）：
 
 ```bash
 set -euo pipefail
-BUNDLE="$PWD/.local/prod-bundle"
-rm -rf "$BUNDLE"
-mkdir -p "$BUNDLE/backend/bin" "$BUNDLE/frontend" "$BUNDLE/agent" "$BUNDLE/docs" "$BUNDLE/config"
 
-# 1) 交叉编译 7 个 Linux amd64 静态二进制（严禁带 -tags fakescript）
-(cd backend && GOTOOLCHAIN=local CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
-  -o "$BUNDLE/backend/bin/" \
+# 1) 编译 7 个原生 macOS Go 二进制
+(cd backend && GOTOOLCHAIN=local go build -trimpath \
+  -o bin/ \
   ./cmd/gateway ./cmd/marketdata ./cmd/research ./cmd/portfolio ./cmd/agent ./cmd/scheduler ./cmd/ia)
 
 # 2) 构建前端生产产物
 (cd frontend && npm ci && npm run build)
-cp -R frontend/dist "$BUNDLE/frontend/dist"
 
-# 3) 复制 Go 服务运行必需的非源码文件（与 Dockerfile 运行层保持一致）
-cp -R backend/migrations "$BUNDLE/backend/migrations"
-cp agent/playbook.md agent/instructions.md "$BUNDLE/agent/"
-cp -R docs/knowledge "$BUNDLE/docs/knowledge"
-rsync -a --exclude='local.json' config/ "$BUNDLE/config/"
-
-# 4) 本地核对产物类型与体积
-file "$BUNDLE/backend/bin/gateway" "$BUNDLE/backend/bin/ia"
-ls -lh "$BUNDLE/backend/bin/"
-test -s "$BUNDLE/frontend/dist/index.html"
+# 3) 核对产物
+file backend/bin/gateway backend/bin/ia
+ls -lh backend/bin/
+test -s frontend/dist/index.html
 ```
 
-### 3. 同步产物到 `gcp-vm`
-
-使用**根目录锚定**的 `--exclude` 规则，确保仅保留远端根目录的 `.env`、`bin/` 与 `ecosystem.config.cjs`，同时完整同步 `backend/bin/`：
+### 3. 执行迁移（如有）并重启本机 PM2 服务
 
 ```bash
-rsync -az --delete \
-  --exclude='/.env' \
-  --exclude='/bin/' \
-  --exclude='/ecosystem.config.cjs' \
-  -e "ssh -i $HOME/.ssh/gcp_server -o BatchMode=yes" \
-  "$PWD/.local/prod-bundle/" \
-  chenjianrui@100.123.74.78:/opt/investment-assistant-go/
-```
-
-> 注意：不要写成 `--exclude='bin/'`（未锚定会误排除 `backend/bin/`）。
-
-### 4. 执行迁移（如有）并重启 PM2 服务
-
-```bash
-ssh -i ~/.ssh/gcp_server -o BatchMode=yes chenjianrui@100.123.74.78 '
 set -euo pipefail
-cd /opt/investment-assistant-go
 
-# 如有新迁移，先执行（无新迁移时幂等跳过，但仍建议仅在确认有新迁移时运行）：
+# 如有新迁移，先确认已备份后再执行：
 # ./backend/bin/ia migrate
 
 pm2 restart ia-marketdata ia-research ia-portfolio ia-agent ia-scheduler ia-gateway
 sleep 2
-pm2 status --nostream
-'
+pm2 status
 ```
 
-如果本次同时调整了 `ecosystem.config.cjs`，则先同步配置再执行：
+如果本次同时调整了 `deploy/pm2/ecosystem.config.cjs` 或 `.local/pm2/ecosystem.local.cjs`，改为重载并固化列表：
 
 ```bash
-pm2 startOrReload /opt/investment-assistant-go/ecosystem.config.cjs --update-env && pm2 save
+pm2 startOrReload .local/pm2/ecosystem.local.cjs --update-env && pm2 save
 ```
 
-### 5. 上线验收
-
-在 `gcp-vm` 执行只读核查，确认服务健康、库指纹一致、无公网暴露且公网 HTTPS 入口正常：
+如果本次调整了 `deploy/launchd/local.investment-assistant.go.daily.plist`，重新渲染并重载每日任务 LaunchAgent：
 
 ```bash
-ssh -i ~/.ssh/gcp_server -o BatchMode=yes chenjianrui@100.123.74.78 '
+deploy/render.sh --repo "$PWD" --home "$HOME"
+cp .local/deploy/launchd/local.investment-assistant.go.daily.plist "$HOME/Library/LaunchAgents/"
+launchctl bootout "gui/$(id -u)/local.investment-assistant.go.daily" 2>/dev/null || true
+launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/local.investment-assistant.go.daily.plist"
+```
+
+### 4. 上线验收
+
+执行只读核查，确认 5 个领域服务健康、4 个 DB 服务库指纹一致、无 `0.0.0.0` 暴露、每日定时器已加载且公网 HTTPS 入口正常：
+
+```bash
 set -euo pipefail
 
 echo "=== 1. Healthz (5 domain services) ==="
@@ -153,34 +132,27 @@ for port in 8791 8792 8793 8794; do
 done
 
 echo "=== 3. Listening ports (no 0.0.0.0) ==="
-ss -tlnp | grep -E "8787|879[1-5]"
+lsof -nP -iTCP -sTCP:LISTEN | grep -E "8787|879[1-5]"
 
 echo "=== 4. Gateway & HTTPS smoke ==="
-curl -fsS --noproxy "*" -o /dev/null -w "tailscale /healthz -> %{http_code}\n" http://100.123.74.78:8787/healthz
+curl -fsS --noproxy "*" -o /dev/null -w "tailscale /healthz -> %{http_code}\n" http://100.93.79.113:8787/healthz
 curl -sS -o /dev/null -w "https / (no auth, expect 401) -> %{http_code}\n" https://investment.jianjustin.fun/
 
-AUTH_USER=$(grep -E "^HERMES_DASHBOARD_USER=" /etc/investment-assistant.env | cut -d= -f2- | tr -d "\r\n")
-AUTH_PWD=$(grep -E "^SERVER_PWD=" /etc/investment-assistant.env | cut -d= -f2- | tr -d "\r\n")
+AUTH_USER=$(grep -E "^HERMES_DASHBOARD_USER=" .env | cut -d= -f2- | tr -d "\r\n")
+AUTH_PWD=$(grep -E "^SERVER_PWD=" .env | cut -d= -f2- | tr -d "\r\n")
 for p in / /api/account /api/today /api/briefs/latest /api/plans /api/watchlist /api/runs /api/settings /api/chats; do
   code=$(printf "user = \"%s:%s\"\n" "$AUTH_USER" "$AUTH_PWD" | curl -sS -K - -o /dev/null -w "%{http_code}" "https://investment.jianjustin.fun${p}")
   printf "https %-20s -> %s\n" "$p" "$code"
 done
 
-echo "=== 5. CLI check ==="
-cd /opt/investment-assistant-go && \
-  INVESTMENT_ASSISTANT_RUNTIME_BASE=/var/lib/investment-assistant \
-  INVESTMENT_ASSISTANT_PI_BIN=/opt/investment-assistant-go/bin/pi \
-  INVESTMENT_ASSISTANT_PI_DIR=/opt/pi-agent \
+echo "=== 5. CLI & LaunchAgent check ==="
+INVESTMENT_ASSISTANT_RUNTIME_BASE="$HOME/Library/Application Support/investment-assistant" \
+  INVESTMENT_ASSISTANT_AGY_BIN="$HOME/.local/bin/agy" \
+  INVESTMENT_ASSISTANT_AGY_HOME="$HOME" \
   ./backend/bin/ia daily settings show
-'
-```
-
-验收通过后，清理本地暂存产物：
-
-```bash
-rm -rf "$PWD/.local/prod-bundle"
+launchctl print "gui/$(id -u)/local.investment-assistant.go.daily" | head -n 15
 ```
 
 ## 回滚
 
-若上线后发现回归，在本地切回上一稳定提交（或使用临时 worktree 检出目标 SHA），按上述第 2–5 步重新编译并 `rsync` 同步、重启 PM2 服务即可秒级回退。
+若上线后发现回归，在主仓库回退到上一稳定提交（或 `git revert`），按上述第 2–4 步重新编译并 `pm2 restart` 即可秒级回退。

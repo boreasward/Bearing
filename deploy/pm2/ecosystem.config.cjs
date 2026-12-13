@@ -1,26 +1,34 @@
-// PM2 production template for Investment Assistant (Go + React v4) on Linux / GCP VM.
+// PM2 production template for Investment Assistant (Go + React v4) on macOS / Linux.
 //
-// Secrets (INVESTMENT_ASSISTANT_DATABASE_URL, SERVER_PWD, FRED_API_KEY, Discord webhooks,
-// SEC_USER_AGENT, etc.) are NOT placed here. Every service runs with cwd = APP_DIR and
-// automatically loads APP_DIR/.env (symlinked to /etc/investment-assistant.env on GCP VM).
+// Runtime secrets (database URL, dashboard password, external API keys, notification URLs,
+// etc.) are NOT placed here. Every service runs with cwd = APP_DIR and automatically loads
+// APP_DIR/.env.
 //
-// Override host-specific paths/addresses via environment variables or edit the constants
-// in your deployed copy before `pm2 startOrReload ecosystem.config.cjs --update-env`.
+// Override host-specific paths, addresses, and per-service agent proxy via environment
+// variables (e.g. from a git-ignored .local/pm2/ecosystem.local.cjs wrapper) before running
+// `pm2 startOrReload <config> --update-env`.
 
 const APP_DIR = process.env.IA_APP_DIR || "/opt/investment-assistant-go";
 const RUNTIME_BASE = process.env.IA_RUNTIME_BASE || "/var/lib/investment-assistant";
 const LOG_DIR = process.env.IA_LOG_DIR || `${RUNTIME_BASE}/logs`;
-const BIND_HOST = process.env.IA_BIND_HOST || "127.0.0.1"; // Set to Tailscale IP on GCP VM (e.g. 100.123.74.78)
+const CONFIG_PATH = process.env.IA_CONFIG_PATH || `${RUNTIME_BASE}/config/local.json`;
+const BIND_HOST = process.env.IA_BIND_HOST || "127.0.0.1"; // Set to Tailscale IP (e.g. 100.93.79.113) for reverse proxy
 const SERVER_PORT = process.env.IA_SERVER_PORT || "8787";
+const AGENT_HOME = process.env.IA_HOME || `${RUNTIME_BASE}/home`;
+const PI_BIN = process.env.IA_PI_BIN || `${APP_DIR}/bin/pi`;
 const PI_DIR = process.env.IA_PI_DIR || "/opt/pi-agent";
 const PI_NODE_BIN = process.env.IA_PI_NODE_BIN || "/opt/pi-node/current/bin";
-const AGY_BIN = process.env.IA_AGY_BIN || ""; // Optional: path to agy binary (e.g. /home/<user>/.local/bin/agy)
-const AGY_HOME = process.env.IA_AGY_HOME || ""; // Optional: user HOME holding ~/.gemini OAuth tokens (e.g. /home/<user>)
+const AGENT_PATH = process.env.IA_PATH || `${PI_NODE_BIN}:/usr/local/bin:/usr/bin:/bin`;
+const AGY_BIN = process.env.IA_AGY_BIN || ""; // Optional: path to agy binary (e.g. /Users/<user>/.local/bin/agy)
+const AGY_HOME = process.env.IA_AGY_HOME || ""; // Optional: user HOME holding ~/.gemini OAuth / Keychain state
+const AGENT_HTTP_PROXY = process.env.IA_AGENT_HTTP_PROXY || ""; // Optional: proxy injected ONLY into ia-agent
+const AGENT_HTTPS_PROXY = process.env.IA_AGENT_HTTPS_PROXY || "";
+const AGENT_NO_PROXY = process.env.IA_AGENT_NO_PROXY || "";
 
 const commonEnv = {
   TZ: "Asia/Shanghai",
   INVESTMENT_ASSISTANT_RUNTIME_BASE: RUNTIME_BASE,
-  INVESTMENT_ASSISTANT_CONFIG: `${RUNTIME_BASE}/config/local.json`,
+  INVESTMENT_ASSISTANT_CONFIG: CONFIG_PATH,
   IA_MARKETDATA_ADDR: "127.0.0.1:8791",
   IA_RESEARCH_ADDR: "127.0.0.1:8792",
   IA_PORTFOLIO_ADDR: "127.0.0.1:8793",
@@ -79,13 +87,16 @@ module.exports = {
       treekill: false,
       env: {
         ...commonEnv,
-        HOME: `${RUNTIME_BASE}/home`,
-        INVESTMENT_ASSISTANT_PI_BIN: `${APP_DIR}/bin/pi`,
+        HOME: AGENT_HOME,
+        INVESTMENT_ASSISTANT_PI_BIN: PI_BIN,
         INVESTMENT_ASSISTANT_PI_DIR: PI_DIR,
         PI_CODING_AGENT_DIR: PI_DIR,
         ...(AGY_BIN ? { INVESTMENT_ASSISTANT_AGY_BIN: AGY_BIN } : {}),
         ...(AGY_HOME ? { INVESTMENT_ASSISTANT_AGY_HOME: AGY_HOME } : {}),
-        PATH: `${PI_NODE_BIN}:/usr/local/bin:/usr/bin:/bin`,
+        ...(AGENT_HTTP_PROXY ? { HTTP_PROXY: AGENT_HTTP_PROXY } : {}),
+        ...(AGENT_HTTPS_PROXY ? { HTTPS_PROXY: AGENT_HTTPS_PROXY } : {}),
+        ...(AGENT_NO_PROXY ? { NO_PROXY: AGENT_NO_PROXY } : {}),
+        PATH: AGENT_PATH,
       },
     },
     {
@@ -106,7 +117,7 @@ module.exports = {
         ...commonEnv,
         HERMES_DASHBOARD_HOST: BIND_HOST,
         // Required when BIND_HOST is non-loopback (e.g. Tailscale IP); gateway still
-        // refuses to start unless SERVER_PWD / HERMES_DASHBOARD_PASSWORD is set in .env.
+        // refuses to start unless the dashboard password is set in .env.
         HERMES_DASHBOARD_ALLOW_PUBLIC: BIND_HOST === "127.0.0.1" ? "0" : "1",
         IA_SERVER_PORT: SERVER_PORT,
         IA_STATIC_DIR: `${APP_DIR}/frontend/dist`,
