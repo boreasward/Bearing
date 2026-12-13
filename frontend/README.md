@@ -2,7 +2,7 @@
 
 v4 迁移的前端（取代了 Svelte 的 `web/`，后者已在第 6 期删除）。前后端分离：单独构建，只经 `/api` 与 Go 后端的 [gateway](../backend/README.md) 通信。整体方案见 [迁移设计](../docs/specs/2026-12-05-go-react-migration-design.md)，第 0 期的实施步骤见 [plan](../docs/plans/2026-12-05-go-react-migration.md)。
 
-**现状**：原 `web/` 的全部页面、写操作、设置面板与对话均已由 React 版实现并由 `gateway` 托管，已合并入 `main` 并在 GCP VM 生产上线（见 [deploy/pm2/README.md](../deploy/pm2/README.md)）。
+**现状**：原 `web/` 的全部页面、写操作、设置面板与对话均已由 React 版实现并由 `gateway` 托管，已合并入 `main` 并在本机生产上线（见 [deploy/pm2/README.md](../deploy/pm2/README.md)）。
 
 技术栈（spec §4.2）：Vite、React 19、TypeScript、Tailwind v4、shadcn/ui、TanStack Query、react-router（hash 路由）、lucide-react、sonner、Vitest + Testing Library。
 

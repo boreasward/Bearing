@@ -76,7 +76,7 @@ sequenceDiagram
 
 库指纹由库名、库 oid、服务器端口与启动时间算出，不含主机名与凭据。
 
-服务在生产 GCP VM 上由 **PM2** 保活（`autorestart: true` + `pm2 startup systemd`，详见 [deploy/pm2/README.md](../../deploy/pm2/README.md)），本机或自建 Linux 也可由 launchd / systemd 保活（`KeepAlive` / `Restart=always`）：开机或崩溃后几秒内会回来。定时任务撞上某个服务不在时按上表退出非零，处理办法是看该服务的日志、确认健康后手工再跑一次 `ia daily run`（带上与定时任务相同的 `INVESTMENT_ASSISTANT_RUNTIME_BASE`，生产为 `/var/lib/investment-assistant`）。
+服务在本机 macOS 生产环境由 **PM2** 保活（`autorestart: true` + `pm2 startup launchd`，详见 [deploy/pm2/README.md](../../deploy/pm2/README.md)），也提供全套 launchd / systemd 保活模板（`KeepAlive` / `Restart=always`）：开机或崩溃后几秒内会回来。定时任务撞上某个服务不在时按上表退出非零，处理办法是看该服务的日志、确认健康后手工再跑一次 `ia daily run`（带上与定时任务相同的 `INVESTMENT_ASSISTANT_RUNTIME_BASE`，本机生产为 `$HOME/Library/Application Support/investment-assistant`）。
 
 手工检查：
 
@@ -155,7 +155,7 @@ for port in 8791 8792 8793 8794 8795; do curl -fsS "http://127.0.0.1:$port/inter
 
 ### 代理
 
-> 这一节讲 **读取** 规则。**美西 GCP VM 生产环境直连外网，不配置任何代理变量**（环境文件与 PM2 / systemd 单元中均不含 `*_proxy` 与 `NODE_USE_ENV_PROXY`）。若在需要代理的本机 macOS 环境运行，代理按服务注入，见 [deploy/README](../../deploy/README.md)：只有 `agent`（对话里的 Pi）带代理，每日任务（`ia daily run`）与其余服务不设，`.env` 里也不写。
+> 这一节讲 **读取** 规则。**本机 macOS 生产环境按服务注入代理**，见 [deploy/README](../../deploy/README.md) 与 [deploy/pm2/README](../../deploy/pm2/README.md)：仅向 PM2 下的 `ia-agent`（对话与简报中的 `agy` / `pi`）注入 `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY`，每日任务（`ia daily run`）与其余 5 个服务不设代理变量，`.env` 里也不写（直连外网的海外 Linux 宿主则全都不设代理变量）。
 
 推送与 Nasdaq、SEC、FRED 采集按 Python `requests` 的规则选代理（`backend/internal/platform/httpx/proxy.go`）：
 

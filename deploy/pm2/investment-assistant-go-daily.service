@@ -1,4 +1,4 @@
-# System-level systemd unit for Go daily run on GCP VM (paired with PM2 services).
+# System-level systemd unit for Go daily run on a Linux host (paired with PM2 services).
 # Copy to /etc/systemd/system/investment-assistant-go-daily.service and replace <user>
 # with the OS account running PM2 (e.g. pm2-<user>.service).
 [Unit]

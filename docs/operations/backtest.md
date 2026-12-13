@@ -4,7 +4,7 @@ Python 版的原文归档在 [archive/v3/operations/backtest.md](../archive/v3/o
 
 回测把三种买入信号（回调结束、整理突破、超跌企稳）在约 515 只股票 2016 年以来的日线上逐日重放，每个信号按每日流程的同一套规则走完一份假设计划，汇总成「信号类型 × 市场环境 × 行业」的参照，展示在买入计划卡、简报、关注页、回测页和对话工具里。设计见 [v3.6 设计](../specs/2026-11-20-v3.6-backtest-design.md)，实施见 [plan](../plans/2026-11-20-v3.6-backtest.md)。本文是运维说明：两条命令、补数据的耗时与中断后接着跑、运行报告怎么看、什么时候要重跑、回测不含什么、排查。
 
-**状态（2026-12-12）：Go v4 已于 GCP VM（PM2 原生二进制）上线，命令为 `ia facts backtest-fetch` / `backtest-run`（美西节点直连外网，无需代理）。** 下文的第一次真实运行实测数字取自 2026-11-20 迁移 041 后的首次运行记录（当时为 Python 版，行为、退出码与输出格式与 Go 版一致，差别见各处注明）；上线步骤与执行记录见 [migrations-and-backup.md](../archive/v3/operations/migrations-and-backup.md#041-与-v36-上线第-1-5-步已执行第-6-步待观察)。
+**状态（2026-12-13）：Go v4 已于本机 macOS（PM2 原生二进制 + PostgreSQL 17）运行生产，命令为 `ia facts backtest-fetch` / `backtest-run`。** 下文的第一次真实运行实测数字取自 2026-11-20 迁移 041 后的首次运行记录（当时为 Python 版，行为、退出码与输出格式与 Go 版一致，差别见各处注明）；上线步骤与执行记录见 [migrations-and-backup.md](../archive/v3/operations/migrations-and-backup.md#041-与-v36-上线第-1-5-步已执行第-6-步待观察)。
 
 ## 它不碰什么
 
@@ -15,7 +15,7 @@ Python 版的原文归档在 [archive/v3/operations/backtest.md](../archive/v3/o
 
 ## 两条命令
 
-在 `backend/` 下（生产 GCP VM 在 `/opt/investment-assistant-go` 直接用 `./backend/bin/ia`），连接串来自根目录 `.env` 或进程环境；取数经 `marketdata` 服务，所以 `marketdata` 与 `research` 要在运行，`SEC_USER_AGENT` 由 `marketdata` 读。**两条都要先执行迁移 041。** 避开每日任务的时间（北京时间 11:15–12:30），避免与每日采集竞争数据源速率限制。
+在主仓库根目录直接用 `./backend/bin/ia`（或在 `backend/` 下用 `go run ./cmd/ia`），连接串来自根目录 `.env` 或进程环境；取数经 `marketdata` 服务，所以 `marketdata` 与 `research` 要在运行，`SEC_USER_AGENT` 由 `marketdata` 读。**两条都要先执行迁移 041。** 避开每日任务的时间（北京时间 11:15–12:30），避免与每日采集竞争数据源速率限制。
 
 ```bash
 ia facts backtest-fetch                  # 补日线与行业分类（联网，耗时长）
@@ -166,7 +166,7 @@ run 2 按信号类型：
 
 ## 排查
 
-- **补数据时出现大量「失败」或空结果**：生产 GCP VM 直连外网时多为上游限流或网络抖动（若在本机开发走代理环境也可能是代理抖动）；先看命令的 stderr 与进度行里的原因，稍后用 `backtest-fetch --only-missing` 续跑。失败的股票已有的日线没被清空，所以放心重跑。
+- **补数据时出现大量「失败」或空结果**：多为上游限流、网络抖动或本机系统代理抖动；先看命令的 stderr 与进度行里的原因，稍后用 `backtest-fetch --only-missing` 续跑。失败的股票已有的日线没被清空，所以放心重跑。
 - **`backtest-run` 报「没有回测日线的股票超过 10%」**：先补数据，不是代码问题；报告里的 `failed` 是缺的清单。
 - **`backtest-run` 报「没有 SPY 的回测日线」**：`backtest-fetch` 总是先取 SPY；多半是那一次取数失败了（代理抖动），重新补一次。
 - **回测页或计划卡写「还没有回测结果」**：迁移 041 没执行，或还没有一次 `done` 的运行；看 `v3_backtest_runs` 最近几行的状态与 `reason`。

@@ -240,6 +240,10 @@ func TestTemplatesContent(t *testing.T) {
 				agent.RunAtLoad || agent.KeepAlive || len(agent.StartCalendarInterval) != 5 {
 				t.Errorf("daily: %+v", agent)
 			}
+			if environment["INVESTMENT_ASSISTANT_AGY_BIN"] != "/home/u/.local/bin/agy" ||
+				environment["INVESTMENT_ASSISTANT_AGY_HOME"] != "/home/u" {
+				t.Errorf("daily agy env: %v", environment)
+			}
 			for i, at := range agent.StartCalendarInterval {
 				if at.Weekday != i+2 || at.Hour != 11 || at.Minute != 30 {
 					t.Errorf("daily at %+v", at)
@@ -258,6 +262,8 @@ func TestTemplatesContent(t *testing.T) {
 			t.Errorf("gateway: %v", environment)
 		}
 		if name == "agent" && (!agent.AbandonProcessGroup || environment["PI_CODING_AGENT_DIR"] != "/home/u/.pi-ia" ||
+			environment["INVESTMENT_ASSISTANT_AGY_BIN"] != "/home/u/.local/bin/agy" ||
+			environment["INVESTMENT_ASSISTANT_AGY_HOME"] != "/home/u" ||
 			!strings.HasPrefix(environment["PATH"], "/home/u/.local/bin:")) {
 			t.Errorf("agent: %+v", agent)
 		}
@@ -267,7 +273,11 @@ func TestTemplatesContent(t *testing.T) {
 // No template carries a secret; the services read them from the repository's .env.
 func TestTemplatesCarryNoSecrets(t *testing.T) {
 	root := repository(t)
-	paths := []string{filepath.Join(root, "Dockerfile"), filepath.Join(root, "deploy", "docker-compose.yml")}
+	paths := []string{
+		filepath.Join(root, "Dockerfile"),
+		filepath.Join(root, "deploy", "docker-compose.yml"),
+		filepath.Join(root, "deploy", "pm2", "ecosystem.config.cjs"),
+	}
 	for _, name := range expectedUnits() {
 		paths = append(paths, filepath.Join(root, "deploy", name))
 	}
@@ -477,6 +487,121 @@ func TestRenderProxyPerService(t *testing.T) {
 		if output, err := render(t, root, work, "--repo", "/srv/ia", "--home", "/home/u", "--out", filepath.Join(work, "o"),
 			"--http-proxy", bad); err == nil {
 			t.Errorf("%q was accepted: %s", bad, output)
+		}
+	}
+}
+
+func TestPM2EcosystemTemplate(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("no node to evaluate ecosystem.config.cjs")
+	}
+	root := repository(t)
+	ecoPath := filepath.Join(root, "deploy", "pm2", "ecosystem.config.cjs")
+
+	type pm2App struct {
+		Name        string            `json:"name"`
+		Cwd         string            `json:"cwd"`
+		Script      string            `json:"script"`
+		KillTimeout int               `json:"kill_timeout"`
+		Treekill    *bool             `json:"treekill"`
+		Env         map[string]string `json:"env"`
+	}
+	load := func(extraEnv []string) map[string]pm2App {
+		t.Helper()
+		cmd := exec.Command("node", "-e", "console.log(JSON.stringify(require(process.argv[1])))", ecoPath)
+		cmd.Env = append([]string{"PATH=" + os.Getenv("PATH")}, extraEnv...)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("node load ecosystem.config.cjs: %v\n%s", err, out)
+		}
+		var cfg struct {
+			Apps []pm2App `json:"apps"`
+		}
+		if err := json.Unmarshal(out, &cfg); err != nil {
+			t.Fatalf("unmarshal ecosystem json: %v\n%s", err, out)
+		}
+		if len(cfg.Apps) != 6 {
+			t.Fatalf("expected 6 PM2 apps, got %d", len(cfg.Apps))
+		}
+		byName := make(map[string]pm2App, len(cfg.Apps))
+		for _, app := range cfg.Apps {
+			byName[app.Name] = app
+		}
+		return byName
+	}
+
+	// 1. Default sanitized mode (no IA_* overrides)
+	defaults := load(nil)
+	for _, name := range []string{"ia-marketdata", "ia-research", "ia-portfolio", "ia-agent", "ia-scheduler", "ia-gateway"} {
+		if _, ok := defaults[name]; !ok {
+			t.Fatalf("missing app %s", name)
+		}
+	}
+	if defaults["ia-gateway"].Env["HERMES_DASHBOARD_HOST"] != "127.0.0.1" ||
+		defaults["ia-gateway"].Env["HERMES_DASHBOARD_ALLOW_PUBLIC"] != "0" {
+		t.Errorf("default gateway env: %+v", defaults["ia-gateway"].Env)
+	}
+	if defaults["ia-agent"].KillTimeout != 150000 || defaults["ia-agent"].Treekill == nil || *defaults["ia-agent"].Treekill {
+		t.Errorf("ia-agent graceful shutdown config: %+v", defaults["ia-agent"])
+	}
+	for _, key := range []string{"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY"} {
+		if _, exists := defaults["ia-agent"].Env[key]; exists {
+			t.Errorf("default ia-agent unexpectedly sets %s", key)
+		}
+	}
+
+	// 2. Local macOS production override mode
+	macApps := load([]string{
+		"IA_APP_DIR=/srv/ia",
+		"IA_RUNTIME_BASE=/Users/u/Library/Application Support/investment-assistant",
+		"IA_CONFIG_PATH=/srv/ia/config/local.json",
+		"IA_BIND_HOST=100.93.79.113",
+		"IA_SERVER_PORT=8787",
+		"IA_HOME=/Users/u",
+		"IA_PI_BIN=/Users/u/.local/bin/pi",
+		"IA_PI_DIR=/Users/u/.pi-ia",
+		"IA_AGY_BIN=/Users/u/.local/bin/agy",
+		"IA_AGY_HOME=/Users/u",
+		"IA_AGENT_HTTP_PROXY=http://127.0.0.1:1082",
+		"IA_AGENT_HTTPS_PROXY=http://127.0.0.1:1082",
+		"IA_AGENT_NO_PROXY=127.0.0.1,localhost,::1",
+		"IA_PATH=/Users/u/.local/bin:/opt/homebrew/bin:/usr/bin:/bin",
+	})
+	for name, app := range macApps {
+		if app.Env["INVESTMENT_ASSISTANT_CONFIG"] != "/srv/ia/config/local.json" {
+			t.Errorf("%s INVESTMENT_ASSISTANT_CONFIG = %q", name, app.Env["INVESTMENT_ASSISTANT_CONFIG"])
+		}
+		if app.Env["INVESTMENT_ASSISTANT_RUNTIME_BASE"] != "/Users/u/Library/Application Support/investment-assistant" {
+			t.Errorf("%s INVESTMENT_ASSISTANT_RUNTIME_BASE = %q", name, app.Env["INVESTMENT_ASSISTANT_RUNTIME_BASE"])
+		}
+		if name != "ia-agent" {
+			for _, key := range []string{"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY"} {
+				if _, exists := app.Env[key]; exists {
+					t.Errorf("%s must not carry %s", name, key)
+				}
+			}
+		}
+	}
+	gw := macApps["ia-gateway"].Env
+	if gw["HERMES_DASHBOARD_HOST"] != "100.93.79.113" || gw["HERMES_DASHBOARD_ALLOW_PUBLIC"] != "1" || gw["IA_STATIC_DIR"] != "/srv/ia/frontend/dist" {
+		t.Errorf("mac gateway env: %+v", gw)
+	}
+	ag := macApps["ia-agent"].Env
+	wantAgent := map[string]string{
+		"HOME":                         "/Users/u",
+		"INVESTMENT_ASSISTANT_PI_BIN":  "/Users/u/.local/bin/pi",
+		"INVESTMENT_ASSISTANT_PI_DIR":  "/Users/u/.pi-ia",
+		"PI_CODING_AGENT_DIR":          "/Users/u/.pi-ia",
+		"INVESTMENT_ASSISTANT_AGY_BIN": "/Users/u/.local/bin/agy",
+		"INVESTMENT_ASSISTANT_AGY_HOME": "/Users/u",
+		"HTTP_PROXY":                   "http://127.0.0.1:1082",
+		"HTTPS_PROXY":                  "http://127.0.0.1:1082",
+		"NO_PROXY":                     "127.0.0.1,localhost,::1",
+		"PATH":                         "/Users/u/.local/bin:/opt/homebrew/bin:/usr/bin:/bin",
+	}
+	for k, want := range wantAgent {
+		if ag[k] != want {
+			t.Errorf("mac ia-agent %s = %q, want %q", k, ag[k], want)
 		}
 	}
 }
