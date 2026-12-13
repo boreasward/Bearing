@@ -5,7 +5,7 @@
 // APP_DIR/.env.
 //
 // Override host-specific paths, addresses, and per-service agent proxy via environment
-// variables (e.g. from a git-ignored .local/pm2/ecosystem.local.cjs wrapper) before running
+// variables (e.g. from a git-ignored .local/pm2/ecosystem.config.cjs wrapper) before running
 // `pm2 startOrReload <config> --update-env`.
 
 const APP_DIR = process.env.IA_APP_DIR || "/opt/investment-assistant-go";
