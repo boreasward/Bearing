@@ -18,7 +18,7 @@ description: >-
 - **主仓库运行目录**：`/Users/chenjianrui/workspaces/investment-assistant`（`main` 分支）
   - `/.env`：本地密钥与数据库配置（权限 `600`，不入库，**不得写入任何 `*_proxy` 变量**）
   - `/config/local.json`：本机助手配置（含 OneDrive 笔记库路径，不入库）
-  - `/.local/pm2/ecosystem.local.cjs`：本机 PM2 包装配置（注入本机路径、`IA_BIND_HOST=100.93.79.113`、仅对 `ia-agent` 注入代理 `http://127.0.0.1:1082`，引用 `deploy/pm2/ecosystem.config.cjs`）
+  - `/.local/pm2/ecosystem.config.cjs`：本机 PM2 包装配置（注入本机路径、`IA_BIND_HOST=100.93.79.113`、仅对 `ia-agent` 注入代理 `http://127.0.0.1:1082`，引用 `deploy/pm2/ecosystem.config.cjs`）
 - **运行时目录**：`$HOME/Library/Application Support/investment-assistant`（共享 `pi.lock`、`briefs/`、`chats/`、`logs/`、`sec-monitor/`）
 - **每日定时任务**：`~/Library/LaunchAgents/local.investment-assistant.go.daily.plist`（周二至周六 11:30 `Asia/Shanghai`）
 - **数据库**：本机 Homebrew PostgreSQL 17（`127.0.0.1:5432/investment_assistant`）
@@ -26,7 +26,7 @@ description: >-
 - **严禁事项**：
   - 不带 `-tags fakescript` 构建生产二进制；
   - 不向仓库或终端输出任何密码、API Key、Webhook URL；
-  - 不向 `.env` 写入任何 `*_proxy` 变量（代理仅通过 `.local/pm2/ecosystem.local.cjs` 注入 `ia-agent`）；
+  - 不向 `.env` 写入任何 `*_proxy` 变量（代理仅通过 `.local/pm2/ecosystem.config.cjs` 注入 `ia-agent`）；
   - `pi.lock` 被占用（对话或每日任务正在执行）时，**禁止强行重启 `ia-agent`**，须等待释放或先向用户确认。
 
 ## 执行步骤
@@ -95,10 +95,10 @@ sleep 2
 pm2 status
 ```
 
-如果本次同时调整了 `deploy/pm2/ecosystem.config.cjs` 或 `.local/pm2/ecosystem.local.cjs`，改为重载并固化列表：
+如果本次同时调整了 `deploy/pm2/ecosystem.config.cjs` 或 `.local/pm2/ecosystem.config.cjs`，改为重载并固化列表：
 
 ```bash
-pm2 startOrReload .local/pm2/ecosystem.local.cjs --update-env && pm2 save
+pm2 startOrReload .local/pm2/ecosystem.config.cjs --update-env && pm2 save
 ```
 
 如果本次调整了 `deploy/launchd/local.investment-assistant.go.daily.plist`，重新渲染并重载每日任务 LaunchAgent：
