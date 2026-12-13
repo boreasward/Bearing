@@ -59,7 +59,7 @@ description: >-
    '
    psql -d investment_assistant -Atc "SELECT filename FROM schema_migrations ORDER BY filename DESC LIMIT 3;"
    ```
-   若 `backend/migrations/` 包含库中尚未执行的 `.sql` 文件，须先告知用户并执行 `pg_dump -Fc -d investment_assistant -f .local/backups/before-migrate-$(date +%Y%m%d-%H%M%S).dump` 留好备份，再在编译后执行 `./backend/bin/ia migrate`。
+   若 `backend/migrations/` 包含库中尚未执行的 `.sql` 文件，须先告知用户并执行 `mkdir -p .local/backups && pg_dump -Fc -d investment_assistant -f .local/backups/before-migrate-$(date +%Y%m%d-%H%M%S).dump` 留好备份，再在编译后执行 `./backend/bin/ia migrate`。
 
 ### 2. 本地编译运行产物
 
@@ -138,7 +138,8 @@ echo "=== 4. Gateway & HTTPS smoke ==="
 curl -fsS --noproxy "*" -o /dev/null -w "tailscale /healthz -> %{http_code}\n" http://100.93.79.113:8787/healthz
 curl -sS -o /dev/null -w "https / (no auth, expect 401) -> %{http_code}\n" https://investment.jianjustin.fun/
 
-AUTH_USER=$(grep -E "^HERMES_DASHBOARD_USER=" .env | cut -d= -f2- | tr -d "\r\n")
+AUTH_USER=$(grep -E "^HERMES_DASHBOARD_USER=" .env | cut -d= -f2- | tr -d "\r\n" || true)
+AUTH_USER="${AUTH_USER:-jianjustin}"
 AUTH_PWD=$(grep -E "^SERVER_PWD=" .env | cut -d= -f2- | tr -d "\r\n")
 for p in / /api/account /api/today /api/briefs/latest /api/plans /api/watchlist /api/runs /api/settings /api/chats; do
   code=$(printf "user = \"%s:%s\"\n" "$AUTH_USER" "$AUTH_PWD" | curl -sS -K - -o /dev/null -w "%{http_code}" "https://investment.jianjustin.fun${p}")
