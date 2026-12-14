@@ -275,6 +275,11 @@ func (f Foundation) collectTargetWindows(ctx context.Context, plan foundationPla
 			}
 		}
 		batch.Source, batch.IsBackup, batch.FetchedAt, batch.RunID = result.source, result.backup, input.Now.UTC(), input.RunID
+		// Record which pending span this batch planned against, so the store step retires only that request when it
+		// adopts the fixed window under the lock.
+		if pending {
+			batch.PlannedPending = []security.Gap{{Span: requested, Kind: security.GapCalendar, Reason: planning.InitialGaps[0].Reason}}
+		}
 		if input.VerifyBackup && !result.backup && result.err == nil && len(batch.Bars) > 0 {
 			parity, attempts, elapsed := f.parity(ctx, *planning, verified, batch, input.Now)
 			history.Parity = append(history.Parity, parity)

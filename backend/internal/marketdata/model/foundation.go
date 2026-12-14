@@ -76,8 +76,12 @@ type Batch struct {
 	IsBackup        bool
 	ActionsComplete bool
 	ConfirmedCash   map[time.Time]bool // positive ex-dates from a fully paged dividend query, independent of capital coverage
-	RunID           string
-	FetchedAt       time.Time
+	// PlannedPending carries the pending calendar span(s) the batch was planned against on an unlocked snapshot. Under
+	// the lock, adopting the fixed window clears a pending gap only for one of these spans; gaps that appeared in the
+	// meantime keep their place in the checkpoint.
+	PlannedPending []security.Gap
+	RunID          string
+	FetchedAt      time.Time
 }
 
 // Receipt reports how many rows StoreFoundation wrote and the resulting initial backfill progress.
