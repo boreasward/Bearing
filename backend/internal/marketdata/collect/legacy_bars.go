@@ -8,11 +8,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/shopspring/decimal"
+
 	"github.com/boreasward/Bearing/backend/internal/domain/security"
 	"github.com/boreasward/Bearing/backend/internal/marketdata/datasource/feed"
 	"github.com/boreasward/Bearing/backend/internal/marketdata/datasource/tiingo"
 	"github.com/boreasward/Bearing/backend/internal/marketdata/datasource/yahoo"
 	"github.com/boreasward/Bearing/backend/internal/marketdata/model"
+	"github.com/boreasward/Bearing/backend/internal/marketdata/repository"
 	"github.com/boreasward/Bearing/backend/internal/platform/httpx"
 )
 
@@ -251,11 +254,17 @@ func readLegacyHistory(ctx context.Context, call legacyCall, t legacyTarget, out
 			observed.conflict = true
 			return observed, BarRows{}, feed.Invalid("Yahoo last-day response conflicts with the security identity")
 		}
+		confirmedStock := t.verified(observed) || t.verified(last.value)
+		if confirmedStock {
+			if err := validateLegacyStock(t, last.value); err != nil {
+				return observed, BarRows{}, err
+			}
+		}
 		if last.err != nil && !isEmpty(last.err) {
 			return observed, got, last.err
 		}
 		if i := slices.IndexFunc(last.value.old.Rows, func(b model.Bar) bool { return b.Date.Equal(day) }); i >= 0 {
-			if t.verified(observed) || t.verified(last.value) {
+			if confirmedStock {
 				if err := validateLegacyOverlap(t, observed, last.value, maxDate(t.query.Start, day)); err != nil {
 					return observed, BarRows{}, err
 				}
@@ -282,6 +291,7 @@ func (l legacyBars) completeCollection(ctx context.Context, t legacyTarget, call
 			return time.Time{}, err
 		}
 	}
+	basisResult, basisStart := observed.result, t.query.Start
 	if l.options.StoredBars != nil {
 		var refetchedFrom time.Time
 		fetch := func(ctx context.Context, start, end time.Time) (BarRows, error) {
@@ -295,9 +305,17 @@ func (l legacyBars) completeCollection(ctx context.Context, t legacyTarget, call
 				out.IdentityPending = true
 				return BarRows{}, feed.Invalid("Yahoo older history conflicts with the security identity")
 			}
-			if verified && (found.err == nil || found.value.foundationErr != nil) {
-				if err := validateLegacyOverlap(t, observed, found.value, maxDate(t.query.Start, start)); err != nil {
+			if verified {
+				if err := validateLegacyStock(t, found.value); err != nil {
 					return BarRows{}, err
+				}
+				if found.err == nil {
+					if err := validateLegacyOverlap(t, observed, found.value, maxDate(t.query.Start, start)); err != nil {
+						return BarRows{}, err
+					}
+					if start.Before(basisStart) {
+						basisResult, basisStart = found.value.result, start
+					}
 				}
 			}
 			return found.value.old, found.err
@@ -311,6 +329,13 @@ func (l legacyBars) completeCollection(ctx context.Context, t legacyTarget, call
 		}
 		got.Rows = append(older.Rows, got.Rows...)
 		got.Skipped = append(older.Skipped, got.Skipped...)
+	}
+	if verified && basisResult.SplitChainComplete {
+		basis, err := legacyShareBasis(basisResult, basisStart, got.Rows)
+		if err != nil {
+			return time.Time{}, err
+		}
+		out.basis = basis
 	}
 	out.Rows, out.Skipped, out.Foundation = got.Rows, got.Skipped, batch
 	out.ActionsSkippedOnBackup = batch != nil && batch.IsBackup && !batch.ActionsComplete
@@ -338,36 +363,55 @@ func validateLegacyStock(t legacyTarget, a legacyObservation) error {
 }
 
 func legacyEvidenceConflicts(t legacyTarget, first, second legacyObservation) bool {
-	yahooProfile := legacyProfileOnly(t.id, first.result.Metadata, t.request.Now).Profile
 	return first.conflict || second.conflict || legacyIdentityConflict(t.profile, second.result.Metadata) ||
-		legacyIdentityConflict(&yahooProfile, second.result.Metadata)
+		legacyVenueConflict(first.result.Metadata.Exchange, second.result.Metadata.Exchange)
 }
 
 func validateLegacyOverlap(t legacyTarget, first, second legacyObservation, from time.Time) error {
 	if !first.verified || !second.verified || legacyEvidenceConflicts(t, first, second) {
 		return feed.Invalid("Yahoo history responses disagree on security identity")
 	}
-	if err := validateLegacyStock(t, second); err != nil {
-		return err
-	}
 	a, b := first.result, second.result
 	if !a.SplitChainComplete || !b.SplitChainComplete || !a.Basis.Equal(b.Basis) {
 		return feed.Invalid("Yahoo history responses do not prove a common split basis")
 	}
-	splits := func(result feed.Result) ([]security.Action, error) {
-		result.Actions = append(slices.Clone(result.Actions), result.TailActions...)
-		actions, err := foundationSplitChain(result, security.Span{Start: from, End: result.Basis}, result.Basis)
-		slices.SortFunc(actions, func(a, b security.Action) int { return a.ExDate.Compare(b.ExDate) })
-		return actions, err
-	}
-	left, leftErr := splits(a)
-	right, rightErr := splits(b)
+	left, leftErr := legacySplitsThrough(a, from)
+	right, rightErr := legacySplitsThrough(b, from)
 	if leftErr != nil || rightErr != nil || !slices.EqualFunc(left, right, func(a, b security.Action) bool {
 		return a.ExDate.Equal(b.ExDate) && a.SplitFactor.Equal(b.SplitFactor)
 	}) {
 		return feed.Invalid("Yahoo history responses disagree on splits through the adjustment basis")
 	}
 	return nil
+}
+
+func legacyShareBasis(result feed.Result, start time.Time, rows []model.Bar) (repository.LegacyShareBasis, error) {
+	chain, err := legacySplitsThrough(result, start)
+	if err != nil {
+		return repository.LegacyShareBasis{}, err
+	}
+	basis := repository.LegacyShareBasis{Through: result.Basis, Splits: make(map[time.Time]decimal.Decimal, len(chain))}
+	for _, action := range chain {
+		// The compatibility column stores six places; price conversion used the full factor already.
+		basis.Splits[action.ExDate] = action.SplitFactor.RoundBank(6)
+	}
+	for _, b := range rows {
+		factor, found := basis.Splits[b.Date]
+		if !found {
+			factor = foundationOne
+		}
+		if !b.SplitFactor.Equal(factor) {
+			return repository.LegacyShareBasis{}, feed.Invalid("legacy split factor disagrees with the verified split chain")
+		}
+	}
+	return basis, nil
+}
+
+func legacySplitsThrough(result feed.Result, from time.Time) ([]security.Action, error) {
+	result.Actions = append(slices.Clone(result.Actions), result.TailActions...)
+	actions, err := foundationSplitChain(result, security.Span{Start: from, End: result.Basis}, result.Basis)
+	slices.SortFunc(actions, func(a, b security.Action) int { return a.ExDate.Compare(b.ExDate) })
+	return actions, err
 }
 
 func (l legacyBars) foundationWindow(id security.ID, profile *model.Profile, old security.Span, now time.Time) security.Span {
@@ -395,9 +439,17 @@ func legacyIdentityConflict(profile *model.Profile, observed feed.Metadata) bool
 	if profile == nil {
 		return false
 	}
-	prior, current := foundationExchange(profile.ID, profile.Exchange), foundationExchange(profile.ID, observed.Exchange)
 	return profile.Currency != "" && observed.Currency != "" && profile.Currency != observed.Currency ||
-		prior != "" && prior != "US" && current != "" && current != "US" && prior != current
+		legacyVenueConflict(profile.Exchange, observed.Exchange)
+}
+
+func legacyVenueConflict(prior, current string) bool {
+	prior, current = strings.TrimSpace(prior), strings.TrimSpace(current)
+	if prior == "" || current == "" || strings.EqualFold(prior, current) {
+		return false
+	}
+	left, right := feed.USExchange(prior), feed.USExchange(current)
+	return left != "US" && right != "US" && (left == "" || left != right)
 }
 
 func (l legacyBars) yahoo(ctx context.Context, id security.ID, span security.Span) foundationFetch[legacyObservation] {
@@ -548,9 +600,8 @@ func (l legacyBars) backup(ctx context.Context, source feed.Source, p model.Prof
 			result, err := source.Fetch(ctx, req)
 			out := legacyObservation{result: result}
 			kind, _ := httpx.Classify(err)
-			yahooProfile := legacyProfileOnly(p.ID, yahooMetadata, now).Profile
 			if observedFoundationIdentity(req, result.Metadata) != nil || legacyIdentityConflict(&p, result.Metadata) ||
-				legacyIdentityConflict(&yahooProfile, result.Metadata) || kind == httpx.Parse && result.Metadata.Symbol == "" {
+				legacyVenueConflict(yahooMetadata.Exchange, result.Metadata.Exchange) || kind == httpx.Parse && result.Metadata.Symbol == "" {
 				out.conflict = true
 				return out, result.Attempts, feed.Invalid("Tiingo metadata conflicts with verified identity")
 			}
@@ -595,7 +646,10 @@ func tiingoLegacy(result feed.Result, id security.ID, span security.Span, now, c
 		}
 		factor := foundationOne
 		if a, ok := factors[row.TradeDate]; ok {
-			factor = a.SplitFactor
+			factor = a.SplitFactor.RoundBank(6)
+		}
+		if !factor.IsPositive() {
+			return BarRows{}, feed.Invalid("split factor cannot be represented in legacy prices")
 		}
 		old.Rows = append(old.Rows, model.Bar{Date: row.TradeDate, Open: row.Open, High: row.High, Low: row.Low,
 			Close: row.Close, Volume: row.Volume, AdjClose: q.AdjClose.RoundBank(6), SplitFactor: factor})

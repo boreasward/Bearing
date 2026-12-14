@@ -367,6 +367,101 @@ func TestLegacyRefetchOlderHistorySourceSelection(t *testing.T) {
 	}
 }
 
+func TestLegacyDisjointWindowsAcrossSplitCommitOrders(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		mondayFirst bool
+		agrees      bool
+	}{
+		{"monday_first", true, false},
+		{"friday_first", false, false},
+		{"late_disjoint_in_same_basis", true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			conn := disposable(t)
+			fridayTime := legacyFriday.Add(22 * time.Hour)
+			fridayStamp := legacyFriday.Add(14 * time.Hour).Unix()
+			beforeSplit := fmt.Sprintf(`{"chart":{"result":[{"meta":{"symbol":"NVDA","instrumentType":"EQUITY","exchangeName":"NMS","exchangeTimezoneName":"America/New_York","currency":"USD","regularMarketTime":%d},"timestamp":[%d],"indicators":{"quote":[{"open":[1190],"high":[1220],"low":[1180],"close":[1200],"volume":[100]}]}}]}}`, fridayStamp, fridayStamp)
+			mondayStamp := legacyMonday.Add(14 * time.Hour).Unix()
+			current := legacyChart("NVDA", "EQUITY", true)
+			onlyMonday := strings.Replace(current, fmt.Sprintf(`"timestamp":[%d,%d]`, fridayStamp, mondayStamp), fmt.Sprintf(`"timestamp":[%d]`, mondayStamp), 1)
+			for _, column := range [][2]string{{"119,121", "121"}, {"122,124", "124"}, {"118,120", "120"}, {"120,123", "123"}, {"1000,1100", "1100"}, {"119.5,122.5", "122.5"}} {
+				onlyMonday = strings.Replace(onlyMonday, "["+column[0]+"]", "["+column[1]+"]", 1)
+			}
+			fetch := func(day, now time.Time, chart string) (collect.Adapter, collect.BarRows) {
+				ds := legacySourcesAt(t, conn, now, func(*http.Request) (int, string) { return 200, chart },
+					func(*http.Request) (int, string) { t.Error("unexpected Tiingo request"); return 500, `{}` }, "")
+				a := find(t, ds, "bars")
+				out, err := a.Sources[0].Fetch(context.Background(), collect.Request{Target: "NVDA", Start: day, Session: day, End: day, Now: now})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return a, out.Rows.(collect.BarRows)
+			}
+			commit := func(a collect.Adapter, rows collect.BarRows, now time.Time) (collect.Receipt, error) {
+				var receipt collect.Receipt
+				err := conn.Transaction(func(tx *gorm.DB) error {
+					var err error
+					receipt, err = a.Store(tx, "NVDA", rows.Source, rows, now)
+					return err
+				})
+				return receipt, err
+			}
+			// Both fetches finish before either transaction acquires the security lock.
+			fridayChart, initialClose := beforeSplit, "1200"
+			if tc.agrees {
+				fridayChart, initialClose = current, "120"
+				fridayTime = legacyNow.Add(-time.Minute)
+			}
+			friAdapter, fri := fetch(legacyFriday, fridayTime, fridayChart)
+			monAdapter, mon := fetch(legacyMonday, legacyNow, onlyMonday)
+			if len(fri.Rows) != 1 || len(mon.Rows) != 1 || fri.Rows[0].Close.String() != initialClose || mon.Rows[0].SplitFactor.String() != "10" {
+				t.Fatalf("expected independently acquired disjoint projections: Friday %+v, Monday %+v", fri.Rows, mon.Rows)
+			}
+			a, rows, now, laterWindow := friAdapter, fri, fridayTime, legacyMonday
+			if tc.mondayFirst {
+				a, rows, now, laterWindow = monAdapter, mon, legacyNow, legacyFriday
+			}
+			if r, err := commit(a, rows, now); err != nil || r.Inserted != 1 {
+				t.Fatalf("first commit: %+v %v", r, err)
+			}
+			if tc.mondayFirst {
+				a, rows, now = friAdapter, fri, fridayTime
+			} else {
+				a, rows, now = monAdapter, mon, legacyNow
+			}
+			r, err := commit(a, rows, now)
+			if tc.agrees {
+				if err != nil || r.Inserted != 1 {
+					t.Fatalf("compatible late commit must fill the disjoint date: %+v %v", r, err)
+				}
+			} else {
+				if err == nil || legacyCount(t, conn, "price_bars") != 1 || legacyCount(t, conn, "md_daily_bars") != 1 {
+					t.Fatalf("incompatible second commit should roll back both views: %+v %v", r, err)
+				}
+				retryTime := legacyNow.Add(time.Minute)
+				a, rows = fetch(laterWindow, retryTime, current)
+				if r, err := commit(a, rows, retryTime); err != nil || r.Inserted == 0 {
+					t.Fatalf("consistent refetch should fill the missing day: %+v %v", r, err)
+				}
+			}
+			var old, raw, factor decimal.Decimal
+			if err := conn.Raw(`SELECT close FROM price_bars WHERE price_date=? ORDER BY revision DESC LIMIT 1`, legacyFriday).Row().Scan(&old); err != nil {
+				t.Fatal(err)
+			}
+			if err := conn.Raw(`SELECT close FROM md_daily_bars WHERE trade_date=? ORDER BY revision DESC LIMIT 1`, legacyFriday).Row().Scan(&raw); err != nil {
+				t.Fatal(err)
+			}
+			if err := conn.Raw(`SELECT split_factor FROM md_corporate_actions WHERE ex_date=? ORDER BY revision DESC LIMIT 1`, legacyMonday).Row().Scan(&factor); err != nil {
+				t.Fatal(err)
+			}
+			if old.String() != "120" || raw.String() != "1200" || factor.String() != "10" || legacyCount(t, conn, "md_daily_bars") != 2 {
+				t.Fatalf("completed window: old %s, raw %s, action %s", old, raw, factor)
+			}
+		})
+	}
+}
+
 func TestLegacyStaleSplitRebaseRollsBackBothViews(t *testing.T) {
 	conn := disposable(t)
 	chart := legacyChart("NVDA", "EQUITY", false)

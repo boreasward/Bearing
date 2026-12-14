@@ -4,6 +4,7 @@ package feed
 import (
 	"context"
 	"regexp"
+	"strings"
 	"time"
 	_ "time/tzdata"
 
@@ -33,6 +34,32 @@ type Metadata struct {
 	FirstTrade, LastTrade                                     time.Time // vendor history bounds
 	ListedDate                                                time.Time // independently verified listing date, when known
 	Attempts                                                  []httpx.Attempt
+}
+
+// USExchange maps supported provider venue names and MICs to the same US listing exchange.
+// An empty result means the input does not identify a supported venue. US is only market-level evidence.
+func USExchange(venue string) string {
+	switch strings.ToUpper(strings.TrimSpace(venue)) {
+	case "NASDAQ", "XNAS", "XNGS", "XNCM", "XNMS", "NMS", "NGM", "NCM", "NASDAQGS", "NASDAQGM", "NASDAQCM", "NASDAQ GLOBAL SELECT", "NASDAQ GLOBAL MARKET", "NASDAQ CAPITAL MARKET":
+		return "NASDAQ"
+	case "NYSE", "XNYS", "NYQ", "NEW YORK STOCK EXCHANGE":
+		return "NYSE"
+	case "AMEX", "XASE", "ASE", "NYSE AMERICAN", "NYSEAMERICAN", "NYSE MKT":
+		return "AMEX"
+	case "NYSE ARCA", "NYSEARCA", "ARCX", "PCX":
+		return "NYSE ARCA"
+	case "BATS", "BATSUS":
+		return "BATS"
+	case "IEX":
+		return "IEX"
+	case "OTC", "OTCMKTS", "XOTC":
+		return "OTC"
+	case "XBOS":
+		return "XBOS"
+	case "US":
+		return "US"
+	}
+	return ""
 }
 
 type PriceBasis string

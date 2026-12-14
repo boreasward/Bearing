@@ -64,7 +64,15 @@ func legacyChart(symbol, kind string, split bool) string {
 
 func legacySources(t *testing.T, db *gorm.DB, chart, backup legacyTransport, key string, etfs ...string) collect.Datasources {
 	t.Helper()
-	market, err := yahoo.New(yahoo.Options{Foundation: legacyFeed(chart)})
+	return legacySourcesAt(t, db, legacyNow, chart, backup, key, etfs...)
+}
+
+func legacySourcesAt(t *testing.T, db *gorm.DB, now time.Time, chart, backup legacyTransport, key string, etfs ...string) collect.Datasources {
+	t.Helper()
+	yahooFeed, tiingoFeed := legacyFeed(chart), legacyFeed(backup)
+	yahooFeed.Now = func() time.Time { return now }
+	tiingoFeed.Now = yahooFeed.Now
+	market, err := yahoo.New(yahoo.Options{Foundation: yahooFeed})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +86,7 @@ func legacySources(t *testing.T, db *gorm.DB, chart, backup legacyTransport, key
 			return repository.LoadProfile(db.WithContext(ctx), id)
 		}
 	}
-	ds.LegacyBars = collect.NewLegacyBars(y, collect.LegacyBarsOptions{SectorETFs: etfs, Key: key, Tiingo: legacyFeed(backup),
+	ds.LegacyBars = collect.NewLegacyBars(y, collect.LegacyBarsOptions{SectorETFs: etfs, Key: key, Tiingo: tiingoFeed,
 		ReadProfile: readProfile, StoredBars: ds.StoredBars, Sleep: ds.Sleep, Calendar: security.Calendar{Market: "US", Exchange: "US",
 			Location: "America/New_York", Close: "16:00", ValidFrom: date("2023-01-01"), ValidTo: date("2025-01-01")}})
 	return ds
@@ -442,33 +450,101 @@ func TestLegacyLastDaySplitConflict(t *testing.T) {
 }
 
 func TestLegacyBackupRetainsYahooIdentity(t *testing.T) {
-	for _, exchange := range []string{"NASDAQ", "NYSE"} {
-		t.Run(exchange, func(t *testing.T) {
+	for _, tc := range []struct {
+		name, yahoo, tiingo string
+		priced, conflict    bool
+	}{
+		{"equivalent_empty", "NMS", "NASDAQ", false, false},
+		{"conflicting_empty", "NMS", "NYSE", false, true},
+		{"nyse_xngs_prices", "NYQ", "XNGS", true, true},
+		{"nyse_xngs_empty", "NYQ", "XNGS", false, true},
+		{"nasdaq_xngs_prices", "NMS", "XNGS", true, false},
+		{"unmapped_venue_is_conflict", "UNMAPPED", "XNGS", false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			db := dbtest.Migrated(t)
 			backupCalls := 0
 			ds := legacySources(t, db, func(*http.Request) (int, string) {
-				return 200, `{"chart":{"result":[{"meta":{"symbol":"NVDA","instrumentType":"EQUITY","exchangeName":"NMS","exchangeTimezoneName":"America/New_York","currency":"USD"},"timestamp":[]}],"error":null}}`
+				return 200, fmt.Sprintf(`{"chart":{"result":[{"meta":{"symbol":"NVDA","instrumentType":"EQUITY","exchangeName":%q,"exchangeTimezoneName":"America/New_York","currency":"USD"},"timestamp":[]}],"error":null}}`, tc.yahoo)
 			}, func(r *http.Request) (int, string) {
 				backupCalls++
 				if path.Base(r.URL.Path) == "prices" {
+					if tc.priced {
+						return 200, legacyTiingoPrices
+					}
 					return 200, `[]`
 				}
-				return 200, fmt.Sprintf(`{"ticker":"NVDA","exchangeCode":%q,"startDate":"2024-06-07"}`, exchange)
+				return 200, fmt.Sprintf(`{"ticker":"NVDA","exchangeCode":%q,"startDate":"2024-06-07"}`, tc.tiingo)
 			}, "test-key")
 			r := legacyRun(t, db, ds, "NVDA", legacyMonday)
-			conflict := exchange == "NYSE"
 			wantKind := httpx.Empty
-			if conflict {
+			if tc.conflict {
 				wantKind = httpx.Parse
 			}
-			if r.OK || !r.Fallback.Tried || backupCalls != 2 || r.Attempts == nil || *r.Attempts != 3 ||
-				r.IdentityPending != conflict || r.ErrorKind == nil || *r.ErrorKind != string(wantKind) {
-				t.Fatalf("backup attempts %d: %+v", backupCalls, r)
+			wantOK := tc.priced && !tc.conflict
+			if r.OK != wantOK || !r.Fallback.Tried || backupCalls != 2 || r.Attempts == nil || *r.Attempts != 3 ||
+				r.IdentityPending != tc.conflict || !wantOK && (r.ErrorKind == nil || *r.ErrorKind != string(wantKind)) {
+				t.Errorf("backup attempts %d: %+v", backupCalls, r)
 			}
 			p, err := repository.LoadProfile(db, legacyNVDA)
-			if err != nil || conflict && p != nil || !conflict && (p == nil || p.InitialStatus != "pending" || p.Exchange != "NASDAQ") ||
-				legacyCount(t, db, "price_bars") != 0 || legacyCount(t, db, "md_daily_bars") != 0 {
-				t.Fatalf("profile %+v, err %v", p, err)
+			wantRows := int64(0)
+			if wantOK {
+				wantRows = 2
+			}
+			if err != nil || tc.conflict && p != nil || !tc.conflict && (p == nil || p.Exchange != "NASDAQ" || !wantOK && p.InitialStatus != "pending") ||
+				legacyCount(t, db, "price_bars") != wantRows || legacyCount(t, db, "md_daily_bars") != wantRows ||
+				(tc.conflict && legacyCount(t, db, "md_corporate_actions") != 0) {
+				t.Errorf("profile %+v, err %v", p, err)
+			}
+		})
+	}
+}
+
+func TestLegacyFractionalSplitBasisUsesLegacyPrecision(t *testing.T) {
+	db := dbtest.Migrated(t)
+	chart := strings.Replace(legacyChart("NVDA", "EQUITY", true), `"numerator":10,"denominator":1,"splitRatio":"10:1"`,
+		`"numerator":1,"denominator":3,"splitRatio":"1:3"`, 1)
+	ds := legacySources(t, db, func(*http.Request) (int, string) { return 200, chart },
+		func(*http.Request) (int, string) { t.Error("unexpected Tiingo request"); return 500, `{}` }, "test-key")
+	r := legacyRun(t, db, ds, "NVDA", legacyMonday)
+	var factor, raw decimal.Decimal
+	factorErr := db.Raw(`SELECT split_factor FROM price_bars WHERE price_date=?`, legacyMonday).Row().Scan(&factor)
+	rawErr := db.Raw(`SELECT close FROM md_daily_bars WHERE trade_date=?`, legacyFriday).Row().Scan(&raw)
+	if !r.OK || factorErr != nil || rawErr != nil || factor.String() != "0.333333" || raw.String() != "40" {
+		t.Fatalf("fractional factor %s (%v), raw Friday %s (%v), record %+v", factor, factorErr, raw, rawErr, r)
+	}
+}
+
+func TestLegacyLastDayValidatesBothProjections(t *testing.T) {
+	for _, tc := range []struct{ name, old, replacement string }{
+		{"duplicate_quote_without_legacy_row", `"quote":[{`, `"quote":[{},{`},
+		{"negative_low_skipped_by_legacy", `"low":[118,120]`, `"low":[118,-1]`},
+		{"legitimate_null_close", `"close":[120,123]`, `"close":[120,null]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db := dbtest.Migrated(t)
+			calls := 0
+			ds := legacySources(t, db, func(*http.Request) (int, string) {
+				calls++
+				chart := legacyChart("NVDA", "EQUITY", false)
+				if calls == 1 {
+					return 200, strings.Replace(chart, `"close":[120,123]`, `"close":[120,null]`, 1)
+				}
+				return 200, strings.Replace(chart, tc.old, tc.replacement, 1)
+			}, func(*http.Request) (int, string) {
+				t.Error("bad or skipped repair cannot authorize Tiingo")
+				return 500, `{}`
+			}, "test-key")
+			r := legacyRun(t, db, ds, "NVDA", legacyMonday)
+			repairSkipped := tc.name == "legitimate_null_close"
+			wantRows := int64(0)
+			if repairSkipped {
+				wantRows = 1
+			}
+			if r.OK != repairSkipped || !repairSkipped && (r.ErrorKind == nil || *r.ErrorKind != string(httpx.Parse)) ||
+				calls != 2 || r.Attempts == nil || *r.Attempts != 2 || r.Fallback.Tried ||
+				legacyCount(t, db, "price_bars") != wantRows || legacyCount(t, db, "md_daily_bars") != wantRows {
+				t.Fatalf("repair result: calls %d, record %+v", calls, r)
 			}
 		})
 	}

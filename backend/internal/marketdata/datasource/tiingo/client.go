@@ -94,12 +94,8 @@ func (c *Client) lookup(ctx context.Context, req feed.Request, result *feed.Resu
 }
 
 func usExchange(code string) bool {
-	switch strings.ToUpper(code) {
-	case "NASDAQ", "NYSE", "NYSE ARCA", "NYSEARCA", "NYSE AMERICAN", "NYSEAMERICAN", "AMEX", "BATS", "IEX", "OTC", "OTCMKTS",
-		"XNAS", "XNYS", "ARCX", "XASE", "XNGS", "XNCM", "XNMS", "XOTC", "BATSUS", "XBOS":
-		return true
-	}
-	return false
+	venue := feed.USExchange(code)
+	return venue != "" && venue != "US"
 }
 
 type observation struct {

@@ -243,17 +243,7 @@ func foundationExchange(id security.ID, venue string) string {
 		_, suffix, _ := strings.Cut(id.Code, ".")
 		return map[string]string{"SH": "SSE", "SZ": "SZSE", "BJ": "BSE"}[suffix]
 	}
-	switch strings.ToUpper(strings.TrimSpace(venue)) {
-	case "NASDAQ", "XNAS", "NMS", "NGM", "NCM", "NASDAQGS", "NASDAQGM", "NASDAQCM", "NASDAQ GLOBAL SELECT", "NASDAQ GLOBAL MARKET", "NASDAQ CAPITAL MARKET":
-		return "NASDAQ"
-	case "NYSE", "XNYS", "NYQ", "NEW YORK STOCK EXCHANGE":
-		return "NYSE"
-	case "AMEX", "XASE", "ASE", "NYSE AMERICAN", "NYSEAMERICAN", "NYSE MKT":
-		return "AMEX"
-	case "US":
-		return "US"
-	}
-	return ""
+	return feed.USExchange(venue)
 }
 
 func applyFoundationMetadata(p *model.Profile, vendor string, m feed.Metadata) {

@@ -66,10 +66,17 @@ func StoreBars(conn *gorm.DB, ticker string, rows []model.Bar, now time.Time, so
 	return counts, nil
 }
 
+// LegacyShareBasis is the source's split evidence through its actual adjustment date. It is used to
+// compare prices under the security lock. Events outside the stored window are never written from it.
+type LegacyShareBasis struct {
+	Through time.Time
+	Splits  map[time.Time]decimal.Decimal
+}
+
 // StoreConfirmedLegacyBars follows StoreFoundation in its transaction while the same security lock is held.
 // A checkpoint for the actual legacy ticker records observations, including those which need no new revision.
 func StoreConfirmedLegacyBars(tx *gorm.DB, id security.ID, ticker string, rows []model.Bar, now time.Time,
-	source string, rebaseBefore time.Time,
+	source string, rebaseBefore time.Time, basis LegacyShareBasis,
 ) (model.BarCounts, error) {
 	var counts model.BarCounts
 	if !inTransaction(tx) {
@@ -91,6 +98,7 @@ func StoreConfirmedLegacyBars(tx *gorm.DB, id security.ID, ticker string, rows [
 		dates = append(dates, d.Format(time.DateOnly))
 	}
 	protected := make(map[time.Time]bool)
+	protectedChanges := make(map[time.Time]bool)
 	err = each(tx, func(r *sql.Rows) error {
 		var b model.Bar
 		var fetched time.Time
@@ -104,8 +112,11 @@ func StoreConfirmedLegacyBars(tx *gorm.DB, id security.ID, ticker string, rows [
 		}
 		confirmed := maxTime(fetched, watermarkAt(profile.CoverageWatermarks, key, d))
 		if confirmed.After(now) {
-			if !rebaseBefore.IsZero() && RawBarDiffers(b, next) {
-				return errors.New("newer legacy history conflicts with split rebase; retry the whole window")
+			if RawBarDiffers(b, next) {
+				if !rebaseBefore.IsZero() {
+					return errors.New("newer legacy history conflicts with split rebase; retry the whole window")
+				}
+				protectedChanges[d] = true
 			}
 			protected[d] = true
 		}
@@ -126,6 +137,9 @@ func StoreConfirmedLegacyBars(tx *gorm.DB, id security.ID, ticker string, rows [
 		writable = append(writable, b)
 		spans = append(spans, security.Span{Start: d, End: d})
 	}
+	if err := checkLegacyShareBasis(tx, ticker, byDate, protectedChanges, writable, basis); err != nil {
+		return counts, err
+	}
 	counts, err = StoreBars(tx, ticker, writable, now, source)
 	if err != nil {
 		return counts, err
@@ -137,6 +151,77 @@ func StoreConfirmedLegacyBars(tx *gorm.DB, id security.ID, ticker string, rows [
 		err = updateProfileCheckpoint(tx, *profile)
 	}
 	return counts, err
+}
+
+// checkLegacyShareBasis closes the race between planning a disjoint request and committing a split.
+// The lock holder can use new split evidence only if the full affected history is available for the rebase.
+func checkLegacyShareBasis(tx *gorm.DB, ticker string, byDate map[time.Time]model.Bar, protectedChanges map[time.Time]bool,
+	writable []model.Bar, basis LegacyShareBasis,
+) error {
+	if len(writable) == 0 {
+		return nil
+	}
+	stored, err := SplitEvents(tx, ticker)
+	if err != nil {
+		return err
+	}
+	current := make(map[time.Time]decimal.Decimal, len(stored))
+	for _, split := range stored {
+		current[dayUTC(split.Date)] = split.Factor
+	}
+	one := decimal.NewFromInt(1)
+	changes := make(map[time.Time]decimal.Decimal)
+	var lastChange time.Time
+	earliest := dayUTC(writable[0].Date)
+	for _, b := range writable {
+		d := dayUTC(b.Date)
+		if d.Before(earliest) {
+			earliest = d
+		}
+		prior := current[d]
+		if prior.IsZero() {
+			prior = one
+		}
+		if !prior.Equal(b.SplitFactor) {
+			changes[d] = b.SplitFactor
+			if d.After(lastChange) {
+				lastChange = d
+			}
+		}
+	}
+	for d, storedFactor := range current {
+		if !d.After(earliest) || !changes[d].IsZero() {
+			continue
+		}
+		if basis.Through.Before(d) || !basis.Splits[d].Equal(storedFactor) {
+			return errors.New("legacy prices do not prove the stored split basis; retry the whole window")
+		}
+	}
+	if lastChange.IsZero() {
+		return nil
+	}
+	before, err := BarDatesBefore(tx, ticker, lastChange)
+	if err != nil {
+		return err
+	}
+	for _, day := range before {
+		d := dayUTC(day)
+		if _, present := byDate[d]; !present || protectedChanges[d] {
+			return errors.New("legacy history changed during split rebase; retry the whole window")
+		}
+	}
+	if lastChange.After(earliest) || len(before) > 0 {
+		for d, factor := range changes {
+			observed := basis.Splits[d]
+			if observed.IsZero() {
+				observed = one
+			}
+			if basis.Through.Before(d) || !observed.Equal(factor) {
+				return errors.New("legacy rebase does not prove the changed split; retry the whole window")
+			}
+		}
+	}
+	return nil
 }
 
 // SplitEvents are the split rows of the latest revisions, oldest first.

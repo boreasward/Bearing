@@ -36,6 +36,7 @@ type BarRows struct {
 	ElapsedMS              int
 	Fallback               Fallback
 	rebaseBefore           time.Time
+	basis                  repository.LegacyShareBasis
 }
 
 type storedBarsReader = func(context.Context, string, time.Time, []time.Time) (StoredBars, error)
@@ -221,7 +222,7 @@ func storeBars(tx *gorm.DB, target, source string, rows any, now time.Time) (Rec
 	var counts model.BarCounts
 	var err error
 	if got.Foundation != nil {
-		counts, err = repository.StoreConfirmedLegacyBars(tx, got.Foundation.Profile.ID, target, got.Rows, now, source, got.rebaseBefore)
+		counts, err = repository.StoreConfirmedLegacyBars(tx, got.Foundation.Profile.ID, target, got.Rows, now, source, got.rebaseBefore, got.basis)
 	} else {
 		counts, err = repository.StoreBars(tx, target, got.Rows, now, source)
 	}
