@@ -29,6 +29,9 @@
 | `sector_classifications` | marketdata | 答案变化才追加 |
 | `us_research_observations` | marketdata | 经济内容变化才追加 revision |
 | `us_research_collection_state` | marketdata | 每个 (证券, 数据集) 一行 |
+| `md_securities` | marketdata | 多市场标的与指数档案，按 `security_id` 合并写入并记录首次回填进度 |
+| `md_daily_bars` | marketdata | 多市场标准未复权日线，经济值变化才追加 `revision` |
+| `md_corporate_actions` | marketdata | 多市场公司行动（拆股/分红/配股），参数变化或经核实撤回才追加 `revision` |
 | `data_fetch_runs` | marketdata | 只追加 |
 | `v3_runs` | research | 事实任务每次运行一行，只追加 |
 | `v3_checkups` | research | 每个 (run_id, 股票) 一行，只追加 |

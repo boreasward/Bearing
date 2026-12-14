@@ -119,8 +119,8 @@ func TestRepositoryLayout(t *testing.T) {
 		}
 		sql = append(sql, entry.Name())
 	}
-	if len(sql) != 41 {
-		t.Fatalf("%d migrations, want 41 (001 – 041)", len(sql))
+	if len(sql) != 42 {
+		t.Fatalf("%d migrations, want 42 (001 – 042)", len(sql))
 	}
 	for i, name := range sql {
 		if !strings.HasPrefix(name, fmt.Sprintf("%03d_", i+1)) {

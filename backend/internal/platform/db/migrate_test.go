@@ -75,10 +75,10 @@ func TestMigrateAppliesAllInOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := migrationNames(t, dir)
-	if len(applied) != 41 || !slices.Equal(applied, want) {
+	if len(applied) != 42 || !slices.Equal(applied, want) {
 		t.Fatalf("applied %d files: %v", len(applied), applied)
 	}
-	if got := ledger(t, g); len(got) != 41 || !slices.Equal(got, want) {
+	if got := ledger(t, g); len(got) != 42 || !slices.Equal(got, want) {
 		t.Fatalf("ledger has %d rows: %v", len(got), got)
 	}
 	again, err := db.Migrate(g, dir, false)

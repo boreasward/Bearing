@@ -1,0 +1,779 @@
+package repository
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"reflect"
+	"sort"
+	"time"
+
+	"github.com/shopspring/decimal"
+	"gorm.io/gorm"
+
+	"github.com/boreasward/Bearing/backend/internal/domain/security"
+	"github.com/boreasward/Bearing/backend/internal/marketdata/model"
+)
+
+// ErrTransactionRequired is returned when StoreFoundation is called outside an active database transaction.
+var ErrTransactionRequired = errors.New("StoreFoundation requires an active database transaction")
+
+const gapReasonNotFetched = "not_fetched"
+
+func inTransaction(tx *gorm.DB) bool {
+	if tx == nil || tx.Statement == nil || tx.Statement.ConnPool == nil {
+		return false
+	}
+	_, ok := tx.Statement.ConnPool.(gorm.TxCommitter)
+	return ok
+}
+
+func dayUTC(t time.Time) time.Time {
+	t = t.UTC()
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
+}
+
+func dayPtrUTC(t *time.Time) *time.Time {
+	if t == nil {
+		return nil
+	}
+	d := dayUTC(*t)
+	return &d
+}
+
+// LoadProfile reads one md_securities row by canonical security_id. Returns (nil, nil) when the security has not been
+// profiled yet so callers can distinguish first-time profiling from database errors.
+func LoadProfile(conn *gorm.DB, id security.ID) (*model.Profile, error) {
+	canonical, err := security.ParseID(id.String())
+	if err != nil {
+		return nil, err
+	}
+	var out *model.Profile
+	err = each(conn, func(r *sql.Rows) error {
+		var p model.Profile
+		var vendors, checkpoint []byte
+		if err := r.Scan(&p.ID.Market, &p.ID.AssetType, &p.ID.Code, &p.Exchange, &p.NameZH, &p.NameEN,
+			&p.Currency, &p.LotSize, &p.Status, &p.ListedDate, &p.DelistedDate, &vendors,
+			&p.InitialStart, &p.InitialEnd, &p.InitialStatus, &checkpoint, &p.Source, &p.FetchedAt); err != nil {
+			return err
+		}
+		if err := json.Unmarshal(vendors, &p.VendorSymbols); err != nil {
+			return fmt.Errorf("decode vendor_symbols for %s: %w", canonical, err)
+		}
+		gaps, reviews, err := model.DecodeInitialGaps(checkpoint)
+		if err != nil {
+			return fmt.Errorf("decode initial_gaps for %s: %w", canonical, err)
+		}
+		p.InitialGaps, p.ActionReviews = gaps, reviews
+		p.ListedDate, p.DelistedDate = dayPtrUTC(p.ListedDate), dayPtrUTC(p.DelistedDate)
+		p.InitialStart, p.InitialEnd = dayPtrUTC(p.InitialStart), dayPtrUTC(p.InitialEnd)
+		p.FetchedAt = p.FetchedAt.UTC()
+		out = &p
+		return nil
+	}, `SELECT market, asset_type, code, exchange, name_zh, name_en, currency, lot_size, status,
+	           listed_date, delisted_date, vendor_symbols, initial_start, initial_end, initial_status, initial_gaps,
+	           source, fetched_at FROM md_securities WHERE security_id = ?`, canonical.String())
+	return out, err
+}
+
+// LoadHistory reads the point-in-time raw daily bars and active corporate actions of id within span (inclusive) as
+// known at cutoff. It filters fetched_at <= cutoff first, picks the highest revision per date, and drops inactive
+// corporate actions only after selecting the latest revision per ex_date. Both slices are ordered ascending by date.
+func LoadHistory(conn *gorm.DB, id security.ID, span security.Span, cutoff time.Time) ([]security.Bar, []security.Action, error) {
+	canonical, err := security.ParseID(id.String())
+	if err != nil {
+		return nil, nil, err
+	}
+	if !span.Start.IsZero() && !span.End.IsZero() && dayUTC(span.End).Before(dayUTC(span.Start)) {
+		return nil, nil, nil
+	}
+	bars, err := loadBarsAtCutoff(conn, canonical, span, cutoff.UTC())
+	if err != nil {
+		return nil, nil, err
+	}
+	actions, err := loadActionsAtCutoff(conn, canonical, span, cutoff.UTC())
+	if err != nil {
+		return nil, nil, err
+	}
+	return bars, actions, nil
+}
+
+func loadBarsAtCutoff(conn *gorm.DB, id security.ID, span security.Span, cutoff time.Time) ([]security.Bar, error) {
+	query := `SELECT trade_date, open, high, low, close, prev_close, volume, turnover
+	          FROM (
+	            SELECT DISTINCT ON (trade_date)
+	                   trade_date, open, high, low, close, prev_close, volume, turnover
+	            FROM md_daily_bars
+	            WHERE security_id = ? AND fetched_at <= ?`
+	args := []any{id.String(), cutoff}
+	if !span.Start.IsZero() {
+		query += " AND trade_date >= ?"
+		args = append(args, dayUTC(span.Start))
+	}
+	if !span.End.IsZero() {
+		query += " AND trade_date <= ?"
+		args = append(args, dayUTC(span.End))
+	}
+	query += ` ORDER BY trade_date, revision DESC
+	          ) latest
+	          ORDER BY trade_date ASC`
+
+	var out []security.Bar
+	err := each(conn, func(r *sql.Rows) error {
+		var (
+			tradeDate             time.Time
+			open, high, low, clse decimal.Decimal
+			prevClose, turnover   decimal.NullDecimal
+			volume                int64
+		)
+		if err := r.Scan(&tradeDate, &open, &high, &low, &clse, &prevClose, &volume, &turnover); err != nil {
+			return err
+		}
+		bar := security.Bar{
+			TradeDate: dayUTC(tradeDate),
+			Open:      open,
+			High:      high,
+			Low:       low,
+			Close:     clse,
+			Volume:    volume,
+		}
+		if prevClose.Valid {
+			v := prevClose.Decimal
+			bar.PrevClose = &v
+		}
+		if turnover.Valid {
+			v := turnover.Decimal
+			bar.Turnover = &v
+		}
+		out = append(out, bar)
+		return nil
+	}, query, args...)
+	return out, err
+}
+
+// StoreFoundation atomically upserts the security profile & initial backfill progress, appends changed raw daily bar
+// revisions, and applies corporate action revisions/reviews inside the caller's transaction. It takes the per-security
+// transaction advisory lock before re-reading existing state.
+func StoreFoundation(tx *gorm.DB, batch model.Batch) (model.Receipt, error) {
+	var receipt model.Receipt
+	if !inTransaction(tx) {
+		return receipt, ErrTransactionRequired
+	}
+	id, err := security.ParseID(batch.Profile.ID.String())
+	if err != nil {
+		return receipt, err
+	}
+
+	fetchedAt := batch.FetchedAt
+	if fetchedAt.IsZero() {
+		fetchedAt = batch.Profile.FetchedAt
+	}
+	fetchedAt = fetchedAt.UTC()
+
+	profileFetchedAt := batch.Profile.FetchedAt
+	if profileFetchedAt.IsZero() {
+		profileFetchedAt = fetchedAt
+	}
+	profileFetchedAt = profileFetchedAt.UTC()
+
+	batchSource := batch.Source
+	if batchSource == "" {
+		batchSource = batch.Profile.Source
+	}
+	profileSource := batch.Profile.Source
+	if profileSource == "" {
+		profileSource = batchSource
+	}
+
+	if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext(?))", "md_security:"+id.String()).Error; err != nil {
+		return receipt, err
+	}
+
+	existing, err := LoadProfile(tx, id)
+	if err != nil {
+		return receipt, err
+	}
+
+	incoming := batch.Profile
+	incoming.ID = id
+	incoming.Source = profileSource
+	incoming.FetchedAt = profileFetchedAt
+	incoming.ListedDate = dayPtrUTC(incoming.ListedDate)
+	incoming.DelistedDate = dayPtrUTC(incoming.DelistedDate)
+	incoming.InitialStart = dayPtrUTC(incoming.InitialStart)
+	incoming.InitialEnd = dayPtrUTC(incoming.InitialEnd)
+
+	merged, profileChanged := mergeProfile(existing, incoming, batch)
+	// A newer response can confirm existing values without appending any history revision.
+	// The profile time also guards those values against corrections from delayed responses.
+	stale := existing != nil && fetchedAt.Before(existing.FetchedAt)
+	if existing == nil {
+		if err := insertProfile(tx, merged); err != nil {
+			return receipt, err
+		}
+		receipt.Profiles = 1
+	} else if profileChanged {
+		if err := updateProfile(tx, merged); err != nil {
+			return receipt, err
+		}
+		receipt.Profiles = 1
+	}
+
+	barsWritten, err := storeFoundationBars(tx, id, batch.Bars, batchSource, fetchedAt, stale)
+	if err != nil {
+		return receipt, err
+	}
+	receipt.Bars = barsWritten
+
+	actionsWritten, updatedReviews, reviewsChanged, err := storeFoundationActions(tx, id, merged.ActionReviews, batch, batchSource, fetchedAt, stale)
+	if err != nil {
+		return receipt, err
+	}
+	receipt.Actions = actionsWritten
+
+	if reviewsChanged {
+		merged.ActionReviews = updatedReviews
+		if err := updateProfileInitialGaps(tx, id, merged.InitialGaps, merged.ActionReviews); err != nil {
+			return receipt, err
+		}
+		receipt.Profiles = 1
+	}
+
+	receipt.Progress = merged.Progress
+	return receipt, nil
+}
+
+func mergeProfile(existing *model.Profile, incoming model.Profile, batch model.Batch) (model.Profile, bool) {
+	if existing == nil {
+		p := incoming
+		if p.Status == "" {
+			p.Status = "unknown"
+		}
+		if p.VendorSymbols == nil {
+			p.VendorSymbols = map[string]string{}
+		} else {
+			p.VendorSymbols = maps.Clone(p.VendorSymbols)
+		}
+		p.ActionReviews = nil
+		var seedGaps []security.Gap
+		if p.InitialStart != nil && p.InitialEnd != nil && !p.InitialEnd.Before(*p.InitialStart) {
+			w := security.Span{Start: *p.InitialStart, End: *p.InitialEnd}
+			seedGaps = append(seedGaps, security.Gap{Span: w, Kind: security.GapBars, Reason: gapReasonNotFetched})
+			if p.ID.AssetType == security.AssetStock {
+				seedGaps = append(seedGaps, security.Gap{Span: w, Kind: security.GapActions, Reason: gapReasonNotFetched})
+			}
+		}
+		p.Progress = advanceProgress(p.Progress, seedGaps, p.ID.AssetType, batch)
+		return p, true
+	}
+
+	merged := *existing
+	merged.VendorSymbols = maps.Clone(existing.VendorSymbols)
+	if merged.VendorSymbols == nil {
+		merged.VendorSymbols = map[string]string{}
+	}
+	older := incoming.FetchedAt.Before(existing.FetchedAt)
+
+	if incoming.Exchange != "" && (merged.Exchange == "" || !older) {
+		merged.Exchange = incoming.Exchange
+	}
+	if incoming.Currency != "" && (merged.Currency == "" || !older) {
+		merged.Currency = incoming.Currency
+	}
+	if incoming.NameZH != nil && *incoming.NameZH != "" && (merged.NameZH == nil || *merged.NameZH == "" || !older) {
+		v := *incoming.NameZH
+		merged.NameZH = &v
+	}
+	if incoming.NameEN != nil && *incoming.NameEN != "" && (merged.NameEN == nil || *merged.NameEN == "" || !older) {
+		v := *incoming.NameEN
+		merged.NameEN = &v
+	}
+	if incoming.LotSize != nil && *incoming.LotSize > 0 && (merged.LotSize == nil || !older) {
+		v := *incoming.LotSize
+		merged.LotSize = &v
+	}
+	if incoming.ListedDate != nil && (merged.ListedDate == nil || !older) {
+		d := dayUTC(*incoming.ListedDate)
+		merged.ListedDate = &d
+	}
+	if incoming.DelistedDate != nil && (merged.DelistedDate == nil || !older) {
+		d := dayUTC(*incoming.DelistedDate)
+		merged.DelistedDate = &d
+	}
+	if incoming.Status != "" && incoming.Status != "unknown" {
+		if merged.Status == "" || merged.Status == "unknown" || !older {
+			merged.Status = incoming.Status
+		}
+	}
+	for k, v := range incoming.VendorSymbols {
+		if v == "" {
+			continue
+		}
+		cur, exists := merged.VendorSymbols[k]
+		if !exists || cur == "" || !older {
+			merged.VendorSymbols[k] = v
+		}
+	}
+	if incoming.FetchedAt.After(existing.FetchedAt) {
+		merged.FetchedAt = incoming.FetchedAt
+		if incoming.Source != "" {
+			merged.Source = incoming.Source
+		}
+	}
+
+	// Once set, the initial window [InitialStart, InitialEnd] stays fixed.
+	existingGaps := existing.InitialGaps
+	if merged.InitialStart == nil && merged.InitialEnd == nil && incoming.InitialStart != nil && incoming.InitialEnd != nil {
+		merged.InitialStart = incoming.InitialStart
+		merged.InitialEnd = incoming.InitialEnd
+		if !merged.InitialEnd.Before(*merged.InitialStart) {
+			w := security.Span{Start: *merged.InitialStart, End: *merged.InitialEnd}
+			existingGaps = append([]security.Gap(nil), existingGaps...)
+			existingGaps = append(existingGaps, security.Gap{Span: w, Kind: security.GapBars, Reason: gapReasonNotFetched})
+			if merged.ID.AssetType == security.AssetStock {
+				existingGaps = append(existingGaps, security.Gap{Span: w, Kind: security.GapActions, Reason: gapReasonNotFetched})
+			}
+		}
+	}
+	merged.Progress = advanceProgress(merged.Progress, existingGaps, merged.ID.AssetType, batch)
+
+	return merged, !profilesEqual(*existing, merged)
+}
+
+func profilesEqual(a, b model.Profile) bool {
+	return a.ID == b.ID &&
+		a.Exchange == b.Exchange &&
+		strPtrEqual(a.NameZH, b.NameZH) &&
+		strPtrEqual(a.NameEN, b.NameEN) &&
+		a.Currency == b.Currency &&
+		intPtrEqual(a.LotSize, b.LotSize) &&
+		a.Status == b.Status &&
+		timePtrEqual(a.ListedDate, b.ListedDate) &&
+		timePtrEqual(a.DelistedDate, b.DelistedDate) &&
+		maps.Equal(a.VendorSymbols, b.VendorSymbols) &&
+		timePtrEqual(a.InitialStart, b.InitialStart) &&
+		timePtrEqual(a.InitialEnd, b.InitialEnd) &&
+		a.InitialStatus == b.InitialStatus &&
+		reflect.DeepEqual(a.InitialGaps, b.InitialGaps) &&
+		a.Source == b.Source &&
+		a.FetchedAt.Equal(b.FetchedAt)
+}
+
+func strPtrEqual(a, b *string) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
+}
+
+func intPtrEqual(a, b *int) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
+}
+
+func timePtrEqual(a, b *time.Time) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.Equal(*b)
+}
+
+func advanceProgress(progress model.Progress, existingGaps []security.Gap, assetType string, batch model.Batch) model.Progress {
+	if progress.InitialStart == nil || progress.InitialEnd == nil || progress.InitialEnd.Before(*progress.InitialStart) {
+		return model.Progress{InitialStatus: "pending"}
+	}
+	w := security.Span{Start: *progress.InitialStart, End: *progress.InitialEnd}
+	span := batch.Span
+
+	var barGaps, actionGaps []security.Gap
+	for _, g := range existingGaps {
+		clipped, ok := clipSpan(g.Span, w)
+		if !ok {
+			continue
+		}
+		cg := security.Gap{Span: clipped, Kind: g.Kind, Reason: g.Reason}
+		switch g.Kind {
+		case security.GapBars, security.GapCalendar:
+			barGaps = append(barGaps, cg)
+		case security.GapActions:
+			if assetType == security.AssetStock {
+				actionGaps = append(actionGaps, cg)
+			}
+		}
+	}
+
+	if !span.Start.IsZero() && !span.End.IsZero() && !dayUTC(span.End).Before(dayUTC(span.Start)) {
+		if q, ok := clipSpan(security.Span{Start: dayUTC(span.Start), End: dayUTC(span.End)}, w); ok {
+			var reportedBarGaps, reportedActionGaps []security.Gap
+			for _, g := range batch.Gaps {
+				clipped, ok := clipSpan(g.Span, q)
+				if !ok {
+					continue
+				}
+				cg := security.Gap{Span: clipped, Kind: g.Kind, Reason: g.Reason}
+				switch g.Kind {
+				case security.GapBars, security.GapCalendar:
+					reportedBarGaps = append(reportedBarGaps, cg)
+				case security.GapActions:
+					if assetType == security.AssetStock {
+						reportedActionGaps = append(reportedActionGaps, cg)
+					}
+				}
+			}
+
+			// Bars & calendar: prove Q minus reportedBarGaps, never un-proving already proven days.
+			if batch.BarsComplete || len(batch.Bars) > 0 {
+				proven := subtractSpans([]security.Span{q}, gapSpans(reportedBarGaps))
+				barGaps = subtractFromGaps(barGaps, proven)
+			}
+			barGaps = refineNotFetchedGaps(barGaps, reportedBarGaps)
+
+			// Actions (stocks only): only ActionsComplete proves Q minus reportedActionGaps.
+			if assetType == security.AssetStock {
+				if batch.ActionsComplete {
+					reportedActionSpans := gapSpans(reportedActionGaps)
+					provenActionSpans := subtractSpans([]security.Span{q}, reportedActionSpans)
+					actionGaps = subtractFromGaps(actionGaps, provenActionSpans)
+				}
+				actionGaps = refineNotFetchedGaps(actionGaps, reportedActionGaps)
+			}
+		}
+	}
+
+	combined := security.MergeGaps(append(barGaps, actionGaps...))
+	progress.InitialStatus = "complete"
+	if len(combined) > 0 {
+		progress.InitialStatus = "partial"
+		if spansCover(gapSpans(barGaps), w) {
+			progress.InitialStatus = "pending"
+		}
+	}
+	progress.InitialGaps = combined
+	return progress
+}
+
+func clipSpan(s, bound security.Span) (security.Span, bool) {
+	start, end := dayUTC(s.Start), dayUTC(s.End)
+	if end.Before(start) {
+		return security.Span{}, false
+	}
+	if start.Before(bound.Start) {
+		start = bound.Start
+	}
+	if end.After(bound.End) {
+		end = bound.End
+	}
+	if end.Before(start) {
+		return security.Span{}, false
+	}
+	return security.Span{Start: start, End: end}, true
+}
+
+func gapSpans(gaps []security.Gap) []security.Span {
+	if len(gaps) == 0 {
+		return nil
+	}
+	spans := make([]security.Span, 0, len(gaps))
+	for _, g := range gaps {
+		spans = append(spans, g.Span)
+	}
+	return security.MergeSpans(spans)
+}
+
+// subtractSpans returns all days in base that are not covered by any span in minus.
+func subtractSpans(base, minus []security.Span) []security.Span {
+	mergedBase := security.MergeSpans(base)
+	mergedMinus := security.MergeSpans(minus)
+	if len(mergedBase) == 0 || len(mergedMinus) == 0 {
+		return mergedBase
+	}
+	var out []security.Span
+	for _, b := range mergedBase {
+		curStart := b.Start
+		for _, m := range mergedMinus {
+			if m.End.Before(curStart) {
+				continue
+			}
+			if m.Start.After(b.End) {
+				break
+			}
+			if m.Start.After(curStart) {
+				out = append(out, security.Span{Start: curStart, End: m.Start.AddDate(0, 0, -1)})
+			}
+			next := m.End.AddDate(0, 0, 1)
+			if next.After(curStart) {
+				curStart = next
+			}
+			if curStart.After(b.End) {
+				break
+			}
+		}
+		if !curStart.After(b.End) {
+			out = append(out, security.Span{Start: curStart, End: b.End})
+		}
+	}
+	return security.MergeSpans(out)
+}
+
+func subtractFromGaps(gaps []security.Gap, proven []security.Span) []security.Gap {
+	if len(gaps) == 0 || len(proven) == 0 {
+		return gaps
+	}
+	var out []security.Gap
+	for _, g := range gaps {
+		for _, rem := range subtractSpans([]security.Span{g.Span}, proven) {
+			out = append(out, security.Gap{Span: rem, Kind: g.Kind, Reason: g.Reason})
+		}
+	}
+	return security.MergeGaps(out)
+}
+
+// refineNotFetchedGaps replaces generic "not_fetched" gaps with more specific reported gaps ONLY on days that are still
+// un-proven (never introducing gaps on already-proven days).
+func refineNotFetchedGaps(existing, reported []security.Gap) []security.Gap {
+	if len(existing) == 0 || len(reported) == 0 {
+		return existing
+	}
+	var out []security.Gap
+	for _, eg := range existing {
+		if eg.Reason != gapReasonNotFetched {
+			out = append(out, eg)
+			continue
+		}
+		var refinedSpans []security.Span
+		for _, rg := range reported {
+			if ov, ok := clipSpan(eg.Span, rg.Span); ok {
+				out = append(out, security.Gap{Span: ov, Kind: rg.Kind, Reason: rg.Reason})
+				refinedSpans = append(refinedSpans, ov)
+			}
+		}
+		for _, rem := range subtractSpans([]security.Span{eg.Span}, refinedSpans) {
+			out = append(out, security.Gap{Span: rem, Kind: eg.Kind, Reason: eg.Reason})
+		}
+	}
+	return security.MergeGaps(out)
+}
+
+func spansCover(spans []security.Span, target security.Span) bool {
+	merged := security.MergeSpans(spans)
+	return len(merged) == 1 && !merged[0].Start.After(target.Start) && !merged[0].End.Before(target.End)
+}
+
+func insertProfile(tx *gorm.DB, p model.Profile) error {
+	vendorsJSON, err := json.Marshal(p.VendorSymbols)
+	if err != nil {
+		return err
+	}
+	gapsJSON, err := model.EncodeInitialGaps(p.InitialGaps, p.ActionReviews)
+	if err != nil {
+		return err
+	}
+	return tx.Exec(`INSERT INTO md_securities (
+		security_id, market, asset_type, code, exchange,
+		name_zh, name_en, currency, lot_size, status,
+		listed_date, delisted_date, vendor_symbols,
+		initial_start, initial_end, initial_status, initial_gaps,
+		source, fetched_at
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?::jsonb, ?, ?)`,
+		p.ID.String(), p.ID.Market, p.ID.AssetType, p.ID.Code, p.Exchange,
+		p.NameZH, p.NameEN, p.Currency, p.LotSize, p.Status,
+		p.ListedDate, p.DelistedDate, string(vendorsJSON),
+		p.InitialStart, p.InitialEnd, p.InitialStatus, string(gapsJSON),
+		p.Source, p.FetchedAt,
+	).Error
+}
+
+func updateProfile(tx *gorm.DB, p model.Profile) error {
+	vendorsJSON, err := json.Marshal(p.VendorSymbols)
+	if err != nil {
+		return err
+	}
+	gapsJSON, err := model.EncodeInitialGaps(p.InitialGaps, p.ActionReviews)
+	if err != nil {
+		return err
+	}
+	return tx.Exec(`UPDATE md_securities
+	SET exchange = ?, name_zh = ?, name_en = ?, currency = ?, lot_size = ?, status = ?,
+	    listed_date = ?, delisted_date = ?, vendor_symbols = ?::jsonb,
+	    initial_start = ?, initial_end = ?, initial_status = ?, initial_gaps = ?::jsonb,
+	    source = ?, fetched_at = ?, updated_at = clock_timestamp()
+	WHERE security_id = ?`,
+		p.Exchange, p.NameZH, p.NameEN, p.Currency, p.LotSize, p.Status,
+		p.ListedDate, p.DelistedDate, string(vendorsJSON),
+		p.InitialStart, p.InitialEnd, p.InitialStatus, string(gapsJSON),
+		p.Source, p.FetchedAt, p.ID.String(),
+	).Error
+}
+
+func updateProfileInitialGaps(tx *gorm.DB, id security.ID, gaps []security.Gap, reviews []model.ActionReview) error {
+	gapsJSON, err := model.EncodeInitialGaps(gaps, reviews)
+	if err != nil {
+		return err
+	}
+	return tx.Exec(`UPDATE md_securities
+	SET initial_gaps = ?::jsonb, updated_at = clock_timestamp()
+	WHERE security_id = ?`, string(gapsJSON), id.String()).Error
+}
+
+type storedBar struct {
+	bar       security.Bar
+	revision  int
+	fetchedAt time.Time
+}
+
+func storeFoundationBars(tx *gorm.DB, id security.ID, bars []security.Bar, source string, fetchedAt time.Time, stale bool) (int, error) {
+	if len(bars) == 0 {
+		return 0, nil
+	}
+	dates := make(textArray, 0, len(bars))
+	seenDate := map[string]bool{}
+	for _, b := range bars {
+		ds := dayUTC(b.TradeDate).Format(time.DateOnly)
+		if !seenDate[ds] {
+			seenDate[ds] = true
+			dates = append(dates, ds)
+		}
+	}
+
+	latestByDate := map[string]storedBar{}
+	err := each(tx, func(r *sql.Rows) error {
+		var (
+			tradeDate             time.Time
+			open, high, low, clse decimal.Decimal
+			prevClose, turnover   decimal.NullDecimal
+			volume                int64
+			revision              int
+			barFetchedAt          time.Time
+		)
+		if err := r.Scan(&tradeDate, &open, &high, &low, &clse, &prevClose, &volume, &turnover, &revision, &barFetchedAt); err != nil {
+			return err
+		}
+		sb := storedBar{
+			bar: security.Bar{
+				TradeDate: dayUTC(tradeDate),
+				Open:      open,
+				High:      high,
+				Low:       low,
+				Close:     clse,
+				Volume:    volume,
+			},
+			revision:  revision,
+			fetchedAt: barFetchedAt.UTC(),
+		}
+		if prevClose.Valid {
+			v := prevClose.Decimal
+			sb.bar.PrevClose = &v
+		}
+		if turnover.Valid {
+			v := turnover.Decimal
+			sb.bar.Turnover = &v
+		}
+		latestByDate[sb.bar.TradeDate.Format(time.DateOnly)] = sb
+		return nil
+	}, `SELECT DISTINCT ON (trade_date)
+	           trade_date, open, high, low, close, prev_close, volume, turnover, revision, fetched_at
+	    FROM md_daily_bars
+	    WHERE security_id = ? AND trade_date = ANY(?::date[])
+	    ORDER BY trade_date, revision DESC`, id.String(), dates)
+	if err != nil {
+		return 0, err
+	}
+
+	// Process bars in deterministic date order.
+	ordered := make([]security.Bar, len(bars))
+	copy(ordered, bars)
+	sort.SliceStable(ordered, func(i, j int) bool {
+		return dayUTC(ordered[i].TradeDate).Before(dayUTC(ordered[j].TradeDate))
+	})
+
+	written := 0
+	for _, incoming := range ordered {
+		td := dayUTC(incoming.TradeDate)
+		key := td.Format(time.DateOnly)
+		latest, exists := latestByDate[key]
+		if exists {
+			// A delayed fetch may supply an optional column absent from the current version.
+			writeTime := fetchedAt
+			if stale || fetchedAt.Before(latest.fetchedAt) {
+				availablePrev, availableTurnover := incoming.PrevClose, incoming.Turnover
+				incoming = latest.bar
+				if incoming.PrevClose == nil {
+					incoming.PrevClose = availablePrev
+				}
+				if incoming.Turnover == nil {
+					incoming.Turnover = availableTurnover
+				}
+				writeTime = latest.fetchedAt
+			}
+			effPrev := incoming.PrevClose
+			if effPrev == nil {
+				effPrev = latest.bar.PrevClose
+			}
+			effTurnover := incoming.Turnover
+			if effTurnover == nil {
+				effTurnover = latest.bar.Turnover
+			}
+			candidate := security.Bar{
+				TradeDate: td,
+				Open:      incoming.Open,
+				High:      incoming.High,
+				Low:       incoming.Low,
+				Close:     incoming.Close,
+				PrevClose: effPrev,
+				Volume:    incoming.Volume,
+				Turnover:  effTurnover,
+			}
+			if sameFoundationBar(latest.bar, candidate) {
+				continue
+			}
+			nextRev := latest.revision + 1
+			if err := insertFoundationBar(tx, id, candidate, nextRev, source, writeTime); err != nil {
+				return written, err
+			}
+			latestByDate[key] = storedBar{bar: candidate, revision: nextRev, fetchedAt: writeTime}
+			written++
+			continue
+		}
+
+		candidate := incoming
+		candidate.TradeDate = td
+		if err := insertFoundationBar(tx, id, candidate, 1, source, fetchedAt); err != nil {
+			return written, err
+		}
+		latestByDate[key] = storedBar{bar: candidate, revision: 1, fetchedAt: fetchedAt}
+		written++
+	}
+	return written, nil
+}
+
+func sameFoundationBar(a, b security.Bar) bool {
+	same6 := func(x, y decimal.Decimal) bool { return x.Round(6).Equal(y.Round(6)) }
+	return same6(a.Open, b.Open) &&
+		same6(a.High, b.High) &&
+		same6(a.Low, b.Low) &&
+		same6(a.Close, b.Close) &&
+		a.Volume == b.Volume &&
+		decimalPtrEqual(a.PrevClose, b.PrevClose, 6) &&
+		decimalPtrEqual(a.Turnover, b.Turnover, 4)
+}
+
+func decimalPtrEqual(a, b *decimal.Decimal, places int32) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.Round(places).Equal(b.Round(places))
+}
+
+func insertFoundationBar(tx *gorm.DB, id security.ID, b security.Bar, revision int, source string, fetchedAt time.Time) error {
+	return tx.Exec(`INSERT INTO md_daily_bars (
+		security_id, trade_date, open, high, low, close, prev_close, volume, turnover,
+		revision, source, fetched_at
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id.String(), b.TradeDate, b.Open, b.High, b.Low, b.Close, b.PrevClose, b.Volume, b.Turnover,
+		revision, source, fetchedAt,
+	).Error
+}

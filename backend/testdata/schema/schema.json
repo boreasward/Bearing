@@ -113,7 +113,7 @@
         [
           "data_fetch_runs_family_check",
           "c",
-          "CHECK ((family = ANY (ARRAY['bars'::text, 'news'::text, 'sec_filings'::text, 'fred'::text, 'universe'::text, 'earnings'::text, 'fundamentals'::text, 'sec_text'::text, 'sector'::text])))"
+          "CHECK ((family = ANY (ARRAY['bars'::text, 'news'::text, 'sec_filings'::text, 'fred'::text, 'universe'::text, 'earnings'::text, 'fundamentals'::text, 'sec_text'::text, 'sector'::text, 'md_securities'::text, 'md_index_bars'::text, 'md_daily_bars'::text])))"
         ],
         [
           "data_fetch_runs_pkey",
@@ -466,6 +466,520 @@
         ]
       ]
     },
+    "md_corporate_actions": {
+      "columns": [
+        [
+          "id",
+          "bigint",
+          false,
+          "nextval('md_corporate_actions_id_seq'::regclass)"
+        ],
+        [
+          "security_id",
+          "text",
+          false,
+          null
+        ],
+        [
+          "ex_date",
+          "date",
+          false,
+          null
+        ],
+        [
+          "split_factor",
+          "numeric(20,8)",
+          false,
+          "1"
+        ],
+        [
+          "cash_dividend",
+          "numeric(20,6)",
+          false,
+          "0"
+        ],
+        [
+          "dividend_currency",
+          "text",
+          true,
+          null
+        ],
+        [
+          "rights_ratio",
+          "numeric(20,8)",
+          false,
+          "0"
+        ],
+        [
+          "rights_price",
+          "numeric(20,6)",
+          true,
+          null
+        ],
+        [
+          "active",
+          "boolean",
+          false,
+          "true"
+        ],
+        [
+          "raw_note",
+          "text",
+          true,
+          null
+        ],
+        [
+          "revision",
+          "integer",
+          false,
+          null
+        ],
+        [
+          "source",
+          "text",
+          false,
+          null
+        ],
+        [
+          "fetched_at",
+          "timestamp with time zone",
+          false,
+          null
+        ],
+        [
+          "created_at",
+          "timestamp with time zone",
+          false,
+          "clock_timestamp()"
+        ]
+      ],
+      "constraints": [
+        [
+          "md_corporate_actions_cash_dividend_check",
+          "c",
+          "CHECK ((cash_dividend >= (0)::numeric))"
+        ],
+        [
+          "md_corporate_actions_check",
+          "c",
+          "CHECK ((((cash_dividend = (0)::numeric) AND ((dividend_currency IS NULL) OR (dividend_currency = ANY (ARRAY['USD'::text, 'CNY'::text, 'HKD'::text])))) OR ((cash_dividend > (0)::numeric) AND (dividend_currency IS NOT NULL) AND (dividend_currency = ANY (ARRAY['USD'::text, 'CNY'::text, 'HKD'::text])))))"
+        ],
+        [
+          "md_corporate_actions_check1",
+          "c",
+          "CHECK (((active = false) OR (split_factor <> (1)::numeric) OR (cash_dividend > (0)::numeric) OR (rights_ratio > (0)::numeric)))"
+        ],
+        [
+          "md_corporate_actions_pkey",
+          "p",
+          "PRIMARY KEY (id)"
+        ],
+        [
+          "md_corporate_actions_revision_check",
+          "c",
+          "CHECK ((revision >= 1))"
+        ],
+        [
+          "md_corporate_actions_rights_price_check",
+          "c",
+          "CHECK (((rights_price IS NULL) OR (rights_price >= (0)::numeric)))"
+        ],
+        [
+          "md_corporate_actions_rights_ratio_check",
+          "c",
+          "CHECK ((rights_ratio >= (0)::numeric))"
+        ],
+        [
+          "md_corporate_actions_security_id_ex_date_revision_key",
+          "u",
+          "UNIQUE (security_id, ex_date, revision)"
+        ],
+        [
+          "md_corporate_actions_security_id_fkey",
+          "f",
+          "FOREIGN KEY (security_id) REFERENCES md_securities(security_id)"
+        ],
+        [
+          "md_corporate_actions_source_check",
+          "c",
+          "CHECK ((source = ANY (ARRAY['yfinance'::text, 'tiingo'::text, 'eastmoney'::text, 'tencent'::text])))"
+        ],
+        [
+          "md_corporate_actions_split_factor_check",
+          "c",
+          "CHECK ((split_factor > (0)::numeric))"
+        ]
+      ],
+      "indexes": [
+        [
+          "idx_md_corporate_actions_lookup",
+          "CREATE INDEX idx_md_corporate_actions_lookup ON {schema}.md_corporate_actions USING btree (security_id, ex_date DESC, revision DESC)"
+        ],
+        [
+          "md_corporate_actions_pkey",
+          "CREATE UNIQUE INDEX md_corporate_actions_pkey ON {schema}.md_corporate_actions USING btree (id)"
+        ],
+        [
+          "md_corporate_actions_security_id_ex_date_revision_key",
+          "CREATE UNIQUE INDEX md_corporate_actions_security_id_ex_date_revision_key ON {schema}.md_corporate_actions USING btree (security_id, ex_date, revision)"
+        ]
+      ]
+    },
+    "md_daily_bars": {
+      "columns": [
+        [
+          "id",
+          "bigint",
+          false,
+          "nextval('md_daily_bars_id_seq'::regclass)"
+        ],
+        [
+          "security_id",
+          "text",
+          false,
+          null
+        ],
+        [
+          "trade_date",
+          "date",
+          false,
+          null
+        ],
+        [
+          "open",
+          "numeric(20,6)",
+          false,
+          null
+        ],
+        [
+          "high",
+          "numeric(20,6)",
+          false,
+          null
+        ],
+        [
+          "low",
+          "numeric(20,6)",
+          false,
+          null
+        ],
+        [
+          "close",
+          "numeric(20,6)",
+          false,
+          null
+        ],
+        [
+          "prev_close",
+          "numeric(20,6)",
+          true,
+          null
+        ],
+        [
+          "volume",
+          "bigint",
+          false,
+          null
+        ],
+        [
+          "turnover",
+          "numeric(24,4)",
+          true,
+          null
+        ],
+        [
+          "revision",
+          "integer",
+          false,
+          null
+        ],
+        [
+          "source",
+          "text",
+          false,
+          null
+        ],
+        [
+          "fetched_at",
+          "timestamp with time zone",
+          false,
+          null
+        ],
+        [
+          "created_at",
+          "timestamp with time zone",
+          false,
+          "clock_timestamp()"
+        ]
+      ],
+      "constraints": [
+        [
+          "md_daily_bars_check",
+          "c",
+          "CHECK (((low <= open) AND (open <= high) AND (low <= close) AND (close <= high)))"
+        ],
+        [
+          "md_daily_bars_close_check",
+          "c",
+          "CHECK ((close > (0)::numeric))"
+        ],
+        [
+          "md_daily_bars_high_check",
+          "c",
+          "CHECK ((high > (0)::numeric))"
+        ],
+        [
+          "md_daily_bars_low_check",
+          "c",
+          "CHECK ((low > (0)::numeric))"
+        ],
+        [
+          "md_daily_bars_open_check",
+          "c",
+          "CHECK ((open > (0)::numeric))"
+        ],
+        [
+          "md_daily_bars_pkey",
+          "p",
+          "PRIMARY KEY (id)"
+        ],
+        [
+          "md_daily_bars_prev_close_check",
+          "c",
+          "CHECK (((prev_close IS NULL) OR (prev_close > (0)::numeric)))"
+        ],
+        [
+          "md_daily_bars_revision_check",
+          "c",
+          "CHECK ((revision >= 1))"
+        ],
+        [
+          "md_daily_bars_security_id_fkey",
+          "f",
+          "FOREIGN KEY (security_id) REFERENCES md_securities(security_id)"
+        ],
+        [
+          "md_daily_bars_security_id_trade_date_revision_key",
+          "u",
+          "UNIQUE (security_id, trade_date, revision)"
+        ],
+        [
+          "md_daily_bars_source_check",
+          "c",
+          "CHECK ((source = ANY (ARRAY['yfinance'::text, 'tiingo'::text, 'eastmoney'::text, 'tencent'::text, 'csindex'::text])))"
+        ],
+        [
+          "md_daily_bars_turnover_check",
+          "c",
+          "CHECK (((turnover IS NULL) OR (turnover >= (0)::numeric)))"
+        ],
+        [
+          "md_daily_bars_volume_check",
+          "c",
+          "CHECK ((volume >= 0))"
+        ]
+      ],
+      "indexes": [
+        [
+          "idx_md_daily_bars_fetched",
+          "CREATE INDEX idx_md_daily_bars_fetched ON {schema}.md_daily_bars USING btree (security_id, fetched_at DESC)"
+        ],
+        [
+          "idx_md_daily_bars_lookup",
+          "CREATE INDEX idx_md_daily_bars_lookup ON {schema}.md_daily_bars USING btree (security_id, trade_date DESC, revision DESC)"
+        ],
+        [
+          "md_daily_bars_pkey",
+          "CREATE UNIQUE INDEX md_daily_bars_pkey ON {schema}.md_daily_bars USING btree (id)"
+        ],
+        [
+          "md_daily_bars_security_id_trade_date_revision_key",
+          "CREATE UNIQUE INDEX md_daily_bars_security_id_trade_date_revision_key ON {schema}.md_daily_bars USING btree (security_id, trade_date, revision)"
+        ]
+      ]
+    },
+    "md_securities": {
+      "columns": [
+        [
+          "security_id",
+          "text",
+          false,
+          null
+        ],
+        [
+          "market",
+          "text",
+          false,
+          null
+        ],
+        [
+          "asset_type",
+          "text",
+          false,
+          null
+        ],
+        [
+          "code",
+          "text",
+          false,
+          null
+        ],
+        [
+          "exchange",
+          "text",
+          false,
+          null
+        ],
+        [
+          "name_zh",
+          "text",
+          true,
+          null
+        ],
+        [
+          "name_en",
+          "text",
+          true,
+          null
+        ],
+        [
+          "currency",
+          "text",
+          false,
+          null
+        ],
+        [
+          "lot_size",
+          "integer",
+          true,
+          null
+        ],
+        [
+          "status",
+          "text",
+          false,
+          "'unknown'::text"
+        ],
+        [
+          "listed_date",
+          "date",
+          true,
+          null
+        ],
+        [
+          "delisted_date",
+          "date",
+          true,
+          null
+        ],
+        [
+          "vendor_symbols",
+          "jsonb",
+          false,
+          "'{}'::jsonb"
+        ],
+        [
+          "initial_start",
+          "date",
+          true,
+          null
+        ],
+        [
+          "initial_end",
+          "date",
+          true,
+          null
+        ],
+        [
+          "initial_status",
+          "text",
+          false,
+          "'pending'::text"
+        ],
+        [
+          "initial_gaps",
+          "jsonb",
+          false,
+          "'[]'::jsonb"
+        ],
+        [
+          "source",
+          "text",
+          false,
+          null
+        ],
+        [
+          "fetched_at",
+          "timestamp with time zone",
+          false,
+          null
+        ],
+        [
+          "created_at",
+          "timestamp with time zone",
+          false,
+          "clock_timestamp()"
+        ],
+        [
+          "updated_at",
+          "timestamp with time zone",
+          false,
+          "clock_timestamp()"
+        ]
+      ],
+      "constraints": [
+        [
+          "md_securities_asset_type_check",
+          "c",
+          "CHECK ((asset_type = ANY (ARRAY['stock'::text, 'index'::text])))"
+        ],
+        [
+          "md_securities_currency_check",
+          "c",
+          "CHECK ((currency = ANY (ARRAY['USD'::text, 'CNY'::text, 'HKD'::text])))"
+        ],
+        [
+          "md_securities_initial_status_check",
+          "c",
+          "CHECK ((initial_status = ANY (ARRAY['pending'::text, 'partial'::text, 'complete'::text])))"
+        ],
+        [
+          "md_securities_lot_size_check",
+          "c",
+          "CHECK (((lot_size IS NULL) OR (lot_size > 0)))"
+        ],
+        [
+          "md_securities_market_asset_type_code_key",
+          "u",
+          "UNIQUE (market, asset_type, code)"
+        ],
+        [
+          "md_securities_market_check",
+          "c",
+          "CHECK ((market = ANY (ARRAY['US'::text, 'CN'::text, 'HK'::text])))"
+        ],
+        [
+          "md_securities_pkey",
+          "p",
+          "PRIMARY KEY (security_id)"
+        ],
+        [
+          "md_securities_status_check",
+          "c",
+          "CHECK ((status = ANY (ARRAY['active'::text, 'delisted'::text, 'halted'::text, 'unknown'::text])))"
+        ]
+      ],
+      "indexes": [
+        [
+          "md_securities_market_asset_type_code_key",
+          "CREATE UNIQUE INDEX md_securities_market_asset_type_code_key ON {schema}.md_securities USING btree (market, asset_type, code)"
+        ],
+        [
+          "md_securities_pkey",
+          "CREATE UNIQUE INDEX md_securities_pkey ON {schema}.md_securities USING btree (security_id)"
+        ]
+      ]
+    },
     "news_item_tickers": {
       "columns": [
         [
@@ -690,7 +1204,7 @@
         [
           "price_bars_source_check",
           "c",
-          "CHECK ((source = ANY (ARRAY['yfinance'::text, 'stooq'::text])))"
+          "CHECK ((source = ANY (ARRAY['yfinance'::text, 'stooq'::text, 'tiingo'::text])))"
         ],
         [
           "price_bars_split_factor_check",
