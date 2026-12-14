@@ -129,14 +129,95 @@ func TestFoundationRevision(t *testing.T) {
 func TestFoundationDelayedRevision(t *testing.T) {
 	conn := open(t)
 	store(t, conn, fbatch(ft(9), "first", fbar(1, "100")))
-	store(t, conn, fbatch(ft(12), "confirmed", fbar(1, "100")))
+	confirmed := fbatch(ft(12), "confirmed", fbar(1, "100"))
+	eq(t, store(t, conn, confirmed).Bars, 0)
 
 	delayed := fbar(1, "101")
 	delayed.PrevClose = dec("99")
 	store(t, conn, fbatch(ft(10), "delayed", delayed))
-	bars, _ := history(t, conn, aapl, ft(12))
-	if len(bars) != 1 || !bars[0].Close.Equal(d("100")) || bars[0].PrevClose == nil || !bars[0].PrevClose.Equal(d("99")) {
-		t.Fatalf("delayed fetch should fill only the missing field: %+v", bars)
+	assertHistoryBar(t, conn, ft(9).Add(30*time.Minute), "100", "")
+	assertHistoryBar(t, conn, ft(10), "100", "99")
+	assertHistoryBar(t, conn, ft(12), "100", "99")
+}
+
+func TestFoundationDelayedFieldBeforeNewerPrice(t *testing.T) {
+	conn := open(t)
+	store(t, conn, fbatch(ft(9), "first", fbar(1, "100")))
+	store(t, conn, fbatch(ft(12), "newer", fbar(1, "102")))
+	delayed := fbar(1, "101")
+	delayed.PrevClose = dec("99")
+	store(t, conn, fbatch(ft(10), "delayed", delayed))
+	assertHistoryBar(t, conn, ft(10), "100", "")
+	assertHistoryBar(t, conn, ft(12), "102", "99")
+}
+
+func assertHistoryBar(t *testing.T, conn *gorm.DB, cutoff time.Time, closePrice, prevClose string) {
+	t.Helper()
+	span := security.Span{Start: day(1), End: day(1)}
+	bars, _, err := repository.LoadHistory(conn, aapl, span, cutoff)
+	if err != nil || len(bars) != 1 {
+		t.Fatalf("history at %v: %v, %v", cutoff, bars, err)
+	}
+	eq(t, bars[0].Close.String(), closePrice)
+	got := ""
+	if bars[0].PrevClose != nil {
+		got = bars[0].PrevClose.String()
+	}
+	eq(t, got, prevClose)
+}
+
+func TestFoundationConfirmationCoverage(t *testing.T) {
+	for _, scenario := range []string{"profile_refresh", "disjoint_span", "covered_day"} {
+		t.Run(scenario, func(t *testing.T) {
+			conn := open(t)
+			seed := fbatch(ft(9), "first", fbar(1, "100"))
+			seed.Actions, seed.ActionsComplete = []security.Action{divAction(1, "0.5", "USD")}, true
+			store(t, conn, seed)
+
+			newer := fbatch(ft(12), "newer")
+			switch scenario {
+			case "profile_refresh":
+				newer.Span = security.Span{}
+				newer.Profile.NameEN = sp("New name")
+			case "disjoint_span":
+				newer.Span = security.Span{Start: day(6), End: day(7)}
+				newer.Bars = []security.Bar{fbar(6, "102"), fbar(7, "102")}
+				newer.ActionsComplete = true
+			case "covered_day":
+				newer.Profile = *must[*model.Profile](t)(repository.LoadProfile(conn, aapl))
+				newer.Bars, newer.Actions, newer.ActionsComplete = seed.Bars, seed.Actions, true
+			}
+			store(t, conn, newer)
+
+			// Reload the profile before processing the delayed result, as a new worker would.
+			older := fbatch(ft(10), "older", fbar(1, "101"))
+			older.Profile = *must[*model.Profile](t)(repository.LoadProfile(conn, aapl))
+			eq(t, len(older.Profile.InitialGaps), 0)
+			cancel := seed.Actions[0]
+			cancel.Active = false
+			older.Actions, older.ActionsComplete = []security.Action{cancel}, true
+			receipt := store(t, conn, older)
+			_, actions := history(t, conn, aapl, ft(12))
+			if scenario == "covered_day" {
+				eq(t, receipt.Bars, 0)
+				assertHistoryBar(t, conn, ft(12), "100", "")
+				eq(t, len(actions), 1)
+				eq(t, column(t, conn, `SELECT count(*)::text FROM md_securities, jsonb_array_elements(initial_gaps) item
+					WHERE item->>'type' = 'coverage_watermark' AND item->>'kind' = 'actions'`), "1")
+				// Confirming an adjacent span at the same timestamp compacts into a single watermark span per kind.
+				adjacent := fbatch(ft(12), "adjacent", fbar(6, "102"))
+				adjacent.Span = security.Span{Start: day(6), End: day(7)}
+				adjacent.ActionsComplete = true
+				store(t, conn, adjacent)
+				eq(t, column(t, conn, `SELECT count(*)::text FROM md_securities, jsonb_array_elements(initial_gaps) item
+					WHERE item->>'type' = 'coverage_watermark' AND item->>'kind' = 'bars'`), "1")
+				eq(t, column(t, conn, `SELECT count(*)::text FROM md_securities, jsonb_array_elements(initial_gaps) item
+					WHERE item->>'type' = 'coverage_watermark' AND item->>'kind' = 'actions'`), "1")
+				return
+			}
+			assertHistoryBar(t, conn, ft(12), "101", "")
+			eq(t, len(actions), 0)
+		})
 	}
 }
 
@@ -350,6 +431,11 @@ func TestConcurrentFirstFill(t *testing.T) {
 	if txNew.Error != nil {
 		t.Fatal(txNew.Error)
 	}
+	var holderPID int
+	if err := txNew.Raw("SELECT pg_backend_pid()").Scan(&holderPID).Error; err != nil {
+		_ = txNew.Rollback()
+		t.Fatal(err)
+	}
 	if _, err := repository.StoreFoundation(txNew, newer); err != nil {
 		_ = txNew.Rollback()
 		t.Fatal(err)
@@ -361,12 +447,12 @@ func TestConcurrentFirstFill(t *testing.T) {
 		defer wg.Done()
 		_, oldErr = storeErr(second, older)
 	}()
-	// wait until the older response is queued behind the lock, then let the newer one commit first
+	// wait until the older response is queued behind txNew's advisory lock, then let the newer one commit first
 	deadline := time.Now().Add(10 * time.Second)
 	for {
 		var waiting int
-		if err := first.Raw("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND " +
-			"wait_event_type = 'Lock' AND wait_event = 'advisory' AND query LIKE '%pg_advisory_xact_lock%'").Scan(&waiting).Error; err != nil {
+		if err := first.Raw("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND "+
+			"wait_event_type = 'Lock' AND wait_event = 'advisory' AND ? = ANY(pg_blocking_pids(pid))", holderPID).Scan(&waiting).Error; err != nil {
 			_ = txNew.Rollback()
 			t.Fatal(err)
 		}
@@ -416,6 +502,7 @@ func TestFoundationMigration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var name042 string
 	var sql042 []byte
 	for _, entry := range entries {
 		name := entry.Name()
@@ -427,7 +514,11 @@ func TestFoundationMigration(t *testing.T) {
 			t.Fatal(err)
 		}
 		if strings.HasPrefix(name, "042_") {
+			name042 = name
 			sql042 = raw
+			continue
+		}
+		if name > "042_" {
 			continue
 		}
 		if err := os.WriteFile(filepath.Join(dir041, name), raw, 0o600); err != nil {
@@ -460,7 +551,10 @@ func TestFoundationMigration(t *testing.T) {
 		schema))
 
 	// Apply 042 through db.Migrate, then run 042 SQL directly a second time to verify idempotency.
-	applied, err := db.Migrate(conn, migDir, false)
+	if err := os.WriteFile(filepath.Join(dir041, name042), sql042, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	applied, err := db.Migrate(conn, dir041, false)
 	if err != nil {
 		t.Fatal(err)
 	}

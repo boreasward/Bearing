@@ -2,6 +2,7 @@ package repository
 
 import (
 	"database/sql"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -14,7 +15,10 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/marketdata/model"
 )
 
-const actionColumns = "ex_date, split_factor, cash_dividend, dividend_currency, rights_ratio, rights_price, active"
+const (
+	actionColumns       = "ex_date, split_factor, cash_dividend, dividend_currency, rights_ratio, rights_price, active"
+	dateShiftWindowDays = 14
+)
 
 var decimalOne = decimal.NewFromInt(1)
 
@@ -78,6 +82,7 @@ func loadLatestActions(tx *gorm.DB, id security.ID) (map[time.Time]storedAction,
 		if rawNote != nil {
 			action.rawNote = *rawNote
 		}
+		action.fetchedAt = action.fetchedAt.UTC()
 		out[action.ExDate] = action
 		return nil
 	}, `SELECT DISTINCT ON (ex_date) `+actionColumns+`, raw_note, revision, source, fetched_at
@@ -85,71 +90,61 @@ func loadLatestActions(tx *gorm.DB, id security.ID) (map[time.Time]storedAction,
 	return out, err
 }
 
+func actionGapSpans(gaps []security.Gap) []security.Span {
+	var out []security.Span
+	for _, g := range gaps {
+		if g.Kind == security.GapActions {
+			out = append(out, g.Span)
+		}
+	}
+	return security.MergeSpans(out)
+}
+
+func dateInSpans(d time.Time, spans []security.Span) bool {
+	return slices.ContainsFunc(spans, func(s security.Span) bool { return containsDay(s, d) })
+}
+
 func storeFoundationActions(tx *gorm.DB, id security.ID, existingReviews []model.ActionReview,
-	batch model.Batch, source string, fetchedAt time.Time, stale bool,
+	batch model.Batch, source string, fetchedAt time.Time, watermarks []model.CoverageWatermark,
 ) (int, []model.ActionReview, bool, error) {
 	if id.AssetType == security.AssetIndex || (batch.IsBackup && !batch.ActionsComplete) {
 		return 0, existingReviews, false, nil
 	}
 	span := security.Span{Start: dayUTC(batch.Span.Start), End: dayUTC(batch.Span.End)}
-	checkMissing := !batch.IsBackup && !stale && batch.ActionsComplete && validSpan(span)
+	checkMissing := !batch.IsBackup && batch.ActionsComplete && validSpan(span)
 	if len(batch.Actions) == 0 && !checkMissing {
 		return 0, existingReviews, false, nil
 	}
+
 	latest, err := loadLatestActions(tx, id)
 	if err != nil {
 		return 0, nil, false, err
 	}
+	beforeBatch := maps.Clone(latest)
 	reviews := make(map[time.Time]model.ActionReview, len(existingReviews))
 	for _, review := range existingReviews {
+		review.ExDate = dayUTC(review.ExDate)
 		reviews[review.ExDate] = review
 	}
+	actionGaps := actionGapSpans(batch.Gaps)
 
-	present := make(map[time.Time]security.Action, len(batch.Actions))
+	ordered := slices.Clone(batch.Actions)
+	slices.SortStableFunc(ordered, func(a, b security.Action) int {
+		return dayUTC(a.ExDate).Compare(dayUTC(b.ExDate))
+	})
+
+	present := make(map[time.Time]security.Action, len(ordered))
 	written := 0
-	for _, incoming := range batch.Actions {
-		incoming.ExDate = dayUTC(incoming.ExDate)
-		date := incoming.ExDate
-		if validSpan(span) && !containsDay(span, date) {
-			continue
-		}
-		if incoming.Active && incoming.SplitFactor.Equal(decimalOne) && incoming.CashDividend.IsZero() && incoming.RightsRatio.IsZero() {
-			continue
-		}
-		prev := latest[date]
-		if prev.revision != 0 && (stale || fetchedAt.Before(prev.fetchedAt)) {
-			continue
-		}
-		present[date] = incoming
-		note := batch.ActionNotes[date.Format(time.DateOnly)]
-		if note == "" {
-			note = prev.rawNote
-		}
-
-		// A complete backup can add an unknown event. A retracted date already has an authoritative revision.
-		if batch.IsBackup && (prev.revision != 0 || !incoming.Active) {
-			continue
-		}
-		if !incoming.Active {
-			if !prev.Active || prev.source != source {
-				continue
-			}
-			incoming = prev.Action
-			incoming.Active = false
-		}
-		if prev.source == source || (!batch.IsBackup && incoming.Active && !sameActionEconomics(prev.Action, incoming)) {
-			delete(reviews, date)
-		}
-		if prev.revision != 0 && prev.Active == incoming.Active && sameActionEconomics(prev.Action, incoming) {
-			continue
-		}
-		if err := insertFoundationAction(tx, id, incoming, note, prev.revision+1, source, fetchedAt); err != nil {
+	for _, incoming := range ordered {
+		n, err := applyIncomingAction(tx, id, incoming, batch, span, actionGaps, source, fetchedAt, watermarks, beforeBatch, latest, present, reviews)
+		if err != nil {
 			return 0, nil, false, err
 		}
-		written++
+		written += n
 	}
+
 	if checkMissing {
-		withdrawn, err := reviewMissingActions(tx, id, batch, span, source, fetchedAt, latest, present, reviews)
+		withdrawn, err := reviewMissingActions(tx, id, batch, span, actionGaps, source, fetchedAt, watermarks, beforeBatch, latest, present, reviews)
 		if err != nil {
 			return 0, nil, false, err
 		}
@@ -164,30 +159,100 @@ func storeFoundationActions(tx *gorm.DB, id security.ID, existingReviews []model
 	return written, updated, !reflect.DeepEqual(existingReviews, updated), nil
 }
 
-func reviewMissingActions(tx *gorm.DB, id security.ID, batch model.Batch, span security.Span, source string, fetchedAt time.Time,
-	latest map[time.Time]storedAction, present map[time.Time]security.Action, reviews map[time.Time]model.ActionReview,
+func applyIncomingAction(
+	tx *gorm.DB, id security.ID, incoming security.Action, batch model.Batch,
+	span security.Span, actionGaps []security.Span, source string, fetchedAt time.Time,
+	watermarks []model.CoverageWatermark, beforeBatch, latest map[time.Time]storedAction,
+	present map[time.Time]security.Action, reviews map[time.Time]model.ActionReview,
 ) (int, error) {
-	var gaps []security.Span
-	for _, gap := range batch.Gaps {
-		if gap.Kind == security.GapActions {
-			gaps = append(gaps, gap.Span)
-		}
+	incoming.ExDate = dayUTC(incoming.ExDate)
+	date := incoming.ExDate
+	if validSpan(span) && !containsDay(span, date) {
+		return 0, nil
 	}
-	gaps = security.MergeSpans(gaps)
+	if incoming.Active && isNoOpAction(incoming) {
+		return 0, nil
+	}
+	prev := latest[date]
+	confirmedAt := maxTime(prev.fetchedAt, watermarkAt(watermarks, security.GapActions, date))
+	if !confirmedAt.IsZero() && fetchedAt.Before(confirmedAt) {
+		return 0, nil
+	}
+	present[date] = incoming
+	note := batch.ActionNotes[date.Format(time.DateOnly)]
+	if note == "" {
+		note = prev.rawNote
+	}
+
+	// A complete backup can add an unknown event. A stored active or retracted date already has an authoritative revision.
+	if batch.IsBackup && (prev.revision != 0 || !incoming.Active) {
+		return 0, nil
+	}
+	if !incoming.Active {
+		if !prev.Active || prev.source != source {
+			return 0, nil
+		}
+		retracted := prev.Action
+		retracted.Active = false
+		if err := insertFoundationAction(tx, id, retracted, note, prev.revision+1, source, fetchedAt); err != nil {
+			return 0, err
+		}
+		latest[date] = storedAction{Action: retracted, rawNote: note, revision: prev.revision + 1, source: source, fetchedAt: fetchedAt}
+		delete(reviews, date)
+		return 1, nil
+	}
+
+	// Without completeness evidence for this ex-date, never overwrite or degrade an existing action or clear its review.
+	dayComplete := batch.ActionsComplete && !dateInSpans(date, actionGaps)
+	if !batch.IsBackup && prev.revision != 0 && !dayComplete {
+		return 0, nil
+	}
+	if prev.source == source || (!batch.IsBackup && !sameActionEconomics(prev.Action, incoming)) {
+		delete(reviews, date)
+	}
+	if prev.revision != 0 && prev.Active && sameActionEconomics(prev.Action, incoming) {
+		return 0, nil
+	}
+	if err := insertFoundationAction(tx, id, incoming, note, prev.revision+1, source, fetchedAt); err != nil {
+		return 0, err
+	}
+	latest[date] = storedAction{Action: incoming, rawNote: note, revision: prev.revision + 1, source: source, fetchedAt: fetchedAt}
+	if !batch.IsBackup {
+		recordShiftCandidateInReviews(reviews, beforeBatch, date, incoming, source, fetchedAt)
+	}
+	return 1, nil
+}
+
+func reviewMissingActions(
+	tx *gorm.DB, id security.ID, batch model.Batch, span security.Span, actionGaps []security.Span,
+	source string, fetchedAt time.Time, watermarks []model.CoverageWatermark,
+	beforeBatch, latest map[time.Time]storedAction, present map[time.Time]security.Action,
+	reviews map[time.Time]model.ActionReview,
+) (int, error) {
+	dates := make([]time.Time, 0, len(beforeBatch))
+	for d := range beforeBatch {
+		dates = append(dates, d)
+	}
+	slices.SortFunc(dates, time.Time.Compare)
 
 	written := 0
-	for date, prev := range latest {
-		if !prev.Active || prev.source != source || fetchedAt.Before(prev.fetchedAt) || !containsDay(span, date) {
+	for _, date := range dates {
+		prev := beforeBatch[date]
+		if !prev.Active || prev.source != source || !containsDay(span, date) {
 			continue
 		}
-		if _, found := present[date]; found || slices.ContainsFunc(gaps, func(gap security.Span) bool { return containsDay(gap, date) }) {
+		confirmedAt := maxTime(prev.fetchedAt, watermarkAt(watermarks, security.GapActions, date))
+		if fetchedAt.Before(confirmedAt) {
+			continue
+		}
+		if _, found := present[date]; found || dateInSpans(date, actionGaps) {
 			continue
 		}
 		review := reviews[date]
 		if review.Source != source || review.Revision != prev.revision {
 			review = model.ActionReview{ExDate: date, Source: source, Revision: prev.revision, Reason: "missing_once"}
 		}
-		review.CandidateDates = dateShiftCandidates(prev, latest, present, review.CandidateDates)
+		review.CandidateDates = dateShiftCandidates(prev, beforeBatch, latest, present, review.CandidateDates)
 		if len(review.CandidateDates) > 0 {
 			review.Reason = "date_shift"
 		} else if review.FirstMissingRun != "" && batch.RunID != "" && batch.RunID != review.FirstMissingRun {
@@ -208,6 +273,31 @@ func reviewMissingActions(tx *gorm.DB, id security.ID, batch model.Batch, span s
 	return written, nil
 }
 
+func recordShiftCandidateInReviews(
+	reviews map[time.Time]model.ActionReview, beforeBatch map[time.Time]storedAction,
+	candDate time.Time, incoming security.Action, source string, fetchedAt time.Time,
+) {
+	for revDate, rev := range reviews {
+		if revDate.Equal(candDate) || rev.Source != source {
+			continue
+		}
+		missing, ok := beforeBatch[revDate]
+		if !ok || !missing.Active || missing.revision != rev.Revision {
+			continue
+		}
+		if !withinShiftWindow(missing.ExDate, candDate) || !sharesActionCategory(missing.Action, incoming) || fetchedAt.Before(missing.fetchedAt) {
+			continue
+		}
+		rev.CandidateDates = appendUniqueDate(rev.CandidateDates, candDate)
+		rev.Reason = "date_shift"
+		reviews[revDate] = rev
+	}
+}
+
+func isNoOpAction(a security.Action) bool {
+	return a.SplitFactor.Equal(decimalOne) && a.CashDividend.IsZero() && a.RightsRatio.IsZero()
+}
+
 func containsDay(span security.Span, date time.Time) bool {
 	return !date.Before(span.Start) && !date.After(span.End)
 }
@@ -216,25 +306,53 @@ func validSpan(span security.Span) bool {
 	return !span.Start.IsZero() && !span.End.IsZero() && !span.End.Before(span.Start)
 }
 
+func withinShiftWindow(a, b time.Time) bool {
+	diff := a.Sub(b)
+	if diff < 0 {
+		diff = -diff
+	}
+	return diff <= dateShiftWindowDays*24*time.Hour
+}
+
+func appendUniqueDate(dates []time.Time, d time.Time) []time.Time {
+	out := append(slices.Clone(dates), dayUTC(d))
+	slices.SortFunc(out, time.Time.Compare)
+	return slices.Compact(out)
+}
+
 func sameActionEconomics(a, b security.Action) bool {
 	return a.SplitFactor.Round(8).Equal(b.SplitFactor.Round(8)) &&
 		a.CashDividend.Round(6).Equal(b.CashDividend.Round(6)) && a.DividendCurrency == b.DividendCurrency &&
 		a.RightsRatio.Round(8).Equal(b.RightsRatio.Round(8)) && decimalPtrEqual(a.RightsPrice, b.RightsPrice, 6)
 }
 
-// A new or changed event of the same kind could be a moved ex-date. Once observed, retain the
-// evidence across rechecks, including rechecks whose interval does not cover the candidate date.
-func dateShiftCandidates(missing storedAction, latest map[time.Time]storedAction, present map[time.Time]security.Action, known []time.Time) []time.Time {
+// A new or changed event of the same kind near the missing ex-date could be a moved ex-date, whether observed in the
+// same query or recorded by a separate query after the original event was fetched. Retain observed evidence across
+// narrow rechecks.
+func dateShiftCandidates(
+	missing storedAction, beforeBatch, latest map[time.Time]storedAction,
+	present map[time.Time]security.Action, known []time.Time,
+) []time.Time {
 	candidates := slices.Clone(known)
 	for date, action := range present {
-		if date.Equal(missing.ExDate) || !action.Active || !sharesActionCategory(missing.Action, action) {
+		if date.Equal(missing.ExDate) || !action.Active || !withinShiftWindow(missing.ExDate, date) ||
+			!sharesActionCategory(missing.Action, action) {
 			continue
 		}
-		old := latest[date]
+		old := beforeBatch[date]
 		if old.Active && sameActionEconomics(old.Action, action) && !old.fetchedAt.After(missing.fetchedAt) {
 			continue
 		}
 		candidates = append(candidates, date)
+	}
+	for date, stored := range latest {
+		if date.Equal(missing.ExDate) || !stored.Active || stored.source != missing.source ||
+			!withinShiftWindow(missing.ExDate, date) || !sharesActionCategory(missing.Action, stored.Action) {
+			continue
+		}
+		if stored.fetchedAt.After(missing.fetchedAt) {
+			candidates = append(candidates, date)
+		}
 	}
 	slices.SortFunc(candidates, time.Time.Compare)
 	return slices.Compact(candidates)

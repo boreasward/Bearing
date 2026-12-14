@@ -174,6 +174,67 @@ func TestActionWithdrawal(t *testing.T) {
 }
 
 func TestActionCorrection(t *testing.T) {
+	t.Run("migration evidence across separate queries", func(t *testing.T) {
+		conn := open(t)
+		seed := fbatch(ft(9), "seed")
+		seed.Actions, seed.ActionsComplete = []security.Action{divAction(3, "1", "USD")}, true
+		store(t, conn, seed)
+
+		miss := fbatch(ft(10), "first-miss")
+		miss.Span, miss.ActionsComplete = security.Span{Start: day(3), End: day(3)}, true
+		store(t, conn, miss)
+		moved := fbatch(ft(11), "other-day")
+		moved.Span, moved.ActionsComplete = security.Span{Start: day(4), End: day(4)}, true
+		moved.Actions = []security.Action{divAction(4, "1", "USD")}
+		store(t, conn, moved)
+		assertReview := func() {
+			t.Helper()
+			p := must[*model.Profile](t)(repository.LoadProfile(conn, aapl))
+			if len(p.ActionReviews) != 1 || p.ActionReviews[0].FirstMissingRun != "first-miss" ||
+				len(p.ActionReviews[0].CandidateDates) != 1 || !p.ActionReviews[0].CandidateDates[0].Equal(day(4)) {
+				t.Errorf("expected original strike and candidate evidence, got %+v", p.ActionReviews)
+			}
+		}
+		assertReview()
+		miss.FetchedAt, miss.Profile.FetchedAt, miss.RunID = ft(12), ft(12), "second-miss"
+		eq(t, store(t, conn, miss).Actions, 0)
+		assertReview()
+		active, revision, _ := latestActionRow(t, conn, aapl, day(3))
+		eq(t, active, true)
+		eq(t, revision, 1)
+	})
+
+	t.Run("partial primary day preserves verified components and review", func(t *testing.T) {
+		conn := open(t)
+		seed := fbatch(ft(9), "seed")
+		action := divAction(3, "0.50", "USD")
+		action.SplitFactor, action.RightsRatio, action.RightsPrice = d("2"), d("0.1"), dec("20")
+		seed.Actions, seed.ActionsComplete = []security.Action{action}, true
+		store(t, conn, seed)
+		miss := fbatch(ft(10), "first-miss")
+		miss.ActionsComplete = true
+		store(t, conn, miss)
+
+		for _, partial := range []model.Batch{fbatch(ft(11), "incomplete"), fbatch(ft(12), "gap-at-ex-date")} {
+			partial.Actions = []security.Action{splitAction(3, "2")}
+			if partial.RunID == "gap-at-ex-date" {
+				partial.ActionsComplete = true
+				partial.Gaps = []security.Gap{{Span: security.Span{Start: day(3), End: day(3)}, Kind: security.GapActions}}
+			}
+			eq(t, store(t, conn, partial).Actions, 0)
+		}
+		_, acts := history(t, conn, aapl, ft(12))
+		if len(acts) != 1 || !acts[0].CashDividend.Equal(d("0.50")) || !acts[0].RightsRatio.Equal(d("0.1")) ||
+			acts[0].RightsPrice == nil || !acts[0].RightsPrice.Equal(d("20")) {
+			t.Errorf("verified event was degraded: %+v", acts)
+		}
+		_, revision, _ := latestActionRow(t, conn, aapl, day(3))
+		eq(t, revision, 1)
+		p := must[*model.Profile](t)(repository.LoadProfile(conn, aapl))
+		if len(p.ActionReviews) != 1 || p.ActionReviews[0].FirstMissingRun != "first-miss" {
+			t.Fatalf("incomplete recheck changed the review: %+v", p.ActionReviews)
+		}
+	})
 	t.Run("incomplete pagination and backup skip vs supplement", func(t *testing.T) {
 		conn := open(t)
 		seed := fbatch(ft(9), "r1", fbar(1, "100"))

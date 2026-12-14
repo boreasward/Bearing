@@ -62,11 +62,11 @@ func LoadProfile(conn *gorm.DB, id security.ID) (*model.Profile, error) {
 		if err := json.Unmarshal(vendors, &p.VendorSymbols); err != nil {
 			return fmt.Errorf("decode vendor_symbols for %s: %w", canonical, err)
 		}
-		gaps, reviews, err := model.DecodeInitialGaps(checkpoint)
+		gaps, reviews, watermarks, err := model.DecodeCheckpoint(checkpoint)
 		if err != nil {
 			return fmt.Errorf("decode initial_gaps for %s: %w", canonical, err)
 		}
-		p.InitialGaps, p.ActionReviews = gaps, reviews
+		p.InitialGaps, p.ActionReviews, p.CoverageWatermarks = gaps, reviews, watermarks
 		p.ListedDate, p.DelistedDate = dayPtrUTC(p.ListedDate), dayPtrUTC(p.DelistedDate)
 		p.InitialStart, p.InitialEnd = dayPtrUTC(p.InitialStart), dayPtrUTC(p.InitialEnd)
 		p.FetchedAt = p.FetchedAt.UTC()
@@ -206,36 +206,39 @@ func StoreFoundation(tx *gorm.DB, batch model.Batch) (model.Receipt, error) {
 	incoming.InitialEnd = dayPtrUTC(incoming.InitialEnd)
 
 	merged, profileChanged := mergeProfile(existing, incoming, batch)
-	// A newer response can confirm existing values without appending any history revision.
-	// The profile time also guards those values against corrections from delayed responses.
-	stale := existing != nil && fetchedAt.Before(existing.FetchedAt)
+	existingWatermarks := merged.CoverageWatermarks
 	if existing == nil {
 		if err := insertProfile(tx, merged); err != nil {
 			return receipt, err
 		}
 		receipt.Profiles = 1
-	} else if profileChanged {
-		if err := updateProfile(tx, merged); err != nil {
-			return receipt, err
-		}
-		receipt.Profiles = 1
 	}
 
-	barsWritten, err := storeFoundationBars(tx, id, batch.Bars, batchSource, fetchedAt, stale)
+	barsWritten, err := storeFoundationBars(tx, id, batch.Bars, batchSource, fetchedAt, existingWatermarks)
 	if err != nil {
 		return receipt, err
 	}
 	receipt.Bars = barsWritten
 
-	actionsWritten, updatedReviews, reviewsChanged, err := storeFoundationActions(tx, id, merged.ActionReviews, batch, batchSource, fetchedAt, stale)
+	actionsWritten, updatedReviews, reviewsChanged, err := storeFoundationActions(tx, id, merged.ActionReviews, batch, batchSource, fetchedAt, existingWatermarks)
 	if err != nil {
 		return receipt, err
 	}
 	receipt.Actions = actionsWritten
 
-	if reviewsChanged {
-		merged.ActionReviews = updatedReviews
-		if err := updateProfileInitialGaps(tx, id, merged.InitialGaps, merged.ActionReviews); err != nil {
+	updatedWatermarks := advanceWatermarks(existingWatermarks, id.AssetType, batch, fetchedAt)
+	watermarksChanged := !watermarksEqual(existingWatermarks, updatedWatermarks)
+	merged.ActionReviews = updatedReviews
+	merged.CoverageWatermarks = updatedWatermarks
+
+	if existing == nil {
+		if reviewsChanged || watermarksChanged {
+			if err := updateProfileCheckpoint(tx, id, merged.InitialGaps, merged.ActionReviews, merged.CoverageWatermarks); err != nil {
+				return receipt, err
+			}
+		}
+	} else if profileChanged || reviewsChanged || watermarksChanged {
+		if err := updateProfile(tx, merged); err != nil {
 			return receipt, err
 		}
 		receipt.Profiles = 1
@@ -257,6 +260,7 @@ func mergeProfile(existing *model.Profile, incoming model.Profile, batch model.B
 			p.VendorSymbols = maps.Clone(p.VendorSymbols)
 		}
 		p.ActionReviews = nil
+		p.CoverageWatermarks = nil
 		var seedGaps []security.Gap
 		if p.InitialStart != nil && p.InitialEnd != nil && !p.InitialEnd.Before(*p.InitialStart) {
 			w := security.Span{Start: *p.InitialStart, End: *p.InitialEnd}
@@ -563,12 +567,20 @@ func spansCover(spans []security.Span, target security.Span) bool {
 	return len(merged) == 1 && !merged[0].Start.After(target.Start) && !merged[0].End.Before(target.End)
 }
 
-func insertProfile(tx *gorm.DB, p model.Profile) error {
-	vendorsJSON, err := json.Marshal(p.VendorSymbols)
+func encodeProfileJSON(p model.Profile) (vendors, checkpoint string, err error) {
+	vendorsRaw, err := json.Marshal(p.VendorSymbols)
 	if err != nil {
-		return err
+		return "", "", err
 	}
-	gapsJSON, err := model.EncodeInitialGaps(p.InitialGaps, p.ActionReviews)
+	checkpointRaw, err := model.EncodeCheckpoint(p.InitialGaps, p.ActionReviews, p.CoverageWatermarks)
+	if err != nil {
+		return "", "", err
+	}
+	return string(vendorsRaw), string(checkpointRaw), nil
+}
+
+func insertProfile(tx *gorm.DB, p model.Profile) error {
+	vendorsJSON, gapsJSON, err := encodeProfileJSON(p)
 	if err != nil {
 		return err
 	}
@@ -581,18 +593,14 @@ func insertProfile(tx *gorm.DB, p model.Profile) error {
 	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?::jsonb, ?, ?)`,
 		p.ID.String(), p.ID.Market, p.ID.AssetType, p.ID.Code, p.Exchange,
 		p.NameZH, p.NameEN, p.Currency, p.LotSize, p.Status,
-		p.ListedDate, p.DelistedDate, string(vendorsJSON),
-		p.InitialStart, p.InitialEnd, p.InitialStatus, string(gapsJSON),
+		p.ListedDate, p.DelistedDate, vendorsJSON,
+		p.InitialStart, p.InitialEnd, p.InitialStatus, gapsJSON,
 		p.Source, p.FetchedAt,
 	).Error
 }
 
 func updateProfile(tx *gorm.DB, p model.Profile) error {
-	vendorsJSON, err := json.Marshal(p.VendorSymbols)
-	if err != nil {
-		return err
-	}
-	gapsJSON, err := model.EncodeInitialGaps(p.InitialGaps, p.ActionReviews)
+	vendorsJSON, gapsJSON, err := encodeProfileJSON(p)
 	if err != nil {
 		return err
 	}
@@ -603,14 +611,14 @@ func updateProfile(tx *gorm.DB, p model.Profile) error {
 	    source = ?, fetched_at = ?, updated_at = clock_timestamp()
 	WHERE security_id = ?`,
 		p.Exchange, p.NameZH, p.NameEN, p.Currency, p.LotSize, p.Status,
-		p.ListedDate, p.DelistedDate, string(vendorsJSON),
-		p.InitialStart, p.InitialEnd, p.InitialStatus, string(gapsJSON),
+		p.ListedDate, p.DelistedDate, vendorsJSON,
+		p.InitialStart, p.InitialEnd, p.InitialStatus, gapsJSON,
 		p.Source, p.FetchedAt, p.ID.String(),
 	).Error
 }
 
-func updateProfileInitialGaps(tx *gorm.DB, id security.ID, gaps []security.Gap, reviews []model.ActionReview) error {
-	gapsJSON, err := model.EncodeInitialGaps(gaps, reviews)
+func updateProfileCheckpoint(tx *gorm.DB, id security.ID, gaps []security.Gap, reviews []model.ActionReview, watermarks []model.CoverageWatermark) error {
+	gapsJSON, err := model.EncodeCheckpoint(gaps, reviews, watermarks)
 	if err != nil {
 		return err
 	}
@@ -619,16 +627,175 @@ func updateProfileInitialGaps(tx *gorm.DB, id security.ID, gaps []security.Gap, 
 	WHERE security_id = ?`, string(gapsJSON), id.String()).Error
 }
 
+func maxTime(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
+}
+
+func watermarkAt(watermarks []model.CoverageWatermark, kind string, date time.Time) time.Time {
+	var best time.Time
+	for _, w := range watermarks {
+		if w.Kind == kind && containsDay(w.Span, date) && w.ConfirmedAt.After(best) {
+			best = w.ConfirmedAt
+		}
+	}
+	return best
+}
+
+func advanceWatermarks(existing []model.CoverageWatermark, assetType string, batch model.Batch, fetchedAt time.Time) []model.CoverageWatermark {
+	if fetchedAt.IsZero() {
+		return compactWatermarks(existing)
+	}
+	out := mergeCoverageWatermarks(existing, security.GapBars, confirmedBarSpans(batch), fetchedAt)
+	out = mergeCoverageWatermarks(out, security.GapActions, confirmedActionSpans(assetType, batch), fetchedAt)
+	return out
+}
+
+func confirmedBarSpans(batch model.Batch) []security.Span {
+	var spans []security.Span
+	for _, b := range batch.Bars {
+		d := dayUTC(b.TradeDate)
+		spans = append(spans, security.Span{Start: d, End: d})
+	}
+	span := security.Span{Start: dayUTC(batch.Span.Start), End: dayUTC(batch.Span.End)}
+	if validSpan(span) && (batch.BarsComplete || len(batch.Bars) > 0) {
+		var reported []security.Span
+		for _, g := range batch.Gaps {
+			if g.Kind == security.GapBars || g.Kind == security.GapCalendar {
+				if clipped, ok := clipSpan(g.Span, span); ok {
+					reported = append(reported, clipped)
+				}
+			}
+		}
+		spans = append(spans, subtractSpans([]security.Span{span}, reported)...)
+	}
+	return security.MergeSpans(spans)
+}
+
+func confirmedActionSpans(assetType string, batch model.Batch) []security.Span {
+	if assetType == security.AssetIndex || batch.IsBackup || !batch.ActionsComplete {
+		return nil
+	}
+	actionGaps := actionGapSpans(batch.Gaps)
+	span := security.Span{Start: dayUTC(batch.Span.Start), End: dayUTC(batch.Span.End)}
+	if validSpan(span) {
+		return subtractSpans([]security.Span{span}, actionGaps)
+	}
+	var spans []security.Span
+	for _, a := range batch.Actions {
+		d := dayUTC(a.ExDate)
+		if !dateInSpans(d, actionGaps) {
+			spans = append(spans, security.Span{Start: d, End: d})
+		}
+	}
+	return security.MergeSpans(spans)
+}
+
+func mergeCoverageWatermarks(existing []model.CoverageWatermark, kind string, covered []security.Span, confirmedAt time.Time) []model.CoverageWatermark {
+	covered = security.MergeSpans(covered)
+	if len(covered) == 0 || confirmedAt.IsZero() {
+		return compactWatermarks(existing)
+	}
+	var other, same []model.CoverageWatermark
+	for _, w := range existing {
+		if w.Kind == kind {
+			same = append(same, w)
+		} else {
+			other = append(other, w)
+		}
+	}
+	for _, span := range covered {
+		same = applyWatermarkSpan(same, kind, span, confirmedAt)
+	}
+	return compactWatermarks(append(other, same...))
+}
+
+func applyWatermarkSpan(segs []model.CoverageWatermark, kind string, span security.Span, confirmedAt time.Time) []model.CoverageWatermark {
+	var next []model.CoverageWatermark
+	remaining := []security.Span{span}
+	for _, seg := range segs {
+		ov, ok := clipSpan(seg.Span, span)
+		if !ok {
+			next = append(next, seg)
+			continue
+		}
+		if !confirmedAt.After(seg.ConfirmedAt) {
+			next = append(next, seg)
+			remaining = subtractSpans(remaining, []security.Span{ov})
+			continue
+		}
+		for _, piece := range subtractSpans([]security.Span{seg.Span}, []security.Span{ov}) {
+			next = append(next, model.CoverageWatermark{Kind: kind, Span: piece, ConfirmedAt: seg.ConfirmedAt})
+		}
+	}
+	for _, piece := range remaining {
+		next = append(next, model.CoverageWatermark{Kind: kind, Span: piece, ConfirmedAt: confirmedAt})
+	}
+	return next
+}
+
+func compactWatermarks(watermarks []model.CoverageWatermark) []model.CoverageWatermark {
+	if len(watermarks) == 0 {
+		return nil
+	}
+	sorted := make([]model.CoverageWatermark, 0, len(watermarks))
+	for _, w := range watermarks {
+		if w.Span.Start.IsZero() || w.Span.End.IsZero() || w.Span.End.Before(w.Span.Start) || w.ConfirmedAt.IsZero() {
+			continue
+		}
+		sorted = append(sorted, model.CoverageWatermark{
+			Kind:        w.Kind,
+			Span:        security.Span{Start: dayUTC(w.Span.Start), End: dayUTC(w.Span.End)},
+			ConfirmedAt: w.ConfirmedAt.UTC(),
+		})
+	}
+	sort.Slice(sorted, func(i, j int) bool {
+		a, b := sorted[i], sorted[j]
+		if a.Kind != b.Kind {
+			return a.Kind < b.Kind
+		}
+		if !a.Span.Start.Equal(b.Span.Start) {
+			return a.Span.Start.Before(b.Span.Start)
+		}
+		return a.Span.End.Before(b.Span.End)
+	})
+	var out []model.CoverageWatermark
+	for _, w := range sorted {
+		if n := len(out); n > 0 && out[n-1].Kind == w.Kind && out[n-1].ConfirmedAt.Equal(w.ConfirmedAt) &&
+			!w.Span.Start.After(out[n-1].Span.End.AddDate(0, 0, 1)) {
+			if w.Span.End.After(out[n-1].Span.End) {
+				out[n-1].Span.End = w.Span.End
+			}
+			continue
+		}
+		out = append(out, w)
+	}
+	return out
+}
+
+func watermarksEqual(a, b []model.CoverageWatermark) bool {
+	ca, cb := compactWatermarks(a), compactWatermarks(b)
+	if len(ca) != len(cb) {
+		return false
+	}
+	for i := range ca {
+		if ca[i].Kind != cb[i].Kind || !ca[i].Span.Start.Equal(cb[i].Span.Start) ||
+			!ca[i].Span.End.Equal(cb[i].Span.End) || !ca[i].ConfirmedAt.Equal(cb[i].ConfirmedAt) {
+			return false
+		}
+	}
+	return true
+}
+
 type storedBar struct {
 	bar       security.Bar
 	revision  int
 	fetchedAt time.Time
 }
 
-func storeFoundationBars(tx *gorm.DB, id security.ID, bars []security.Bar, source string, fetchedAt time.Time, stale bool) (int, error) {
-	if len(bars) == 0 {
-		return 0, nil
-	}
+func loadLatestBars(tx *gorm.DB, id security.ID, bars []security.Bar) (map[string]storedBar, error) {
 	dates := make(textArray, 0, len(bars))
 	seenDate := map[string]bool{}
 	for _, b := range bars {
@@ -638,7 +805,6 @@ func storeFoundationBars(tx *gorm.DB, id security.ID, bars []security.Bar, sourc
 			dates = append(dates, ds)
 		}
 	}
-
 	latestByDate := map[string]storedBar{}
 	err := each(tx, func(r *sql.Rows) error {
 		var (
@@ -679,6 +845,38 @@ func storeFoundationBars(tx *gorm.DB, id security.ID, bars []security.Bar, sourc
 	    FROM md_daily_bars
 	    WHERE security_id = ? AND trade_date = ANY(?::date[])
 	    ORDER BY trade_date, revision DESC`, id.String(), dates)
+	return latestByDate, err
+}
+
+func mergeBarForStorage(latest storedBar, incoming security.Bar, fetchedAt, confirmedAt time.Time) (security.Bar, time.Time) {
+	if fetchedAt.Before(confirmedAt) {
+		// Delayed fetch: preserve already-confirmed OHLCV, fill only absent optional fields, and never backdate the
+		// synthesized row earlier than either the delayed fill or the latest stored revision.
+		merged := latest.bar
+		if merged.PrevClose == nil {
+			merged.PrevClose = incoming.PrevClose
+		}
+		if merged.Turnover == nil {
+			merged.Turnover = incoming.Turnover
+		}
+		return merged, maxTime(fetchedAt, latest.fetchedAt)
+	}
+	candidate := incoming
+	candidate.TradeDate = latest.bar.TradeDate
+	if candidate.PrevClose == nil {
+		candidate.PrevClose = latest.bar.PrevClose
+	}
+	if candidate.Turnover == nil {
+		candidate.Turnover = latest.bar.Turnover
+	}
+	return candidate, fetchedAt
+}
+
+func storeFoundationBars(tx *gorm.DB, id security.ID, bars []security.Bar, source string, fetchedAt time.Time, watermarks []model.CoverageWatermark) (int, error) {
+	if len(bars) == 0 {
+		return 0, nil
+	}
+	latestByDate, err := loadLatestBars(tx, id, bars)
 	if err != nil {
 		return 0, err
 	}
@@ -696,37 +894,8 @@ func storeFoundationBars(tx *gorm.DB, id security.ID, bars []security.Bar, sourc
 		key := td.Format(time.DateOnly)
 		latest, exists := latestByDate[key]
 		if exists {
-			// A delayed fetch may supply an optional column absent from the current version.
-			writeTime := fetchedAt
-			if stale || fetchedAt.Before(latest.fetchedAt) {
-				availablePrev, availableTurnover := incoming.PrevClose, incoming.Turnover
-				incoming = latest.bar
-				if incoming.PrevClose == nil {
-					incoming.PrevClose = availablePrev
-				}
-				if incoming.Turnover == nil {
-					incoming.Turnover = availableTurnover
-				}
-				writeTime = latest.fetchedAt
-			}
-			effPrev := incoming.PrevClose
-			if effPrev == nil {
-				effPrev = latest.bar.PrevClose
-			}
-			effTurnover := incoming.Turnover
-			if effTurnover == nil {
-				effTurnover = latest.bar.Turnover
-			}
-			candidate := security.Bar{
-				TradeDate: td,
-				Open:      incoming.Open,
-				High:      incoming.High,
-				Low:       incoming.Low,
-				Close:     incoming.Close,
-				PrevClose: effPrev,
-				Volume:    incoming.Volume,
-				Turnover:  effTurnover,
-			}
+			confirmedAt := maxTime(latest.fetchedAt, watermarkAt(watermarks, security.GapBars, td))
+			candidate, writeTime := mergeBarForStorage(latest, incoming, fetchedAt, confirmedAt)
 			if sameFoundationBar(latest.bar, candidate) {
 				continue
 			}
