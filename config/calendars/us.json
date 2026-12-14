@@ -4,14 +4,14 @@
   "location": "America/New_York",
   "close": "16:00",
   "valid_from": "2024-01-01",
-  "valid_to": "2026-12-31",
+  "valid_to": "2027-12-31",
   "verified_at": "2026-12-14",
   "sources": [
     "https://www.nyse.com/trade/hours-calendars",
     "https://ir.theice.com/press/news-details/2025/NYSE-Group-Announces-2026-2027-and-2028-Holiday-and-Early-Closings-Calendar/default.aspx",
     "https://www.nasdaqtrader.com/Trader.aspx?id=Calendar"
   ],
-  "note": "NYSE 与 Nasdaq 假期和 13:00 提前收市日一致。2025-01-09 为卡特总统国葬日特别休市；2026-07-03 为独立日补休（2026-07-02 不提前收市）。常规收市 16:00 America/New_York，提前收市 13:00。",
+  "note": "NYSE 与 Nasdaq 假期和 13:00 提前收市日一致。2025-01-09 为卡特总统国葬日特别休市；2026-07-03 为独立日补休（2026-07-02 不提前收市）。常规收市 16:00 America/New_York，提前收市 13:00。 2027 年依据 NYSE 官方 Holidays & Trading Hours 页面：仅 2027-11-26 提前收市；2027-07-05 为独立日补休、2027-06-18 为六月节补休、2027-12-24 为圣诞节补休（2027-12-23 不提前收市）；2028-01-01 逢周六不补休，故 2027-12-31 正常开市。",
   "holidays": [
     { "date": "2024-01-01", "name": "New Year's Day" },
     { "date": "2024-01-15", "name": "Martin Luther King Jr. Day" },
@@ -43,7 +43,17 @@
     { "date": "2026-07-03", "name": "Independence Day (observed)" },
     { "date": "2026-09-07", "name": "Labor Day" },
     { "date": "2026-11-26", "name": "Thanksgiving Day" },
-    { "date": "2026-12-25", "name": "Christmas Day" }
+    { "date": "2026-12-25", "name": "Christmas Day" },
+    { "date": "2027-01-01", "name": "New Year's Day" },
+    { "date": "2027-01-18", "name": "Martin Luther King Jr. Day" },
+    { "date": "2027-02-15", "name": "Washington's Birthday" },
+    { "date": "2027-03-26", "name": "Good Friday" },
+    { "date": "2027-05-31", "name": "Memorial Day" },
+    { "date": "2027-06-18", "name": "Juneteenth National Independence Day (observed)" },
+    { "date": "2027-07-05", "name": "Independence Day (observed)" },
+    { "date": "2027-09-06", "name": "Labor Day" },
+    { "date": "2027-11-25", "name": "Thanksgiving Day" },
+    { "date": "2027-12-24", "name": "Christmas Day (observed)" }
   ],
   "early_closes": [
     { "date": "2024-07-03", "close": "13:00", "name": "Day before Independence Day" },
@@ -53,6 +63,7 @@
     { "date": "2025-11-28", "close": "13:00", "name": "Day after Thanksgiving" },
     { "date": "2025-12-24", "close": "13:00", "name": "Christmas Eve" },
     { "date": "2026-11-27", "close": "13:00", "name": "Day after Thanksgiving" },
-    { "date": "2026-12-24", "close": "13:00", "name": "Christmas Eve" }
+    { "date": "2026-12-24", "close": "13:00", "name": "Christmas Eve" },
+    { "date": "2027-11-26", "close": "13:00", "name": "Day after Thanksgiving" }
   ]
 }

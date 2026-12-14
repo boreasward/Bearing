@@ -18,7 +18,7 @@ func utc(y int, m time.Month, d, h, min, s int) time.Time {
 func usFixture() Calendar {
 	return Calendar{
 		Market: "US", Exchange: "NYSE", Location: "America/New_York", Close: "16:00",
-		ValidFrom: day(2024, 1, 1), ValidTo: day(2026, 12, 31), VerifiedAt: day(2026, 12, 14),
+		ValidFrom: day(2024, 1, 1), ValidTo: day(2027, 12, 31), VerifiedAt: day(2026, 12, 14),
 		Sources: []string{"https://www.nyse.com/trade/hours-calendars"},
 		Holidays: []Holiday{
 			{day(2024, 7, 4), "Independence Day"},
@@ -31,15 +31,15 @@ func usFixture() Calendar {
 
 func hkFixture() Calendar {
 	return Calendar{
-		Market: "HK", Exchange: "HKEX", Location: "Asia/Hong_Kong", Close: "16:00",
-		ValidFrom: day(2024, 1, 1), ValidTo: day(2026, 12, 31), VerifiedAt: day(2026, 12, 14),
+		Market: "HK", Exchange: "HKEX", Location: "Asia/Hong_Kong", Close: "16:10",
+		ValidFrom: day(2024, 1, 1), ValidTo: day(2027, 12, 31), VerifiedAt: day(2026, 12, 14),
 		Sources: []string{"https://www.hkex.com.hk"},
 		Holidays: []Holiday{
 			{day(2025, 1, 29), "Lunar New Year's Day"},
 			{day(2025, 1, 30), "The second day of Lunar New Year"},
 			{day(2025, 1, 31), "The third day of Lunar New Year"},
 		},
-		EarlyCloses: []EarlyClose{{day(2025, 1, 28), "12:00", "Eve of Lunar New Year"}},
+		EarlyCloses: []EarlyClose{{day(2025, 1, 28), "12:10", "Eve of Lunar New Year"}},
 	}
 }
 
@@ -65,9 +65,16 @@ func TestLocalClose(t *testing.T) {
 		{"early close at", us, day(2024, 11, 29), utc(2024, 11, 29, 18, 0, 0), day(2024, 11, 29), true},
 		// A weekend end falls back to Friday.
 		{"weekend end", us, day(2024, 12, 15), utc(2024, 12, 16, 15, 0, 0), day(2024, 12, 13), true},
-		// Hong Kong half day: 12:00 HKT = 04:00 UTC.
-		{"hk half day before", hk, day(2025, 1, 28), utc(2025, 1, 28, 3, 59, 59), day(2025, 1, 27), true},
-		{"hk half day at", hk, day(2025, 1, 28), utc(2025, 1, 28, 4, 0, 0), day(2025, 1, 28), true},
+		// Hong Kong closes with the closing auction, which ends at random between 16:08 and 16:10 (12:08-12:10 on a
+		// half day): the calendar's close is 16:10 (12:10), so 12:00 HKT = 04:00 UTC is still before the half-day
+		// close, and the official close exists from 04:10 UTC.
+		{"hk half day at the auction start", hk, day(2025, 1, 28), utc(2025, 1, 28, 4, 0, 0), day(2025, 1, 27), true},
+		{"hk half day before", hk, day(2025, 1, 28), utc(2025, 1, 28, 4, 9, 59), day(2025, 1, 27), true},
+		{"hk half day at", hk, day(2025, 1, 28), utc(2025, 1, 28, 4, 10, 0), day(2025, 1, 28), true},
+		// Regular day: 16:00 HKT = 08:00 UTC starts the auction, 16:10 HKT = 08:10 UTC is the close.
+		{"hk regular at the auction start", hk, day(2025, 2, 3), utc(2025, 2, 3, 8, 0, 0), day(2025, 1, 28), true},
+		{"hk regular before", hk, day(2025, 2, 3), utc(2025, 2, 3, 8, 9, 59), day(2025, 1, 28), true},
+		{"hk regular at", hk, day(2025, 2, 3), utc(2025, 2, 3, 8, 10, 0), day(2025, 2, 3), true},
 		// A long holiday falls back to the last session, which is the half day.
 		{"hk long holiday", hk, day(2025, 1, 31), utc(2025, 2, 3, 12, 0, 0), day(2025, 1, 28), true},
 		// end later than the exchange's own today is capped to today.
@@ -76,7 +83,7 @@ func TestLocalClose(t *testing.T) {
 		{"hk local date ahead of utc", hk, day(2025, 2, 5), utc(2025, 2, 3, 17, 0, 0), day(2025, 2, 3), true},
 		// Unknown: zero calendar, end beyond the verified range, end before it, now beyond it.
 		{"zero calendar", Calendar{}, day(2025, 1, 2), utc(2025, 1, 3, 0, 0, 0), time.Time{}, false},
-		{"after valid_to", us, day(2027, 1, 4), utc(2027, 1, 5, 0, 0, 0), time.Time{}, false},
+		{"after valid_to", us, day(2028, 1, 4), utc(2028, 1, 5, 0, 0, 0), time.Time{}, false},
 		{"before valid_from", us, day(2023, 6, 1), utc(2025, 1, 5, 0, 0, 0), time.Time{}, false},
 	}
 	for _, c := range cases {
@@ -132,7 +139,7 @@ func TestCalendarTradingDay(t *testing.T) {
 		{day(2024, 7, 4), false, true},    // holiday
 		{day(2024, 7, 6), false, true},    // Saturday
 		{day(2023, 12, 29), false, false}, // before valid_from
-		{day(2027, 1, 4), false, false},   // after valid_to
+		{day(2028, 1, 4), false, false},   // after valid_to
 	}
 	for _, c := range cases {
 		trading, known := us.IsTradingDay(c.d)
@@ -178,6 +185,9 @@ func TestCalendarFiles(t *testing.T) {
 			{day(2025, 4, 18), "closed"}, {day(2026, 4, 3), "closed"}, {day(2026, 7, 3), "closed"},
 			{day(2026, 11, 26), "closed"}, {day(2026, 12, 25), "closed"},
 			{day(2026, 7, 2), "open"}, {day(2025, 1, 10), "open"}, {day(2026, 12, 31), "open"},
+			{day(2027, 7, 2), "open"}, {day(2027, 12, 23), "open"}, {day(2027, 12, 31), "open"},
+			{day(2027, 1, 18), "closed"}, {day(2027, 3, 26), "closed"}, {day(2027, 6, 18), "closed"}, {day(2027, 7, 5), "closed"},
+			{day(2027, 11, 25), "closed"}, {day(2027, 12, 24), "closed"}, {day(2027, 11, 26), "early:13:00"},
 			{day(2024, 6, 10), "open"}, {day(2025, 7, 29), "open"},
 			{day(2024, 7, 3), "early:13:00"}, {day(2025, 11, 28), "early:13:00"}, {day(2026, 11, 27), "early:13:00"},
 			{day(2026, 12, 24), "early:13:00"},
@@ -186,6 +196,9 @@ func TestCalendarFiles(t *testing.T) {
 			{day(2024, 2, 9), "closed"}, {day(2024, 2, 16), "closed"}, {day(2024, 10, 7), "closed"},
 			{day(2025, 1, 28), "closed"}, {day(2025, 2, 4), "closed"}, {day(2025, 10, 8), "closed"},
 			{day(2026, 2, 16), "closed"}, {day(2026, 2, 23), "closed"}, {day(2026, 10, 7), "closed"},
+			{day(2027, 2, 5), "closed"}, {day(2027, 2, 12), "closed"}, {day(2027, 2, 15), "open"}, {day(2027, 4, 5), "closed"},
+			{day(2027, 5, 5), "closed"}, {day(2027, 6, 9), "closed"}, {day(2027, 9, 15), "closed"}, {day(2027, 10, 7), "closed"},
+			{day(2027, 10, 8), "open"}, {day(2027, 2, 14), "closed"}, {day(2027, 10, 9), "closed"}, {day(2027, 12, 31), "open"},
 			{day(2024, 2, 19), "open"}, {day(2025, 2, 5), "open"}, {day(2025, 10, 9), "open"},
 			{day(2026, 2, 24), "open"}, {day(2026, 10, 8), "open"}, {day(2025, 7, 29), "open"},
 			{day(2026, 2, 28), "closed"}, // a make-up Saturday: the exchanges stay shut
@@ -196,8 +209,11 @@ func TestCalendarFiles(t *testing.T) {
 			{day(2025, 4, 21), "closed"}, {day(2026, 4, 6), "closed"}, {day(2026, 4, 7), "closed"},
 			{day(2026, 12, 25), "closed"},
 			{day(2024, 2, 14), "open"}, {day(2026, 2, 20), "open"}, {day(2025, 7, 29), "open"},
-			{day(2024, 2, 9), "early:12:00"}, {day(2024, 12, 31), "early:12:00"}, {day(2025, 1, 28), "early:12:00"},
-			{day(2026, 2, 16), "early:12:00"}, {day(2026, 12, 24), "early:12:00"}, {day(2026, 12, 31), "early:12:00"},
+			{day(2024, 2, 9), "early:12:10"}, {day(2024, 12, 31), "early:12:10"}, {day(2025, 1, 28), "early:12:10"},
+			{day(2026, 2, 16), "early:12:10"}, {day(2026, 12, 24), "early:12:10"}, {day(2026, 12, 31), "early:12:10"},
+			{day(2027, 2, 5), "early:12:10"}, {day(2027, 12, 24), "early:12:10"}, {day(2027, 12, 31), "early:12:10"},
+			{day(2027, 2, 8), "closed"}, {day(2027, 2, 9), "closed"}, {day(2027, 3, 29), "closed"}, {day(2027, 5, 13), "closed"},
+			{day(2027, 9, 16), "closed"}, {day(2027, 10, 8), "closed"}, {day(2027, 12, 27), "closed"}, {day(2027, 2, 10), "open"},
 		},
 	}
 	zone := map[string]string{"US": "America/New_York", "CN": "Asia/Shanghai", "HK": "Asia/Hong_Kong"}
@@ -206,10 +222,10 @@ func TestCalendarFiles(t *testing.T) {
 		if c.Market != market || c.Location != zone[market] || c.Exchange == "" || len(c.Sources) == 0 {
 			t.Errorf("%s header: %+v", market, c)
 		}
-		if market == "CN" && c.Close != "15:00" || market != "CN" && c.Close != "16:00" {
+		if market == "CN" && c.Close != "15:00" || market == "US" && c.Close != "16:00" || market == "HK" && c.Close != "16:10" {
 			t.Errorf("%s close = %s", market, c.Close)
 		}
-		if !c.ValidFrom.Equal(day(2024, 1, 1)) || !c.ValidTo.Equal(day(2026, 12, 31)) || c.VerifiedAt.IsZero() {
+		if !c.ValidFrom.Equal(day(2024, 1, 1)) || c.ValidTo.Before(day(2027, 12, 31)) || c.VerifiedAt.IsZero() {
 			t.Errorf("%s validity: %v %v %v", market, c.ValidFrom, c.ValidTo, c.VerifiedAt)
 		}
 		for _, s := range samples {

@@ -202,8 +202,10 @@ func volumeTimes(volume int64, factor decimal.Decimal) (int64, error) {
 // multiplies volume by it. qfq multiplies prices before each ex-date by that day's f_e (only factors of later ex-dates
 // touch a bar); hfq divides by the factors of every ex-date up to and including the bar's day, anchoring the series
 // at its start; both keep volume. Retracted actions are dropped first. Factors use the previous bar's raw close; a
-// qfq or split_only action that touches no bar is ignored, and an hfq action after the last bar likewise. Rounding
-// to 6 price places and to whole shares comes last. The warnings tell what was simplified, one per action.
+// qfq or split_only action on or before the first bar touches no bar and is ignored, and an hfq action after the last
+// bar likewise. A qfq cash or rights action after the last bar has no previous close in the series and is
+// ErrIncomplete (a pure split after it still applies 1/S). Rounding to 6 price places and to whole shares comes last.
+// The warnings tell what was simplified, one per action.
 func Adjust(bars []Bar, actions []Action, mode, currency string) ([]Bar, []string, error) {
 	switch mode {
 	case ModeRaw, ModeSplitOnly, ModeQFQ, ModeHFQ:
@@ -229,6 +231,12 @@ func Adjust(bars []Bar, actions []Action, mode, currency string) ([]Bar, []strin
 		for i, a := range live {
 			if mode == ModeQFQ && !a.ExDate.After(first) || mode == ModeHFQ && a.ExDate.After(last) {
 				continue
+			}
+			// The close before an ex-date beyond the series is not in the series: the last bar may be sessions away, so
+			// a cash or rights factor cannot be computed (a pure split needs no previous close).
+			if mode == ModeQFQ && a.ExDate.After(last) && (a.CashDividend.IsPositive() || a.RightsRatio.IsPositive()) {
+				return nil, nil, fmt.Errorf("除权日 %s: %w: 缺少除权日前一交易日的未复权收盘价（前收，除权日晚于最后一根日线 %s）",
+					a.ExDate.Format(time.DateOnly), ErrIncomplete, last.Format(time.DateOnly))
 			}
 			var prev *decimal.Decimal
 			if at := sort.Search(len(bars), func(k int) bool { return !bars[k].TradeDate.Before(a.ExDate) }); at > 0 {

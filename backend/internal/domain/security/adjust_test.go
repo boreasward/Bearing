@@ -153,12 +153,30 @@ func TestActionModes(t *testing.T) {
 		t.Errorf("hfq: %v", hfq)
 	}
 
-	// Actions after the last bar still scale all earlier prices for qfq (the ex-day is strictly later), and
-	// the factor uses the last close before it.
+	// An ex-date beyond the last bar has no real previous close in the series: a cash dividend or rights issue there
+	// is incomplete for qfq (never computed against a stale close), while a pure split still scales every bar by 1/S.
 	later := []Action{{ExDate: day(2024, 3, 6), SplitFactor: dec("1"), CashDividend: dec("4.9"), DividendCurrency: "USD", Active: true}}
-	qfq, _ = mustAdjust(t, bars, later, ModeQFQ, "USD")
-	if !qfq[1].Close.Equal(dec("44.1")) { // 49 * (49-4.9)/49
-		t.Errorf("qfq with a later ex-date: %v", qfq)
+	if _, _, err := Adjust(bars, later, ModeQFQ, "USD"); !errors.Is(err, ErrIncomplete) || !strings.Contains(err.Error(), "前收") {
+		t.Errorf("qfq with a later cash ex-date: err = %v", err)
+	}
+	laterRights := []Action{{ExDate: day(2024, 3, 6), SplitFactor: dec("1"), RightsRatio: dec("0.3"), RightsPrice: decPtr("10"), Active: true}}
+	if _, _, err := Adjust(bars, laterRights, ModeQFQ, "USD"); !errors.Is(err, ErrIncomplete) {
+		t.Errorf("qfq with a later rights ex-date: err = %v", err)
+	}
+	// Even a distant ex-date (the natural full action list of a repository read) is never computed from the last close.
+	far := []Action{{ExDate: day(2025, 6, 2), SplitFactor: dec("1"), CashDividend: dec("1"), DividendCurrency: "USD", Active: true}}
+	if _, _, err := Adjust(bars, far, ModeQFQ, "USD"); !errors.Is(err, ErrIncomplete) {
+		t.Errorf("qfq with a distant cash ex-date: err = %v", err)
+	}
+	// The other modes are unaffected: hfq never reaches past the last bar.
+	if out, _, err := Adjust(bars, far, ModeHFQ, "USD"); err != nil || !out[1].Close.Equal(dec("49")) {
+		t.Errorf("hfq with a distant ex-date: %v %v", out, err)
+	}
+	// A pure split after the last bar needs no previous close and still adjusts.
+	laterSplit := []Action{action(day(2024, 3, 6), "2")}
+	qfq, w0 := mustAdjust(t, bars, laterSplit, ModeQFQ, "USD")
+	if len(w0) != 0 || !qfq[0].Close.Equal(dec("50")) || !qfq[1].Close.Equal(dec("24.5")) || qfq[1].Volume != 2000 {
+		t.Errorf("qfq with a later pure split: %v %v", qfq, w0)
 	}
 	// An action on or before the first bar scales nothing in qfq / split_only.
 	early := []Action{{ExDate: d1, SplitFactor: dec("2"), CashDividend: dec("1"), DividendCurrency: "USD", Active: true}}

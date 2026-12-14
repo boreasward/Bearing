@@ -2,17 +2,19 @@
   "market": "HK",
   "exchange": "HKEX",
   "location": "Asia/Hong_Kong",
-  "close": "16:00",
+  "close": "16:10",
   "valid_from": "2024-01-01",
-  "valid_to": "2026-12-31",
+  "valid_to": "2027-12-31",
   "verified_at": "2026-12-14",
   "sources": [
     "https://www.hkex.com.hk/eng/prod/dataprod/Documents/2024%20HKEX%20Calendar.pdf",
     "https://www.hkex.com.hk/eng/prod/dataprod/Documents/2025%20HKEX%20Calendar.pdf",
     "https://www.hkex.com.hk/-/media/HKEX-Market/Services/Circulars-and-Notices/Participant-and-Members-Circulars/SEHK/2025/ce_SEHK_CT_075_2025.pdf",
-    "https://www.gov.hk/en/about/abouthk/holiday/2026.htm"
+    "https://www.gov.hk/en/about/abouthk/holiday/2026.htm",
+    "https://www.hkex.com.hk/-/media/HKEX-Market/Services/Circulars-and-Notices/Participant-and-Members-Circulars/SEHK/2026/ce_SEHK_CT_077_2026.pdf",
+    "https://www.gov.hk/en/about/abouthk/holiday/2027.htm"
   ],
-  "note": "仅列工作日休市日（落在周六的公众假期，如 2024-02-10、2024-03-30、2025-04-19、2025-05-31，交易所本就休市）。农历新年前夕、平安夜、除夕为半日市，上午盘 12:00 收市。常规收市 16:00 Asia/Hong_Kong（收市竞价时段内价格约 16:08-16:10 才最终确定，半日市约 12:08-12:10）。",
+  "note": "仅列工作日休市日（落在周六的公众假期，如 2024-02-10、2024-03-30、2025-04-19、2025-05-31、2027-05-01、2027-12-25，交易所本就休市）。农历新年前夕、平安夜、除夕为半日市（2027 年依据 HKEX 通告 CT/077/26：02-05、12-24、12-31）。HKEX 收市竞价（CAS）在 16:00（半日市 12:00）开始，随机于 16:08–16:10（半日市 12:08–12:10）收市，官方收市价此后才产生；因此日历把常规收市记为 16:10、半日市记为 12:10，使 LastClosed 不会把竞价前的价格当作收市价。时区 Asia/Hong_Kong。",
   "holidays": [
     { "date": "2024-01-01", "name": "The first day of January" },
     { "date": "2024-02-12", "name": "The third day of Lunar New Year" },
@@ -57,17 +59,33 @@
     { "date": "2026-07-01", "name": "Hong Kong SAR Establishment Day" },
     { "date": "2026-10-01", "name": "National Day" },
     { "date": "2026-10-19", "name": "The day following Chung Yeung Festival" },
-    { "date": "2026-12-25", "name": "Christmas Day" }
+    { "date": "2026-12-25", "name": "Christmas Day" },
+    { "date": "2027-01-01", "name": "The first day of January" },
+    { "date": "2027-02-08", "name": "The third day of Lunar New Year" },
+    { "date": "2027-02-09", "name": "The fourth day of Lunar New Year" },
+    { "date": "2027-03-26", "name": "Good Friday" },
+    { "date": "2027-03-29", "name": "Easter Monday" },
+    { "date": "2027-04-05", "name": "Ching Ming Festival" },
+    { "date": "2027-05-13", "name": "The Birthday of the Buddha" },
+    { "date": "2027-06-09", "name": "Tuen Ng Festival" },
+    { "date": "2027-07-01", "name": "Hong Kong SAR Establishment Day" },
+    { "date": "2027-09-16", "name": "The day following the Chinese Mid-Autumn Festival" },
+    { "date": "2027-10-01", "name": "National Day" },
+    { "date": "2027-10-08", "name": "Chung Yeung Festival" },
+    { "date": "2027-12-27", "name": "The first weekday after Christmas Day" }
   ],
   "early_closes": [
-    { "date": "2024-02-09", "close": "12:00", "name": "Eve of Lunar New Year" },
-    { "date": "2024-12-24", "close": "12:00", "name": "Christmas Eve" },
-    { "date": "2024-12-31", "close": "12:00", "name": "New Year's Eve" },
-    { "date": "2025-01-28", "close": "12:00", "name": "Eve of Lunar New Year" },
-    { "date": "2025-12-24", "close": "12:00", "name": "Christmas Eve" },
-    { "date": "2025-12-31", "close": "12:00", "name": "New Year's Eve" },
-    { "date": "2026-02-16", "close": "12:00", "name": "Eve of Lunar New Year" },
-    { "date": "2026-12-24", "close": "12:00", "name": "Christmas Eve" },
-    { "date": "2026-12-31", "close": "12:00", "name": "New Year's Eve" }
+    { "date": "2024-02-09", "close": "12:10", "name": "Eve of Lunar New Year" },
+    { "date": "2024-12-24", "close": "12:10", "name": "Christmas Eve" },
+    { "date": "2024-12-31", "close": "12:10", "name": "New Year's Eve" },
+    { "date": "2025-01-28", "close": "12:10", "name": "Eve of Lunar New Year" },
+    { "date": "2025-12-24", "close": "12:10", "name": "Christmas Eve" },
+    { "date": "2025-12-31", "close": "12:10", "name": "New Year's Eve" },
+    { "date": "2026-02-16", "close": "12:10", "name": "Eve of Lunar New Year" },
+    { "date": "2026-12-24", "close": "12:10", "name": "Christmas Eve" },
+    { "date": "2026-12-31", "close": "12:10", "name": "New Year's Eve" },
+    { "date": "2027-02-05", "close": "12:10", "name": "Eve of Lunar New Year" },
+    { "date": "2027-12-24", "close": "12:10", "name": "Christmas Eve" },
+    { "date": "2027-12-31", "close": "12:10", "name": "New Year's Eve" }
   ]
 }
