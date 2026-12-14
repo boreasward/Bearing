@@ -150,23 +150,44 @@ func TestConfirmedTradingCashRestatementContrastPaths(t *testing.T) {
 
 	t.Run("complete day applies stock correction and carries confirmed cash", func(t *testing.T) {
 		conn := open(t)
-		seed := newBatch(9, "r1", divAction(3, "1.08", "HKD"), "", false)
+		seed := newBatch(9, "r1", divAction(3, "1.08", "HKD"), "实发 1.08 港元", false)
 		store(t, conn, seed)
-		// A complete primary day restates the declared CNY cash but corrects the split 1→2: the stock part must land
-		// and the confirmed HKD payment must carry forward, with review clearing intact.
+		// A complete primary day without ConfirmedCash restates the declared CNY cash under a different foreign note but
+		// corrects the split 1→2: the stock part must land, the confirmed HKD payment and its own note must carry
+		// forward (the foreign note must not collide), and review clearing stays intact.
 		full := newBatch(10, "r2", func() security.Action {
 			a := splitAction(3, "2")
 			a.CashDividend, a.DividendCurrency = d("1"), "CNY"
 			return a
-		}(), "", true)
+		}(), "宣派 1 元人民币", true)
+		full.ConfirmedCash = nil
 		eq(t, store(t, conn, full).Actions, 1)
-		got, rev, _ := actionRow(t, conn)
+		got, rev, rawNote := actionRow(t, conn)
 		if got.SplitFactor.Equal(d("2")) == false || !got.CashDividend.Equal(d("1.08")) || got.DividendCurrency != "HKD" || rev != 2 {
 			t.Fatalf("complete day dropped the split or the confirmed cash: %v rev %d", got, rev)
+		}
+		if rawNote != "实发 1.08 港元" {
+			t.Fatalf("foreign note replaced the payment note: %q", rawNote)
 		}
 		p := must[*model.Profile](t)(repository.LoadProfile(conn, hk))
 		if len(p.ActionReviews) != 0 {
 			t.Fatalf("complete day must clear reviews: %+v", p.ActionReviews)
+		}
+	})
+
+	t.Run("complete day with zero stored cash accepts the declared update", func(t *testing.T) {
+		conn := open(t)
+		// prev.Cash = 0 declared in HKD (a pure split with no actual payment): a foreign-currency declared amount may
+		// update freely — zero cash alone never grants trading-currency priority.
+		zero := splitAction(3, "2")
+		zero.CashDividend, zero.DividendCurrency = d("0"), "HKD"
+		store(t, conn, newBatch(9, "r1", zero, "", false))
+		full := newBatch(10, "r2", divAction(3, "1", "CNY"), "宣派 1 元", true)
+		full.ConfirmedCash = nil
+		eq(t, store(t, conn, full).Actions, 1)
+		got, rev, rawNote := actionRow(t, conn)
+		if !got.CashDividend.Equal(d("1")) || got.DividendCurrency != "CNY" || rev != 2 || rawNote != "宣派 1 元" {
+			t.Fatalf("zero-cash row was protected: %v rev %d note %q", got, rev, rawNote)
 		}
 	})
 
