@@ -198,17 +198,15 @@ func volumeTimes(volume int64, factor decimal.Decimal) (int64, error) {
 }
 
 // A caller can supply an exchange-verified raw PrevClose on the ex-date,
-// including across closures and confirmed suspensions. Otherwise only
-// adjacent weekdays can prove continuity without an exchange calendar.
+// including across closures and confirmed suspensions. But the stored value is a per-day optional column that can go
+// stale when the prior session's close is revised: when the immediately preceding weekday bar is in the series, its
+// raw close from the same input wins, and PrevClose only fills a prior session the series does not contain.
 func previousClose(bars []Bar, at int, ex time.Time) *decimal.Decimal {
 	if at == len(bars) || !bars[at].TradeDate.Equal(ex) {
 		return nil
 	}
-	if bars[at].PrevClose != nil {
-		return bars[at].PrevClose
-	}
 	if at == 0 {
-		return nil
+		return bars[at].PrevClose
 	}
 	previous := ex.AddDate(0, 0, -1)
 	for previous.Weekday() == time.Saturday || previous.Weekday() == time.Sunday {
@@ -217,7 +215,7 @@ func previousClose(bars []Bar, at int, ex time.Time) *decimal.Decimal {
 	if bars[at-1].TradeDate.Equal(previous) {
 		return &bars[at-1].Close
 	}
-	return nil
+	return bars[at].PrevClose
 }
 
 // Adjust derives a price series from raw bars (strictly ascending dates) and the corporate actions of the security,
@@ -242,27 +240,28 @@ func AdjustWithCalendar(bars []Bar, actions []Action, mode, currency string, cal
 		excused[dayOf(d)] = true
 	}
 	resolve := func(rows []Bar, at int, ex time.Time) *decimal.Decimal {
-		if trading, known := calendar.IsTradingDay(ex); !known || !trading {
+		trading, known := calendar.IsTradingDay(ex)
+		if !known || !trading {
 			return nil
+		}
+		// The immediately preceding session decides: in the series its raw close wins over a possibly stale PrevClose.
+		if at < len(rows) && at > 0 {
+			prev := rows[at-1]
+			for d := ex.AddDate(0, 0, -1); !d.Before(prev.TradeDate); d = d.AddDate(0, 0, -1) {
+				trading, known := calendar.IsTradingDay(d)
+				if !known {
+					break
+				}
+				if trading && !excused[d] {
+					if d.Equal(prev.TradeDate) {
+						return &prev.Close
+					}
+					break
+				}
+			}
 		}
 		if at < len(rows) && rows[at].TradeDate.Equal(ex) && rows[at].PrevClose != nil {
 			return rows[at].PrevClose
-		}
-		if at == 0 {
-			return nil
-		}
-		prev := rows[at-1]
-		for d := ex.AddDate(0, 0, -1); !d.Before(prev.TradeDate); d = d.AddDate(0, 0, -1) {
-			trading, known := calendar.IsTradingDay(d)
-			if !known {
-				return nil
-			}
-			if trading && !excused[d] {
-				if d.Equal(prev.TradeDate) {
-					return &prev.Close
-				}
-				return nil
-			}
 		}
 		return nil
 	}

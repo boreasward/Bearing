@@ -33,6 +33,97 @@ func mustAdjust(t *testing.T, bars []Bar, actions []Action, mode, currency strin
 	return out, warnings
 }
 
+// PrevClose is a per-day optional column and can go stale when the prior session's close is revised. When the
+// immediately preceding trading session is in the series, its raw close from the same input decides; only a bar
+// missing from the series may fall back to PrevClose. Stale prev_close must never mask the revised close (qfq, hfq).
+func TestAdjustedPreviousClosePrefersInSeriesClose(t *testing.T) {
+	tue, wed := day(2024, 3, 5), day(2024, 3, 6) // ex-date wed, previous weekday tue in series
+	cash := action(wed, "1")
+	cash.CashDividend, cash.DividendCurrency = dec("2"), "USD"
+	for _, mode := range []string{ModeQFQ, ModeHFQ} {
+		// Tuesday revised 100→80 while the ex-date row still carries the stale prev_close 100: the in-series close wins.
+		// f = (80−2)/80 = 0.975, so qfq tuesday = 80·0.975 = 78 and hfq wednesday = 78/0.975 = 80.
+		bars := []Bar{flat(tue, "80", 1), flat(wed, "78", 1)}
+		bars[1].PrevClose = decPtr("100")
+		got, _ := mustAdjust(t, bars, []Action{cash}, mode, "USD")
+		at, want := 1, dec("80")
+		if mode == ModeQFQ {
+			at, want = 0, dec("78")
+		}
+		if !got[at].Close.Equal(want) {
+			t.Errorf("%s after revision: bar %d close %s, want %s", mode, at, got[at].Close, want)
+		}
+	}
+	// The old cutoff (Tuesday still 100): f = (100−2)/100 = 0.98, qfq tuesday = 98.
+	old := []Bar{flat(tue, "100", 1), flat(wed, "78", 1)}
+	old[1].PrevClose = decPtr("100")
+	gotOld, _ := mustAdjust(t, old, []Action{cash}, ModeQFQ, "USD")
+	if !gotOld[0].Close.Equal(dec("98")) {
+		t.Errorf("before revision: qfq first bar %s, want 98", gotOld[0].Close)
+	}
+
+	// Previous weekday absent from the series (wed not stored): only PrevClose may fill the gap.
+	thu := day(2024, 3, 7)
+	cashThu := action(thu, "1")
+	cashThu.CashDividend, cashThu.DividendCurrency = dec("2"), "USD"
+	sparse := []Bar{flat(tue, "80", 1), flat(thu, "78", 1)}
+	sparse[1].PrevClose = nil
+	if _, _, err := Adjust(sparse, []Action{cashThu}, ModeQFQ, "USD"); !errors.Is(err, ErrIncomplete) {
+		t.Errorf("gap without prev_close should stay incomplete, got %v", err)
+	}
+	sparse[1].PrevClose = decPtr("100")
+	got, _ := mustAdjust(t, sparse, []Action{cashThu}, ModeQFQ, "USD")
+	if !got[0].Close.Equal(dec("78.4")) { // f = 98/100
+		t.Errorf("fallback to prev_close with wed missing: %s, want 78.4", got[0].Close)
+	}
+}
+
+// AdjustWithCalendar follows the same precedence across weekends and verified full-session suspensions: the in-series
+// close wins over a stale PrevClose, and only a missing prior session may use the stored value.
+func TestAdjustedWithCalendarPreviousClosePrecedence(t *testing.T) {
+	cal := usFixture()
+	cash := func(ex time.Time) Action {
+		a := action(ex, "1")
+		a.CashDividend, a.DividendCurrency = dec("2"), "USD"
+		return a
+	}
+	// Across a weekend: Monday is the previous session and is in the series at 80; stale PrevClose 100 loses.
+	fri, mon, tue := day(2024, 3, 8), day(2024, 3, 11), day(2024, 3, 12)
+	bars := []Bar{flat(fri, "80", 1), flat(mon, "80", 1), flat(tue, "78", 1)}
+	bars[2].PrevClose = decPtr("100")
+	got, _, err := AdjustWithCalendar(bars, []Action{cash(tue)}, ModeQFQ, "USD", cal, nil)
+	if err != nil || !got[0].Close.Equal(dec("78")) {
+		t.Errorf("weekend: %s %v, want 78", got[0].Close, err)
+	}
+	// Previous session (Monday) absent from the series: only PrevClose may fill the gap.
+	sparse := []Bar{flat(fri, "100", 1), flat(tue, "98", 1)}
+	sparse[1].PrevClose = nil
+	if _, _, err := AdjustWithCalendar(sparse, []Action{cash(tue)}, ModeQFQ, "USD", cal, nil); !errors.Is(err, ErrIncomplete) {
+		t.Errorf("missing Friday without prev_close should stay incomplete, got %v", err)
+	}
+	sparse[1].PrevClose = decPtr("100")
+	got, _, err = AdjustWithCalendar(sparse, []Action{cash(tue)}, ModeQFQ, "USD", cal, nil)
+	if err != nil || !got[0].Close.Equal(dec("98")) {
+		t.Errorf("fallback across weekend: %s %v, want 98", got[0].Close, err)
+	}
+	// Across a verified suspension (Monday closed): only PrevClose exists, so it is used.
+	suspended := mon
+	cal.Holidays = append(cal.Holidays, Holiday{suspended, "Verified closure"})
+	gap := []Bar{flat(fri, "100", 1), flat(tue, "98", 1)}
+	gap[1].PrevClose = decPtr("100")
+	got, _, err = AdjustWithCalendar(gap, []Action{cash(tue)}, ModeQFQ, "USD", cal, []time.Time{suspended})
+	if err != nil || !got[0].Close.Equal(dec("98")) {
+		t.Errorf("verified suspension fallback: %s %v, want 98", got[0].Close, err)
+	}
+	// Same gap with the Friday close revised to 80 in the series: the close beats the stored 100.
+	revised := []Bar{flat(fri, "80", 1), flat(tue, "78", 1)}
+	revised[1].PrevClose = decPtr("100")
+	got, _, err = AdjustWithCalendar(revised, []Action{cash(tue)}, ModeQFQ, "USD", cal, []time.Time{suspended})
+	if err != nil || !got[0].Close.Equal(dec("78")) {
+		t.Errorf("suspension with in-series revised close: %s %v, want 78", got[0].Close, err)
+	}
+}
+
 func TestSplitAfterWindow(t *testing.T) {
 	// Yahoo returned a window that ends before the 2024-06-10 10-for-1 split, already scaled by the split.
 	bars := []Bar{flat(day(2024, 6, 7), "120", 1000)}
