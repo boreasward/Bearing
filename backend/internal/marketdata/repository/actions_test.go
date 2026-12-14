@@ -175,11 +175,13 @@ func TestActionWithdrawal(t *testing.T) {
 
 func TestActionWithdrawalAfterPrimaryConfirmsCoexistence(t *testing.T) {
 	for _, change := range []struct {
-		name string
-		cash string
+		name      string
+		cash      string
+		firstHour int
 	}{
-		{name: "unchanged historical dividend", cash: "1.00"},
-		{name: "subsequently revised dividend", cash: "1.10"},
+		{name: "unchanged historical dividend", cash: "1.00", firstHour: 11},
+		{name: "subsequently revised dividend", cash: "1.10", firstHour: 11},
+		{name: "same timestamp revised dividend", cash: "1.10", firstHour: 10},
 	} {
 		t.Run(change.name, func(t *testing.T) {
 			conn := open(t)
@@ -198,7 +200,7 @@ func TestActionWithdrawalAfterPrimaryConfirmsCoexistence(t *testing.T) {
 			eq(t, active, true)
 			eq(t, rev, 1)
 
-			first := fbatch(ft(11), "first-miss")
+			first := fbatch(ft(change.firstHour), "first-miss")
 			historical.CashDividend = d(change.cash)
 			first.Span, first.ActionsComplete, first.Actions = bothDays, true, []security.Action{historical}
 			store(t, conn, first)
@@ -217,7 +219,7 @@ func TestActionWithdrawalAfterPrimaryConfirmsCoexistence(t *testing.T) {
 				}
 			}
 			eq(t, times["action_presence"], ft(10))
-			eq(t, times[security.GapActions], ft(11))
+			eq(t, times[security.GapActions], ft(change.firstHour))
 
 			second := fbatch(ft(12), "second-miss")
 			second.Span, second.ActionsComplete = currentDay, true
@@ -245,13 +247,64 @@ func TestActionWithdrawalAfterPrimaryConfirmsCoexistence(t *testing.T) {
 	}
 }
 
-func TestActionCorrection(t *testing.T) {
+func TestActionWithdrawalOverlappingObservations(t *testing.T) {
+	for _, confirmAll := range []bool{false, true} {
+		name := "overlap alone leaves a candidate"
+		if confirmAll {
+			name = "joint confirmation without a new revision survives reload"
+		}
+		t.Run(name, func(t *testing.T) {
+			conn := open(t)
+			a, b, c := divAction(3, "1", "USD"), divAction(10, "1", "USD"), divAction(18, "1", "USD")
+			observe := func(run string, actions ...security.Action) model.Receipt {
+				t.Helper()
+				batch := fbatch(ft(10), run)
+				batch.Span = security.Span{Start: actions[0].ExDate, End: actions[len(actions)-1].ExDate}
+				batch.ActionsComplete, batch.Actions = true, actions
+				return store(t, conn, batch)
+			}
+			eq(t, observe("left", a, b).Actions, 2)
+			eq(t, observe("right", b, c).Actions, 1)
+			if confirmAll {
+				eq(t, observe("joint", a, b, c).Actions, 0)
+				eq(t, observe("joint", a, b, c).Profiles, 0)
+			}
+			first := fbatch(ft(11), "first-miss")
+			first.Span, first.ActionsComplete = security.Span{Start: a.ExDate, End: a.ExDate}, true
+			store(t, conn, first)
+			p := must[*model.Profile](t)(repository.LoadProfile(conn, aapl))
+			if len(p.ActionReviews) != 1 {
+				t.Fatalf("expected one review, got %+v", p.ActionReviews)
+			}
+			r := p.ActionReviews[0]
+			eq(t, r.ExDate, a.ExDate)
+			second := fbatch(ft(12), "second-miss")
+			second.Span, second.ActionsComplete = first.Span, true
+			if confirmAll {
+				eq(t, r.Reason, "missing_once")
+				eq(t, len(r.CandidateDates), 0)
+				eq(t, store(t, conn, second).Actions, 1)
+			} else {
+				eq(t, r.Reason, "date_shift")
+				eq(t, r.CandidateDates, []time.Time{c.ExDate})
+				eq(t, store(t, conn, second).Actions, 0)
+			}
+		})
+	}
+}
+
+func TestActionCorrectionDateShift(t *testing.T) {
 	for _, scenario := range []struct {
-		name  string
-		split bool
+		name       string
+		split      bool
+		sameTime   bool
+		movedFirst bool
 	}{
 		{name: "15-day date shift in the same query"},
 		{name: "15-day date shift across separate queries", split: true},
+		{name: "same timestamp new candidate in first miss", sameTime: true},
+		{name: "same timestamp candidate before review", sameTime: true, split: true, movedFirst: true},
+		{name: "same timestamp candidate after review", sameTime: true, split: true},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			conn := open(t)
@@ -261,16 +314,28 @@ func TestActionCorrection(t *testing.T) {
 			seed.Span, seed.ActionsComplete = oldDate, true
 			seed.Actions = []security.Action{divAction(oldDay, "1.00", "USD")}
 			store(t, conn, seed)
+			movedHour := 11
+			if scenario.sameTime {
+				confirm := fbatch(ft(10), "confirm-original")
+				confirm.Span, confirm.ActionsComplete, confirm.Actions = oldDate, true, seed.Actions
+				eq(t, store(t, conn, confirm).Actions, 0)
+				movedHour = 10
+			}
 
 			first := fbatch(ft(10), "first-miss")
 			first.Span, first.ActionsComplete = oldDate, true
 			moved := divAction(movedDay, "1.00", "USD")
 			if scenario.split {
-				store(t, conn, first)
-				next := fbatch(ft(11), "moved-date-only")
+				next := fbatch(ft(movedHour), "moved-date-only")
 				next.Span = security.Span{Start: day(movedDay), End: day(movedDay)}
 				next.Actions, next.ActionsComplete = []security.Action{moved}, true
-				store(t, conn, next)
+				if scenario.movedFirst {
+					store(t, conn, next)
+					store(t, conn, first)
+				} else {
+					store(t, conn, first)
+					store(t, conn, next)
+				}
 			} else {
 				first.Span.End = day(movedDay)
 				first.Actions = []security.Action{moved}
@@ -300,7 +365,9 @@ func TestActionCorrection(t *testing.T) {
 			eq(t, revision, 1)
 		})
 	}
+}
 
+func TestActionCorrection(t *testing.T) {
 	t.Run("unchanged historical dividend allows withdrawal", func(t *testing.T) {
 		conn := open(t)
 		historical := divAction(3, "1.00", "USD")

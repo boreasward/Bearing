@@ -62,11 +62,9 @@ func LoadProfile(conn *gorm.DB, id security.ID) (*model.Profile, error) {
 		if err := json.Unmarshal(vendors, &p.VendorSymbols); err != nil {
 			return fmt.Errorf("decode vendor_symbols for %s: %w", canonical, err)
 		}
-		gaps, reviews, watermarks, err := model.DecodeCheckpoint(checkpoint)
-		if err != nil {
+		if err := p.DecodeCheckpoint(checkpoint); err != nil {
 			return fmt.Errorf("decode initial_gaps for %s: %w", canonical, err)
 		}
-		p.InitialGaps, p.ActionReviews, p.CoverageWatermarks = gaps, reviews, watermarks
 		p.ListedDate, p.DelistedDate = dayPtrUTC(p.ListedDate), dayPtrUTC(p.DelistedDate)
 		p.InitialStart, p.InitialEnd = dayPtrUTC(p.InitialStart), dayPtrUTC(p.InitialEnd)
 		p.FetchedAt = p.FetchedAt.UTC()
@@ -220,7 +218,7 @@ func StoreFoundation(tx *gorm.DB, batch model.Batch) (model.Receipt, error) {
 	}
 	receipt.Bars = barsWritten
 
-	existingReviews := merged.ActionReviews
+	existingReviews, existingObservations := merged.ActionReviews, merged.ActionObservations
 	actionsWritten, err := storeFoundationActions(tx, &merged, batch, batchSource, fetchedAt)
 	if err != nil {
 		return receipt, err
@@ -228,16 +226,16 @@ func StoreFoundation(tx *gorm.DB, batch model.Batch) (model.Receipt, error) {
 	receipt.Actions = actionsWritten
 
 	merged.CoverageWatermarks = advanceWatermarks(merged.CoverageWatermarks, id.AssetType, batch, fetchedAt)
-	watermarksChanged := !watermarksEqual(existingWatermarks, merged.CoverageWatermarks)
-	reviewsChanged := !reflect.DeepEqual(existingReviews, merged.ActionReviews)
+	checkpointChanged := !watermarksEqual(existingWatermarks, merged.CoverageWatermarks) ||
+		!reflect.DeepEqual(existingReviews, merged.ActionReviews) || !reflect.DeepEqual(existingObservations, merged.ActionObservations)
 
 	if existing == nil {
-		if reviewsChanged || watermarksChanged {
-			if err := updateProfileCheckpoint(tx, id, merged.InitialGaps, merged.ActionReviews, merged.CoverageWatermarks); err != nil {
+		if checkpointChanged {
+			if err := updateProfileCheckpoint(tx, merged); err != nil {
 				return receipt, err
 			}
 		}
-	} else if profileChanged || reviewsChanged || watermarksChanged {
+	} else if profileChanged || checkpointChanged {
 		if err := updateProfile(tx, merged); err != nil {
 			return receipt, err
 		}
@@ -260,6 +258,7 @@ func mergeProfile(existing *model.Profile, incoming model.Profile, batch model.B
 			p.VendorSymbols = maps.Clone(p.VendorSymbols)
 		}
 		p.ActionReviews = nil
+		p.ActionObservations = nil
 		p.CoverageWatermarks = nil
 		var seedGaps []security.Gap
 		if p.InitialStart != nil && p.InitialEnd != nil && !p.InitialEnd.Before(*p.InitialStart) {
@@ -572,7 +571,7 @@ func encodeProfileJSON(p model.Profile) (vendors, checkpoint string, err error) 
 	if err != nil {
 		return "", "", err
 	}
-	checkpointRaw, err := model.EncodeCheckpoint(p.InitialGaps, p.ActionReviews, p.CoverageWatermarks)
+	checkpointRaw, err := p.EncodeCheckpoint()
 	if err != nil {
 		return "", "", err
 	}
@@ -617,14 +616,14 @@ func updateProfile(tx *gorm.DB, p model.Profile) error {
 	).Error
 }
 
-func updateProfileCheckpoint(tx *gorm.DB, id security.ID, gaps []security.Gap, reviews []model.ActionReview, watermarks []model.CoverageWatermark) error {
-	gapsJSON, err := model.EncodeCheckpoint(gaps, reviews, watermarks)
+func updateProfileCheckpoint(tx *gorm.DB, p model.Profile) error {
+	gapsJSON, err := p.EncodeCheckpoint()
 	if err != nil {
 		return err
 	}
 	return tx.Exec(`UPDATE md_securities
 	SET initial_gaps = ?::jsonb, updated_at = clock_timestamp()
-	WHERE security_id = ?`, string(gapsJSON), id.String()).Error
+	WHERE security_id = ?`, string(gapsJSON), p.ID.String()).Error
 }
 
 func maxTime(a, b time.Time) time.Time {

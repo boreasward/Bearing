@@ -28,6 +28,10 @@ type ActionReview struct {
 	CandidateDates  []time.Time
 }
 
+// ActionObservation identifies active revisions returned together in one complete primary response.
+// A key is an ex-date at UTC midnight. Revisions are unique within that date and security.
+type ActionObservation map[time.Time]int
+
 // CoverageWatermark stores the latest fetch timestamp over an inclusive span. Bars and actions track query
 // coverage, while action_presence tracks events positively confirmed by their primary source. These typed
 // entries in md_securities.initial_gaps stay separate from Progress.InitialGaps.
@@ -52,6 +56,7 @@ type Profile struct {
 	VendorSymbols map[string]string
 	Progress
 	ActionReviews      []ActionReview
+	ActionObservations []ActionObservation
 	CoverageWatermarks []CoverageWatermark
 	Source             string
 	FetchedAt          time.Time
@@ -85,21 +90,23 @@ const (
 	initialGapItemType        = "gap"
 	actionReviewItemType      = "action_review"
 	actionReviewKindLabel     = "action_review"
+	actionObservationItemType = "action_observation"
 	coverageWatermarkItemType = "coverage_watermark"
 )
 
 type initialGapItem struct {
-	Type            string   `json:"type"`
-	Kind            string   `json:"kind,omitempty"`
-	Start           string   `json:"start,omitempty"`
-	End             string   `json:"end,omitempty"`
-	Reason          string   `json:"reason,omitempty"`
-	ConfirmedAt     string   `json:"confirmed_at,omitempty"`
-	ExDate          string   `json:"ex_date,omitempty"`
-	Source          string   `json:"source,omitempty"`
-	FirstMissingRun string   `json:"first_missing_run,omitempty"`
-	Revision        int      `json:"revision,omitempty"`
-	CandidateDates  []string `json:"candidate_dates,omitempty"`
+	Type            string            `json:"type"`
+	Kind            string            `json:"kind,omitempty"`
+	Start           string            `json:"start,omitempty"`
+	End             string            `json:"end,omitempty"`
+	Reason          string            `json:"reason,omitempty"`
+	ConfirmedAt     string            `json:"confirmed_at,omitempty"`
+	ExDate          string            `json:"ex_date,omitempty"`
+	Source          string            `json:"source,omitempty"`
+	FirstMissingRun string            `json:"first_missing_run,omitempty"`
+	Revision        int               `json:"revision,omitempty"`
+	CandidateDates  []string          `json:"candidate_dates,omitempty"`
+	Observed        ActionObservation `json:"observed,omitempty"`
 }
 
 // EncodeInitialGaps serializes Progress.InitialGaps and ActionReviews into md_securities.initial_gaps JSON.
@@ -111,7 +118,13 @@ func EncodeInitialGaps(gaps []security.Gap, reviews []ActionReview) ([]byte, err
 // array for md_securities.initial_gaps, tagging each element by type so reviews and watermarks are never confused with
 // missing trading days.
 func EncodeCheckpoint(gaps []security.Gap, reviews []ActionReview, watermarks []CoverageWatermark) ([]byte, error) {
-	mergedGaps := security.MergeGaps(gaps)
+	return Profile{Progress: Progress{InitialGaps: gaps}, ActionReviews: reviews, CoverageWatermarks: watermarks}.EncodeCheckpoint()
+}
+
+// EncodeCheckpoint includes revision-specific evidence of actions observed together.
+func (p Profile) EncodeCheckpoint() ([]byte, error) {
+	reviews, watermarks := p.ActionReviews, p.CoverageWatermarks
+	mergedGaps := security.MergeGaps(p.InitialGaps)
 	sortedReviews := make([]ActionReview, len(reviews))
 	copy(sortedReviews, reviews)
 	sort.Slice(sortedReviews, func(i, j int) bool {
@@ -161,6 +174,9 @@ func EncodeCheckpoint(gaps []security.Gap, reviews []ActionReview, watermarks []
 			ConfirmedAt: w.ConfirmedAt.UTC().Format(time.RFC3339Nano),
 		})
 	}
+	for _, observed := range p.ActionObservations {
+		items = append(items, initialGapItem{Type: actionObservationItemType, Observed: observed})
+	}
 	return json.Marshal(items)
 }
 
@@ -198,39 +214,52 @@ func DecodeInitialGaps(raw []byte) ([]security.Gap, []ActionReview, error) {
 // DecodeCheckpoint splits the JSON array stored in md_securities.initial_gaps back into Progress.InitialGaps,
 // Profile.ActionReviews, and Profile.CoverageWatermarks.
 func DecodeCheckpoint(raw []byte) ([]security.Gap, []ActionReview, []CoverageWatermark, error) {
-	if len(raw) == 0 {
-		return nil, nil, nil, nil
+	var p Profile
+	if err := p.DecodeCheckpoint(raw); err != nil {
+		return nil, nil, nil, err
 	}
+	return p.InitialGaps, p.ActionReviews, p.CoverageWatermarks, nil
+}
+
+// DecodeCheckpoint restores all typed entries, including co-observations when present.
+func (p *Profile) DecodeCheckpoint(raw []byte) error {
 	var items []initialGapItem
-	if err := json.Unmarshal(raw, &items); err != nil {
-		return nil, nil, nil, fmt.Errorf("decode initial_gaps: %w", err)
+	if len(raw) != 0 {
+		if err := json.Unmarshal(raw, &items); err != nil {
+			return fmt.Errorf("decode initial_gaps: %w", err)
+		}
 	}
+	var observations []ActionObservation
 	var gaps []security.Gap
 	var reviews []ActionReview
 	var watermarks []CoverageWatermark
 	for _, item := range items {
 		switch {
+		case item.Type == actionObservationItemType:
+			observations = append(observations, item.Observed)
 		case item.Type == actionReviewItemType || item.Kind == actionReviewKindLabel:
 			review, err := decodeActionReviewItem(item)
 			if err != nil {
-				return nil, nil, nil, err
+				return err
 			}
 			reviews = append(reviews, review)
 		case item.Type == coverageWatermarkItemType:
 			wm, err := decodeWatermarkItem(item)
 			if err != nil {
-				return nil, nil, nil, err
+				return err
 			}
 			watermarks = append(watermarks, wm)
 		default:
 			gap, err := decodeGapItem(item)
 			if err != nil {
-				return nil, nil, nil, err
+				return err
 			}
 			gaps = append(gaps, gap)
 		}
 	}
-	return security.MergeGaps(gaps), reviews, watermarks, nil
+	p.InitialGaps, p.ActionReviews = security.MergeGaps(gaps), reviews
+	p.CoverageWatermarks, p.ActionObservations = watermarks, observations
+	return nil
 }
 
 func decodeActionReviewItem(item initialGapItem) (ActionReview, error) {

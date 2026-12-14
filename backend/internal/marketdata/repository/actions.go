@@ -22,6 +22,11 @@ const actionPresenceKind = "action_presence"
 
 var decimalOne = decimal.NewFromInt(1)
 
+type actionEvidence struct {
+	watermarks   []model.CoverageWatermark
+	observations []model.ActionObservation
+}
+
 type storedAction struct {
 	security.Action
 	rawNote   string
@@ -120,7 +125,7 @@ func storeFoundationActions(tx *gorm.DB, profile *model.Profile, batch model.Bat
 		return 0, err
 	}
 	beforeBatch := maps.Clone(latest)
-	watermarks := profile.CoverageWatermarks
+	evidence := actionEvidence{profile.CoverageWatermarks, profile.ActionObservations}
 	reviews := make(map[time.Time]model.ActionReview, len(profile.ActionReviews))
 	for _, review := range profile.ActionReviews {
 		review.ExDate = dayUTC(review.ExDate)
@@ -136,7 +141,7 @@ func storeFoundationActions(tx *gorm.DB, profile *model.Profile, batch model.Bat
 	present := make(map[time.Time]security.Action, len(ordered))
 	written := 0
 	for _, incoming := range ordered {
-		n, err := applyIncomingAction(tx, id, incoming, batch, span, actionGaps, source, fetchedAt, watermarks, beforeBatch, latest, present, reviews)
+		n, err := applyIncomingAction(tx, id, incoming, batch, span, actionGaps, source, fetchedAt, evidence, beforeBatch, latest, present, reviews)
 		if err != nil {
 			return 0, err
 		}
@@ -144,7 +149,7 @@ func storeFoundationActions(tx *gorm.DB, profile *model.Profile, batch model.Bat
 	}
 
 	if checkMissing {
-		withdrawn, err := reviewMissingActions(tx, id, batch, span, actionGaps, source, fetchedAt, watermarks, beforeBatch, latest, present, reviews)
+		withdrawn, err := reviewMissingActions(tx, id, batch, span, actionGaps, source, fetchedAt, evidence, beforeBatch, latest, present, reviews)
 		if err != nil {
 			return 0, err
 		}
@@ -153,7 +158,8 @@ func storeFoundationActions(tx *gorm.DB, profile *model.Profile, batch model.Bat
 
 	if !batch.IsBackup && batch.ActionsComplete {
 		confirmed := confirmedActionPresence(source, actionGaps, latest, present)
-		profile.CoverageWatermarks = mergeCoverageWatermarks(watermarks, actionPresenceKind, confirmed, fetchedAt)
+		profile.CoverageWatermarks = mergeCoverageWatermarks(evidence.watermarks, actionPresenceKind, confirmed, fetchedAt)
+		profile.ActionObservations = mergeActionObservations(evidence.observations, confirmed, latest)
 	}
 	var updated []model.ActionReview
 	for _, review := range reviews {
@@ -176,10 +182,48 @@ func confirmedActionPresence(source string, gaps []security.Span, latest map[tim
 	return confirmed
 }
 
+// Keep one set per response, never the union of overlapping responses. Only unchanged
+// revisions retain their evidence, and a replay or subset adds no new information.
+func mergeActionObservations(previous []model.ActionObservation, confirmed []security.Span, latest map[time.Time]storedAction) []model.ActionObservation {
+	current := make(model.ActionObservation, len(confirmed))
+	for _, day := range confirmed {
+		current[day.Start] = latest[day.Start].revision
+	}
+	var kept []model.ActionObservation
+	for _, group := range previous {
+		live := maps.Clone(group)
+		maps.DeleteFunc(live, func(date time.Time, revision int) bool {
+			return !latest[date].Active || latest[date].revision != revision
+		})
+		if len(live) < 2 {
+			continue
+		}
+		if observationContains(live, current) {
+			current = nil
+		} else if observationContains(current, live) {
+			continue
+		}
+		kept = append(kept, live)
+	}
+	if len(current) >= 2 {
+		kept = append(kept, current)
+	}
+	return kept
+}
+
+func observationContains(group, subset model.ActionObservation) bool {
+	for date, revision := range subset {
+		if group[date] != revision {
+			return false
+		}
+	}
+	return true
+}
+
 func applyIncomingAction(
 	tx *gorm.DB, id security.ID, incoming security.Action, batch model.Batch,
 	span security.Span, actionGaps []security.Span, source string, fetchedAt time.Time,
-	watermarks []model.CoverageWatermark, beforeBatch, latest map[time.Time]storedAction,
+	evidence actionEvidence, beforeBatch, latest map[time.Time]storedAction,
 	present map[time.Time]security.Action, reviews map[time.Time]model.ActionReview,
 ) (int, error) {
 	incoming.ExDate = dayUTC(incoming.ExDate)
@@ -191,7 +235,7 @@ func applyIncomingAction(
 		return 0, nil
 	}
 	prev := latest[date]
-	confirmedAt := maxTime(prev.fetchedAt, watermarkAt(watermarks, security.GapActions, date))
+	confirmedAt := maxTime(prev.fetchedAt, watermarkAt(evidence.watermarks, security.GapActions, date))
 	if !confirmedAt.IsZero() && fetchedAt.Before(confirmedAt) {
 		return 0, nil
 	}
@@ -236,14 +280,14 @@ func applyIncomingAction(
 	candidate := storedAction{Action: incoming, rawNote: note, revision: prev.revision + 1, source: source, fetchedAt: fetchedAt}
 	latest[date] = candidate
 	if !batch.IsBackup {
-		recordShiftCandidateInReviews(reviews, beforeBatch, candidate, watermarks)
+		recordShiftCandidateInReviews(reviews, beforeBatch, candidate, evidence)
 	}
 	return 1, nil
 }
 
 func reviewMissingActions(
 	tx *gorm.DB, id security.ID, batch model.Batch, span security.Span, actionGaps []security.Span,
-	source string, fetchedAt time.Time, watermarks []model.CoverageWatermark,
+	source string, fetchedAt time.Time, evidence actionEvidence,
 	beforeBatch, latest map[time.Time]storedAction, present map[time.Time]security.Action,
 	reviews map[time.Time]model.ActionReview,
 ) (int, error) {
@@ -259,7 +303,7 @@ func reviewMissingActions(
 		if !prev.Active || prev.source != source || !containsDay(span, date) {
 			continue
 		}
-		confirmedAt := maxTime(prev.fetchedAt, watermarkAt(watermarks, security.GapActions, date))
+		confirmedAt := maxTime(prev.fetchedAt, watermarkAt(evidence.watermarks, security.GapActions, date))
 		if fetchedAt.Before(confirmedAt) {
 			continue
 		}
@@ -270,7 +314,7 @@ func reviewMissingActions(
 		if review.Source != source || review.Revision != prev.revision {
 			review = model.ActionReview{ExDate: date, Source: source, Revision: prev.revision, Reason: "missing_once"}
 		}
-		review.CandidateDates = dateShiftCandidates(prev, latest, watermarks, review.CandidateDates)
+		review.CandidateDates = dateShiftCandidates(prev, latest, evidence, review.CandidateDates)
 		if len(review.CandidateDates) > 0 {
 			review.Reason = "date_shift"
 		} else if review.FirstMissingRun != "" && batch.RunID != "" && batch.RunID != review.FirstMissingRun {
@@ -293,15 +337,15 @@ func reviewMissingActions(
 
 func recordShiftCandidateInReviews(
 	reviews map[time.Time]model.ActionReview, beforeBatch map[time.Time]storedAction,
-	candidate storedAction, watermarks []model.CoverageWatermark,
+	candidate storedAction, evidence actionEvidence,
 ) {
 	for revDate, rev := range reviews {
 		missing := beforeBatch[revDate]
 		if !missing.Active || missing.revision != rev.Revision || rev.Source != missing.source {
 			continue
 		}
-		confirmedAt := lastPositiveActionAt(missing, watermarks)
-		if !isDateShiftCandidate(missing, candidate, confirmedAt) {
+		confirmedAt := lastPositiveActionAt(missing, evidence.watermarks)
+		if !evidence.isDateShiftCandidate(missing, candidate, confirmedAt) {
 			continue
 		}
 		rev.CandidateDates = appendUniqueDate(rev.CandidateDates, candidate.ExDate)
@@ -336,12 +380,12 @@ func sameActionEconomics(a, b security.Action) bool {
 
 // The latest revisions include events written by this query and those found in separate queries.
 func dateShiftCandidates(missing storedAction, latest map[time.Time]storedAction,
-	watermarks []model.CoverageWatermark, known []time.Time,
+	evidence actionEvidence, known []time.Time,
 ) []time.Time {
-	confirmedAt := lastPositiveActionAt(missing, watermarks)
+	confirmedAt := lastPositiveActionAt(missing, evidence.watermarks)
 	candidates := slices.Clone(known)
 	for date, candidate := range latest {
-		if isDateShiftCandidate(missing, candidate, confirmedAt) {
+		if evidence.isDateShiftCandidate(missing, candidate, confirmedAt) {
 			candidates = append(candidates, date)
 		}
 	}
@@ -353,10 +397,22 @@ func lastPositiveActionAt(action storedAction, watermarks []model.CoverageWaterm
 	return maxTime(action.fetchedAt, watermarkAt(watermarks, actionPresenceKind, action.ExDate))
 }
 
-// A candidate whose economics were already known when the original event was last confirmed cannot be its replacement.
-func isDateShiftCandidate(missing, candidate storedAction, confirmedAt time.Time) bool {
-	return candidate.Active && !candidate.ExDate.Equal(missing.ExDate) && candidate.source == missing.source &&
-		candidate.fetchedAt.After(confirmedAt) && sharesActionCategory(missing.Action, candidate.Action)
+// Requests can share a timestamp. Only a positive observation of both exact revisions
+// rules out a move at that instant. PostgreSQL stores fetched_at to microsecond precision.
+func (e actionEvidence) isDateShiftCandidate(missing, candidate storedAction, confirmedAt time.Time) bool {
+	if !candidate.Active || candidate.ExDate.Equal(missing.ExDate) || candidate.source != missing.source ||
+		!sharesActionCategory(missing.Action, candidate.Action) {
+		return false
+	}
+	if cmp := candidate.fetchedAt.Truncate(time.Microsecond).Compare(confirmedAt.Truncate(time.Microsecond)); cmp != 0 {
+		return cmp > 0
+	}
+	for _, group := range e.observations {
+		if group[missing.ExDate] == missing.revision && group[candidate.ExDate] == candidate.revision {
+			return false
+		}
+	}
+	return true
 }
 
 func sharesActionCategory(a, b security.Action) bool {
