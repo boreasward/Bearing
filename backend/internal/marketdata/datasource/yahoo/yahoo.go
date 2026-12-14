@@ -70,13 +70,14 @@ func New(opts Options) (*Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("yahoo client: %w", err)
 	}
-	foundation, err := foundationTransport(opts, timeout)
-	if err != nil {
-		shared.Close()
-		return nil, err
+	auth := client.NewAuthManager(shared)
+	live := newLiveSource(shared, func(*client.Client) getter { return auth.GetWithCrumb })
+	live.crumb, live.chartGet = auth.GetCrumb, shared.Get
+	var foundation *feed.Transport
+	if opts.Foundation.Client != nil || opts.Foundation.BaseURL != "" {
+		foundation = feed.NewTransport("yfinance", false, opts.Foundation)
 	}
-	return &Client{source: newLiveSource(shared, crumbGetter), close: shared.Close,
-		foundationOptions: opts.Foundation, foundation: foundation}, nil
+	return &Client{source: live, close: shared.Close, foundationOptions: opts.Foundation, foundation: foundation}, nil
 }
 
 // ProxyURL is the proxy a Client built from opts goes through; empty means none.
@@ -112,6 +113,10 @@ func (c *Client) DailyBars(ctx context.Context, ticker string, start, end time.T
 	if err != nil {
 		return nil, nil, fail("daily bars of "+symbol, err)
 	}
+	return legacyDailyBars(symbol, start, end, raw)
+}
+
+func legacyDailyBars(symbol string, start, end time.Time, raw []models.Bar) ([]Bar, []time.Time, error) {
 	if len(raw) == 0 {
 		return nil, nil, fmt.Errorf("daily bars of %s %s..%s: %w", symbol,
 			start.Format(time.DateOnly), end.Format(time.DateOnly), ErrEmpty)

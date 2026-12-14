@@ -42,3 +42,16 @@ func TestFoundationCredentials(t *testing.T) {
 		t.Fatal("credential leaked")
 	}
 }
+
+func TestFoundationProxySwitchIsNotSecret(t *testing.T) {
+	for _, switchValue := range []string{"1", "0", "true", "false"} {
+		t.Setenv("IA_CN_SOURCE_PROXY", switchValue)
+		if _, err := LoadCredentials(filepath.Join(t.TempDir(), "absent.env")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const reason = "HTTP 501 2025-10-01 true false 000001"
+	if got := httpx.SanitizeReason(reason); got != reason {
+		t.Fatalf("ordinary reason was redacted: %q", got)
+	}
+}

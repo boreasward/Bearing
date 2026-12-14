@@ -146,3 +146,51 @@ func TestFoundationEastmoneyNasdaqSeedSymbols(t *testing.T) {
 		})
 	}
 }
+
+func TestFoundationEastmoneyActionCategories(t *testing.T) {
+	empty := `{"success":true,"result":{"pages":0,"count":0,"data":[]}}`
+	page := func(row string) string { return `{"success":true,"result":{"pages":1,"count":1,"data":[` + row + `]}}` }
+	for _, tc := range []struct {
+		name, bonus, rights    string
+		splits, cash, rightsOK bool
+		wantActions            int
+	}{
+		{"undated rights", empty, page(`{"SECUCODE":"002594.SZ","PLACING_RATIO":3,"ISSUE_PRICE":2.99}`), true, true, false, 0},
+		{"announced split without structured ratio", page(`{"SECUCODE":"002594.SZ","EX_DIVIDEND_DATE":"2025-07-29","IMPL_PLAN_PROFILE":"10派39.74元送8股转12股","PRETAX_BONUS_RMB":39.74}`), empty, false, true, true, 1},
+		{"announced cash without structured amount", page(`{"SECUCODE":"002594.SZ","EX_DIVIDEND_DATE":"2025-07-29","IMPL_PLAN_PROFILE":"10派39.74元送8股转12股","BONUS_IT_RATIO":20}`), empty, true, false, true, 1},
+		{"conflicting split ratio", page(`{"SECUCODE":"002594.SZ","EX_DIVIDEND_DATE":"2025-07-29","IMPL_PLAN_PROFILE":"10派39.74元送8股转12股","BONUS_IT_RATIO":10,"PRETAX_BONUS_RMB":39.74}`), empty, false, true, true, 1},
+		{"explicit no distribution", page(`{"SECUCODE":"002594.SZ","ASSIGN_PROGRESS":"不分配","IMPL_PLAN_PROFILE":"不分配不转增"}`), empty, true, true, true, 0},
+		{"provider proved empty", empty, empty, true, true, true, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/api/suggest/get":
+					fmt.Fprint(w, `{"QuotationCodeTable":{"Data":[{"Code":"002594","Name":"比亚迪","QuoteID":"0.002594","Classify":"AStock","SecurityTypeName":"深A"}]}}`)
+				case "/api/qt/stock/kline/get":
+					fmt.Fprint(w, `{"rc":0,"data":{"code":"002594","market":0,"klines":["2025-07-29,100,101,102,99,100,1010000"]}}`)
+				case "/api/data/v1/get":
+					if r.URL.Query().Get("reportName") == "RPT_IPO_ALLOTMENT" {
+						fmt.Fprint(w, tc.rights)
+					} else {
+						fmt.Fprint(w, tc.bonus)
+					}
+				default:
+					t.Error(r.URL.Path)
+				}
+			}))
+			defer s.Close()
+			day := feed.DateField("2025-07-29")
+			r, err := New(feed.Options{BaseURL: s.URL, Limiter: feed.NewLimiter(0), Now: func() time.Time { return day }}).Fetch(context.Background(), feed.Request{Symbol: "0.002594", Market: "CN", AssetType: "stock", Start: day, End: day})
+			if err != nil || r.SplitsComplete != tc.splits || r.SplitChainComplete != tc.splits || r.DividendsComplete != tc.cash || r.RightsComplete != tc.rightsOK || r.ActionsComplete != (tc.splits && tc.cash && tc.rightsOK) || len(r.Actions) != tc.wantActions {
+				t.Fatalf("%+v %v", r, err)
+			}
+			if tc.wantActions != 0 {
+				a := r.Actions[0]
+				if (a.SplitFactor != nil) != tc.splits || (a.CashDividend != nil) != tc.cash {
+					t.Fatalf("%+v", a)
+				}
+			}
+		})
+	}
+}

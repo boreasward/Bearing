@@ -28,8 +28,9 @@ type Options struct {
 	Limiter         *Limiter
 	Credentials     func() (Credentials, error)
 	Quota           *Quota
-	IsVerifiedStock func(Request) bool // optional independent identity evidence for type-less Tiingo metadata
-	BaseURL         string             // test override for the provider's endpoints
+	TradingSession  func(Request, time.Time) (trades, known bool) // optional exchange session evidence
+	IsVerifiedStock func(Request) bool                            // optional independent identity evidence for type-less Tiingo metadata
+	BaseURL         string                                        // test override for the provider's endpoints
 }
 
 func (o Options) Clock() time.Time {
@@ -47,8 +48,7 @@ func (o Options) Load() (Credentials, error) {
 	if err != nil {
 		return Credentials{}, httpx.NewError("cannot load data source credentials", httpx.Other)
 	}
-	httpx.Secret(credentials.TiingoAPIKey)
-	httpx.Secret(credentials.CNSourceProxy)
+	credentials.RegisterSecrets()
 	return credentials, nil
 }
 
@@ -102,6 +102,22 @@ func (l *Limiter) start(ctx context.Context, options Options) error {
 	}
 	l.next = options.Clock().Add(l.interval)
 	return ctx.Err()
+}
+
+// RunLimited applies the provider's concurrency and pacing limits to an injected client operation.
+func (o Options) RunLimited(ctx context.Context, source string, call func() error) error {
+	limiter := o.Limiter
+	if limiter == nil {
+		limiter = sharedLimiter(source)
+	}
+	if err := acquire(ctx, limiter.slots); err != nil {
+		return err
+	}
+	defer func() { <-limiter.slots }()
+	if err := limiter.start(ctx, o); err != nil {
+		return err
+	}
+	return call()
 }
 
 func sleepContext(ctx context.Context, delay time.Duration) error {
@@ -280,7 +296,13 @@ func (o Options) Endpoint(address string) string {
 }
 
 func (t *Transport) GetJSON(ctx context.Context, result *Result, address string, params url.Values, headers map[string]string, gate Gate) (json.RawMessage, error) {
-	body, err := t.Get(ctx, result, address, params, headers, gate)
+	return t.GetJSONWithCredentials(ctx, result, address, params, staticHeaders(headers), gate)
+}
+
+// GetJSONWithCredentials derives request headers from the same configuration load used by the transport.
+// The callback can fail locally before the request consumes quota or produces an HTTP attempt.
+func (t *Transport) GetJSONWithCredentials(ctx context.Context, result *Result, address string, params url.Values, headers func(Credentials) (map[string]string, error), gate Gate) (json.RawMessage, error) {
+	body, err := t.get(ctx, result, address, params, headers, gate)
 	if err != nil {
 		return nil, err
 	}
@@ -290,8 +312,20 @@ func (t *Transport) GetJSON(ctx context.Context, result *Result, address string,
 	return json.RawMessage(body), nil
 }
 
+func staticHeaders(headers map[string]string) func(Credentials) (map[string]string, error) {
+	return func(Credentials) (map[string]string, error) { return headers, nil }
+}
+
 func (t *Transport) Get(ctx context.Context, result *Result, address string, params url.Values, headers map[string]string, gate Gate) ([]byte, error) {
+	return t.get(ctx, result, address, params, staticHeaders(headers), gate)
+}
+
+func (t *Transport) get(ctx context.Context, result *Result, address string, params url.Values, loadHeaders func(Credentials) (map[string]string, error), gate Gate) ([]byte, error) {
 	credentials, err := t.options.Load()
+	if err != nil {
+		return nil, err
+	}
+	headers, err := loadHeaders(credentials)
 	if err != nil {
 		return nil, err
 	}

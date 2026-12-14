@@ -175,12 +175,14 @@ func (c *Client) Fetch(ctx context.Context, request feed.Request) (feed.Result, 
 	}
 	code := strings.SplitN(result.Metadata.Symbol, ".", 2)[1]
 	if req.Market == "CN" {
-		bonusComplete := c.actions(ctx, req, &result, code, "RPT_SHAREBONUS_DET", mainlandBonus)
-		result.SplitsComplete, result.DividendsComplete = bonusComplete, bonusComplete
-		result.SplitChainComplete = bonusComplete
-		result.RightsComplete = c.actions(ctx, req, &result, code, "RPT_IPO_ALLOTMENT", mainlandRights)
+		bonus := c.actions(ctx, req, &result, code, "RPT_SHAREBONUS_DET", splitCoverage|cashCoverage, mainlandBonus)
+		rights := c.actions(ctx, req, &result, code, "RPT_IPO_ALLOTMENT", rightsCoverage, mainlandRights)
+		result.SplitsComplete, result.DividendsComplete = bonus.window.has(splitCoverage), bonus.window.has(cashCoverage)
+		result.SplitChainComplete = bonus.throughBasis.has(splitCoverage)
+		result.RightsComplete = rights.window.has(rightsCoverage)
 	} else {
-		result.DividendsComplete = c.actions(ctx, req, &result, code, "RPT_HKF10_MAIN_DIVBASIC", hongKongPayout)
+		payout := c.actions(ctx, req, &result, code, "RPT_HKF10_MAIN_DIVBASIC", cashCoverage, parseHongKongPayout)
+		result.DividendsComplete = payout.window.has(cashCoverage)
 		result.Gap("splits", req.Start, req.Basis, "Eastmoney Hong Kong dividend table does not cover all splits or rights")
 	}
 	result.ActionsComplete = result.SplitsComplete && result.DividendsComplete && result.RightsComplete
@@ -262,9 +264,20 @@ type actionRow struct {
 	BONUS_RATIO, IT_RATIO, BONUS_IT_RATIO, PRETAX_BONUS_RMB, PLACING_RATIO, ISSUE_PRICE                                      *decimal.Decimal
 }
 
-type actionParser func(actionRow, feed.Action, string) (feed.Action, bool)
+type actionCoverage uint8
 
-func (c *Client) actions(ctx context.Context, req feed.Request, result *feed.Result, code, table string, parse actionParser) bool {
+const (
+	splitCoverage actionCoverage = 1 << iota
+	cashCoverage
+	rightsCoverage
+)
+
+func (c actionCoverage) has(category actionCoverage) bool { return c&category == category }
+
+type actionProof struct{ window, throughBasis actionCoverage }
+type actionParser func(actionRow, feed.Action, string) (feed.Action, actionCoverage)
+
+func (c *Client) actions(ctx context.Context, req feed.Request, result *feed.Result, code, table string, expected actionCoverage, parse actionParser) actionProof {
 	const pageSize, pageLimit = 100, 100
 	// Fetch the instrument's entire small action table. The Hong Kong report uses slash dates and rejects
 	// the date predicate accepted by mainland reports. Client-side date filtering also keeps tail evidence.
@@ -276,6 +289,7 @@ func (c *Client) actions(ctx context.Context, req feed.Request, result *feed.Res
 	seen := make(map[actionRowKey]bool)
 	wantPages, wantCount, received := 1, -1, 0
 	complete := true
+	proof := actionProof{window: expected, throughBasis: expected}
 	for page := 1; page <= wantPages && page <= pageLimit; page++ {
 		var answer struct {
 			Success bool
@@ -292,7 +306,7 @@ func (c *Client) actions(ctx context.Context, req feed.Request, result *feed.Res
 		}
 		// This code is the provider's explicit empty selection for an existing report.
 		if page == 1 && !answer.Success && answer.Code == 9201 && answer.Result == nil {
-			return true
+			return proof
 		}
 		batch := answer.Result
 		if !answer.Success || batch == nil || batch.Pages == nil || batch.Count == nil || *batch.Pages < 0 || *batch.Count < 0 {
@@ -315,29 +329,53 @@ func (c *Client) actions(ctx context.Context, req feed.Request, result *feed.Res
 				continue
 			}
 			seen[key] = true
+			if explicitNoAction(row, expected) {
+				continue
+			}
 			day := feed.DateField(row.EX_DIVIDEND_DATE)
 			if day.IsZero() {
-				if row.EX_DIVIDEND_DATE != "" || row.ASSIGN_PROGRESS == "实施分配" ||
-					row.IS_BFP != "1" && row.PLAN_EXPLAIN != "" {
-					complete = false
-				}
+				proof = actionProof{}
 				continue
 			}
 			if !feed.InWindow(day, req.Start, req.Basis) {
 				continue
 			}
-			action, ok := parse(row, feed.Action{Date: day, PriceBasis: feed.Raw}, result.Metadata.Currency)
-			complete = complete && ok
+			action, known := parse(row, feed.Action{Date: day, PriceBasis: feed.Raw}, result.Metadata.Currency)
+			proof.throughBasis &= known
+			if !day.After(req.End) {
+				proof.window &= known
+			}
 			if action.CashDividend != nil || action.SplitFactor != nil || action.RightsRatio != nil {
 				result.AddAction(req, action)
 			}
 		}
 	}
-	complete = complete && wantPages <= pageLimit && received == wantCount && (wantPages > 0 || wantCount == 0)
-	if !complete {
+	if !complete || wantPages > pageLimit || received != wantCount || wantPages == 0 && wantCount != 0 {
+		proof = actionProof{}
+	}
+	if proof.throughBasis != expected {
 		result.Gap("actions", req.Start, req.Basis, "Eastmoney "+table+" did not establish complete action coverage")
 	}
-	return complete
+	return proof
+}
+
+func explicitNoAction(row actionRow, categories actionCoverage) bool {
+	if categories == cashCoverage {
+		return row.IS_BFP == "1"
+	}
+	if categories != splitCoverage|cashCoverage {
+		return false
+	}
+	switch strings.TrimSpace(row.ASSIGN_PROGRESS) {
+	case "不分配", "不分配不转增", "取消分配", "终止实施":
+		for _, value := range []*decimal.Decimal{row.PRETAX_BONUS_RMB, row.BONUS_IT_RATIO, row.BONUS_RATIO, row.IT_RATIO} {
+			if value != nil && !value.IsZero() {
+				return false
+			}
+		}
+		return !cashInPlan.MatchString(row.IMPL_PLAN_PROFILE) && !sharesInPlan.MatchString(row.IMPL_PLAN_PROFILE)
+	}
+	return false
 }
 
 func actionIdentity(row actionRow, metadata feed.Metadata, code string) bool {
@@ -358,35 +396,101 @@ func actionKey(row actionRow) actionRowKey {
 		row.NOTICE_DATE + "|" + row.FINANCE_CODE + "|" + row.ASSIGN_PROGRESS + row.IS_BFP}
 }
 
-func mainlandBonus(row actionRow, action feed.Action, currency string) (feed.Action, bool) {
+var (
+	cashInPlan   = regexp.MustCompile(`派\s*([0-9]+(?:\.[0-9]+)?)\s*元`)
+	sharesInPlan = regexp.MustCompile(`(?:送|转增|轉增|转|轉)\s*([0-9]+(?:\.[0-9]+)?)\s*股`)
+)
+
+func mainlandBonus(row actionRow, action feed.Action, currency string) (feed.Action, actionCoverage) {
 	action.RawNote = row.IMPL_PLAN_PROFILE
-	if value := row.PRETAX_BONUS_RMB; value != nil && value.IsPositive() {
-		action.CashDividend, action.DividendCurrency = perShare(value), currency
-	}
-	extra := row.BONUS_IT_RATIO
-	if extra == nil && (row.BONUS_RATIO != nil || row.IT_RATIO != nil) {
-		v := decimal.Zero
-		for _, component := range []*decimal.Decimal{row.BONUS_RATIO, row.IT_RATIO} {
-			if component != nil {
-				v = v.Add(*component)
-			}
+	note := strings.TrimSpace(action.RawNote)
+	var known actionCoverage
+	cash := row.PRETAX_BONUS_RMB
+	statedCash := planAmount(note, cashInPlan)
+	statedShares := planAmount(note, sharesInPlan)
+	if categoryKnown(cash, statedCash, statedShares, strings.Contains(note, "派")) {
+		known |= cashCoverage
+		if cash != nil && cash.IsPositive() {
+			action.CashDividend, action.DividendCurrency = perShare(cash), currency
 		}
-		extra = &v
 	}
-	if extra != nil && extra.IsPositive() {
-		factor := decimal.NewFromInt(1).Add(*perShare(extra))
-		action.SplitFactor = &factor
+	extra, consistent := declaredShareIncrease(row)
+	if consistent && categoryKnown(extra, statedShares, statedCash, strings.ContainsAny(note, "送转轉")) {
+		known |= splitCoverage
+		if extra != nil && extra.IsPositive() {
+			factor := decimal.NewFromInt(1).Add(*perShare(extra))
+			action.SplitFactor = &factor
+		}
 	}
-	return action, action.CashDividend != nil || action.SplitFactor != nil
+	return action, known
 }
 
-func mainlandRights(row actionRow, action feed.Action, currency string) (feed.Action, bool) {
+func declaredShareIncrease(row actionRow) (*decimal.Decimal, bool) {
+	var components *decimal.Decimal
+	for _, part := range []*decimal.Decimal{row.BONUS_RATIO, row.IT_RATIO} {
+		if part == nil {
+			continue
+		}
+		if part.IsNegative() {
+			return nil, false
+		}
+		sum := *part
+		if components != nil {
+			sum = sum.Add(*components)
+		}
+		components = &sum
+	}
+	if row.BONUS_IT_RATIO == nil {
+		return components, true
+	}
+	if row.BONUS_RATIO != nil && row.IT_RATIO != nil && !row.BONUS_IT_RATIO.Equal(*components) {
+		return nil, false
+	}
+	return row.BONUS_IT_RATIO, true
+}
+
+// Eastmoney's implemented plan describes both categories per ten pre-event shares.
+// A numeric clause for the other category establishes a zero only when this category is absent from the plan.
+func categoryKnown(structured, stated, other *decimal.Decimal, mentioned bool) bool {
+	if structured == nil {
+		return !mentioned && stated == nil && other != nil
+	}
+	if structured.IsNegative() {
+		return false
+	}
+	if stated != nil {
+		return structured.Equal(*stated)
+	}
+	return !mentioned || structured.IsPositive()
+}
+
+func planAmount(note string, pattern *regexp.Regexp) *decimal.Decimal {
+	matches := pattern.FindAllStringSubmatch(note, -1)
+	if len(matches) == 0 {
+		return nil
+	}
+	sum := decimal.Zero
+	for _, match := range matches {
+		sum = sum.Add(*feed.Decimal(match[1]))
+	}
+	return &sum
+}
+
+func mainlandRights(row actionRow, action feed.Action, currency string) (feed.Action, actionCoverage) {
 	if row.PLACING_RATIO == nil || row.ISSUE_PRICE == nil || !row.PLACING_RATIO.IsPositive() || !row.ISSUE_PRICE.IsPositive() {
-		return action, false
+		return action, 0
 	}
 	action.RightsRatio, action.RightsPrice, action.RightsCurrency = perShare(row.PLACING_RATIO), row.ISSUE_PRICE, currency
 	action.RawNote = row.CORRECODE_NAME_ABBR
-	return action, true
+	return action, rightsCoverage
+}
+
+func parseHongKongPayout(row actionRow, action feed.Action, currency string) (feed.Action, actionCoverage) {
+	payout, _ := hongKongPayout(row, action, currency)
+	if payout.CashDividend != nil {
+		return payout, cashCoverage
+	}
+	return payout, 0
 }
 
 func perShare(value *decimal.Decimal) *decimal.Decimal {

@@ -5,11 +5,15 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/boreasward/Bearing/backend/internal/marketdata/datasource/feed"
+	"github.com/boreasward/Bearing/backend/internal/platform/httpx"
+	"github.com/wnjoon/go-yfinance/pkg/client"
 )
 
 func TestFoundationYahooSplit(t *testing.T) {
@@ -113,5 +117,70 @@ func TestFoundationYahooHongKongPlaceholder(t *testing.T) {
 	bar := r.Gaps[0].ObservedBar
 	if bar == nil || bar.Close.String() != "419.79999" || !bar.Volume.IsZero() {
 		t.Fatalf("missing rejected source observation: %+v", bar)
+	}
+}
+
+func TestFoundationYahooSharedAuthenticatedChart(t *testing.T) {
+	day := func(d int) time.Time { return time.Date(2024, 6, d, 12, 0, 0, 0, newYork) }
+	for _, kind := range []string{"EQUITY", "ETF", ""} {
+		t.Run("instrument="+kind, func(t *testing.T) {
+			calls := 0
+			body := fmt.Sprintf(`{"chart":{"result":[{"meta":{"symbol":"NVDA","currency":"USD","exchangeName":"NMS","exchangeTimezoneName":"America/New_York","instrumentType":%q,"regularMarketTime":%d},"timestamp":[%d,%d],"indicators":{"quote":[{"open":[120,121],"high":[122,125],"low":[119,120],"close":[120.8,121],"volume":[0,1]}]},"events":{"splits":{"s":{"date":%d,"numerator":10,"denominator":1}},"capitalGains":{"g":{"date":%d,"amount":1.25}}}}]}}`, kind, day(10).Unix(), day(7).Unix(), day(10).Unix(), day(10).Unix(), day(7).Unix())
+			authCalls := 0
+			live := &liveSource{
+				crumb: func() (string, error) { authCalls++; return "fixture-crumb", nil },
+				chartGet: func(address string, params url.Values) (*client.Response, error) {
+					calls++
+					if address != chartURL+"NVDA" || params.Get("period2") != strconv.FormatInt(midnight(day(11), newYork).Unix(), 10) || params.Get("crumb") != "fixture-crumb" {
+						t.Errorf("unexpected authenticated chart request %s %v", address, params)
+					}
+					return &client.Response{StatusCode: 200, Body: body}, nil
+				},
+			}
+			c := &Client{source: live, foundationOptions: feed.Options{Now: func() time.Time { return day(10) }, Limiter: feed.NewLimiter(0)}}
+			req := feed.Request{Symbol: "NVDA", Market: "US", AssetType: "stock", Start: day(7), End: day(7)}
+			r, legacy, err := c.FetchWithLegacy(context.Background(), req)
+			if authCalls != 1 || calls != 1 || len(r.Attempts) != 1 || legacy.Err != nil || len(legacy.Bars) != 1 || legacy.Bars[0].Close.String() != "120.8" || !legacy.Bars[0].AdjClose.Equal(legacy.Bars[0].Close) || len(legacy.Skipped) != 0 {
+				t.Fatalf("calls=%d foundation=%+v legacy=%+v err=%v", calls, r, legacy, err)
+			}
+			raw, parseErr := parseChart("NVDA", body)
+			if parseErr != nil || len(raw) != 2 || raw[0].CapitalGains != 1.25 || legacy.Bars[0].Volume != raw[0].Volume {
+				t.Fatalf("raw=%+v legacy=%+v err=%v", raw, legacy, parseErr)
+			}
+			previous := legacy.Bars[0]
+			if !previous.Date.Equal(feed.Date(day(7))) || previous.Open.String() != "120" || previous.High.String() != "122" || previous.Low.String() != "119" || previous.SplitFactor.String() != "1" {
+				t.Fatalf("legacy projection changed: %+v", previous)
+			}
+			if kind != "EQUITY" {
+				if err == nil || len(r.Bars) != 0 || r.Metadata.AssetType != "" {
+					t.Fatalf("unproven stock leaked: %+v %v", r, err)
+				}
+				return
+			}
+			if err != nil || len(r.Bars) != 1 || r.Bars[0].AdjClose != nil || len(r.Actions) != 0 || len(r.TailActions) != 1 || !r.SplitChainComplete {
+				t.Fatalf("%+v %v", r, err)
+			}
+		})
+	}
+}
+
+func TestFoundationYahooAuthenticatedFailureAttempt(t *testing.T) {
+	for _, status := range []int{429, 503} {
+		t.Run(strconv.Itoa(status), func(t *testing.T) {
+			calls := 0
+			live := &liveSource{crumb: func() (string, error) { return "fixture-crumb", nil }, chartGet: func(_ string, q url.Values) (*client.Response, error) {
+				calls++
+				if q.Get("crumb") != "fixture-crumb" {
+					t.Error("missing crumb")
+				}
+				return &client.Response{StatusCode: status, Body: "private fixture-crumb"}, nil
+			}}
+			c := &Client{source: live, foundationOptions: feed.Options{Limiter: feed.NewLimiter(0)}}
+			d := feed.DateField("2024-06-07")
+			r, old, err := c.FetchWithLegacy(context.Background(), feed.Request{Symbol: "NVDA", Market: "US", AssetType: "stock", Start: d, End: d})
+			if err == nil || old.Err == nil || calls != 1 || len(r.Attempts) != 1 || r.Attempts[0].Status != status || r.Attempts[0].Kind != httpx.KindForStatus(status) || strings.Contains(err.Error(), "fixture-crumb") {
+				t.Fatalf("%+v %+v %v", r, old, err)
+			}
+		})
 	}
 }

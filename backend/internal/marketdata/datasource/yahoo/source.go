@@ -1,7 +1,13 @@
 package yahoo
 
 import (
+	"context"
 	"fmt"
+	"strings"
+	"time"
+
+	"github.com/boreasward/Bearing/backend/internal/marketdata/datasource/feed"
+	"github.com/boreasward/Bearing/backend/internal/platform/httpx"
 	"net/url"
 
 	"github.com/wnjoon/go-yfinance/pkg/client"
@@ -24,17 +30,16 @@ const probeURL = "https://query2.finance.yahoo.com/v1/finance/search?q=SPY&quote
 // cookie and crumb are fetched once for the whole process. go-yfinance's Ticker is not used: each one authenticates
 // for itself and writes its cookie onto the shared client, and it caches what it has answered.
 type liveSource struct {
-	client *client.Client
-	get    getter
+	client   *client.Client
+	get      getter
+	chartGet getter
+	crumb    func() (string, error)
 }
 
 // newLiveSource sets up the one authentication of a Client.
 func newLiveSource(shared *client.Client, authenticate func(*client.Client) getter) *liveSource {
 	return &liveSource{client: shared, get: authenticate(shared)}
 }
-
-// crumbGetter is go-yfinance's crumb-authenticated GET.
-func crumbGetter(shared *client.Client) getter { return client.NewAuthManager(shared).GetWithCrumb }
 
 // explain probes Yahoo once when a failure is of no known kind.
 func (s *liveSource) explain(err error) error {
@@ -46,7 +51,7 @@ func (s *liveSource) explain(err error) error {
 }
 
 func (s *liveSource) History(symbol string, p models.HistoryParams) ([]models.Bar, error) {
-	response, err := s.get(chartURL+symbol, chartParams(p))
+	response, err := chartResponse(s.get, symbol, p)
 	if err == nil {
 		err = statusError(response)
 	}
@@ -55,6 +60,67 @@ func (s *liveSource) History(symbol string, p models.HistoryParams) ([]models.Ba
 	}
 	bars, err := parseChart(symbol, response.Body)
 	return bars, s.explain(err)
+}
+
+// historyBody uses the shared cookie/crumb with one explicit chart attempt. The regular SDK getter may retry
+// invisibly to the caller, so the combined history path issues the target GET directly after authentication.
+func (s *liveSource) historyBody(ctx context.Context, symbol string, p models.HistoryParams, options feed.Options, result *feed.Result) (string, error) {
+	var body string
+	err := options.RunLimited(ctx, "yfinance", func() error {
+		get := s.get
+		if s.crumb != nil {
+			crumb, err := s.crumb()
+			if err != nil {
+				return httpx.NewError("Yahoo chart authentication failed", yahooFailureKind(err))
+			}
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			get = func(address string, params url.Values) (*client.Response, error) {
+				if crumb != "" {
+					params.Set("crumb", crumb)
+				}
+				return s.chartGet(address, params)
+			}
+		}
+		start := options.Clock()
+		response, err := chartResponse(get, symbol, p)
+		attempt := httpx.Attempt{N: len(result.Attempts) + 1, Source: "yfinance", ElapsedMS: int(max(0, options.Clock().Sub(start)).Round(time.Millisecond).Milliseconds())}
+		if err != nil || response == nil || response.StatusCode <= 0 || strings.Contains(response.Body, transportFailure) {
+			attempt.Kind = httpx.Network
+			if err != nil {
+				attempt.Kind = yahooFailureKind(err)
+			}
+			result.Attempts = append(result.Attempts, attempt)
+			return httpx.NewError("Yahoo chart request failed", attempt.Kind)
+		}
+		attempt.Status = response.StatusCode
+		if response.StatusCode != 200 {
+			e := httpx.StatusError(response.StatusCode, fmt.Sprintf("Yahoo chart HTTP %d", response.StatusCode), "")
+			attempt.Kind = e.Kind
+			result.Attempts = append(result.Attempts, attempt)
+			return e
+		}
+		result.Attempts = append(result.Attempts, attempt)
+		body = response.Body
+		return nil
+	})
+	return body, err
+}
+
+func yahooFailureKind(err error) httpx.Kind {
+	switch kindOf(err) {
+	case ErrRateLimited:
+		return httpx.HTTP429
+	case ErrTimeout:
+		return httpx.Timeout
+	case ErrNetwork:
+		return httpx.Network
+	case ErrEmpty:
+		return httpx.Empty
+	}
+	kind, _ := httpx.Classify(err)
+	return kind
 }
 
 func (s *liveSource) Calendar(symbol string) (*models.Calendar, error) {

@@ -117,3 +117,70 @@ func TestFoundationTiingoChinaIsDisabled(t *testing.T) {
 		t.Fatalf("Lookup attempts=%v err=%v", m.Attempts, err)
 	}
 }
+
+func TestFoundationTiingoSessionCoverage(t *testing.T) {
+	for _, tc := range []struct {
+		name                                string
+		days                                []int
+		end, basis                          int
+		closedMonday, wantChain, wantWindow bool
+		wantBars                            int
+	}{
+		{"missing split session", []int{7, 11}, 7, 11, false, false, true, 1},
+		{"only tail", []int{11}, 7, 11, false, false, false, 0},
+		{"weekend after Friday", []int{7}, 9, 9, false, true, true, 1},
+		{"confirmed weekday closure", []int{7, 11}, 11, 11, true, true, true, 2},
+		{"window gap", []int{7, 11}, 11, 11, false, false, false, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			day := func(n int) time.Time { return time.Date(2024, 6, n, 0, 0, 0, 0, time.UTC) }
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if !strings.HasSuffix(r.URL.Path, "/prices") {
+					fmt.Fprintf(w, `{"ticker":"NVDA","exchangeCode":"NASDAQ","assetType":"stock","startDate":"1999-01-22","endDate":%q}`, day(tc.days[len(tc.days)-1]).Format(time.DateOnly))
+					return
+				}
+				fmt.Fprint(w, "[")
+				for i, n := range tc.days {
+					if i > 0 {
+						fmt.Fprint(w, ",")
+					}
+					fmt.Fprintf(w, `{"date":%q,"open":120,"high":122,"low":119,"close":121,"splitFactor":1,"divCash":0}`, day(n).Format(time.DateOnly))
+				}
+				fmt.Fprint(w, "]")
+			}))
+			defer server.Close()
+			opts := feed.Options{BaseURL: server.URL, Limiter: feed.NewLimiter(0), Quota: feed.NewQuota(feed.QuotaLimits{}), Now: func() time.Time { return day(tc.basis).Add(16 * time.Hour) }, Credentials: func() (feed.Credentials, error) { return feed.Credentials{TiingoAPIKey: "fixture-key"}, nil }}
+			if tc.closedMonday {
+				opts.TradingSession = func(_ feed.Request, d time.Time) (bool, bool) { return false, d.Equal(day(10)) }
+			}
+			r, err := New(opts).Fetch(context.Background(), feed.Request{Symbol: "NVDA", Market: "US", AssetType: "stock", Start: day(7), End: day(tc.end), Basis: day(tc.basis)})
+			if len(r.Bars) != tc.wantBars || (err != nil) != (tc.wantBars == 0) || r.SplitChainComplete != tc.wantChain || r.ActionsComplete != tc.wantWindow || r.SplitsComplete != tc.wantWindow || r.DividendsComplete != tc.wantWindow {
+				t.Fatalf("%+v %v", r, err)
+			}
+		})
+	}
+}
+
+func TestFoundationTiingoReloadBetweenRequests(t *testing.T) {
+	calls, loads := 0, 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if r.Header.Get("Authorization") != "Token fixture-key" {
+			t.Error("unexpected credentials")
+		}
+		fmt.Fprint(w, `{"ticker":"NVDA","assetType":"stock","exchangeCode":"NASDAQ"}`)
+	}))
+	defer srv.Close()
+	opts := feed.Options{BaseURL: srv.URL, Limiter: feed.NewLimiter(0), Quota: feed.NewQuota(feed.QuotaLimits{}), Credentials: func() (feed.Credentials, error) {
+		loads++
+		if loads == 1 {
+			return feed.Credentials{TiingoAPIKey: "fixture-key"}, nil
+		}
+		return feed.Credentials{}, nil
+	}}
+	day := feed.DateField("2024-06-07")
+	r, err := New(opts).Fetch(context.Background(), feed.Request{Symbol: "NVDA", Market: "US", AssetType: "stock", Start: day, End: day})
+	if err == nil || !strings.Contains(err.Error(), "TIINGO_API_KEY is not configured") || calls != 1 || loads != 2 || len(r.Attempts) != 1 {
+		t.Fatalf("calls=%d loads=%d attempts=%v err=%v", calls, loads, r.Attempts, err)
+	}
+}

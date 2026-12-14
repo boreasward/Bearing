@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"math"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -195,10 +196,18 @@ func LoadCredentials(envFile string) (Credentials, error) {
 		FREDAPIKey: get("FRED_API_KEY"), SECUserAgent: get("SEC_USER_AGENT"),
 		TiingoAPIKey: get("TIINGO_API_KEY"), CNSourceProxy: get("IA_CN_SOURCE_PROXY"),
 	}
-	httpx.Secret(credentials.FREDAPIKey)
-	httpx.Secret(credentials.TiingoAPIKey)
-	httpx.Secret(credentials.CNSourceProxy)
+	credentials.RegisterSecrets()
 	return credentials, nil
+}
+
+// RegisterSecrets also applies to credentials supplied by a custom source loader.
+func (c Credentials) RegisterSecrets() {
+	httpx.Secret(c.FREDAPIKey)
+	httpx.Secret(c.TiingoAPIKey)
+	proxy := strings.TrimSpace(c.CNSourceProxy)
+	if parsed, err := url.Parse(proxy); err == nil && parsed.Host != "" && parsed.User != nil {
+		httpx.Secret(proxy)
+	}
 }
 
 // BriefsDir is where the daily brief lands: v3.briefs_dir, else $INVESTMENT_ASSISTANT_RUNTIME_BASE/briefs, else

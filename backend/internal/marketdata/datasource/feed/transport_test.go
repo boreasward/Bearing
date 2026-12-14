@@ -115,3 +115,38 @@ func TestFoundationQuotaDailyAndMonthly(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestFoundationTransportCredentialSnapshot(t *testing.T) {
+	var sent atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sent.Add(1)
+		if r.Header.Get("Authorization") != "Token fixture-rotated" {
+			t.Error("stale transport credentials")
+		}
+		fmt.Fprint(w, `{}`)
+	}))
+	defer server.Close()
+	loads := 0
+	options := Options{Limiter: NewLimiter(0), Credentials: func() (Credentials, error) {
+		loads++
+		if loads == 1 {
+			return Credentials{}, nil
+		}
+		return Credentials{TiingoAPIKey: "fixture-rotated"}, nil
+	}}
+	get := NewTransport("fixture", false, options)
+	budget := NewQuota(QuotaLimits{Hourly: 1}).Gate("AAPL")
+	headers := func(c Credentials) (map[string]string, error) {
+		if c.TiingoAPIKey == "" {
+			return nil, httpx.NewError("no configured key", httpx.Other)
+		}
+		return map[string]string{"Authorization": "Token " + c.TiingoAPIKey}, nil
+	}
+	var result Result
+	if _, err := get.GetJSONWithCredentials(context.Background(), &result, server.URL, nil, headers, budget); err == nil || loads != 1 || sent.Load() != 0 || len(result.Attempts) != 0 {
+		t.Fatalf("loads=%d sent=%d attempts=%v err=%v", loads, sent.Load(), result.Attempts, err)
+	}
+	if _, err := get.GetJSONWithCredentials(context.Background(), &result, server.URL, nil, headers, budget); err != nil || loads != 2 || sent.Load() != 1 || len(result.Attempts) != 1 || result.Attempts[0].Status != 200 {
+		t.Fatalf("loads=%d sent=%d attempts=%v err=%v", loads, sent.Load(), result.Attempts, err)
+	}
+}

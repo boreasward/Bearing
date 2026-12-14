@@ -3,7 +3,6 @@ package yahoo
 import (
 	"context"
 	"encoding/json"
-	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
@@ -17,23 +16,6 @@ import (
 )
 
 var _ feed.Source = (*Client)(nil)
-
-func foundationTransport(opts Options, timeout int) (*feed.Transport, error) {
-	foundation := opts.Foundation
-	if foundation.Client == nil {
-		policy := httpx.Once()
-		policy.Total = time.Duration(timeout) * time.Second
-		foundation.Client = httpx.NewClient(policy)
-		if proxy := strings.TrimSpace(opts.Proxy); proxy != "" {
-			address, err := url.Parse(proxy)
-			if err != nil || address.Scheme == "" || address.Host == "" {
-				return nil, httpx.NewError("invalid Yahoo proxy setting", httpx.Other)
-			}
-			foundation.Client.Transport.(*http.Transport).Proxy = http.ProxyURL(address)
-		}
-	}
-	return feed.NewTransport("yfinance", false, foundation), nil
-}
 
 type foundationChart struct {
 	Meta struct {
@@ -61,50 +43,110 @@ type foundationChart struct {
 var yahooStock = regexp.MustCompile(`^[A-Z0-9]+(?:-[A-Z0-9]+)?$`)
 var yahooHK = regexp.MustCompile(`^[0-9]{4}\.HK$`)
 
-// Fetch uses the public Chart endpoint. A single response supplies prices and the event chain through the
-// local basis day. The old go-yfinance methods continue sharing their authenticated client.
+// LegacyHistory is the DailyBars projection of the authenticated chart response when requested.
+// Its error is independent of the foundation's instrument and coverage checks.
+type LegacyHistory struct {
+	Bars    []Bar
+	Skipped []time.Time
+	Err     error
+}
+
 func (c *Client) Fetch(ctx context.Context, request feed.Request) (feed.Result, error) {
+	result, _, err := c.fetch(ctx, request, false)
+	return result, err
+}
+
+// FetchWithLegacy projects US legacy bars and foundation observations from one chart response. The legacy
+// projection retains its original parser and is available even if the instrument does not qualify for the foundation.
+func (c *Client) FetchWithLegacy(ctx context.Context, request feed.Request) (feed.Result, LegacyHistory, error) {
+	return c.fetch(ctx, request, true)
+}
+
+func (c *Client) fetch(ctx context.Context, request feed.Request, legacy bool) (feed.Result, LegacyHistory, error) {
 	var result feed.Result
+	var old LegacyHistory
 	now := c.foundationOptions.Clock()
-	req, err := request.Window(now)
-	if err != nil || c.foundation == nil {
-		if err == nil {
-			err = feed.Invalid("Yahoo foundation transport is unavailable")
-		}
-		return result, err
+	window := request
+	if legacy && request.Market == "US" && yahooStock.MatchString(request.Symbol) {
+		window.AssetType = "stock"
 	}
-	loc, currency, _ := req.Identity()
+	req, err := window.Window(now)
+	if err != nil {
+		old.Err = err
+		return result, old, err
+	}
+	req.AssetType = request.AssetType
+	loc, currency, _ := window.Identity()
 	actualBasis := feed.Date(now.In(loc))
 	if req.Basis.After(actualBasis) {
-		return result, feed.Invalid("Yahoo adjustment basis is in the future")
+		err = feed.Invalid("Yahoo adjustment basis is in the future")
+		old.Err = err
+		return result, old, err
 	}
-	// The endpoint adjusts prices through the current day even if period2 is earlier.
 	req.Basis, result.Basis = actualBasis, actualBasis
-	if !supportsYahoo(req) {
-		return result, feed.Invalid("unsupported Yahoo symbol for this market and asset type")
+	supported := supportsYahoo(req)
+	legacy = legacy && req.Market == "US"
+	if !supported && !legacy {
+		return result, old, feed.Invalid("unsupported Yahoo symbol for this market and asset type")
 	}
-	from := midnight(req.Start, loc)
-	until := midnight(req.Basis.AddDate(0, 0, 1), loc)
-	body, err := c.foundation.GetJSON(ctx, &result, chartURL+url.PathEscape(req.Symbol), chartParams(models.HistoryParams{
-		Interval: "1d", Start: &from, End: &until,
-	}), nil, nil)
+	from, until := midnight(req.Start, loc), midnight(req.Basis.AddDate(0, 0, 1), loc)
+	params := models.HistoryParams{Interval: "1d", Start: &from, End: &until}
+	body, err := c.historyBody(ctx, req.Symbol, params, &result)
 	if err != nil {
-		return result, err
+		old.Err = err
+		return result, old, err
 	}
+	if legacy {
+		old = projectLegacy(req, body)
+	}
+	if !supported {
+		return result, old, feed.Invalid("unsupported Yahoo symbol for this market and asset type")
+	}
+	err = projectFoundation(req, &result, body, loc, currency)
+	return result, old, err
+}
+
+func (c *Client) historyBody(ctx context.Context, symbol string, params models.HistoryParams, result *feed.Result) (string, error) {
+	if c.foundation != nil {
+		body, err := c.foundation.Get(ctx, result, chartURL+url.PathEscape(symbol), chartParams(params), nil, nil)
+		return string(body), err
+	}
+	if live, ok := c.source.(*liveSource); ok {
+		return live.historyBody(ctx, symbol, params, c.foundationOptions, result)
+	}
+	return "", feed.Invalid("Yahoo foundation transport is unavailable")
+}
+
+func projectLegacy(req feed.Request, body string) LegacyHistory {
+	raw, err := parseChart(req.Symbol, body)
+	if err != nil {
+		return LegacyHistory{Err: fail("daily bars of "+req.Symbol, err)}
+	}
+	window := raw[:0]
+	for _, bar := range raw {
+		if d := feed.Date(bar.Date.In(newYork)); feed.InWindow(d, req.Start, req.End) {
+			window = append(window, bar)
+		}
+	}
+	bars, skipped, err := legacyDailyBars(req.Symbol, req.Start, req.End, window)
+	return LegacyHistory{Bars: bars, Skipped: skipped, Err: err}
+}
+
+func projectFoundation(req feed.Request, result *feed.Result, body string, loc *time.Location, currency string) error {
 	var answer struct {
 		Chart struct {
 			Result []foundationChart
 			Error  *struct{ Code string }
 		}
 	}
-	if err := json.Unmarshal(body, &answer); err != nil {
-		return result, result.ResponseError("invalid Yahoo chart", httpx.Parse)
+	if err := json.Unmarshal([]byte(body), &answer); err != nil {
+		return result.ResponseError("invalid Yahoo chart", httpx.Parse)
 	}
 	if answer.Chart.Error != nil || len(answer.Chart.Result) == 0 {
-		return result, result.ResponseError("Yahoo returned no chart", httpx.Empty)
+		return result.ResponseError("Yahoo returned no chart", httpx.Empty)
 	}
 	if len(answer.Chart.Result) != 1 {
-		return result, result.ResponseError("Yahoo returned multiple charts", httpx.Parse)
+		return result.ResponseError("Yahoo returned multiple charts", httpx.Parse)
 	}
 	chart := answer.Chart.Result[0]
 	meta := chart.Meta
@@ -118,7 +160,7 @@ func (c *Client) Fetch(ctx context.Context, request feed.Request) (feed.Result, 
 	}
 	if meta.Symbol != req.Symbol || kind != req.AssetType || meta.ExchangeTimezoneName != req.Zone || meta.Currency != currency ||
 		meta.DataGranularity != "" && meta.DataGranularity != "1d" {
-		return result, result.ResponseError("Yahoo chart identity does not match request", httpx.Parse)
+		return result.ResponseError("Yahoo chart identity does not match request", httpx.Parse)
 	}
 	name := meta.LongName
 	if name == "" {
@@ -134,10 +176,10 @@ func (c *Client) Fetch(ctx context.Context, request feed.Request) (feed.Result, 
 		result.Metadata.LastTrade = chartDay(meta.RegularMarketTime)
 	}
 	if len(chart.Timestamp) == 0 {
-		return result, result.ResponseError("Yahoo chart has no timestamps", httpx.Empty)
+		return result.ResponseError("Yahoo chart has no timestamps", httpx.Empty)
 	}
 	if len(chart.Indicators.Quote) != 1 || len(chart.Indicators.AdjClose) > 1 {
-		return result, result.ResponseError("invalid Yahoo chart price series", httpx.Parse)
+		return result.ResponseError("invalid Yahoo chart price series", httpx.Parse)
 	}
 	result.BarsComplete = true
 	quote := chart.Indicators.Quote[0]
@@ -145,7 +187,7 @@ func (c *Client) Fetch(ctx context.Context, request feed.Request) (feed.Result, 
 	for i, stamp := range chart.Timestamp {
 		day := chartDay(stamp)
 		if stamp <= 0 || day.Before(last) {
-			return result, result.ResponseError("invalid Yahoo chart timestamp sequence", httpx.Parse)
+			return result.ResponseError("invalid Yahoo chart timestamp sequence", httpx.Parse)
 		}
 		duplicate := last.Equal(day)
 		last = day
@@ -183,12 +225,12 @@ func (c *Client) Fetch(ctx context.Context, request feed.Request) (feed.Result, 
 		result.BarsComplete = false
 		result.Gap("bars", last.AddDate(0, 0, 1), req.End, "Yahoo chart ends before its last reported trading day")
 	}
-	chart.collectEvents(req, &result, chartDay, completeThroughBasis)
+	chart.collectEvents(req, result, chartDay, completeThroughBasis)
 	if len(result.Bars) == 0 {
 		result.BarsComplete = false
-		return result, result.ResponseError("Yahoo chart has no prices in requested window", httpx.Empty)
+		return result.ResponseError("Yahoo chart has no prices in requested window", httpx.Empty)
 	}
-	return result, nil
+	return nil
 }
 
 func flatZeroVolume(bar feed.Bar) bool {
@@ -201,7 +243,7 @@ func supportsYahoo(req feed.Request) bool {
 		return req.Market == "US" && strings.HasPrefix(req.Symbol, "^") ||
 			req.Market == "HK" && (strings.HasPrefix(req.Symbol, "^") || req.Symbol == "HSTECH.HK") || req.Market == "CN"
 	}
-	return req.Market == "US" && yahooStock.MatchString(req.Symbol) || req.Market == "HK" && yahooHK.MatchString(req.Symbol)
+	return req.AssetType == "stock" && (req.Market == "US" && yahooStock.MatchString(req.Symbol) || req.Market == "HK" && yahooHK.MatchString(req.Symbol))
 }
 
 func at(series []*decimal.Decimal, index int) *decimal.Decimal {

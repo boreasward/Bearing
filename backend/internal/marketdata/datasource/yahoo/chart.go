@@ -31,6 +31,11 @@ func chartParams(p models.HistoryParams) url.Values {
 	return params
 }
 
+// chartResponse is the HTTP boundary for both daily history projections.
+func chartResponse(get getter, symbol string, p models.HistoryParams) (*client.Response, error) {
+	return get(chartURL+url.PathEscape(symbol), chartParams(p))
+}
+
 // statusError turns an HTTP failure into go-yfinance's error values, as its Ticker does.
 func statusError(response *client.Response) error {
 	switch {

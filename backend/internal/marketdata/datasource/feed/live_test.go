@@ -39,6 +39,23 @@ func TestFoundationLiveSources(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer y.Close()
+	t.Log("Representative historical windows; recent full-window acceptance is a separate T6 check")
+	t.Run("YahooAuthenticatedChart", func(t *testing.T) {
+		authenticated, err := yahoo.New(yahoo.Options{TimeoutSeconds: 8})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer authenticated.Close()
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		day := feed.DateField("2024-06-07")
+		result, old, err := authenticated.FetchWithLegacy(ctx, feed.Request{Symbol: "NVDA", Market: "US", AssetType: "stock", Start: day, End: day})
+		if err != nil || old.Err != nil || len(result.Attempts) != 1 || len(result.Bars) != 1 || len(old.Bars) != 1 {
+			t.Fatalf("authenticated sample unavailable: chart attempts=%s foundation=%v legacy=%v", attempts(result.Attempts), err, old.Err)
+		}
+		t.Logf("one authenticated chart attempt %s: normalized DTO close=%s, legacy close=%s", attempts(result.Attempts), result.Bars[0].Close, old.Bars[0].Close)
+		verifyNvidiaSplit(t, result)
+	})
 	tiingoOptions := options
 	tiingoOptions.IsVerifiedStock = func(req feed.Request) bool { return req.Symbol == "AAPL" || req.Symbol == "NVDA" }
 	ti := tiingo.New(tiingoOptions)
@@ -71,6 +88,10 @@ func TestFoundationLiveSources(t *testing.T) {
 	} {
 		t.Run(test.id, func(t *testing.T) {
 			market := strings.Split(test.id, ":")[0]
+			minOverlap := 1
+			if feed.DateField(test.to).Sub(feed.DateField(test.from)) >= 365*24*time.Hour {
+				minOverlap = 200
+			}
 			results := fetchLive(t, sources, test.vendors, market, "stock", test.from, test.to)
 			switch market {
 			case "US":
@@ -79,14 +100,14 @@ func TestFoundationLiveSources(t *testing.T) {
 						verifyNvidiaSplit(t, yResult)
 					}
 				}
-				compare(t, results, "yfinance", "tiingo", decimal.RequireFromString("0.0001"), true)
+				compare(t, results, "yfinance", "tiingo", decimal.RequireFromString("0.0001"), true, 1)
 			case "CN":
-				compare(t, results, "eastmoney", "tencent", decimal.RequireFromString("0.01"), false)
+				compare(t, results, "eastmoney", "tencent", decimal.RequireFromString("0.01"), false, minOverlap)
 			case "HK":
 				if len(test.vendors) > 1 {
-					compare(t, results, "tencent", "yfinance", decimal.RequireFromString("0.01"), false)
+					compare(t, results, "tencent", "yfinance", decimal.RequireFromString("0.01"), false, minOverlap)
 					for _, provider := range []string{"tencent", "yfinance"} {
-						compare(t, results, "eastmoney", provider, decimal.RequireFromString("0.01"), false)
+						compare(t, results, "eastmoney", provider, decimal.RequireFromString("0.01"), false, minOverlap)
 					}
 				}
 			}
@@ -110,11 +131,33 @@ func TestFoundationLiveSources(t *testing.T) {
 		t.Run(index.ID, func(t *testing.T) {
 			market := strings.Split(index.ID, ":")[0]
 			results := fetchLive(t, sources, index.Vendors, market, "index", "2025-07-29", "2025-08-01")
-			if len(results) < 2 {
-				t.Error("coverage restricted: fewer than two sources returned raw index prices")
+			verified := 0
+			for provider, result := range results {
+				if indexSampleDays(result.Bars) {
+					verified++
+					continue
+				}
+				t.Logf("%s did not return all four expected index sessions", provider)
+			}
+			if verified < 2 {
+				t.Error("coverage restricted: fewer than two sources returned the four expected raw index sessions")
 			}
 		})
 	}
+}
+
+func indexSampleDays(bars []feed.Bar) bool {
+	const sessions = 4
+	if len(bars) != sessions {
+		return false
+	}
+	first := feed.DateField("2025-07-29")
+	for i, bar := range bars {
+		if !bar.Date.Equal(first.AddDate(0, 0, i)) {
+			return false
+		}
+	}
+	return true
 }
 
 func fetchLive(t *testing.T, sources map[string]feed.Source, symbols map[string]string, market, asset, from, to string) map[string]feed.Result {
@@ -205,7 +248,7 @@ func rawPrice(r feed.Result, b feed.Bar, price *decimal.Decimal) decimal.Decimal
 	return value
 }
 
-func compare(t *testing.T, results map[string]feed.Result, left, right string, tolerance decimal.Decimal, relative bool) {
+func compare(t *testing.T, results map[string]feed.Result, left, right string, tolerance decimal.Decimal, relative bool, minOverlap int) {
 	t.Helper()
 	a, hasA := results[left]
 	b, hasB := results[right]
@@ -246,7 +289,10 @@ func compare(t *testing.T, results map[string]feed.Result, left, right string, t
 		metric = "OHLC"
 		verifySplitAgreement(t, a, b)
 	}
-	if count == 0 || maximum.GreaterThan(tolerance) {
+	if count < minOverlap {
+		t.Errorf("coverage restricted: %s/%s %s overlap=%d sessions, want at least %d", left, right, metric, count, minOverlap)
+	}
+	if maximum.GreaterThan(tolerance) {
 		t.Errorf("%s/%s %s overlap=%d, max delta=%s at %s (allowed=%s)", left, right, metric, count, maximum, maxDay.Format(time.DateOnly), tolerance)
 		return
 	}
@@ -302,7 +348,8 @@ func ratios(t *testing.T, provider string, bars []feed.Bar) {
 	var low, high decimal.Decimal
 	count := 0
 	for _, b := range bars {
-		if b.Volume == nil || !b.Volume.IsPositive() || b.Turnover == nil || !b.Turnover.IsPositive() || !b.Close.IsPositive() {
+		if b.Volume == nil || !b.Volume.IsPositive() || b.Turnover == nil || !b.Turnover.IsPositive() || !b.Close.IsPositive() ||
+			b.TurnoverUnit != feed.CurrencyUnits || b.VolumeUnit != feed.Lots && b.VolumeUnit != feed.Shares {
 			continue
 		}
 		shares := *b.Volume
@@ -316,7 +363,12 @@ func ratios(t *testing.T, provider string, bars []feed.Bar) {
 		high = decimal.Max(high, ratio)
 		count++
 	}
-	if count > 0 {
-		t.Logf("%s turnover/(shares*close) n=%d range=%s..%s", provider, count, low.Round(4), high.Round(4))
+	if count == 0 {
+		t.Logf("%s volume/turnover unit coverage restricted: no usable turnover and shares pair", provider)
+		return
+	}
+	t.Logf("%s turnover/(shares*close) n=%d range=%s..%s", provider, count, low.Round(4), high.Round(4))
+	if low.LessThan(decimal.RequireFromString("0.85")) || high.GreaterThan(decimal.RequireFromString("1.15")) {
+		t.Errorf("%s volume/turnover ratio is outside [0.85, 1.15]", provider)
 	}
 }

@@ -85,6 +85,11 @@ func (c *Client) page(ctx context.Context, req feed.Request, result *feed.Result
 	if err := json.Unmarshal(body, &response); err != nil || response.Code != "200" || response.Success != nil && !*response.Success {
 		return result.ResponseError("invalid CSIndex history response", httpx.Parse)
 	}
+	if len(response.Data) == 0 {
+		result.BarsComplete = false
+		result.Gap("bars", from, to, "CSIndex returned an empty history page")
+		return nil
+	}
 	var last time.Time
 	for _, row := range response.Data {
 		day := feed.DateField(row.TradeDate)

@@ -163,9 +163,13 @@ func (c *Client) Fetch(ctx context.Context, request feed.Request) (feed.Result, 
 			return result, result.ResponseError("Tencent counter currency changed between pages", httpx.Parse)
 		}
 		result.Metadata = meta
-		if len(entry.Day) == 0 && len(entry.Qfqday) > 0 {
+		if len(entry.Day) == 0 {
 			result.BarsComplete = false
-			return result, result.ResponseError("Tencent only returned an adjusted price series", httpx.Empty)
+			reason := "Tencent returned an empty raw history page"
+			if len(entry.Qfqday) > 0 {
+				reason = "Tencent only returned an adjusted price series"
+			}
+			result.Gap("bars", pageStart, pageEnd, reason)
 		}
 		if err := rawBars(req, &result, entry, pageStart, pageEnd); err != nil {
 			result.BarsComplete = false
