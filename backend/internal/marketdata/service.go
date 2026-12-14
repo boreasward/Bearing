@@ -8,11 +8,15 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/boreasward/Bearing/backend/internal/domain/security"
 	"github.com/boreasward/Bearing/backend/internal/marketdata/collect"
+	"github.com/boreasward/Bearing/backend/internal/marketdata/datasource/feed"
 	"github.com/boreasward/Bearing/backend/internal/marketdata/datasource/fred"
 	"github.com/boreasward/Bearing/backend/internal/marketdata/datasource/nasdaq"
 	"github.com/boreasward/Bearing/backend/internal/marketdata/datasource/sec"
 	"github.com/boreasward/Bearing/backend/internal/marketdata/datasource/yahoo"
+	"github.com/boreasward/Bearing/backend/internal/marketdata/model"
+	"github.com/boreasward/Bearing/backend/internal/marketdata/repository"
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
 	"github.com/boreasward/Bearing/backend/internal/platform/db"
 	"github.com/boreasward/Bearing/backend/internal/platform/universe"
@@ -59,11 +63,15 @@ type Load func() (config.Assistant, config.Credentials, error)
 // so a changed configuration file or credential takes effect without a restart. The repository's own files are found
 // from its root; configured directories are taken as written, a relative one from the working directory.
 func NewService(cfg config.Config, load Load) (collect.Service, func(), error) {
+	return newService(cfg, load, yahoo.Options{}, feed.Options{})
+}
+
+func newService(cfg config.Config, load Load, yahooOptions yahoo.Options, tiingoOptions feed.Options) (collect.Service, func(), error) {
 	root, err := config.RepoRoot()
 	if err != nil {
 		return collect.Service{}, nil, err
 	}
-	market, err := yahoo.New(yahoo.Options{})
+	market, err := yahoo.New(yahooOptions)
 	if err != nil {
 		return collect.Service{}, nil, err
 	}
@@ -97,9 +105,25 @@ func NewService(cfg config.Config, load Load) (collect.Service, func(), error) {
 		if err != nil {
 			return collect.Datasources{}, err
 		}
+		foundation, err := collect.LoadFoundationConfig(root)
+		if err != nil {
+			return collect.Datasources{}, err
+		}
+		storedBars := collect.ReadStoredBars(transaction)
+		legacy := collect.NewLegacyBars(market, collect.LegacyBarsOptions{
+			SectorETFs: assistant.V3.SectorETFs, Calendar: foundation.Calendars[security.MarketUS],
+			Key: credentials.TiingoAPIKey, Tiingo: tiingoOptions, StoredBars: storedBars,
+			ReadProfile: func(ctx context.Context, id security.ID) (*model.Profile, error) {
+				conn, err := store.open()
+				if err != nil {
+					return nil, err
+				}
+				return repository.LoadProfile(conn.WithContext(ctx), id)
+			},
+		})
 		return collect.Datasources{
-			Bars: market, News: market, Calendar: market,
-			StoredBars: collect.ReadStoredBars(transaction),
+			Bars: market, News: market, Calendar: market, LegacyBars: legacy,
+			StoredBars: storedBars,
 			Nasdaq:     &nasdaq.Client{},
 			Universe:   loadUniverse,
 			SEC: sec.New(sec.Options{EvidenceDir: filepath.Join(root, ".local/us-workbench/sec-evidence"),

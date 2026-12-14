@@ -17,6 +17,7 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/marketdata/datasource/sec"
 	"github.com/boreasward/Bearing/backend/internal/marketdata/datasource/yahoo"
 	"github.com/boreasward/Bearing/backend/internal/marketdata/model"
+	"github.com/boreasward/Bearing/backend/internal/platform/httpx"
 )
 
 func service(ds collect.Datasources, d func() (collect.Deps, error)) collect.Service {
@@ -97,6 +98,27 @@ func TestServiceBacktestBars(t *testing.T) {
 	// an empty answer is a failure (and fetch-1 does not retry it), never stored as no bars
 	if err == nil || calls != 1 {
 		t.Errorf("empty: %v after %d calls", err, calls)
+	}
+}
+
+func TestLegacyBacktestFailureCarriesAllAttempts(t *testing.T) {
+	db := disposable(t)
+	legacySeedStock(t, db)
+	ds := legacySources(t, db, func(*http.Request) (int, string) { return 503, `{}` },
+		func(*http.Request) (int, string) { return 401, `{}` }, "test-key")
+	_, err := service(ds, nil).BacktestBars(context.Background(), "nvda", legacyFriday, legacyFriday)
+	var failure *httpx.Error
+	if !errors.As(err, &failure) || failure.Status != 401 || len(failure.Attempts) != 4 {
+		t.Fatalf("expected the three Yahoo attempts and the failed Tiingo request: %+v", failure)
+	}
+	for i, attempt := range failure.Attempts {
+		wantSource, wantStatus := "yfinance", 503
+		if i == 3 {
+			wantSource, wantStatus = "tiingo", 401
+		}
+		if attempt.N != i+1 || attempt.Source != wantSource || attempt.Status != wantStatus {
+			t.Errorf("attempt %d: %+v", i, attempt)
+		}
 	}
 }
 

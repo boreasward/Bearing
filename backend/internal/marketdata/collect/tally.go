@@ -27,26 +27,30 @@ type Fallback struct {
 
 // Record is one detail.targets item.
 type Record struct {
-	Target     string   `json:"target"`
-	OK         bool     `json:"ok"`
-	Attempts   *int     `json:"attempts"`
-	ErrorKind  *string  `json:"error_kind"`
-	HTTPStatus *int     `json:"http_status"`
-	Reason     *string  `json:"reason"`
-	Rows       *int     `json:"rows"`
-	Latest     *string  `json:"latest"`
-	ElapsedMS  *int     `json:"elapsed_ms"`
-	SourceUsed *string  `json:"source_used"`
-	Fallback   Fallback `json:"fallback"`
+	Target                 string   `json:"target"`
+	OK                     bool     `json:"ok"`
+	Attempts               *int     `json:"attempts"`
+	ErrorKind              *string  `json:"error_kind"`
+	HTTPStatus             *int     `json:"http_status"`
+	Reason                 *string  `json:"reason"`
+	Rows                   *int     `json:"rows"`
+	Latest                 *string  `json:"latest"`
+	ElapsedMS              *int     `json:"elapsed_ms"`
+	SourceUsed             *string  `json:"source_used"`
+	Fallback               Fallback `json:"fallback"`
+	IdentityPending        bool     `json:"identity_pending,omitempty"`
+	ActionsSkippedOnBackup bool     `json:"actions_skipped_on_backup,omitempty"`
 }
 
 // Booking is what a caller knows about a target besides its outcome. Rows is what the fetch newly wrote; Latest the
 // newest point in time it saw, as ISO text; Source the final source id.
 type Booking struct {
-	Rows     *int
-	Latest   *string
-	Source   string
-	Fallback *Fallback
+	Rows                   *int
+	Latest                 *string
+	Source                 string
+	Fallback               *Fallback
+	IdentityPending        bool
+	ActionsSkippedOnBackup bool
 }
 
 // Tally accounts one family's fetch. The last write per target wins. A call failure with no targets is failed, never a
@@ -110,6 +114,8 @@ func (t *Tally) book(target string, record Record, b Booking) {
 		return
 	}
 	record.Target = target
+	record.IdentityPending = b.IdentityPending
+	record.ActionsSkippedOnBackup = b.ActionsSkippedOnBackup
 	if b.Source != "" {
 		record.SourceUsed = &b.Source
 	}

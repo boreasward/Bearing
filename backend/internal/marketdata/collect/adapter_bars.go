@@ -26,9 +26,19 @@ type BarSource interface {
 
 // BarRows is the bars adapter's rows.
 type BarRows struct {
-	Rows    []model.Bar
-	Skipped []time.Time
+	Rows                   []model.Bar
+	Skipped                []time.Time
+	Foundation             *model.Batch
+	Source                 string
+	IdentityPending        bool
+	ActionsSkippedOnBackup bool
+	Attempts               []httpx.Attempt
+	ElapsedMS              int
+	Fallback               Fallback
 }
+
+type storedBarsReader = func(context.Context, string, time.Time, []time.Time) (StoredBars, error)
+type historyFetcher = func(context.Context, time.Time, time.Time) (BarRows, error)
 
 // StoredBars is what the database already holds of a ticker: the dates before the fetched window, the split events and
 // the bar of the oldest fetched date that is stored at all.
@@ -84,7 +94,14 @@ func hasDay(rows []model.Bar, day time.Time) bool {
 
 func fetchBars(ds Datasources) func(context.Context, Request) (Output, error) {
 	return func(ctx context.Context, r Request) (Output, error) {
-		got, err := history(ctx, ds.Bars, r.Target, r.Start, r.End)
+		if ds.LegacyBars != nil {
+			rows, err := ds.LegacyBars.Fetch(ctx, r, false)
+			return Output{Rows: rows}, err
+		}
+		fetch := func(ctx context.Context, start, end time.Time) (BarRows, error) {
+			return history(ctx, ds.Bars, r.Target, start, end)
+		}
+		got, err := fetch(ctx, r.Start, r.End)
 		if err != nil {
 			return Output{}, err
 		}
@@ -106,7 +123,7 @@ func fetchBars(ds Datasources) func(context.Context, Request) (Output, error) {
 		if len(got.Rows) == 0 {
 			return Output{}, httpx.NewError("no valid bars", httpx.Empty)
 		}
-		older, err := olderBarsInTheNewBasis(ctx, ds, r.Target, got.Rows, r.Start)
+		older, err := olderBarsInTheNewBasis(ctx, ds.StoredBars, fetch, r.Target, got.Rows, nil, r.Start)
 		if err != nil {
 			return Output{}, err
 		}
@@ -146,13 +163,14 @@ func basisChange(rows []model.Bar, stored StoredBars) string {
 // olderBarsInTheNewBasis fetches again the bars stored before start when rows moved the share basis. A split rewrites
 // every earlier date, so the stored dates the window no longer covers follow in the same store transaction. All or
 // nothing: when a stored date does not come back the target stores nothing, and the next run tries again.
-func olderBarsInTheNewBasis(ctx context.Context, ds Datasources, ticker string, rows []model.Bar,
-	start time.Time) (BarRows, error) {
+func olderBarsInTheNewBasis(ctx context.Context, readStored storedBarsReader, fetch historyFetcher, ticker string,
+	rows, available []model.Bar, start time.Time,
+) (BarRows, error) {
 	fetched := make([]time.Time, len(rows))
 	for i, row := range rows {
 		fetched[i] = row.Date
 	}
-	stored, err := ds.StoredBars(ctx, ticker, start, fetched)
+	stored, err := readStored(ctx, ticker, start, fetched)
 	if err != nil || len(stored.Before) == 0 {
 		return BarRows{}, err
 	}
@@ -161,7 +179,10 @@ func olderBarsInTheNewBasis(ctx context.Context, ds Datasources, ticker string, 
 		return BarRows{}, nil
 	}
 	first, last := stored.Before[0], start.AddDate(0, 0, -1)
-	older, err := history(ctx, ds.Bars, ticker, first, last)
+	if available != nil && !slices.ContainsFunc(stored.Before, func(day time.Time) bool { return !hasDay(available, day) }) {
+		return legacyWindow(BarRows{Rows: available}, first, last), nil
+	}
+	older, err := fetch(ctx, first, last)
 	if err != nil && !isEmpty(err) {
 		return BarRows{}, err
 	}
@@ -186,6 +207,24 @@ func storeBars(tx *gorm.DB, target, source string, rows any, now time.Time) (Rec
 	got, ok := rows.(BarRows)
 	if !ok {
 		return Receipt{}, fmt.Errorf("bars: unexpected rows %T", rows)
+	}
+	if got.Foundation != nil {
+		// Acquire the per-security lock used by foundation collection before touching legacy bars.
+		if _, err := repository.StoreFoundation(tx, *got.Foundation); err != nil {
+			return Receipt{}, err
+		}
+	}
+	if len(got.Rows) == 0 {
+		return Receipt{}, nil
+	}
+	if got.Foundation != nil {
+		// A late response must not restore an older share basis after a newer response committed.
+		var newer bool
+		err := tx.Raw(`SELECT EXISTS (SELECT 1 FROM price_bars WHERE ticker = ? AND fetched_at > ?)`,
+			strings.ToUpper(target), now).Row().Scan(&newer)
+		if err != nil || newer {
+			return Receipt{}, err
+		}
 	}
 	counts, err := repository.StoreBars(tx, target, got.Rows, now, source)
 	if err != nil {

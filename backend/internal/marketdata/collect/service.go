@@ -84,6 +84,16 @@ func (s Service) BacktestBars(ctx context.Context, ticker string, start, end tim
 		return BarRows{}, err
 	}
 	ticker = strings.ToUpper(ticker)
+	if ds.LegacyBars != nil {
+		rows, err := ds.LegacyBars.Fetch(ctx, Request{Target: ticker, Start: start, End: end}, true)
+		var failure *httpx.Error
+		if errors.As(err, &failure) {
+			copy := *failure
+			copy.Target, copy.Attempts, copy.TotalMS = ticker, rows.Attempts, &rows.ElapsedMS
+			err = &copy
+		}
+		return rows, err
+	}
 	fetched, err := httpx.Fetch(ctx, ticker, func() (BarRows, error) {
 		return history(ctx, ds.Bars, ticker, start, end)
 	}, httpx.Default(), ds.Sleep)

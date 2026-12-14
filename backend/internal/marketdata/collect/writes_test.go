@@ -205,6 +205,11 @@ func TestCollectionWritesLikePython(t *testing.T) {
 				t.Fatal(err, status.Error)
 			}
 		}
+		for _, table := range []string{"md_securities", "md_daily_bars", "md_corporate_actions"} {
+			if n := legacyCount(t, conn, table); n != 0 {
+				t.Fatalf("legacy-only sources wrote %d rows to %s", n, table)
+			}
+		}
 		got := dbtest.Dump(t, conn, in.Dumps)
 		for _, rows := range got {
 			for n := range rows {
@@ -212,5 +217,46 @@ func TestCollectionWritesLikePython(t *testing.T) {
 			}
 		}
 		dbtest.SameDump(t, "pass "+string(rune('1'+i)), out.Passes[i], got)
+	}
+}
+
+func TestLegacyUnprovenSplitBasisKeepsCompatibleBars(t *testing.T) {
+	conn := disposable(t)
+	ds := legacySources(t, conn, func(*http.Request) (int, string) {
+		// The chart prices are present and usable by the old path, but its last reported trade is beyond the series.
+		chart := strings.Replace(legacyChart("NVDA", "EQUITY", false), `"regularMarketTime":1718028000`, `"regularMarketTime":1718114400`, 1)
+		return 200, chart
+	}, func(*http.Request) (int, string) {
+		t.Error("unexpected backup for usable legacy bars")
+		return 500, `{}`
+	}, "")
+	r := legacyRun(t, conn, ds, "NVDA", legacyMonday)
+	if !r.OK || legacyCount(t, conn, "price_bars") != 2 || legacyCount(t, conn, "md_securities") != 1 ||
+		legacyCount(t, conn, "md_daily_bars") != 0 || legacyCount(t, conn, "md_corporate_actions") != 0 {
+		t.Fatalf("unproven raw prices should leave only the legacy prices and profile: %+v", r)
+	}
+}
+
+func TestLegacyLateResponseDoesNotOverwriteNewerPrices(t *testing.T) {
+	conn := disposable(t)
+	chart := legacyChart("NVDA", "EQUITY", true)
+	ds := legacySources(t, conn, func(*http.Request) (int, string) { return 200, chart },
+		func(*http.Request) (int, string) { t.Error("unexpected backup"); return 500, `{}` }, "")
+	if first := legacyRun(t, conn, ds, "NVDA", legacyMonday); !first.OK {
+		t.Fatalf("first collection: %+v", first)
+	}
+	chart = strings.Replace(chart, `"close":[120,123]`, `"close":[121,123]`, 1)
+	a := find(t, ds, "bars")
+	_, err := collect.RunAdapter(context.Background(), a, []string{"NVDA"}, collect.RunOptions{
+		Scope: "daily", Trigger: "scheduled", Session: legacyMonday, Now: legacyNow.Add(-time.Hour),
+		Deps: collect.NewDeps(conn), BackupSources: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, table := range []string{"price_bars", "md_daily_bars"} {
+		if n := legacyCount(t, conn, table); n != 2 {
+			t.Errorf("%s has %d rows after a late response", table, n)
+		}
 	}
 }

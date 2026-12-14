@@ -29,6 +29,8 @@ type Request struct {
 	Target              string
 	Session, Start, End time.Time
 	Now                 time.Time
+	runID               string
+	disableBackup       bool
 }
 
 // Inner are the attempts of a source that made its own requests under fetch-1; they replace the outer attempt.
@@ -45,9 +47,10 @@ type Output struct {
 
 // Source is one place an adapter can ask.
 type Source struct {
-	ID     string
-	Policy httpx.Policy
-	Fetch  func(context.Context, Request) (Output, error)
+	ID         string
+	Policy     httpx.Policy
+	Fetch      func(context.Context, Request) (Output, error)
+	legacyBars bool // bars fetch owns its retry policy and returns the physical attempts with its rows
 }
 
 // Receipt is what a store wrote; Latest is ISO text.
@@ -84,7 +87,8 @@ type UniverseRange struct {
 // Datasources are the outside world the adapters ask.
 type Datasources struct {
 	Bars       BarSource
-	StoredBars func(ctx context.Context, ticker string, start time.Time, fetched []time.Time) (StoredBars, error)
+	LegacyBars LegacyBarSource
+	StoredBars storedBarsReader
 	News       NewsSource
 	Calendar   CalendarSource
 	Nasdaq     NasdaqSource
@@ -105,7 +109,7 @@ func Registry(ds Datasources) []Adapter {
 	}
 	return []Adapter{
 		fetched("bars", "price_bars", true, storeBars,
-			Source{ID: "yfinance", Policy: httpx.Default(), Fetch: fetchBars(ds)}),
+			Source{ID: "yfinance", Policy: httpx.Default(), Fetch: fetchBars(ds), legacyBars: ds.LegacyBars != nil}),
 		fetched("news", "news_items", true, storeNews,
 			Source{ID: "yfinance", Policy: httpx.Default(), Fetch: fetchNews(ds)}),
 		fetched("sec_filings", "filings + news_items(sec_8k)", true, storeSECFilings,
@@ -180,6 +184,11 @@ func RunAdapter(ctx context.Context, adapter Adapter, targets []string, o RunOpt
 
 	book := func(out outcome) bool {
 		zero := 0
+		booking := Booking{Rows: &zero, Source: out.source, Fallback: &out.fallback}
+		if rows, ok := out.rows.(BarRows); ok {
+			booking.IdentityPending = rows.IdentityPending
+			booking.ActionsSkippedOnBackup = rows.ActionsSkippedOnBackup
+		}
 		if out.ok {
 			if u, isRange := out.rows.(UniverseRange); isRange && adapter.ID == "universe" {
 				tally.Detail["name"], tally.Detail["as_of"] = u.Name, u.AsOf.Format(time.DateOnly)
@@ -189,15 +198,15 @@ func RunAdapter(ctx context.Context, adapter Adapter, targets []string, o RunOpt
 			if o.Observe != nil {
 				o.Observe(out.target, out.source, out.rows, out.receipt)
 			}
-			tally.OK(out.target, out.attempts, out.elapsedMS, Booking{Rows: &out.receipt.Inserted,
-				Latest: out.receipt.Latest, Source: out.source, Fallback: &out.fallback})
+			booking.Rows, booking.Latest = &out.receipt.Inserted, out.receipt.Latest
+			tally.OK(out.target, out.attempts, out.elapsedMS, booking)
 			return true
 		}
 		if out.whole {
 			tally.Fail(wholeCall, out.failure, Booking{Rows: &zero})
 			return false
 		}
-		tally.Fail(out.target, out.failure, Booking{Rows: &zero, Source: out.source, Fallback: &out.fallback})
+		tally.Fail(out.target, out.failure, booking)
 		return true
 	}
 
@@ -287,7 +296,10 @@ func fetchOne(ctx context.Context, adapter Adapter, target string, o RunOptions)
 		kinds = defaultFallbackKinds
 	}
 	request := Request{Target: target, Session: o.Session, Start: o.Session.AddDate(0, 0, -historyDays), End: o.Session,
-		Now: o.Now}
+		Now: o.Now, disableBackup: !o.BackupSources}
+	if o.RunID != nil {
+		request.runID = *o.RunID
+	}
 	var primary *httpx.Error
 	for index, source := range adapter.Sources {
 		if index > 0 {
@@ -297,36 +309,53 @@ func fetchOne(ctx context.Context, adapter Adapter, target string, o RunOptions)
 			reason := httpx.SanitizeReason(primary.Message)
 			out.fallback = Fallback{Tried: true, Reason: &reason}
 		}
-		fetched, err := httpx.Fetch(ctx, target, func() (Output, error) { return source.Fetch(ctx, request) },
-			source.Policy, o.Deps.Sleep)
-		if err != nil {
-			var failure *httpx.Error
-			if !errors.As(err, &failure) {
+		var fetchErr error
+		if source.legacyBars {
+			answer, err := source.Fetch(ctx, request)
+			rows := answer.Rows.(BarRows)
+			attempts, elapsed = rows.Attempts, rows.ElapsedMS
+			out.source, out.rows, out.fallback = rows.Source, rows, rows.Fallback
+			fetchErr = err
+			if err != nil && rows.Foundation == nil {
 				out.failure = err
 				return out
 			}
-			attempts = appendFrom(attempts, failure.Attempts, source.ID)
-			elapsed += failure.ElapsedMS()
-			if primary == nil {
-				primary = failure
+		} else {
+			fetched, err := httpx.Fetch(ctx, target, func() (Output, error) { return source.Fetch(ctx, request) },
+				source.Policy, o.Deps.Sleep)
+			if err != nil {
+				var failure *httpx.Error
+				if !errors.As(err, &failure) {
+					out.failure = err
+					return out
+				}
+				attempts = appendFrom(attempts, failure.Attempts, source.ID)
+				elapsed += failure.ElapsedMS()
+				if primary == nil {
+					primary = failure
+				}
+				continue
 			}
-			continue
+			answered, answeredMS := fetched.Attempts, fetched.ElapsedMS
+			if inner := fetched.Value.Inner; inner != nil {
+				answered, answeredMS = inner.Attempts, inner.ElapsedMS
+			}
+			attempts = appendFrom(attempts, answered, source.ID)
+			elapsed += answeredMS
+			out.source, out.rows = source.ID, fetched.Value.Rows
 		}
-		answered, answeredMS := fetched.Attempts, fetched.ElapsedMS
-		if inner := fetched.Value.Inner; inner != nil {
-			answered, answeredMS = inner.Attempts, inner.ElapsedMS
-		}
-		attempts = appendFrom(attempts, answered, source.ID)
-		elapsed += answeredMS
-		out.source, out.rows = source.ID, fetched.Value.Rows
-		// The fetch succeeded: a storage failure is final, never another source attempt.
-		err = o.Deps.Transaction(ctx, func(tx *gorm.DB) error {
+		// A storage failure is final. A profile-only write still leaves the bars fetch failed.
+		err := o.Deps.Transaction(ctx, func(tx *gorm.DB) error {
 			var err error
-			out.receipt, err = adapter.Store(tx, target, source.ID, out.rows, o.Now)
+			out.receipt, err = adapter.Store(tx, target, out.source, out.rows, o.Now)
 			return err
 		})
 		if err != nil {
 			out.failure = err
+			return out
+		}
+		if fetchErr != nil {
+			out.failure = fetchErr
 			return out
 		}
 		out.ok, out.attempts, out.elapsedMS = true, attempts, elapsed

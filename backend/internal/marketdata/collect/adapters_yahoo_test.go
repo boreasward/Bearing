@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -158,6 +159,28 @@ func TestBarsAdapterMatchesPython(t *testing.T) {
 			}
 			c.Check(t, map[string]any{"bars": bars, "skipped": skipped})
 		})
+	}
+}
+
+func TestLegacyLastDayRepairAndMergedQuery(t *testing.T) {
+	var starts []string
+	ds := legacySources(t, nil, func(r *http.Request) (int, string) {
+		starts = append(starts, r.URL.Query().Get("period1"))
+		chart := legacyChart("NVDA", "EQUITY", true)
+		if len(starts) == 1 {
+			chart = strings.Replace(chart, `"close":[120,123]`, `"close":[120,null]`, 1)
+		}
+		return 200, chart
+	}, func(*http.Request) (int, string) { t.Error("unexpected backup on last-day repair"); return 500, `{}` }, "")
+	out, err := find(t, ds, "bars").Sources[0].Fetch(context.Background(), collect.Request{
+		Target: "NVDA", Session: legacyMonday, Start: legacyFriday, End: legacyMonday, Now: legacyNow,
+	})
+	rows := out.Rows.(collect.BarRows)
+	wantStart := fmt.Sprint(legacyMonday.AddDate(0, 0, -420).Add(4 * time.Hour).Unix())
+	wantLastOnly := fmt.Sprint(legacyMonday.Add(4 * time.Hour).Unix())
+	if err != nil || !slices.Equal(starts, []string{wantStart, wantLastOnly}) || len(rows.Attempts) != 2 ||
+		len(rows.Rows) != 2 || len(rows.Skipped) != 0 || !rows.Rows[1].Date.Equal(legacyMonday) {
+		t.Fatalf("query starts %v, rows %+v, err %v", starts, rows, err)
 	}
 }
 
