@@ -142,7 +142,7 @@ func storeFoundationActions(tx *gorm.DB, profile *model.Profile, batch model.Bat
 	present := make(map[time.Time]security.Action, len(ordered))
 	written := 0
 	for _, incoming := range ordered {
-		n, err := applyIncomingAction(tx, id, incoming, batch, span, actionGaps, source, fetchedAt, evidence, beforeBatch, latest, present, reviews)
+		n, err := applyIncomingAction(tx, id, profile.Currency, incoming, batch, span, actionGaps, source, fetchedAt, evidence, beforeBatch, latest, present, reviews)
 		if err != nil {
 			return 0, err
 		}
@@ -231,7 +231,7 @@ func observationContains(group, subset model.ActionObservation) bool {
 }
 
 func applyIncomingAction(
-	tx *gorm.DB, id security.ID, incoming security.Action, batch model.Batch,
+	tx *gorm.DB, id security.ID, currency string, incoming security.Action, batch model.Batch,
 	span security.Span, actionGaps []security.Span, source string, fetchedAt time.Time,
 	evidence actionEvidence, beforeBatch, latest map[time.Time]storedAction,
 	present map[time.Time]security.Action, reviews map[time.Time]model.ActionReview,
@@ -276,6 +276,12 @@ func applyIncomingAction(
 
 	// A positive dividend confirmation can revise only cash on the same
 	// primary's active date. It cannot withdraw capital or resolve a date review.
+	// A stored positive cash in the trading currency is a confirmed actual payment: a response that only re-states the
+	// declared (non-trading) currency must not replace it, in the partial-revision branch or the full-day one.
+	if currency != "" && prev.revision != 0 && prev.Active && batch.ConfirmedCash[date] &&
+		incoming.CashDividend.IsPositive() && prev.Action.DividendCurrency == currency && incoming.DividendCurrency != currency {
+		return 0, nil
+	}
 	dayComplete := batch.ActionsComplete && !dateInSpans(date, actionGaps)
 	if !batch.IsBackup && prev.revision != 0 && !dayComplete {
 		if !prev.Active || prev.source != source || !batch.ConfirmedCash[date] || !incoming.CashDividend.IsPositive() || !fetchedAt.After(confirmedAt) {

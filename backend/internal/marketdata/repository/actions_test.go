@@ -66,6 +66,43 @@ func actionState(t *testing.T, conn *gorm.DB, id security.ID, exDate time.Time) 
 	return security.Action{ExDate: exDate, Active: active}
 }
 
+// A stored positive cash amount in the security's trading currency from a confirmed actual payment must survive a
+// later response that only re-states the declared (non-trading) currency. A same-currency correction still revises.
+func TestConfirmedTradingCashSurvivesDeclaredCurrencyRestatement(t *testing.T) {
+	conn := open(t)
+	hk := security.ID{Market: security.MarketHK, AssetType: security.AssetStock, Code: "00700.HK"}
+	newBatch := func(h int, run, cash, currency string) model.Batch {
+		b := fbatch(ft(h), run)
+		b.Profile.ID = hk
+		b.Profile.Exchange, b.Profile.Currency, b.Profile.Source = "HKEX", "HKD", "eastmoney"
+		b.Source = "eastmoney"
+		b.ConfirmedCash = map[time.Time]bool{day(3): true}
+		b.Actions = []security.Action{divAction(3, cash, currency)}
+		return b
+	}
+	assert := func(h int, currency, cash string, rev int) {
+		t.Helper()
+		_, acts := history(t, conn, hk, ft(h))
+		if len(acts) != 1 || acts[0].DividendCurrency != currency || !acts[0].CashDividend.Equal(d(cash)) {
+			t.Fatalf("stored %v %v, want %s %s", acts[0].DividendCurrency, acts[0].CashDividend, currency, cash)
+		}
+		_, r, _ := latestActionRow(t, conn, hk, day(3))
+		eq(t, r, rev)
+	}
+	// CNY-only arrives first with nothing stored: it inserts as the declared amount.
+	eq(t, store(t, conn, newBatch(9, "r1", "1", "CNY")).Actions, 1)
+	assert(10, "CNY", "1", 1)
+	// A confirmed actual payment in the trading currency revises the declared amount.
+	eq(t, store(t, conn, newBatch(10, "r2", "1.08", "HKD")).Actions, 1)
+	assert(11, "HKD", "1.08", 2)
+	// A later response that only re-states the declared currency never downgrades the confirmed payment.
+	eq(t, store(t, conn, newBatch(11, "r3", "1", "CNY")).Actions, 0)
+	assert(12, "HKD", "1.08", 2)
+	// A correction in the same trading currency still revises.
+	eq(t, store(t, conn, newBatch(12, "r4", "1.10", "HKD")).Actions, 1)
+	assert(13, "HKD", "1.10", 3)
+}
+
 func TestActionWithdrawal(t *testing.T) {
 	conn := open(t)
 
