@@ -158,6 +158,7 @@ go run ./cmd/marketdata
 | --- | --- |
 | `GET /internal/healthz` | `{"status":"ok"}` |
 | `POST /internal/collect` | 按给定顺序跑若干数据族并写库，每族一条 `data_fetch_runs`；`scope` 是 `daily`（带 `facts`）或 `screen_new_members`（带 `explicit`） |
+| `POST /internal/foundation/collect` | 通过独立客户端按需处理三市场普通股和核心指数，可复跑首次回填与主备对账。见[三市场日频数据底座](../docs/operations/marketdata-foundation.md) |
 | `POST /internal/backtest/bars` | 取一只股票一整段日线，只返回、不写库 |
 | `POST /internal/backtest/sectors` | 给还没有行业分类的股票向 SEC 取一次并写 `sector_classifications` |
 

@@ -58,6 +58,7 @@ v2 的路线、功能、架构、概念卡与运维文档已移入 [archive/v2/]
 | [migrations-and-backup.md](operations/migrations-and-backup.md) | 迁移清单 001–041（文件在 `backend/migrations/`）、`ia migrate` 的用法与「未备份」拒绝、`pg_dump` 备份与恢复、一次性测试库的起法；历次真实库执行记录在[归档](archive/v3/operations/migrations-and-backup.md) |
 | [go-yfinance-parity.md](operations/go-yfinance-parity.md) | v4 第 0 期闸门：go-yfinance 与现有 yfinance 链路的对照（2026-12-06）：结论为通过（复权收盘价 Yahoo 自身抖动，按相对容差 5e-6 比较，其余逐位相等）、抖动证据、裁决、重跑命令（已随 Python 删除，保留作记录）、结果与逐位相等口径下的差异清单 |
 | [backtest.md](operations/backtest.md) | 回测（v3.6）：两条命令（`ia facts backtest-fetch`、`backtest-run`）与退出码、补数据的耗时与中断后接着跑、股票池、运行报告怎么看、什么时候要重跑、回测不含什么、排查、第一次真实运行与已知限制 |
+| [marketdata-foundation.md](operations/marketdata-foundation.md) | 三市场日频数据底座：内部接口、迁移 042、采集恢复、交易日历与实网覆盖 |
 | [go-agent.md](operations/go-agent.md) | Go `agent`：本机 PM2 托管、`agy` / `pi` 运行时、端口、`pi.lock` 与运行时目录、`agent mcp`、简报会话与真实冒烟脚本 |
 | [go-daily.md](operations/go-daily.md) | Go 版每日任务：`ia daily run` 与 `scheduler`、PM2 + LaunchAgent（及 systemd 备选）保活、锁与 lease、开跑前检查、失败时的行为、推送与命令行 |
 | [v3-facts.md](operations/v3-facts.md) | 事实任务与工具面：`ia facts run|show` 与退出码、草稿位置、`v3` 与 `backtest` 配置键、工具面（`agent mcp`，32 个工具）；试跑与冒烟记录在[归档](archive/v3/operations/v3-facts.md) |
