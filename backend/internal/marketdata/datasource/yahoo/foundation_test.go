@@ -2,12 +2,14 @@ package yahoo
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -182,5 +184,139 @@ func TestFoundationYahooAuthenticatedFailureAttempt(t *testing.T) {
 				t.Fatalf("%+v %+v %v", r, old, err)
 			}
 		})
+	}
+}
+
+func TestFoundationYahooCancelsWhileChartInFlight(t *testing.T) {
+	for _, deadline := range []bool{false, true} {
+		name := "caller cancellation"
+		if deadline {
+			name = "deadline"
+		}
+		t.Run(name, func(t *testing.T) {
+			day := time.Date(2024, 6, 7, 12, 0, 0, 0, newYork)
+			opts := feed.Options{Limiter: feed.NewLimiter(0), Now: func() time.Time { return day }}
+			occupied, hold := make(chan struct{}), make(chan struct{})
+			defer close(hold)
+			go func() {
+				_ = opts.RunLimited(context.Background(), "yfinance", func() error { close(occupied); <-hold; return nil })
+			}()
+			<-occupied
+			started, release := make(chan struct{}), make(chan struct{}, 1)
+			defer func() {
+				select {
+				case release <- struct{}{}:
+				default:
+				}
+			}()
+			var calls atomic.Int32
+			body := fmt.Sprintf(`{"chart":{"result":[{"meta":{"symbol":"NVDA","currency":"USD","exchangeName":"NMS","exchangeTimezoneName":"America/New_York","instrumentType":"EQUITY","regularMarketTime":%d},"timestamp":[%d],"indicators":{"quote":[{"open":[120],"high":[122],"low":[119],"close":[121],"volume":[100]}]}}]}}`, day.Unix(), day.Unix())
+			live := &liveSource{crumb: func() (string, error) { return "fixture-crumb", nil }, chartGet: func(_ string, _ url.Values) (*client.Response, error) {
+				if calls.Add(1) == 1 {
+					close(started)
+					<-release
+				}
+				return &client.Response{StatusCode: 200, Body: body}, nil
+			}}
+			c := &Client{source: live, foundationOptions: opts}
+			req := feed.Request{Symbol: "NVDA", Market: "US", AssetType: "stock", Start: day, End: day}
+			ctx, cancel := context.WithCancel(context.Background())
+			expect := context.Canceled
+			if deadline {
+				cancel()
+				ctx, cancel = context.WithTimeout(context.Background(), 500*time.Millisecond)
+				expect = context.DeadlineExceeded
+			}
+			defer cancel()
+			type outcome struct {
+				result feed.Result
+				legacy LegacyHistory
+				err    error
+			}
+			done := make(chan outcome, 1)
+			go func() { r, legacy, e := c.FetchWithLegacy(ctx, req); done <- outcome{r, legacy, e} }()
+			select {
+			case <-started:
+			case <-time.After(2 * time.Second):
+				t.Fatal("chart GET did not start")
+			}
+			if !deadline {
+				cancel()
+			}
+			var got outcome
+			select {
+			case got = <-done:
+			case <-time.After(time.Second):
+				t.Fatal("caller still waiting for the blocked Chart GET")
+			}
+			if !errors.Is(got.err, expect) || !errors.Is(got.legacy.Err, expect) || len(got.result.Bars) != 0 || len(got.legacy.Bars) != 0 {
+				t.Fatalf("%+v", got)
+			}
+			if len(got.result.Attempts) != 1 {
+				t.Fatalf("missing actual attempt: %+v", got.result.Attempts)
+			}
+			attempt := got.result.Attempts[0]
+			kind, _ := httpx.Classify(expect)
+			if attempt.N != 1 || attempt.Source != "yfinance" || attempt.Status != 0 || attempt.Kind != kind {
+				t.Fatalf("%+v", attempt)
+			}
+			waiting, stopWaiting := context.WithTimeout(context.Background(), 60*time.Millisecond)
+			defer stopWaiting()
+			if err := opts.RunLimited(waiting, "yfinance", func() error { t.Error("canceled GET released its slot before exiting"); return nil }); !errors.Is(err, context.DeadlineExceeded) {
+				t.Fatalf("slot wait: %v", err)
+			}
+			release <- struct{}{}
+			available, stopAvailable := context.WithTimeout(context.Background(), time.Second)
+			defer stopAvailable()
+			if err := opts.RunLimited(available, "yfinance", func() error { return nil }); err != nil {
+				t.Fatalf("completed GET did not release slot: %v", err)
+			}
+			if calls.Load() != 1 || got.result.Attempts[0] != attempt {
+				t.Fatalf("late response changed attempt or retried: %d %+v", calls.Load(), got.result.Attempts)
+			}
+		})
+	}
+}
+
+func TestFoundationYahooCancelsDuringChartAuthentication(t *testing.T) {
+	entered, unblock := make(chan struct{}), make(chan struct{})
+	defer close(unblock)
+	var requests atomic.Int32
+	live := &liveSource{
+		crumb: func() (string, error) { close(entered); <-unblock; return "fixture-crumb", nil },
+		chartGet: func(_ string, _ url.Values) (*client.Response, error) {
+			requests.Add(1)
+			return &client.Response{StatusCode: 200}, nil
+		},
+	}
+	day := feed.DateField("2024-06-07")
+	c := &Client{source: live, foundationOptions: feed.Options{Limiter: feed.NewLimiter(0)}}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		r, err := c.Fetch(ctx, feed.Request{Symbol: "NVDA", Market: "US", AssetType: "stock", Start: day, End: day})
+		if len(r.Attempts) != 0 || len(r.Bars) != 0 {
+			done <- fmt.Errorf("authentication fabricated a chart result: %+v", r)
+			return
+		}
+		done <- err
+	}()
+	select {
+	case <-entered:
+	case <-time.After(time.Second):
+		t.Fatal("authentication did not start")
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("fetch: %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("caller still waiting for authentication")
+	}
+	if requests.Load() != 0 {
+		t.Fatal("chart sent during canceled authentication")
 	}
 }

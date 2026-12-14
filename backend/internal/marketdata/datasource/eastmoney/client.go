@@ -443,6 +443,9 @@ func declaredShareIncrease(row actionRow) (*decimal.Decimal, bool) {
 	if row.BONUS_IT_RATIO == nil {
 		return components, true
 	}
+	if components != nil && row.BONUS_IT_RATIO.LessThan(*components) {
+		return nil, false
+	}
 	if row.BONUS_RATIO != nil && row.IT_RATIO != nil && !row.BONUS_IT_RATIO.Equal(*components) {
 		return nil, false
 	}

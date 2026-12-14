@@ -154,13 +154,17 @@ func TestFoundationEastmoneyActionCategories(t *testing.T) {
 		name, bonus, rights    string
 		splits, cash, rightsOK bool
 		wantActions            int
+		wantCash               bool
 	}{
-		{"undated rights", empty, page(`{"SECUCODE":"002594.SZ","PLACING_RATIO":3,"ISSUE_PRICE":2.99}`), true, true, false, 0},
-		{"announced split without structured ratio", page(`{"SECUCODE":"002594.SZ","EX_DIVIDEND_DATE":"2025-07-29","IMPL_PLAN_PROFILE":"10派39.74元送8股转12股","PRETAX_BONUS_RMB":39.74}`), empty, false, true, true, 1},
-		{"announced cash without structured amount", page(`{"SECUCODE":"002594.SZ","EX_DIVIDEND_DATE":"2025-07-29","IMPL_PLAN_PROFILE":"10派39.74元送8股转12股","BONUS_IT_RATIO":20}`), empty, true, false, true, 1},
-		{"conflicting split ratio", page(`{"SECUCODE":"002594.SZ","EX_DIVIDEND_DATE":"2025-07-29","IMPL_PLAN_PROFILE":"10派39.74元送8股转12股","BONUS_IT_RATIO":10,"PRETAX_BONUS_RMB":39.74}`), empty, false, true, true, 1},
-		{"explicit no distribution", page(`{"SECUCODE":"002594.SZ","ASSIGN_PROGRESS":"不分配","IMPL_PLAN_PROFILE":"不分配不转增"}`), empty, true, true, true, 0},
-		{"provider proved empty", empty, empty, true, true, true, 0},
+		{"undated rights", empty, page(`{"SECUCODE":"002594.SZ","PLACING_RATIO":3,"ISSUE_PRICE":2.99}`), true, true, false, 0, false},
+		{"announced split without structured ratio", page(`{"SECUCODE":"002594.SZ","EX_DIVIDEND_DATE":"2025-07-29","IMPL_PLAN_PROFILE":"10派39.74元送8股转12股","PRETAX_BONUS_RMB":39.74}`), empty, false, true, true, 1, true},
+		{"announced cash without structured amount", page(`{"SECUCODE":"002594.SZ","EX_DIVIDEND_DATE":"2025-07-29","IMPL_PLAN_PROFILE":"10派39.74元送8股转12股","BONUS_IT_RATIO":20}`), empty, true, false, true, 1, false},
+		{"conflicting split ratio", page(`{"SECUCODE":"002594.SZ","EX_DIVIDEND_DATE":"2025-07-29","IMPL_PLAN_PROFILE":"10派39.74元送8股转12股","BONUS_IT_RATIO":10,"PRETAX_BONUS_RMB":39.74}`), empty, false, true, true, 1, true},
+		{"aggregate smaller than bonus shares", page(`{"SECUCODE":"002594.SZ","EX_DIVIDEND_DATE":"2025-07-29","PRETAX_BONUS_RMB":0,"BONUS_IT_RATIO":0,"BONUS_RATIO":8}`), empty, false, true, true, 0, false},
+		{"aggregate smaller than capitalized shares", page(`{"SECUCODE":"002594.SZ","EX_DIVIDEND_DATE":"2025-07-29","PRETAX_BONUS_RMB":0,"BONUS_IT_RATIO":7,"IT_RATIO":8}`), empty, false, true, true, 0, false},
+		{"partial components compatible with aggregate", page(`{"SECUCODE":"002594.SZ","EX_DIVIDEND_DATE":"2025-07-29","PRETAX_BONUS_RMB":0,"BONUS_IT_RATIO":20,"BONUS_RATIO":8}`), empty, true, true, true, 1, false},
+		{"explicit no distribution", page(`{"SECUCODE":"002594.SZ","ASSIGN_PROGRESS":"不分配","IMPL_PLAN_PROFILE":"不分配不转增"}`), empty, true, true, true, 0, false},
+		{"provider proved empty", empty, empty, true, true, true, 0, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -185,9 +189,12 @@ func TestFoundationEastmoneyActionCategories(t *testing.T) {
 			if err != nil || r.SplitsComplete != tc.splits || r.SplitChainComplete != tc.splits || r.DividendsComplete != tc.cash || r.RightsComplete != tc.rightsOK || r.ActionsComplete != (tc.splits && tc.cash && tc.rightsOK) || len(r.Actions) != tc.wantActions {
 				t.Fatalf("%+v %v", r, err)
 			}
+			if !tc.splits && (len(r.Gaps) == 0 || !r.Gaps[0].Start.Equal(day) || !r.Gaps[0].End.Equal(day)) {
+				t.Fatalf("missing action evidence gap: %+v", r.Gaps)
+			}
 			if tc.wantActions != 0 {
 				a := r.Actions[0]
-				if (a.SplitFactor != nil) != tc.splits || (a.CashDividend != nil) != tc.cash {
+				if (a.SplitFactor != nil) != tc.splits || (a.CashDividend != nil) != tc.wantCash {
 					t.Fatalf("%+v", a)
 				}
 			}

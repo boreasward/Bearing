@@ -3,13 +3,13 @@ package yahoo
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/boreasward/Bearing/backend/internal/marketdata/datasource/feed"
 	"github.com/boreasward/Bearing/backend/internal/platform/httpx"
-	"net/url"
-
 	"github.com/wnjoon/go-yfinance/pkg/client"
 	"github.com/wnjoon/go-yfinance/pkg/config"
 	"github.com/wnjoon/go-yfinance/pkg/models"
@@ -62,50 +62,104 @@ func (s *liveSource) History(symbol string, p models.HistoryParams) ([]models.Ba
 	return bars, s.explain(err)
 }
 
-// historyBody uses the shared cookie/crumb with one explicit chart attempt. The regular SDK getter may retry
-// invisibly to the caller, so the combined history path issues the target GET directly after authentication.
+// historyBody shares the SDK's authentication and issues one explicit Chart GET. The SDK calls do not
+// accept a context, so the worker retains its limiter slot until they exit. Only the caller records evidence
+// in result, including a status-0 attempt when cancellation interrupts an in-flight GET.
 func (s *liveSource) historyBody(ctx context.Context, symbol string, p models.HistoryParams, options feed.Options, result *feed.Result) (string, error) {
-	var body string
-	err := options.RunLimited(ctx, "yfinance", func() error {
-		get := s.get
-		if s.crumb != nil {
-			crumb, err := s.crumb()
+	type chartReply struct {
+		body    string
+		attempt httpx.Attempt
+		err     error
+	}
+	var flight struct {
+		sync.Mutex
+		began *time.Time
+	}
+	done := make(chan chartReply, 1)
+	go func() {
+		var reply chartReply
+		reply.err = options.RunLimited(ctx, "yfinance", func() error {
+			get, err := s.authenticatedChartGetter()
 			if err != nil {
-				return httpx.NewError("Yahoo chart authentication failed", yahooFailureKind(err))
-			}
-			if err := ctx.Err(); err != nil {
 				return err
 			}
-			get = func(address string, params url.Values) (*client.Response, error) {
-				if crumb != "" {
-					params.Set("crumb", crumb)
-				}
-				return s.chartGet(address, params)
+			start := options.Clock()
+			flight.Lock()
+			if err := ctx.Err(); err != nil {
+				flight.Unlock()
+				return err
 			}
-		}
-		start := options.Clock()
-		response, err := chartResponse(get, symbol, p)
-		attempt := httpx.Attempt{N: len(result.Attempts) + 1, Source: "yfinance", ElapsedMS: int(max(0, options.Clock().Sub(start)).Round(time.Millisecond).Milliseconds())}
-		if err != nil || response == nil || response.StatusCode <= 0 || strings.Contains(response.Body, transportFailure) {
-			attempt.Kind = httpx.Network
-			if err != nil {
-				attempt.Kind = yahooFailureKind(err)
-			}
-			result.Attempts = append(result.Attempts, attempt)
-			return httpx.NewError("Yahoo chart request failed", attempt.Kind)
-		}
-		attempt.Status = response.StatusCode
-		if response.StatusCode != 200 {
-			e := httpx.StatusError(response.StatusCode, fmt.Sprintf("Yahoo chart HTTP %d", response.StatusCode), "")
-			attempt.Kind = e.Kind
-			result.Attempts = append(result.Attempts, attempt)
-			return e
-		}
+			flight.began = &start
+			flight.Unlock()
+
+			response, getErr := chartResponse(get, symbol, p)
+			reply.body, reply.attempt, err = chartOutcome(response, getErr)
+			reply.attempt.ElapsedMS = chartElapsedMS(start, options.Clock())
+			return err
+		})
+		done <- reply
+	}()
+
+	record := func(attempt httpx.Attempt) {
+		attempt.N, attempt.Source = len(result.Attempts)+1, "yfinance"
 		result.Attempts = append(result.Attempts, attempt)
-		body = response.Body
-		return nil
-	})
-	return body, err
+	}
+	select {
+	case reply := <-done:
+		if ctx.Err() == nil {
+			if reply.attempt.Status != 0 || reply.attempt.Kind != "" {
+				record(reply.attempt)
+			}
+			return reply.body, reply.err
+		}
+	case <-ctx.Done():
+	}
+	err := ctx.Err()
+	flight.Lock()
+	began := flight.began
+	flight.Unlock()
+	if began != nil {
+		kind, _ := httpx.Classify(err)
+		record(httpx.Attempt{Kind: kind, ElapsedMS: chartElapsedMS(*began, options.Clock())})
+	}
+	return "", err
+}
+
+func (s *liveSource) authenticatedChartGetter() (getter, error) {
+	if s.crumb == nil {
+		return s.get, nil
+	}
+	crumb, err := s.crumb()
+	if err != nil {
+		return nil, httpx.NewError("Yahoo chart authentication failed", yahooFailureKind(err))
+	}
+	return func(address string, params url.Values) (*client.Response, error) {
+		if crumb != "" {
+			params.Set("crumb", crumb)
+		}
+		return s.chartGet(address, params)
+	}, nil
+}
+
+func chartOutcome(response *client.Response, err error) (string, httpx.Attempt, error) {
+	if err != nil || response == nil || response.StatusCode <= 0 || strings.Contains(response.Body, transportFailure) {
+		kind := httpx.Network
+		if err != nil {
+			kind = yahooFailureKind(err)
+		}
+		return "", httpx.Attempt{Kind: kind}, httpx.NewError("Yahoo chart request failed", kind)
+	}
+	attempt := httpx.Attempt{Status: response.StatusCode}
+	if response.StatusCode != 200 {
+		failure := httpx.StatusError(response.StatusCode, fmt.Sprintf("Yahoo chart HTTP %d", response.StatusCode), "")
+		attempt.Kind = failure.Kind
+		return "", attempt, failure
+	}
+	return response.Body, attempt, nil
+}
+
+func chartElapsedMS(start, end time.Time) int {
+	return int(max(0, end.Sub(start)).Round(time.Millisecond).Milliseconds())
 }
 
 func yahooFailureKind(err error) httpx.Kind {
