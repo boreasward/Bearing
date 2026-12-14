@@ -65,6 +65,7 @@ type Profile struct {
 // Batch is one atomic per-security write to the multi-market foundation tables.
 type Batch struct {
 	Profile         Profile
+	PreserveProfile bool // apply history and progress without refreshing existing profile metadata
 	Bars            []security.Bar
 	Actions         []security.Action
 	ActionNotes     map[string]string // optional raw_note keyed by ex_date YYYY-MM-DD

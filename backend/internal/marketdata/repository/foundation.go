@@ -202,6 +202,9 @@ func StoreFoundation(tx *gorm.DB, batch model.Batch) (model.Receipt, error) {
 	incoming.DelistedDate = dayPtrUTC(incoming.DelistedDate)
 	incoming.InitialStart = dayPtrUTC(incoming.InitialStart)
 	incoming.InitialEnd = dayPtrUTC(incoming.InitialEnd)
+	if batch.PreserveProfile && existing != nil {
+		incoming = model.Profile{ID: id, Progress: incoming.Progress, FetchedAt: existing.FetchedAt}
+	}
 
 	merged, profileChanged := mergeProfile(existing, incoming, batch)
 	existingWatermarks := merged.CoverageWatermarks
@@ -268,7 +271,7 @@ func mergeProfile(existing *model.Profile, incoming model.Profile, batch model.B
 				seedGaps = append(seedGaps, security.Gap{Span: w, Kind: security.GapActions, Reason: gapReasonNotFetched})
 			}
 		}
-		p.Progress = advanceProgress(p.Progress, seedGaps, p.ID.AssetType, batch)
+		p.Progress = advanceProgress(p.Progress, seedGaps, p.ID.AssetType, p.ListedDate, batch)
 		return p, true
 	}
 
@@ -340,7 +343,7 @@ func mergeProfile(existing *model.Profile, incoming model.Profile, batch model.B
 			}
 		}
 	}
-	merged.Progress = advanceProgress(merged.Progress, existingGaps, merged.ID.AssetType, batch)
+	merged.Progress = advanceProgress(merged.Progress, existingGaps, merged.ID.AssetType, merged.ListedDate, batch)
 
 	return merged, !profilesEqual(*existing, merged)
 }
@@ -385,14 +388,22 @@ func timePtrEqual(a, b *time.Time) bool {
 	return a.Equal(*b)
 }
 
-func advanceProgress(progress model.Progress, existingGaps []security.Gap, assetType string, batch model.Batch) model.Progress {
+func advanceProgress(progress model.Progress, existingGaps []security.Gap, assetType string, listed *time.Time, batch model.Batch) model.Progress {
 	if progress.InitialStart == nil || progress.InitialEnd == nil || progress.InitialEnd.Before(*progress.InitialStart) {
 		return model.Progress{InitialStatus: "pending"}
 	}
 	w := security.Span{Start: *progress.InitialStart, End: *progress.InitialEnd}
+	// A verified listing date can excuse the pre-listing range in the fixed checkpoint without adding coverage watermarks.
+	if listed != nil && listed.After(w.Start) {
+		w.Start = *listed
+	}
+	if w.End.Before(w.Start) {
+		progress.InitialGaps, progress.InitialStatus = nil, "complete"
+		return progress
+	}
 	span := batch.Span
 
-	var barGaps, actionGaps []security.Gap
+	var barGaps, actionGaps, pagination []security.Gap
 	for _, g := range existingGaps {
 		clipped, ok := clipSpan(g.Span, w)
 		if !ok {
@@ -402,6 +413,8 @@ func advanceProgress(progress model.Progress, existingGaps []security.Gap, asset
 		switch g.Kind {
 		case security.GapBars, security.GapCalendar:
 			barGaps = append(barGaps, cg)
+		case security.GapPagination:
+			pagination = append(pagination, cg)
 		case security.GapActions:
 			if assetType == security.AssetStock {
 				actionGaps = append(actionGaps, cg)
@@ -411,7 +424,7 @@ func advanceProgress(progress model.Progress, existingGaps []security.Gap, asset
 
 	if !span.Start.IsZero() && !span.End.IsZero() && !dayUTC(span.End).Before(dayUTC(span.Start)) {
 		if q, ok := clipSpan(security.Span{Start: dayUTC(span.Start), End: dayUTC(span.End)}, w); ok {
-			var reportedBarGaps, reportedActionGaps []security.Gap
+			var reportedBarGaps, reportedActionGaps, reportedPagination []security.Gap
 			for _, g := range batch.Gaps {
 				clipped, ok := clipSpan(g.Span, q)
 				if !ok {
@@ -421,6 +434,8 @@ func advanceProgress(progress model.Progress, existingGaps []security.Gap, asset
 				switch g.Kind {
 				case security.GapBars, security.GapCalendar:
 					reportedBarGaps = append(reportedBarGaps, cg)
+				case security.GapPagination:
+					reportedPagination = append(reportedPagination, cg)
 				case security.GapActions:
 					if assetType == security.AssetStock {
 						reportedActionGaps = append(reportedActionGaps, cg)
@@ -428,6 +443,19 @@ func advanceProgress(progress model.Progress, existingGaps []security.Gap, asset
 				}
 			}
 
+			// Pagination is separate evidence. A truncated response cannot reopen dates already proven by an earlier query.
+			if batch.BarsComplete {
+				completePages := subtractSpans([]security.Span{q}, append(gapSpans(reportedPagination), gapSpans(reportedBarGaps)...))
+				pagination = subtractFromGaps(pagination, completePages)
+			}
+			openPriceRanges := security.MergeSpans(append(gapSpans(barGaps), gapSpans(pagination)...))
+			for _, gap := range reportedPagination {
+				for _, pending := range openPriceRanges {
+					if clipped, ok := clipSpan(gap.Span, pending); ok {
+						pagination = append(pagination, security.Gap{Span: clipped, Kind: gap.Kind, Reason: gap.Reason})
+					}
+				}
+			}
 			// Bars & calendar: prove Q minus reportedBarGaps, never un-proving already proven days.
 			if batch.BarsComplete || len(batch.Bars) > 0 {
 				proven := subtractSpans([]security.Span{q}, gapSpans(reportedBarGaps))
@@ -447,7 +475,7 @@ func advanceProgress(progress model.Progress, existingGaps []security.Gap, asset
 		}
 	}
 
-	combined := security.MergeGaps(append(barGaps, actionGaps...))
+	combined := security.MergeGaps(append(append(barGaps, actionGaps...), pagination...))
 	progress.InitialStatus = "complete"
 	if len(combined) > 0 {
 		progress.InitialStatus = "partial"

@@ -27,7 +27,7 @@ func (indexFeed) Fetch(_ context.Context, req feed.Request) (feed.Result, error)
 	price := feed.Decimal("3000")
 	bar := feed.Bar{Date: req.End, Open: price, High: price, Low: price, Close: price, PriceBasis: feed.Raw}
 	return feed.Result{
-		Metadata: feed.Metadata{Market: req.Market, AssetType: req.AssetType, Symbol: req.Symbol, FirstTrade: req.End},
+		Metadata: feed.Metadata{Market: req.Market, AssetType: req.AssetType, Symbol: req.Symbol, ListedDate: req.End},
 		Bars:     []feed.Bar{bar}, BarsComplete: true,
 	}, nil
 }

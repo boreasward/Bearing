@@ -353,8 +353,11 @@ func (c *Client) actions(ctx context.Context, req feed.Request, result *feed.Res
 	if !complete || wantPages > pageLimit || received != wantCount || wantPages == 0 && wantCount != 0 {
 		proof = actionProof{}
 	}
-	if proof.throughBasis != expected {
-		result.Gap("actions", req.Start, req.Basis, "Eastmoney "+table+" did not establish complete action coverage")
+	if proof.window != expected {
+		result.Gap("actions", req.Start, req.End, "Eastmoney "+table+" did not establish complete action coverage")
+	}
+	if proof.throughBasis != expected && req.End.Before(req.Basis) {
+		result.Gap("tail_actions", req.End.AddDate(0, 0, 1), req.Basis, "Eastmoney "+table+" did not establish action coverage through basis")
 	}
 	return proof
 }

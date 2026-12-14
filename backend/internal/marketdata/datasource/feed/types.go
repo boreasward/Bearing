@@ -30,7 +30,8 @@ type Directory interface {
 // made for a standalone Lookup. Fetch aggregates those same requests in Result.Attempts.
 type Metadata struct {
 	Symbol, Market, AssetType, Name, Exchange, Zone, Currency string
-	FirstTrade, LastTrade                                     time.Time
+	FirstTrade, LastTrade                                     time.Time // vendor history bounds
+	ListedDate                                                time.Time // independently verified listing date, when known
 	Attempts                                                  []httpx.Attempt
 }
 
@@ -79,7 +80,7 @@ type Action struct {
 
 type Gap struct {
 	Start, End  time.Time
-	Kind        string // bars, actions, or splits
+	Kind        string // bars, actions (in-window), splits (through Basis), or tail_actions
 	Reason      string
 	ObservedBar *Bar // rejected provider observation kept for diagnostics
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -120,135 +121,162 @@ func (f Foundation) collectTarget(ctx context.Context, plan foundationPlan, inpu
 		}
 		return profileRecord, nil, err
 	}
+
 	seed := f.Config.index(id)
-	calendar := f.Config.Calendars[id.Market]
-	profile := profileFromSeed(id, seed, calendar, input.Now)
-	verified := stored != nil || seed != nil
+	patch := profileFromSeed(id, seed, input.Now)
+	// Only patch contains fields observed in this run. The snapshot supplies planning context and is never written back.
+	planning := model.Profile{ID: id}
 	if stored != nil {
-		profile.Exchange, profile.Currency = stored.Exchange, stored.Currency
-		profile.ListedDate, profile.Progress = stored.ListedDate, stored.Progress
-		profile.Source, profile.Status = stored.Source, stored.Status
-		profile.VendorSymbols = maps.Clone(stored.VendorSymbols)
-		if profile.VendorSymbols == nil {
-			profile.VendorSymbols = make(map[string]string)
-		}
-		if seed != nil {
-			maps.Copy(profile.VendorSymbols, seed.VendorSymbols)
-		}
+		planning = *stored
+		planning.VendorSymbols = maps.Clone(stored.VendorSymbols)
 	}
+	verified := stored != nil || seed != nil
 	var directory foundationFetch[feed.Metadata]
 	if seed == nil {
-		directory = f.lookup(ctx, profile, plan.span)
+		directory = f.lookup(ctx, planning, plan.span)
 		profileRecord.addFetch(directory.source, directory.attempts, directory.fallback, directory.elapsed)
 		if directory.err == nil {
 			verified = verified || directory.value.AssetType == id.AssetType
-			applyFoundationMetadata(&profile, directory.source, directory.value)
+			applyFoundationMetadata(&patch, directory.source, directory.value)
 		}
 	}
-	needsHistory := explicit || profile.InitialStatus != "complete"
-	var history *foundationTarget
-	if needsHistory {
-		history = &historyRecord
-		switch {
-		case explicit:
-			history.Cause = "requested"
-		case profile.InitialStart == nil:
-			history.Cause = "initial_backfill"
-		default:
-			history.Cause = "resume_initial_gaps"
-		}
-	}
+	mergeFoundationObservation(&planning, patch)
+	history := foundationHistoryRecord(&historyRecord, explicit, planning.Progress)
 	if identityConflict(directory.err) {
-		profileRecord.err = directory.err
-		if history != nil {
-			history.err = directory.err
-		}
-		return profileRecord, history, nil
+		return rejectFoundationTarget(profileRecord, history, directory.err, nil)
 	}
-	setDefaultCurrency(&profile)
-	f.verifyStock(profile, verified)
-	lastClose, closed := security.LastClosed(calendar, plan.span.End, input.Now)
-	windows := foundationWindows(&profile, plan.span, lastClose, explicit)
+
 	var batches []model.Batch
-	if history != nil && len(windows) == 0 {
+	if history != nil {
+		var validationErr error
+		batches, verified, validationErr = f.collectTargetWindows(ctx, plan, input, explicit, history, &planning, &patch, verified)
+		if validationErr != nil {
+			return rejectFoundationTarget(profileRecord, history, validationErr, nil)
+		}
+	}
+	if !verified {
+		failure := directory.err
+		if failure == nil {
+			failure = feed.Empty("identity_pending")
+		}
+		return rejectFoundationTarget(profileRecord, history, failure, nil)
+	}
+	if stored == nil {
+		if err := foundationNewProfile(&patch); err != nil {
+			return rejectFoundationTarget(profileRecord, history, err, nil)
+		}
+	}
+	preserve := patch.Source == ""
+	if preserve {
+		profileRecord.err = directory.err
+		if profileRecord.err == nil {
+			profileRecord.err = feed.Empty("no new security profile observation")
+		}
+		if len(batches) == 0 {
+			profileRecord.Progress = wireFoundationProgress(planning.Progress)
+			return profileRecord, history, nil
+		}
+	}
+	patch.FetchedAt = input.Now.UTC()
+	receipt, err := f.storeTarget(ctx, patch, preserve, batches)
+	if err != nil {
+		return rejectFoundationTarget(profileRecord, history, err, err)
+	}
+	if !preserve {
+		profileRecord.usable, profileRecord.Source = true, patch.Source
+	}
+	profileRecord.Rows = receipt.Profiles
+	profileRecord.Progress = wireFoundationProgress(receipt.Progress)
+	if history != nil {
+		history.Rows, history.ActionsWritten = receipt.Bars, receipt.Actions
+		history.Progress = profileRecord.Progress
+		for _, batch := range batches {
+			history.observe(batch)
+		}
+	}
+	return profileRecord, history, nil
+}
+
+func rejectFoundationTarget(profile foundationTarget, history *foundationTarget, failure, serviceErr error) (foundationTarget, *foundationTarget, error) {
+	profile.err = failure
+	if history != nil {
+		history.err = failure
+	}
+	return profile, history, serviceErr
+}
+
+func foundationHistoryRecord(record *foundationTarget, explicit bool, progress model.Progress) *foundationTarget {
+	switch {
+	case explicit:
+		record.Cause = "requested"
+	case progress.InitialStatus == "complete":
+		return nil
+	case progress.InitialStart == nil:
+		record.Cause = "initial_backfill"
+	default:
+		record.Cause = "resume_initial_gaps"
+	}
+	return record
+}
+
+func (f Foundation) collectTargetWindows(ctx context.Context, plan foundationPlan, input FoundationInput, explicit bool, history *foundationTarget,
+	planning, patch *model.Profile, verified bool,
+) ([]model.Batch, bool, error) {
+	calendar := f.Config.Calendars[planning.ID.Market]
+	lastClose, closed := security.LastClosed(calendar, plan.span.End, input.Now)
+	windows := foundationWindows(planning, plan.span, lastClose, explicit)
+	if len(windows) == 0 {
 		history.err = feed.Empty("no closed session in requested window")
 		if !closed {
 			history.Gaps = wireFoundationGaps([]security.Gap{{Span: plan.span, Kind: security.GapCalendar, Reason: "last closed session could not be verified"}})
 		}
 	}
+	var batches []model.Batch
 	for _, span := range windows {
-		if profile.InitialStart == nil {
-			profile.InitialStart, profile.InitialEnd = &span.Start, &span.End
+		f.verifyStock(*planning, verified)
+		result := f.history(ctx, *planning, verified, span, input.Now)
+		history.recordWindow(span, result)
+		kind, _ := httpx.Classify(result.err)
+		if kind == httpx.Parse {
+			return nil, verified, result.err
 		}
-		result := f.history(ctx, profile, verified, span, input.Now)
-		window := foundationWindow{foundationSpan: wireFoundationSpan(span), Source: result.source, Attempts: len(result.attempts)}
-		if result.err != nil {
-			kind, _ := httpx.Classify(result.err)
-			window.ErrorKind = string(kind)
-		}
-		history.Actual = append(history.Actual, window)
-		history.addFetch(result.source, result.attempts, result.fallback, result.elapsed)
-		batch := result.value
-		if identityConflict(result.err) {
-			profileRecord.err, history.err = result.err, result.err
-			return profileRecord, history, nil
-		}
-		if result.err != nil {
-			history.err = result.err
-			history.incomplete = true
-		}
-		if batch.Profile.Status == "active" {
-			verified = true
-			mergeHistoryProfile(&profile, batch.Profile)
-			f.verifyStock(profile, verified)
-		}
-		if batch.Span.Start.IsZero() {
-			kind, _ := httpx.Classify(result.err)
-			batch.Span = span
-			batch.Gaps = []security.Gap{{Span: span, Kind: security.GapBars, Reason: "history unavailable: " + string(kind)}}
-		}
-		if (stored == nil || stored.InitialStart == nil) && profile.ListedDate != nil && profile.InitialStart.Before(*profile.ListedDate) {
-			if profile.ListedDate.After(*profile.InitialEnd) {
-				profile.InitialStart, profile.InitialEnd = nil, nil
-			} else {
-				profile.InitialStart = profile.ListedDate
+		verified = verified || result.value.verified
+		mergeFoundationObservation(planning, result.value.observed)
+		mergeFoundationObservation(patch, result.value.observed)
+		if planning.InitialStart == nil {
+			if initial, ok := security.InitialSpan(span, span.End, planning.ListedDate); ok {
+				patch.InitialStart, patch.InitialEnd = &initial.Start, &initial.End
 			}
 		}
-		batch.Profile = profile
-		batch.Source, batch.IsBackup, batch.FetchedAt, batch.RunID = result.source, result.backup, input.Now.UTC(), input.RunID
-		FoundationCoverage(&batch, calendar, input.Now, nil)
-		if input.VerifyBackup && !result.backup && result.err == nil && len(batch.Bars) > 0 {
-			parity, attempts, elapsed := f.parity(ctx, profile, verified, batch, input.Now)
-			history.Parity = append(history.Parity, parity)
-			history.addFetch("", attempts, Fallback{}, elapsed)
+		batch := result.value.batch
+		if result.err != nil {
+			history.err, history.incomplete = result.err, true
+			if batch.Span.Start.IsZero() {
+				batch.Span = span
+				batch.Profile = model.Profile{ID: planning.ID, ListedDate: planning.ListedDate}
+				batch.Gaps = []security.Gap{{Span: span, Kind: security.GapBars, Reason: "history unavailable: " + string(kind)}}
+				FoundationCoverage(&batch, calendar, input.Now, nil)
+			}
 		}
-		history.observe(batch)
+		batch.Source, batch.IsBackup, batch.FetchedAt, batch.RunID = result.source, result.backup, input.Now.UTC(), input.RunID
+		if input.VerifyBackup && !result.backup && result.err == nil && len(batch.Bars) > 0 {
+			parity, attempts, elapsed := f.parity(ctx, *planning, verified, batch, input.Now)
+			history.Parity = append(history.Parity, parity)
+			history.addParityAttempts(attempts, elapsed)
+		}
 		batches = append(batches, batch)
 	}
-	if !verified {
-		profileRecord.err = directory.err
-		if profileRecord.err == nil {
-			profileRecord.err = feed.Empty("identity_pending")
-		}
-		if history != nil && history.err == nil {
-			history.err = feed.Empty("identity_pending")
-		}
-		return profileRecord, history, nil
-	}
-	if profile.Source == "" {
-		profile.Source = directory.source
-	}
+	return batches, verified, nil
+}
+
+func (f Foundation) storeTarget(ctx context.Context, patch model.Profile, preserve bool, batches []model.Batch) (model.Receipt, error) {
 	if len(batches) == 0 {
-		batches = append(batches, model.Batch{FetchedAt: input.Now.UTC()})
+		batches = []model.Batch{{FetchedAt: patch.FetchedAt}}
 	}
 	var receipt model.Receipt
-	err = f.Deps.Transaction(ctx, func(tx *gorm.DB) error {
+	err := f.Deps.Transaction(ctx, func(tx *gorm.DB) error {
 		for _, batch := range batches {
-			// The repository takes the security lock and merges the current checkpoint with observations from this batch.
-			batch.Profile = profile
-			if batch.Source == "" {
-				batch.Source = profile.Source
-			}
+			batch.Profile, batch.PreserveProfile = patch, preserve
 			part, err := repository.StoreFoundation(tx, batch)
 			if err != nil {
 				return err
@@ -260,63 +288,54 @@ func (f Foundation) collectTarget(ctx context.Context, plan foundationPlan, inpu
 		}
 		return nil
 	})
-	if err != nil {
-		profileRecord.err = err
-		if history != nil {
-			history.err, history.usable = err, false
-		}
-		return profileRecord, history, err
-	}
-	profileRecord.usable, profileRecord.Rows, profileRecord.Source = true, receipt.Profiles, profile.Source
-	profileRecord.Progress = wireFoundationProgress(receipt.Progress)
-	if history != nil {
-		history.Rows, history.ActionsWritten = receipt.Bars, receipt.Actions
-		history.Progress = profileRecord.Progress
-	}
-	return profileRecord, history, nil
+	return receipt, err
 }
 
-func setDefaultCurrency(profile *model.Profile) {
+func foundationNewProfile(profile *model.Profile) error {
+	if profile.Source == "" {
+		return feed.Empty("no verified security profile observation")
+	}
+	if profile.Exchange == "" {
+		profile.Exchange = foundationExchange(profile.ID, "US")
+	}
 	if profile.Currency != "" {
-		return
+		return nil
 	}
 	switch profile.ID.Market {
 	case security.MarketUS:
 		profile.Currency = "USD"
 	case security.MarketCN:
 		profile.Currency = "CNY"
-	case security.MarketHK:
-		profile.Currency = "HKD"
+	default:
+		return feed.Empty("no verified Hong Kong trading currency")
 	}
+	return nil
 }
 
-func mergeHistoryProfile(p *model.Profile, history model.Profile) {
-	if history.NameEN != nil {
-		p.NameEN = history.NameEN
+func mergeFoundationObservation(p *model.Profile, observed model.Profile) {
+	if observed.NameEN != nil {
+		p.NameEN = observed.NameEN
 	}
-	if history.NameZH != nil {
-		p.NameZH = history.NameZH
+	if observed.NameZH != nil {
+		p.NameZH = observed.NameZH
 	}
-	if history.Exchange != "" {
-		p.Exchange = history.Exchange
+	if observed.Exchange != "" {
+		p.Exchange = observed.Exchange
 	}
-	if history.Currency != "" {
-		p.Currency = history.Currency
+	if observed.Currency != "" {
+		p.Currency = observed.Currency
 	}
-	if history.ListedDate != nil {
-		p.ListedDate = history.ListedDate
+	if observed.ListedDate != nil {
+		p.ListedDate = observed.ListedDate
 	}
-	if len(history.VendorSymbols) > 0 {
+	if len(observed.VendorSymbols) > 0 {
 		if p.VendorSymbols == nil {
 			p.VendorSymbols = make(map[string]string)
 		}
-		maps.Copy(p.VendorSymbols, history.VendorSymbols)
+		maps.Copy(p.VendorSymbols, observed.VendorSymbols)
 	}
-	if history.Source != "" && p.Source == "" {
-		p.Source = history.Source
-	}
-	if history.Status == "active" {
-		p.Status = history.Status
+	if p.Source == "" {
+		p.Source = observed.Source
 	}
 }
 
@@ -368,14 +387,17 @@ func (f Foundation) verifyStock(profile model.Profile, verified bool) {
 	}
 }
 
-func (f Foundation) history(ctx context.Context, profile model.Profile, verified bool, span security.Span, now time.Time) foundationFetch[model.Batch] {
-	out := foundationFetch[model.Batch]{err: feed.Empty("no available history source")}
-	var partial foundationFetch[model.Batch]
+type foundationHistory struct {
+	batch    model.Batch
+	observed model.Profile
+	verified bool
+}
+
+func (f Foundation) history(ctx context.Context, profile model.Profile, verified bool, span security.Span, now time.Time) foundationFetch[foundationHistory] {
+	out := foundationFetch[foundationHistory]{err: feed.Empty("no available history source")}
+	var partial foundationFetch[foundationHistory]
 	for i, vendor := range foundationRoutes(profile.ID, false) {
-		if f.Sources.History[vendor] == nil {
-			continue
-		}
-		if _, ok := foundationSymbol(profile, vendor); !ok {
+		if _, ok := foundationSymbol(profile, vendor); !ok || f.Sources.History[vendor] == nil {
 			continue
 		}
 		policy := httpx.Once()
@@ -383,21 +405,23 @@ func (f Foundation) history(ctx context.Context, profile model.Profile, verified
 			policy = httpx.Default()
 		}
 		fetch := f.historySource(ctx, profile, verified, span, now, vendor, policy)
-		if fetch.value.Profile.Status == "active" {
+		if fetch.value.verified {
 			verified = true
 			f.verifyStock(profile, verified)
-		} else if out.value.Profile.Status == "active" {
-			fetch.value.Profile = out.value.Profile
 		}
+		if fetch.value.observed.Source == "" {
+			fetch.value.observed = out.value.observed
+		}
+		fetch.value.verified = fetch.value.verified || out.value.verified
 		out = nextFoundationFetch(out, fetch, i > 0)
 		if out.err == nil || !foundationFallback(out.err) || ctx.Err() != nil {
 			break
 		}
-		if len(out.value.Bars) > len(partial.value.Bars) {
+		if len(out.value.batch.Bars) > len(partial.value.batch.Bars) {
 			partial = out
 		}
 	}
-	if out.err != nil && !identityConflict(out.err) && len(partial.value.Bars) > 0 {
+	if foundationFallback(out.err) && len(partial.value.batch.Bars) > len(out.value.batch.Bars) {
 		out.value, out.source, out.backup = partial.value, partial.source, partial.backup
 	}
 	return out
@@ -405,88 +429,88 @@ func (f Foundation) history(ctx context.Context, profile model.Profile, verified
 
 func (f Foundation) historySource(ctx context.Context, profile model.Profile, verified bool, span security.Span, now time.Time,
 	vendor string, policy httpx.Policy,
-) foundationFetch[model.Batch] {
+) foundationFetch[foundationHistory] {
 	symbol, _ := foundationSymbol(profile, vendor)
 	req := feedRequest(profile.ID, symbol, span)
 	clock := f.Deps.Clock
 	if clock == nil {
 		clock = time.Now
 	}
-	var partial model.Batch
-	out := tryFoundation(ctx, vendor, policy, f.Deps.Sleep, func(callCtx context.Context) (model.Batch, []httpx.Attempt, error) {
+	var partial foundationHistory
+	out := tryFoundation(ctx, vendor, policy, f.Deps.Sleep, func(callCtx context.Context) (foundationHistory, []httpx.Attempt, error) {
 		result, fetchErr := f.Sources.History[vendor].Fetch(callCtx, req)
 		m := result.Metadata
 		if err := observedFoundationIdentity(req, m); err != nil {
-			return model.Batch{}, result.Attempts, err
+			return foundationHistory{}, result.Attempts, err
 		}
-		if profile.ID.Market == security.MarketHK && verified && m.Currency != "" && profile.Currency != m.Currency {
-			return model.Batch{}, result.Attempts, feed.Invalid("provider trading currency mismatch")
+		if profile.ID.Market == security.MarketHK && profile.Currency != "" && m.Currency != "" && profile.Currency != m.Currency {
+			return foundationHistory{}, result.Attempts, feed.Invalid("provider trading currency mismatch")
 		}
-		observed := confirmedHistoryProfile(profile, vendor, m)
+		observation := foundationHistory{observed: model.Profile{ID: profile.ID}, verified: m.AssetType == profile.ID.AssetType}
+		applyFoundationMetadata(&observation.observed, vendor, m)
 		if fetchErr != nil && (!foundationFallback(fetchErr) || len(result.Bars) == 0) {
-			return model.Batch{Profile: observed}, result.Attempts, fetchErr
+			return observation, result.Attempts, fetchErr
 		}
-		if !verified && observed.Status != "active" {
-			if fetchErr != nil {
-				return model.Batch{}, result.Attempts, fetchErr
+		if !verified && !observation.verified {
+			if fetchErr == nil {
+				fetchErr = feed.Empty("identity_pending")
 			}
-			return model.Batch{}, result.Attempts, feed.Empty("identity_pending")
+			return foundationHistory{}, result.Attempts, fetchErr
 		}
 		if fetchErr != nil {
 			// Already returned pages can prove their price observations. An interrupted query cannot certify events.
 			kind, _ := httpx.Classify(fetchErr)
-			result.ActionsComplete = false
+			result.BarsComplete, result.ActionsComplete = false, false
 			result.Gap("bars", span.Start, span.End, "history stopped: "+string(kind))
 		}
 		batch, err := normalizeFoundation(result, profile.ID, span, now, clock())
 		if err != nil {
-			return model.Batch{Profile: observed}, result.Attempts, err
+			return observation, result.Attempts, err
 		}
-		batch.Profile = observed
-		batch.Profile.Status = "active"
-		calendar := f.Config.Calendars[profile.ID.Market]
-		FoundationCoverage(&batch, calendar, now, nil)
+		if batch.Profile.ListedDate == nil || now.Before(profile.FetchedAt) && profile.ListedDate != nil {
+			batch.Profile.ListedDate = profile.ListedDate
+		}
+		FoundationCoverage(&batch, f.Config.Calendars[profile.ID.Market], now, nil)
+		observation.batch = batch
 		if fetchErr != nil {
-			if len(batch.Bars) > len(partial.Bars) {
-				partial = batch
+			if len(batch.Bars) > len(partial.batch.Bars) {
+				partial = observation
 			}
-			return batch, result.Attempts, fetchErr
+			return observation, result.Attempts, fetchErr
 		}
 		if len(batch.Bars) == 0 && hasFoundationBarGap(batch.Gaps) {
-			return batch, result.Attempts, feed.Empty("no usable daily bars")
+			return observation, result.Attempts, feed.Empty("no usable daily bars")
 		}
-		return batch, result.Attempts, nil
+		return observation, result.Attempts, nil
 	})
-	if foundationFallback(out.err) && len(partial.Bars) > len(out.value.Bars) {
+	if foundationFallback(out.err) && len(partial.batch.Bars) > len(out.value.batch.Bars) {
 		out.value = partial
 	}
 	return out
 }
 
-func confirmedHistoryProfile(profile model.Profile, vendor string, m feed.Metadata) model.Profile {
-	observed := model.Profile{ID: profile.ID, ListedDate: profile.ListedDate}
-	if m.AssetType == profile.ID.AssetType {
-		observed.Status = "active"
-	}
-	applyFoundationMetadata(&observed, vendor, m)
-	return observed
-}
-
-// FoundationCoverage clips observations to verified closed sessions and uses the calendar and actual rows to
-// determine uncovered intervals. excused days require separate evidence of suspension.
+// FoundationCoverage clips observations to independently verified scope, then checks actual rows against
+// exchange sessions. Excused dates require separate suspension evidence.
 func FoundationCoverage(batch *model.Batch, calendar security.Calendar, now time.Time, excused []time.Time) {
 	span := batch.Span
 	if span.Start.IsZero() || span.End.Before(span.Start) {
 		return
 	}
+	if batch.Profile.ListedDate != nil {
+		span.Start = maxDate(span.Start, *batch.Profile.ListedDate)
+	}
+	if span.End.Before(span.Start) {
+		batch.Span = security.Span{}
+		batch.Bars, batch.Actions, batch.Gaps = nil, nil, nil
+		batch.BarsComplete, batch.ActionsComplete = false, false
+		return
+	}
+	batch.Span = span
 	var dates []time.Time
 	bars := batch.Bars[:0]
 	for _, bar := range batch.Bars {
 		closed, known := calendar.CloseAt(bar.TradeDate)
-		if !known || closed.After(now) {
-			continue
-		}
-		if batch.Profile.ListedDate != nil && bar.TradeDate.Before(*batch.Profile.ListedDate) {
+		if !known || closed.After(now) || !feed.InWindow(bar.TradeDate, span.Start, span.End) {
 			continue
 		}
 		bar.PrevClose = nil
@@ -500,41 +524,58 @@ func FoundationCoverage(batch *model.Batch, calendar security.Calendar, now time
 		dates = append(dates, bar.TradeDate)
 	}
 	batch.Bars = bars
-	if batch.Profile.ListedDate != nil {
-		span.Start = maxDate(span.Start, *batch.Profile.ListedDate)
-	}
-	if span.End.Before(span.Start) {
-		batch.Gaps = nil
-		batch.BarsComplete, batch.ActionsComplete = true, true
-		return
-	}
+	batch.Actions = slices.DeleteFunc(batch.Actions, func(a security.Action) bool {
+		return !feed.InWindow(a.ExDate, span.Start, span.End)
+	})
 	missing := security.MissingGaps(calendar, span, dates, excused)
-	gaps := append([]security.Gap(nil), missing...)
-	for _, gap := range batch.Gaps {
-		if gap.Kind == security.GapBars {
-			// A truncated page can cover dates with independent observations. Only report its unobserved sessions.
-			for _, actual := range missing {
-				if clipped, ok := intersects(gap.Span, actual.Span); ok && actual.Kind == security.GapBars {
-					gaps = append(gaps, security.Gap{Span: clipped, Kind: gap.Kind, Reason: gap.Reason})
-				}
-			}
-		} else if clipped, ok := intersects(gap.Span, span); ok {
-			gap.Span = clipped
-			gaps = append(gaps, gap)
-		}
-	}
+	gaps := foundationPageGaps(span, missing, batch.Gaps, dates, batch.BarsComplete)
 	if !batch.ActionsComplete && batch.Profile.ID.AssetType == security.AssetStock {
 		gaps = append(gaps, security.Gap{Span: span, Kind: security.GapActions, Reason: "event coverage unavailable"})
 	}
 	batch.Gaps = security.MergeGaps(gaps)
-	batch.BarsComplete = !hasFoundationBarGap(batch.Gaps)
+	batch.BarsComplete = !hasFoundationBarGap(batch.Gaps) && !slices.ContainsFunc(batch.Gaps, func(g security.Gap) bool { return g.Kind == security.GapPagination })
+}
+
+func foundationPageGaps(span security.Span, missing, reported []security.Gap, dates []time.Time, complete bool) []security.Gap {
+	gaps := append([]security.Gap(nil), missing...)
+	hasPriceReport := false
+	for _, gap := range reported {
+		if gap.Kind == security.GapBasis {
+			gaps = append(gaps, gap)
+			continue
+		}
+		clipped, ok := intersects(gap.Span, span)
+		if !ok {
+			continue
+		}
+		gap.Span = clipped
+		switch gap.Kind {
+		case security.GapBars, security.GapPagination:
+			hasPriceReport = true
+			matched := false
+			for _, actual := range missing {
+				if lost, ok := intersects(clipped, actual.Span); ok && actual.Kind == security.GapBars {
+					gaps = append(gaps, security.Gap{Span: lost, Kind: security.GapBars, Reason: gap.Reason})
+					matched = true
+				}
+			}
+			// Preserve pagination evidence separately when the observed dates do not explain the provider's report.
+			if (gap.Kind == security.GapPagination || !complete && !matched) && slices.ContainsFunc(dates, func(d time.Time) bool {
+				return feed.InWindow(d, clipped.Start, clipped.End)
+			}) {
+				gap.Kind = security.GapPagination
+				gaps = append(gaps, gap)
+			}
+		default:
+			gaps = append(gaps, gap)
+		}
+	}
+	if !complete && !hasPriceReport && !hasFoundationBarGap(missing) && len(dates) > 0 {
+		gaps = append(gaps, security.Gap{Span: span, Kind: security.GapPagination, Reason: "provider did not confirm price pagination"})
+	}
+	return gaps
 }
 
 func hasFoundationBarGap(gaps []security.Gap) bool {
-	for _, gap := range gaps {
-		if gap.Kind == security.GapBars || gap.Kind == security.GapCalendar {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(gaps, func(g security.Gap) bool { return g.Kind == security.GapBars || g.Kind == security.GapCalendar })
 }

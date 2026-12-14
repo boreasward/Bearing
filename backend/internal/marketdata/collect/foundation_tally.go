@@ -3,6 +3,7 @@ package collect
 import (
 	"context"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/shopspring/decimal"
@@ -76,6 +77,7 @@ type foundationTarget struct {
 	Source             string              `json:"-"`
 	Parity             []foundationParity  `json:"-"`
 	attempts           []httpx.Attempt
+	parityAttempts     int
 	fallback           Fallback
 	elapsed            int
 	usable, incomplete bool
@@ -93,9 +95,24 @@ func (r *foundationTarget) addFetch(source string, attempts []httpx.Attempt, fal
 	r.elapsed += elapsed
 }
 
+func (r *foundationTarget) recordWindow(span security.Span, result foundationFetch[foundationHistory]) {
+	window := foundationWindow{foundationSpan: wireFoundationSpan(span), Source: result.source, Attempts: len(result.attempts)}
+	if result.err != nil {
+		kind, _ := httpx.Classify(result.err)
+		window.ErrorKind = string(kind)
+	}
+	r.Actual = append(r.Actual, window)
+	r.addFetch(result.source, result.attempts, result.fallback, result.elapsed)
+}
+
+func (r *foundationTarget) addParityAttempts(attempts []httpx.Attempt, elapsed int) {
+	r.parityAttempts += len(attempts)
+	r.elapsed += elapsed
+}
+
 func (r *foundationTarget) observe(batch model.Batch) {
 	r.Gaps = append(r.Gaps, wireFoundationGaps(batch.Gaps)...)
-	r.incomplete = r.incomplete || len(batch.Gaps) != 0
+	r.incomplete = r.incomplete || slices.ContainsFunc(batch.Gaps, func(g security.Gap) bool { return g.Kind != security.GapBasis })
 	if batch.Profile.ID.AssetType == security.AssetStock {
 		complete := batch.ActionsComplete
 		for _, g := range batch.Gaps {
@@ -137,19 +154,21 @@ func (t *foundationTally) add(r foundationTarget) {
 	}
 	if r.usable && r.err == nil {
 		t.tally.OK(r.ID, r.attempts, r.elapsed, book)
-		return
+	} else {
+		if r.err == nil {
+			r.err = httpx.NewError("no usable closed daily bars", httpx.Empty)
+		}
+		kind, status := httpx.Classify(r.err)
+		t.tally.Fail(r.ID, &httpx.Error{Kind: kind, Status: status, Message: r.err.Error(), Attempts: r.attempts, TotalMS: &r.elapsed}, book)
 	}
-	if r.err == nil {
-		r.err = httpx.NewError("no usable closed daily bars", httpx.Empty)
+	// A retained partial result is usable. Parity contributes to the attempts count but has its own HTTP status.
+	record := t.tally.records[r.ID]
+	record.OK = r.usable
+	if r.parityAttempts > 0 {
+		count := len(r.attempts) + r.parityAttempts
+		record.Attempts, record.ElapsedMS = &count, &r.elapsed
 	}
-	kind, status := httpx.Classify(r.err)
-	t.tally.Fail(r.ID, &httpx.Error{Kind: kind, Status: status, Message: r.err.Error(), Attempts: r.attempts, TotalMS: &r.elapsed}, book)
-	if r.usable {
-		// A later page can fail after producing usable bars. Count the target and retain the failure evidence.
-		record := t.tally.records[r.ID]
-		record.OK = true
-		t.tally.records[r.ID] = record
-	}
+	t.tally.records[r.ID] = record
 }
 
 func (t *foundationTally) row(params RowParams) model.FetchRun {
@@ -176,20 +195,53 @@ func (t *foundationTally) row(params RowParams) model.FetchRun {
 			foundationTarget
 		}
 		detail := make([]record, 0, len(records))
-		parity := make(map[string][]foundationParity)
 		for _, base := range records {
-			r := t.results[base.Target]
-			detail = append(detail, record{base, r})
-			if len(r.Parity) > 0 {
-				parity[base.Target] = r.Parity
-			}
+			detail = append(detail, record{base, t.results[base.Target]})
 		}
 		row.Detail["targets"] = detail
-		if len(parity) > 0 {
-			row.Detail["parity"] = parity
+	}
+	t.addParityDetail(row.Detail)
+	return row
+}
+
+func (t *foundationTally) addParityDetail(detail map[string]any) {
+	// Count all comparisons, then retain exceptional targets ahead of matches when the detail must be truncated.
+	counts := make(map[string]int)
+	priority := make(map[string]int)
+	var targets []string
+	for id, r := range t.results {
+		if len(r.Parity) == 0 {
+			continue
+		}
+		targets = append(targets, id)
+		for _, entry := range r.Parity {
+			counts[entry.Status]++
+			switch entry.Status {
+			case "difference":
+				priority[id] = 2
+			case "unverifiable":
+				priority[id] = max(1, priority[id])
+			}
 		}
 	}
-	return row
+	if len(targets) == 0 {
+		return
+	}
+	slices.SortFunc(targets, func(a, b string) int {
+		if priority[a] != priority[b] {
+			return priority[b] - priority[a]
+		}
+		return strings.Compare(a, b)
+	})
+	if len(targets) > targetsMax {
+		detail["parity_targets_truncated"] = len(targets) - targetsMax
+		targets = targets[:targetsMax]
+	}
+	parity := make(map[string][]foundationParity, len(targets))
+	for _, id := range targets {
+		parity[id] = t.results[id].Parity
+	}
+	detail["parity"], detail["parity_counts"] = parity, counts
 }
 
 type foundationParity struct {
@@ -198,6 +250,8 @@ type foundationParity struct {
 	Backup        string          `json:"backup,omitempty"`
 	Status        string          `json:"status"`
 	Reason        string          `json:"reason,omitempty"`
+	Attempts      int             `json:"attempts"`
+	HTTPStatus    *int            `json:"http_status,omitempty"`
 	Samples       int             `json:"samples"`
 	MissingDays   []string        `json:"missing_days"`
 	Differences   []string        `json:"differences"`
@@ -212,15 +266,21 @@ func (f Foundation) parity(ctx context.Context, p model.Profile, verified bool, 
 			continue
 		}
 		backup := f.historySource(ctx, p, verified, primary.Span, now, vendor, httpx.Once())
-		if backup.err != nil {
+		batch := backup.value.batch
+		batch.Source = vendor
+		var summary foundationParity
+		if backup.err == nil {
+			summary = compareFoundation(primary, batch)
+		} else {
 			kind, _ := httpx.Classify(backup.err)
-			return foundationParity{Span: wireFoundationSpan(primary.Span), Primary: primary.Source, Backup: vendor,
-				Status: "unverifiable", Reason: string(kind)}, backup.attempts, backup.elapsed
+			summary = foundationParity{Span: wireFoundationSpan(primary.Span), Primary: primary.Source, Backup: vendor,
+				Status: "unverifiable", Reason: string(kind)}
 		}
-		batch := backup.value
-		batch.Profile.ID, batch.Profile.ListedDate, batch.Source = p.ID, p.ListedDate, vendor
-		FoundationCoverage(&batch, f.Config.Calendars[p.ID.Market], now, nil)
-		return compareFoundation(primary, batch), backup.attempts, backup.elapsed
+		summary.Attempts = len(backup.attempts)
+		if summary.Attempts > 0 {
+			summary.HTTPStatus = positive(backup.attempts[summary.Attempts-1].Status)
+		}
+		return summary, backup.attempts, backup.elapsed
 	}
 	return foundationParity{Span: wireFoundationSpan(primary.Span), Primary: primary.Source, Status: "unverifiable", Reason: "no available backup"}, nil, 0
 }

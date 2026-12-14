@@ -10,9 +10,11 @@ const InitialDays = 420
 
 // Gap kinds: the data category an uncovered range belongs to.
 const (
-	GapCalendar = "calendar" // the trading calendar cannot say whether the days are sessions
-	GapBars     = "bars"     // expected sessions without a daily bar
-	GapActions  = "actions"  // corporate actions of the range could not be confirmed
+	GapCalendar   = "calendar"   // the trading calendar cannot say whether the days are sessions
+	GapBars       = "bars"       // expected sessions without a daily bar
+	GapActions    = "actions"    // corporate actions of the range could not be confirmed
+	GapPagination = "pagination" // price pagination was not confirmed, independently of observed dates
+	GapBasis      = "basis"      // adjustment-tail diagnostic, never part of the initial checkpoint
 )
 
 // Span is an inclusive range of local dates, each written as 00:00 UTC.

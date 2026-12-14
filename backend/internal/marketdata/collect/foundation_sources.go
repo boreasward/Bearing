@@ -222,19 +222,45 @@ func foundationCurrency(currency string) bool {
 	return currency == "USD" || currency == "CNY" || currency == "HKD"
 }
 
-func profileFromSeed(id security.ID, seed *security.IndexSeed, calendar security.Calendar, now time.Time) model.Profile {
-	p := model.Profile{ID: id, Exchange: calendar.Exchange, Status: "unknown", FetchedAt: now.UTC()}
-	p.InitialStatus = "pending"
+func profileFromSeed(id security.ID, seed *security.IndexSeed, now time.Time) model.Profile {
+	p := model.Profile{ID: id}
 	if seed != nil {
-		p.NameZH, p.NameEN, p.Currency = &seed.NameZH, &seed.NameEN, seed.Currency
+		p.Exchange, p.Currency, p.FetchedAt = "INDEX", seed.Currency, now.UTC()
+		p.NameZH, p.NameEN = &seed.NameZH, &seed.NameEN
 		p.VendorSymbols, p.Source = maps.Clone(seed.VendorSymbols), "core_indices"
 	}
 	return p
 }
 
+func foundationExchange(id security.ID, venue string) string {
+	if id.AssetType == security.AssetIndex {
+		return "INDEX"
+	}
+	switch id.Market {
+	case security.MarketHK:
+		return "HKEX"
+	case security.MarketCN:
+		_, suffix, _ := strings.Cut(id.Code, ".")
+		return map[string]string{"SH": "SSE", "SZ": "SZSE", "BJ": "BSE"}[suffix]
+	}
+	switch strings.ToUpper(strings.TrimSpace(venue)) {
+	case "NASDAQ", "XNAS", "NMS", "NGM", "NCM", "NASDAQGS", "NASDAQGM", "NASDAQCM", "NASDAQ GLOBAL SELECT", "NASDAQ GLOBAL MARKET", "NASDAQ CAPITAL MARKET":
+		return "NASDAQ"
+	case "NYSE", "XNYS", "NYQ", "NEW YORK STOCK EXCHANGE":
+		return "NYSE"
+	case "AMEX", "XASE", "ASE", "NYSE AMERICAN", "NYSEAMERICAN", "NYSE MKT":
+		return "AMEX"
+	case "US":
+		return "US"
+	}
+	return ""
+}
+
 func applyFoundationMetadata(p *model.Profile, vendor string, m feed.Metadata) {
 	if m.Exchange != "" {
-		p.Exchange = m.Exchange
+		if exchange := foundationExchange(p.ID, m.Exchange); exchange != "" && exchange != "US" {
+			p.Exchange = exchange
+		}
 	}
 	if m.Currency != "" {
 		p.Currency = m.Currency
@@ -246,8 +272,8 @@ func applyFoundationMetadata(p *model.Profile, vendor string, m feed.Metadata) {
 			p.NameEN = &m.Name
 		}
 	}
-	if !m.FirstTrade.IsZero() {
-		p.ListedDate = &m.FirstTrade
+	if !m.ListedDate.IsZero() && feed.Date(m.ListedDate).Equal(m.ListedDate) {
+		p.ListedDate = &m.ListedDate
 	}
 	if m.Symbol != "" && vendor != "" {
 		if p.VendorSymbols == nil {
@@ -255,7 +281,7 @@ func applyFoundationMetadata(p *model.Profile, vendor string, m feed.Metadata) {
 		}
 		p.VendorSymbols[vendor] = m.Symbol
 	}
-	if vendor != "" {
+	if vendor != "" && (m.AssetType != "" || p.Exchange != "" || p.Currency != "" || p.ListedDate != nil || m.Name != "" || m.Symbol != "") {
 		p.Source = vendor
 	}
 }
@@ -278,7 +304,7 @@ func normalizeFoundation(result feed.Result, id security.ID, span security.Span,
 		return model.Batch{}, err
 	}
 	_, currency, _ := req.Identity()
-	profile := profileFromSeed(id, nil, security.Calendar{}, now)
+	profile := model.Profile{ID: id, Exchange: foundationExchange(id, "US"), FetchedAt: now.UTC()}
 	profile.Currency = currency
 	applyFoundationMetadata(&profile, "", result.Metadata)
 	batch := model.Batch{Profile: profile, Span: span, BarsComplete: result.BarsComplete,
@@ -318,17 +344,20 @@ func normalizeFoundation(result feed.Result, id security.ID, span security.Span,
 			return model.Batch{}, err
 		}
 	}
-	for _, gap := range result.Gaps {
-		clipped, ok := intersects(security.Span{Start: gap.Start, End: gap.End}, span)
-		if !ok {
-			continue
-		}
-		switch gap.Kind {
-		case security.GapBars, security.GapCalendar:
-			batch.Gaps = append(batch.Gaps, security.Gap{Span: clipped, Kind: gap.Kind, Reason: gap.Reason})
-		case security.GapActions, "splits":
+	for _, observed := range result.Gaps {
+		gap := security.Gap{Span: security.Span{Start: observed.Start, End: observed.End}, Kind: observed.Kind, Reason: observed.Reason}
+		switch {
+		case observed.Kind == "splits" || observed.Kind == "tail_actions":
+			// Through-basis gaps carry different evidence from in-window actions completeness.
 			if id.AssetType == security.AssetStock {
-				batch.Gaps = append(batch.Gaps, security.Gap{Span: clipped, Kind: security.GapActions, Reason: gap.Reason})
+				gap.Kind = security.GapBasis
+				batch.Gaps = append(batch.Gaps, gap)
+			}
+		case observed.Kind == security.GapBars || observed.Kind == security.GapCalendar || observed.Kind == security.GapPagination ||
+			observed.Kind == security.GapActions && id.AssetType == security.AssetStock:
+			if clipped, ok := intersects(gap.Span, span); ok {
+				gap.Span = clipped
+				batch.Gaps = append(batch.Gaps, gap)
 			}
 		}
 	}
@@ -393,7 +422,9 @@ func normalizeFoundationBar(row feed.Bar, id security.ID, span security.Span, no
 		volume := *row.Volume
 		switch row.VolumeUnit {
 		case feed.Lots:
-			volume = volume.Mul(decimal.NewFromInt(100))
+			if id.AssetType == security.AssetStock {
+				volume = volume.Mul(decimal.NewFromInt(100))
+			}
 		case feed.Shares:
 		default:
 			return bar, false, feed.Invalid("unknown volume unit")

@@ -1,11 +1,16 @@
 package collect
 
 import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
 	"github.com/boreasward/Bearing/backend/internal/domain/security"
 	"github.com/boreasward/Bearing/backend/internal/marketdata/datasource/feed"
+	"github.com/boreasward/Bearing/backend/internal/marketdata/datasource/tiingo"
 	"github.com/boreasward/Bearing/backend/internal/platform/httpx"
 )
 
@@ -30,6 +35,55 @@ func TestFoundationNormalize(t *testing.T) {
 	result.SplitChainComplete = false
 	if _, err := Normalize(result, id, span, basis.Add(21*time.Hour)); err == nil {
 		t.Fatal("accepted incomplete split chain")
+	}
+}
+
+func TestFoundationTiingoSeparatesAvailableWindowAndTail(t *testing.T) {
+	cfg, err := LoadFoundationConfig("../../../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	calendar := cfg.Calendars["US"]
+	start, end, basis := foundationDay("2025-01-02"), foundationDay("2025-01-06"), foundationDay("2025-01-07")
+	now := basis.Add(22 * time.Hour)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/tiingo/daily/AAPL":
+			_, _ = fmt.Fprint(w, `{"ticker":"AAPL","assetType":"stock","exchangeCode":"NASDAQ","startDate":"2025-01-03","endDate":"2025-01-07"}`)
+		case "/tiingo/daily/AAPL/prices":
+			_, _ = fmt.Fprint(w, `[{"date":"2025-01-03","open":100,"high":100,"low":100,"close":100,"volume":1000,"splitFactor":1,"divCash":0},
+			{"date":"2025-01-06","open":101,"high":101,"low":101,"close":101,"volume":1000,"splitFactor":1,"divCash":0}]`)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+	client := tiingo.New(feed.Options{BaseURL: server.URL, Client: server.Client(), Now: func() time.Time { return now }, Limiter: feed.NewLimiter(0),
+		Quota: feed.NewQuota(feed.QuotaLimits{}), TradingSession: func(_ feed.Request, day time.Time) (bool, bool) { return calendar.IsTradingDay(day) },
+		Credentials: func() (feed.Credentials, error) { return feed.Credentials{TiingoAPIKey: "fixture-key"}, nil }})
+	result, err := client.Fetch(context.Background(), feed.Request{Symbol: "AAPL", Market: "US", AssetType: "stock", Start: start, End: end, Basis: basis})
+	if err != nil || !result.ActionsComplete || result.SplitChainComplete || result.Metadata.FirstTrade.IsZero() || !result.Metadata.ListedDate.IsZero() {
+		t.Fatalf("unexpected adapter evidence: %+v %v", result, err)
+	}
+	id, _ := security.ParseID("US:stock:AAPL")
+	batch, err := Normalize(result, id, security.Span{Start: start, End: end}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	FoundationCoverage(&batch, calendar, now, nil)
+	var price, actions, tail bool
+	for _, gap := range batch.Gaps {
+		switch gap.Kind {
+		case security.GapBars:
+			price = gap.Span.Start.Equal(start) && gap.Span.End.Equal(start)
+		case security.GapActions:
+			actions = gap.Span.Start.Equal(start) && gap.Span.End.Equal(start)
+		case security.GapBasis:
+			tail = gap.Span.End.Equal(basis)
+		}
+	}
+	if !price || !actions || !tail || len(batch.Bars) != 2 || batch.Profile.ListedDate != nil {
+		t.Fatalf("coverage conflated dates: %+v", batch)
 	}
 }
 

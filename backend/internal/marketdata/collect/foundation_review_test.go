@@ -1,0 +1,524 @@
+package collect
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"reflect"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"gorm.io/gorm"
+
+	"github.com/boreasward/Bearing/backend/internal/domain/security"
+	"github.com/boreasward/Bearing/backend/internal/marketdata/datasource/feed"
+	"github.com/boreasward/Bearing/backend/internal/marketdata/model"
+	"github.com/boreasward/Bearing/backend/internal/marketdata/repository"
+	"github.com/boreasward/Bearing/backend/internal/platform/db/dbtest"
+	"github.com/boreasward/Bearing/backend/internal/platform/httpx"
+)
+
+func reviewFoundationService(conn *gorm.DB, sources FoundationSources) Service {
+	deps := NewDeps(conn)
+	deps.Sleep = func(time.Duration) {}
+	return Service{FoundationRoot: "../../../..", Deps: func() (Deps, error) { return deps, nil }, FoundationSources: func(FoundationConfig) (FoundationSources, error) {
+		return sources, nil
+	}}
+}
+
+func reviewFoundationProfile(t *testing.T, conn *gorm.DB, id string) model.Profile {
+	t.Helper()
+	parsed, err := security.ParseID(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	profile, err := repository.LoadProfile(conn, parsed)
+	if err != nil || profile == nil {
+		t.Fatalf("profile %s: %+v %v", id, profile, err)
+	}
+	return *profile
+}
+
+func reviewFoundationSeed(t *testing.T, conn *gorm.DB, batch model.Batch) {
+	t.Helper()
+	if err := conn.Transaction(func(tx *gorm.DB) error {
+		_, err := repository.StoreFoundation(tx, batch)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func reviewFoundationBatch(t *testing.T, securityID, start, end string) model.Batch {
+	t.Helper()
+	id, err := security.ParseID(securityID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	from, through := foundationDay(start), foundationDay(end)
+	profile := model.Profile{ID: id, Exchange: "NASDAQ", Currency: "USD", Source: "sec", Status: "delisted",
+		ListedDate: &from, FetchedAt: through.Add(23 * time.Hour), Progress: model.Progress{InitialStart: &from, InitialEnd: &through}}
+	switch id.Market {
+	case "CN":
+		profile.Currency, profile.Exchange = "CNY", "SSE"
+	case "HK":
+		profile.Currency, profile.Exchange = "HKD", "HKEX"
+	}
+	if id.AssetType == security.AssetIndex {
+		profile.Exchange = "INDEX"
+	}
+	return model.Batch{Profile: profile, Source: "yfinance", FetchedAt: profile.FetchedAt}
+}
+
+func reviewFoundationCollect(t *testing.T, service Service, input FoundationInput) []model.FetchRun {
+	t.Helper()
+	rows, status, err := service.CollectFoundation(context.Background(), input)
+	if err != nil || status.Error != nil || status.Written != len(rows) {
+		t.Fatalf("rows=%+v write=%+v err=%v", rows, status, err)
+	}
+	return rows
+}
+
+func TestFoundationIndexVolumeAsReported(t *testing.T) {
+	conn := dbtest.Migrated(t)
+	for _, id := range []string{"CN:stock:600519.SH", "CN:index:000300.SH", "HK:index:HSI"} {
+		reviewFoundationSeed(t, conn, reviewFoundationBatch(t, id, "2025-01-06", "2025-01-06"))
+	}
+	svc := reviewFoundationService(conn, FoundationSources{History: map[string]feed.Source{"eastmoney": foundationFeed(func(_ context.Context, req feed.Request) (feed.Result, error) {
+		bar := foundationTestBar(req.End, "100")
+		bar.Volume, bar.VolumeUnit = feed.Decimal("123"), feed.Lots
+		if req.Market == "HK" {
+			bar.Volume, bar.VolumeUnit = nil, ""
+		}
+		return feed.Result{Metadata: foundationTestMetadata(req), Bars: []feed.Bar{bar}, BarsComplete: true, ActionsComplete: true}, nil
+	})}})
+	in := foundationTestInput("CN:stock:600519.SH")
+	in.Targets = append(in.Targets, "CN:index:000300.SH", "HK:index:HSI")
+	reviewFoundationCollect(t, svc, in)
+	for id, want := range map[string]int64{"CN:stock:600519.SH": 12300, "CN:index:000300.SH": 123, "HK:index:HSI": 0} {
+		var found []int64
+		if err := conn.Table("md_daily_bars").Where("security_id = ?", id).Pluck("volume", &found).Error; err != nil || !reflect.DeepEqual(found, []int64{want}) {
+			t.Errorf("%s volumes %v, want %d: %v", id, found, want, err)
+		}
+	}
+}
+
+func TestFoundationMultiWindowValidationIsAtomic(t *testing.T) {
+	conn := dbtest.Migrated(t)
+	for _, tt := range []struct{ symbol, invalid string }{{"AAPL", "bad_price"}, {"NVDA", "wrong_type"}} {
+		t.Run(tt.invalid, func(t *testing.T) {
+			id := "US:stock:" + tt.symbol
+			seed := reviewFoundationBatch(t, id, "2025-01-02", "2025-01-03")
+			seed.Span = security.Span{Start: *seed.Profile.InitialStart, End: *seed.Profile.InitialStart}
+			seed.BarsComplete, seed.ActionsComplete = true, true
+			reviewFoundationSeed(t, conn, seed)
+			var windows []string
+			svc := reviewFoundationService(conn, FoundationSources{History: map[string]feed.Source{"yfinance": foundationFeed(func(_ context.Context, r feed.Request) (feed.Result, error) {
+				if r.Symbol == tt.symbol {
+					windows = append(windows, r.Start.Format(time.DateOnly)+"/"+r.End.Format(time.DateOnly))
+				}
+				bar := foundationTestBar(r.End, "100")
+				meta := foundationTestMetadata(r)
+				if r.Symbol != tt.symbol {
+					meta.ListedDate = r.End
+				}
+				if r.Symbol == tt.symbol && r.End.Equal(foundationDay("2025-01-06")) {
+					if tt.invalid == "bad_price" {
+						bar.Low = feed.Decimal("101")
+					} else {
+						meta.AssetType = "etf"
+					}
+				}
+				return feed.Result{Metadata: meta, Bars: []feed.Bar{bar}, BarsComplete: true, ActionsComplete: true}, nil
+			})}})
+			in := foundationTestInput(id)
+			in.Families = []string{"md_daily_bars"}
+			rows := reviewFoundationCollect(t, svc, in)
+			if len(rows) != 2 || rows[1].OKCount != 0 || rows[1].Status != "failed" || len(rows[1].Failures) != 1 {
+				t.Errorf("history should fail after validation: %+v", rows)
+			}
+			if !reflect.DeepEqual(windows, []string{"2025-01-03/2025-01-03", "2025-01-06/2025-01-06"}) {
+				t.Fatal(windows)
+			}
+			var count int64
+			if err := conn.Table("md_daily_bars").Where("security_id = ?", id).Count(&count).Error; err != nil || count != 0 {
+				t.Errorf("first window escaped rollback: %d %v", count, err)
+			}
+			if got := reviewFoundationProfile(t, conn, id); !got.FetchedAt.Equal(seed.Profile.FetchedAt) {
+				t.Errorf("failed validation refreshed profile: %+v", got)
+			}
+			in.Targets = append(in.Targets, "US:stock:MSFT")
+			in.RunID += "-with-peer"
+			rows = reviewFoundationCollect(t, svc, in)
+			if rows[1].OKCount != 1 || rows[1].Status != "partial" || len(rows[1].Failures) != 1 || rows[1].Failures[0].Target != id {
+				t.Errorf("invalid target interfered with its valid peer: %+v", rows[1])
+			}
+			var countPeer int64
+			if err := conn.Table("md_daily_bars").Where("security_id = ?", "US:stock:MSFT").Count(&countPeer).Error; err != nil || countPeer == 0 {
+				t.Errorf("valid peer did not commit: %d %v", countPeer, err)
+			}
+		})
+	}
+}
+
+func TestFoundationRawBarsIgnoreTailSplitGap(t *testing.T) {
+	conn := dbtest.Migrated(t)
+	id := "US:stock:AAPL"
+	seed := reviewFoundationBatch(t, id, "2025-01-06", "2025-01-06")
+	reviewFoundationSeed(t, conn, seed)
+	raw := foundationFeed(func(_ context.Context, req feed.Request) (feed.Result, error) {
+		basis := req.End.AddDate(0, 0, 1)
+		return feed.Result{Metadata: foundationTestMetadata(req), Basis: basis, Bars: []feed.Bar{foundationTestBar(req.End, "100")},
+			BarsComplete: true, ActionsComplete: true, SplitsComplete: true, DividendsComplete: true,
+			Gaps: []feed.Gap{{Start: req.Start, End: basis, Kind: "splits", Reason: "tail split chain incomplete"},
+				{Start: basis, End: basis, Kind: "tail_actions", Reason: "tail events incomplete"}}}, nil
+	})
+	svc := reviewFoundationService(conn, FoundationSources{History: map[string]feed.Source{"yfinance": raw, "tiingo": raw}})
+	in := foundationTestInput(id)
+	in.VerifyBackup = true
+	rows := reviewFoundationCollect(t, svc, in)
+	profile := reviewFoundationProfile(t, conn, id)
+	if profile.InitialStatus != "complete" || len(profile.InitialGaps) != 0 {
+		t.Errorf("tail blocked window coverage: %+v", profile.Progress)
+	}
+	parity, err := json.Marshal(rows[1].Detail["parity"])
+	if err != nil || !strings.Contains(string(parity), `"status":"match"`) || !strings.Contains(fmt.Sprint(rows[1].Detail), "tail split chain incomplete") {
+		t.Errorf("tail affected parity or lost diagnostics: %s %v %+v", parity, err, rows[1].Detail)
+	}
+}
+
+func TestFoundationProviderStartCannotHideMissingHistory(t *testing.T) {
+	conn := dbtest.Migrated(t)
+	id := "US:stock:AAPL"
+	seed := reviewFoundationBatch(t, id, "2025-01-02", "2025-01-03")
+	reviewFoundationSeed(t, conn, seed)
+	start, end := *seed.Profile.InitialStart, *seed.Profile.InitialEnd
+	in := foundationTestInput(id)
+	in.Start, in.End = "2025-01-02", "2025-01-03"
+	backup := foundationFeed(func(_ context.Context, req feed.Request) (feed.Result, error) {
+		meta := foundationTestMetadata(req)
+		meta.ListedDate, meta.FirstTrade = time.Time{}, end
+		return feed.Result{Metadata: meta, Bars: []feed.Bar{foundationTestBar(end, "101")}, BarsComplete: true, ActionsComplete: true,
+			Gaps: []feed.Gap{{Kind: "actions", Start: req.Start, End: start, Reason: "Tiingo EOD does not establish event coverage before its available history"}}}, nil
+	})
+	reviewFoundationCollect(t, reviewFoundationService(conn, FoundationSources{History: map[string]feed.Source{"tiingo": backup}}), in)
+	p := reviewFoundationProfile(t, conn, id)
+	if p.InitialStatus != "partial" || !p.ListedDate.Equal(start) || !p.InitialStart.Equal(start) || !p.InitialEnd.Equal(end) {
+		t.Errorf("provider availability moved verified bounds: %+v", p)
+	}
+	for _, kind := range []string{security.GapBars, security.GapActions} {
+		found := false
+		for _, g := range p.InitialGaps {
+			found = found || g.Kind == kind && feed.InWindow(start, g.Span.Start, g.Span.End)
+		}
+		if !found {
+			t.Errorf("missing %s checkpoint for %s: %+v", kind, start, p.InitialGaps)
+		}
+	}
+	for _, w := range p.CoverageWatermarks {
+		if feed.InWindow(start, w.Span.Start, w.Span.End) {
+			t.Errorf("unobserved date got a watermark: %+v", w)
+		}
+	}
+	late := foundationFeed(func(_ context.Context, req feed.Request) (feed.Result, error) {
+		if !req.Start.Equal(start) || !req.End.Equal(start) {
+			t.Errorf("recovery request shifted: %s..%s", req.Start, req.End)
+		}
+		return feed.Result{Metadata: foundationTestMetadata(req), Bars: []feed.Bar{foundationTestBar(start, "100")}, BarsComplete: true, ActionsComplete: true}, nil
+	})
+	in.Now = in.Now.Add(-24 * time.Hour)
+	in.RunID += "-late"
+	reviewFoundationCollect(t, reviewFoundationService(conn, FoundationSources{History: map[string]feed.Source{"yfinance": late}}), in)
+	p = reviewFoundationProfile(t, conn, id)
+	if p.InitialStatus != "complete" || !p.ListedDate.Equal(start) || !p.InitialEnd.Equal(end) {
+		t.Errorf("late retry did not finalize original range: %+v", p)
+	}
+}
+
+func TestFoundationFailedProfileRefreshPreservesEvidence(t *testing.T) {
+	conn := dbtest.Migrated(t)
+	id := "US:stock:AAPL"
+	seed := reviewFoundationBatch(t, id, "2025-01-03", "2025-01-03")
+	seed.Span = security.Span{Start: *seed.Profile.InitialStart, End: *seed.Profile.InitialEnd}
+	seed.BarsComplete, seed.ActionsComplete = true, true
+	reviewFoundationSeed(t, conn, seed)
+	svc := reviewFoundationService(conn, FoundationSources{Directories: map[string]feed.Directory{"sec": foundationDirectory(func(context.Context, feed.Request) (feed.Metadata, error) {
+		return feed.Metadata{Attempts: []httpx.Attempt{{Status: 403, Kind: httpx.HTTP4xx}}}, httpx.StatusError(403, "directory refused", "")
+	})}})
+	rows := reviewFoundationCollect(t, svc, foundationTestInput(id))
+	p := reviewFoundationProfile(t, conn, id)
+	if len(rows) != 1 || rows[0].Status != "failed" || rows[0].OKCount != 0 || len(rows[0].Failures) != 1 || !p.FetchedAt.Equal(seed.Profile.FetchedAt) || p.Source != "sec" {
+		t.Errorf("failed directory changed evidence or ledger: %+v %+v", p, rows)
+	}
+}
+
+func TestFoundationRefreshDoesNotRewriteConcurrentProfile(t *testing.T) {
+	conn := dbtest.Migrated(t)
+	id := "US:stock:AAPL"
+	seed := reviewFoundationBatch(t, id, "2025-01-03", "2025-01-03")
+	seed.Span = security.Span{Start: *seed.Profile.InitialStart, End: *seed.Profile.InitialEnd}
+	seed.BarsComplete, seed.ActionsComplete = true, true
+	reviewFoundationSeed(t, conn, seed)
+	reading, resume := make(chan struct{}), make(chan struct{})
+	release := sync.OnceFunc(func() { close(resume) })
+	defer release()
+	svc := reviewFoundationService(conn, FoundationSources{Directories: map[string]feed.Directory{"sec": foundationDirectory(func(_ context.Context, req feed.Request) (feed.Metadata, error) {
+		close(reading)
+		<-resume
+		return feed.Metadata{Market: "US", Symbol: req.Symbol, Name: "Name only"}, nil
+	})}})
+	in := foundationTestInput(id)
+	done := make(chan error, 1)
+	go func() {
+		_, status, err := svc.CollectFoundation(context.Background(), in)
+		if err == nil && status.Error != nil {
+			err = fmt.Errorf("ledger: %s", *status.Error)
+		}
+		done <- err
+	}()
+	select {
+	case <-reading:
+	case <-time.After(5 * time.Second):
+		t.Fatal("refresh did not reach its directory")
+	}
+	edit := model.Profile{ID: seed.Profile.ID, Exchange: "NYSE", Status: "halted", VendorSymbols: map[string]string{"yfinance": "NEW"},
+		Source: "yfinance", FetchedAt: seed.Profile.FetchedAt.Add(time.Hour)}
+	err := conn.Transaction(func(tx *gorm.DB) error {
+		_, err := repository.StoreFoundation(tx, model.Batch{Profile: edit})
+		return err
+	})
+	release()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	p := reviewFoundationProfile(t, conn, id)
+	if p.Exchange != "NYSE" || p.Status != "halted" || p.VendorSymbols["yfinance"] != "NEW" || p.NameEN == nil || *p.NameEN != "Name only" {
+		t.Errorf("refresh rewrote stale evidence: %+v", p)
+	}
+}
+
+func TestFoundationHistoryIdentityDoesNotSetListingStatus(t *testing.T) {
+	conn := dbtest.Migrated(t)
+	stock, index := "US:stock:AAPL", "US:index:SPX"
+	reviewFoundationSeed(t, conn, reviewFoundationBatch(t, stock, "2025-01-06", "2025-01-06"))
+	svc := reviewFoundationService(conn, FoundationSources{History: map[string]feed.Source{"yfinance": foundationFeed(func(_ context.Context, req feed.Request) (feed.Result, error) {
+		meta := foundationTestMetadata(req)
+		meta.Exchange = "XNAS"
+		if req.AssetType == "index" {
+			return feed.Result{Metadata: meta}, feed.Empty("no prices")
+		}
+		return feed.Result{Metadata: meta, Bars: []feed.Bar{foundationTestBar(req.End, "100")}, BarsComplete: true, ActionsComplete: true}, nil
+	})}})
+	in := foundationTestInput(stock)
+	in.Targets = append(in.Targets, index)
+	reviewFoundationCollect(t, svc, in)
+	if p := reviewFoundationProfile(t, conn, stock); p.Status != "delisted" || p.Exchange != "NASDAQ" {
+		t.Errorf("history changed status or venue: %+v", p)
+	}
+	if p := reviewFoundationProfile(t, conn, index); p.Status != "unknown" || p.Exchange != "INDEX" {
+		t.Errorf("index flags were inferred: %+v", p)
+	}
+}
+
+func TestFoundationRetainsPaginationEvidence(t *testing.T) {
+	conn := dbtest.Migrated(t)
+	id := "US:stock:AAPL"
+	reviewFoundationSeed(t, conn, reviewFoundationBatch(t, id, "2025-01-06", "2025-01-06"))
+	complete, calls := false, 0
+	svc := reviewFoundationService(conn, FoundationSources{History: map[string]feed.Source{"yfinance": foundationFeed(func(_ context.Context, req feed.Request) (feed.Result, error) {
+		calls++
+		result := feed.Result{Metadata: foundationTestMetadata(req), Bars: []feed.Bar{foundationTestBar(req.End, "100")}, BarsComplete: complete, ActionsComplete: true}
+		if !complete {
+			result.Gaps = []feed.Gap{{Kind: "bars", Start: req.Start, End: req.End, Reason: "provider page truncated"}}
+		}
+		return result, nil
+	})}})
+	in := foundationTestInput(id)
+	rows := reviewFoundationCollect(t, svc, in)
+	p := reviewFoundationProfile(t, conn, id)
+	if p.InitialStatus != "partial" || rows[1].Status != "partial" || !strings.Contains(fmt.Sprint(rows[1].Detail), "provider page truncated") {
+		t.Errorf("truncation vanished: %+v %+v", p.Progress, rows[1].Detail)
+	}
+	for _, g := range p.InitialGaps {
+		if g.Kind == security.GapBars {
+			t.Errorf("observed price became a price gap: %+v", g)
+		}
+	}
+	complete = true
+	in.Now = in.Now.AddDate(0, 0, 1)
+	in.RunID += "-retry"
+	reviewFoundationCollect(t, svc, in)
+	p = reviewFoundationProfile(t, conn, id)
+	if p.InitialStatus != "complete" || calls != 2 {
+		t.Errorf("pagination was not recovered: calls=%d %+v", calls, p.Progress)
+	}
+}
+
+func TestFoundationClipsConfirmedPreListingEvidence(t *testing.T) {
+	conn := dbtest.Migrated(t)
+	id := "US:stock:AAPL"
+	seed := reviewFoundationBatch(t, id, "2025-01-02", "2025-01-03")
+	seed.Profile.ListedDate = nil
+	reviewFoundationSeed(t, conn, seed)
+	listed := foundationDay("2025-01-03")
+	svc := reviewFoundationService(conn, FoundationSources{History: map[string]feed.Source{"yfinance": foundationFeed(func(_ context.Context, req feed.Request) (feed.Result, error) {
+		meta := foundationTestMetadata(req)
+		meta.ListedDate = listed
+		return feed.Result{Metadata: meta, Bars: []feed.Bar{foundationTestBar(listed, "100")}, BarsComplete: true, ActionsComplete: true,
+			Actions: []feed.Action{{Date: req.Start, SplitFactor: feed.Decimal("2")}}}, nil
+	})}})
+	reviewFoundationCollect(t, svc, foundationTestInput(id))
+	p := reviewFoundationProfile(t, conn, id)
+	if p.InitialStatus != "complete" || !p.InitialStart.Equal(*seed.Profile.InitialStart) || !p.ListedDate.Equal(listed) {
+		t.Errorf("verified listing did not excuse the historical prefix: %+v", p)
+	}
+	for _, w := range p.CoverageWatermarks {
+		if w.Span.Start.Before(listed) {
+			t.Errorf("listing alone advanced source watermark: %+v", w)
+		}
+	}
+	var count int64
+	if err := conn.Table("md_corporate_actions").Count(&count).Error; err != nil || count != 0 {
+		t.Errorf("published event before verified listing: %d %v", count, err)
+	}
+}
+
+func TestFoundationHolidayCutoffClipsAndMergesRequest(t *testing.T) {
+	conn := dbtest.Migrated(t)
+	id := "CN:stock:600519.SH"
+	seed := reviewFoundationBatch(t, id, "2025-01-21", "2025-02-07")
+	seed.Profile.ListedDate = nil
+	seed.Span = security.Span{Start: *seed.Profile.InitialStart, End: *seed.Profile.InitialEnd}
+	seed.BarsComplete, seed.ActionsComplete = true, true
+	seed.Gaps = []security.Gap{{Kind: security.GapBars, Span: security.Span{Start: foundationDay("2025-01-24"), End: foundationDay("2025-02-06")}, Reason: "initial gap"}}
+	reviewFoundationSeed(t, conn, seed)
+	var windows []security.Span
+	svc := reviewFoundationService(conn, FoundationSources{History: map[string]feed.Source{"eastmoney": foundationFeed(func(_ context.Context, req feed.Request) (feed.Result, error) {
+		windows = append(windows, security.Span{Start: req.Start, End: req.End})
+		var bars []feed.Bar
+		for _, date := range []string{"2025-01-23", "2025-01-24", "2025-01-27"} {
+			bars = append(bars, foundationTestBar(foundationDay(date), "100"))
+		}
+		return feed.Result{Metadata: foundationTestMetadata(req), Bars: bars, BarsComplete: true, ActionsComplete: true}, nil
+	})}})
+	in := foundationTestInput(id)
+	in.Families = []string{"md_daily_bars"}
+	in.Start, in.End, in.Session, in.Now = "2025-01-23", "2025-02-05", "2025-02-05", foundationDay("2025-01-31")
+	reviewFoundationCollect(t, svc, in)
+	want := []security.Span{{Start: foundationDay("2025-01-23"), End: foundationDay("2025-01-27")}}
+	if !reflect.DeepEqual(windows, want) {
+		t.Errorf("Lunar New Year cutoff windows %v, want %v", windows, want)
+	}
+	p := reviewFoundationProfile(t, conn, id)
+	if len(p.InitialGaps) != 1 || !p.InitialGaps[0].Span.Start.Equal(foundationDay("2025-01-28")) || !p.InitialEnd.Equal(*seed.Profile.InitialEnd) {
+		t.Errorf("resume changed the future portion of the checkpoint: %+v", p.Progress)
+	}
+}
+
+func TestFoundationConcurrentFirstRequests(t *testing.T) {
+	conn := dbtest.Migrated(t)
+	id := "US:stock:AAPL"
+	reached, resume := make(chan struct{}), make(chan struct{})
+	release := sync.OnceFunc(func() { close(resume) })
+	defer release()
+	older := reviewFoundationService(conn, FoundationSources{History: map[string]feed.Source{"yfinance": foundationFeed(func(_ context.Context, req feed.Request) (feed.Result, error) {
+		close(reached)
+		<-resume
+		meta := foundationTestMetadata(req)
+		meta.Name = "older name"
+		return feed.Result{Metadata: meta, BarsComplete: true, ActionsComplete: true, Bars: []feed.Bar{
+			foundationTestBar(meta.ListedDate, "100"), foundationTestBar(foundationDay("2025-01-03"), "101"), foundationTestBar(req.End, "99"),
+		}}, nil
+	})}})
+	newer := reviewFoundationService(conn, FoundationSources{History: map[string]feed.Source{"yfinance": foundationFeed(func(_ context.Context, req feed.Request) (feed.Result, error) {
+		meta := foundationTestMetadata(req)
+		meta.Name = "newer name"
+		return feed.Result{Metadata: meta, BarsComplete: true, ActionsComplete: true, Bars: []feed.Bar{foundationTestBar(req.End, "105")}}, nil
+	})}})
+	first := foundationTestInput(id)
+	done := make(chan error, 1)
+	go func() {
+		_, status, err := older.CollectFoundation(context.Background(), first)
+		if err == nil && status.Error != nil {
+			err = fmt.Errorf("ledger: %s", *status.Error)
+		}
+		done <- err
+	}()
+	select {
+	case <-reached:
+	case <-time.After(5 * time.Second):
+		t.Fatal("older request did not reach history")
+	}
+	second := first
+	second.Now = first.Now.Add(time.Hour)
+	second.RunID += "-newer"
+	reviewFoundationCollect(t, newer, second)
+	release()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	profile := reviewFoundationProfile(t, conn, id)
+	if profile.InitialStatus != "complete" || profile.NameEN == nil || *profile.NameEN != "newer name" || !profile.FetchedAt.Equal(second.Now) {
+		t.Errorf("late first request regressed newer profile: %+v", profile)
+	}
+	var bars []struct {
+		Close    string
+		Previous *string
+	}
+	if err := conn.Table("md_daily_bars").Select("close::text AS close, prev_close::text AS previous").Order("trade_date, revision").Scan(&bars).Error; err != nil {
+		t.Fatal(err)
+	}
+	var closes []string
+	for _, bar := range bars {
+		closes = append(closes, bar.Close)
+	}
+	if !reflect.DeepEqual(closes, []string{"100.000000", "101.000000", "105.000000", "105.000000"}) {
+		t.Fatalf("late first request lost gaps or overwrote close: %v", closes)
+	}
+	// The older response has the adjacent close that the newer response could not observe.
+	if bars[2].Previous != nil || bars[3].Previous == nil || *bars[3].Previous != "101.000000" {
+		t.Errorf("late completion did not add precisely one optional previous-close revision: %+v", bars)
+	}
+}
+
+func TestFoundationTransactionFailureThenRestart(t *testing.T) {
+	conn := dbtest.Migrated(t)
+	id := "US:stock:AAPL"
+	reviewFoundationSeed(t, conn, reviewFoundationBatch(t, id, "2025-01-03", "2025-01-03"))
+	if err := conn.Exec(`CREATE FUNCTION reject_review_bar() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN RAISE EXCEPTION 'test rejects second foundation window'; END $$`).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.Exec(`CREATE TRIGGER reject_review_bar BEFORE INSERT ON md_daily_bars FOR EACH ROW
+		WHEN (NEW.trade_date = DATE '2025-01-06') EXECUTE FUNCTION reject_review_bar()`).Error; err != nil {
+		t.Fatal(err)
+	}
+	var windows []security.Span
+	sources := FoundationSources{History: map[string]feed.Source{"yfinance": foundationFeed(func(_ context.Context, req feed.Request) (feed.Result, error) {
+		windows = append(windows, security.Span{Start: req.Start, End: req.End})
+		return feed.Result{Metadata: foundationTestMetadata(req), Bars: []feed.Bar{foundationTestBar(req.End, "100")}, BarsComplete: true, ActionsComplete: true}, nil
+	})}}
+	in := foundationTestInput(id)
+	in.Families = []string{"md_daily_bars"}
+	rows := reviewFoundationCollect(t, reviewFoundationService(conn, sources), in)
+	if rows[1].OKCount != 0 || rows[1].Status != "failed" {
+		t.Errorf("failed transaction counted as OK: %+v", rows[1])
+	}
+	var count int64
+	if err := conn.Table("md_daily_bars").Count(&count).Error; err != nil || count != 0 {
+		t.Errorf("transaction left rows after rollback: %d %v", count, err)
+	}
+	if err := conn.Exec(`DROP TRIGGER reject_review_bar ON md_daily_bars`).Error; err != nil {
+		t.Fatal(err)
+	}
+	in.RunID += "-restart"
+	rows = reviewFoundationCollect(t, reviewFoundationService(conn, sources), in)
+	if rows[1].Status != "success" || len(windows) != 4 || !reflect.DeepEqual(windows[:2], windows[2:]) {
+		t.Errorf("restart did not repeat both uncommitted windows: %v %+v", windows, rows[1])
+	}
+}

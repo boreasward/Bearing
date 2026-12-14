@@ -2,6 +2,7 @@ package collect
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
@@ -40,7 +41,7 @@ func foundationTestBar(day time.Time, price string) feed.Bar {
 }
 
 func foundationTestMetadata(req feed.Request) feed.Metadata {
-	return feed.Metadata{Symbol: req.Symbol, Market: req.Market, AssetType: req.AssetType, Name: "Verified", FirstTrade: foundationDay("2025-01-02")}
+	return feed.Metadata{Symbol: req.Symbol, Market: req.Market, AssetType: req.AssetType, Name: "Verified", ListedDate: foundationDay("2025-01-02")}
 }
 
 func TestFoundationRecovery(t *testing.T) {
@@ -265,8 +266,9 @@ func TestFoundationParityDoesNotWriteBackup(t *testing.T) {
 		return FoundationSources{History: map[string]feed.Source{
 			"yfinance": foundationFeed(func(_ context.Context, req feed.Request) (feed.Result, error) {
 				meta := foundationTestMetadata(req)
-				meta.FirstTrade = req.End
-				return feed.Result{Metadata: meta, Bars: []feed.Bar{foundationTestBar(req.End, "100")}, BarsComplete: true, ActionsComplete: true}, nil
+				meta.ListedDate = req.End
+				return feed.Result{Metadata: meta, Bars: []feed.Bar{foundationTestBar(req.End, "100")}, BarsComplete: true, ActionsComplete: true,
+					Attempts: []httpx.Attempt{{Status: 200}}}, nil
 			}),
 			"tiingo": foundationFeed(func(_ context.Context, req feed.Request) (feed.Result, error) {
 				backupCalls++
@@ -288,11 +290,27 @@ func TestFoundationParityDoesNotWriteBackup(t *testing.T) {
 		}
 		if verify {
 			result := parity["US:stock:AAPL"][0]
-			if result.Status != "unverifiable" || result.Reason != string(httpx.HTTP429) || backupCalls != 1 {
+			if result.Status != "unverifiable" || result.Reason != string(httpx.HTTP429) || result.HTTPStatus == nil || *result.HTTPStatus != 429 || result.Attempts != 1 || backupCalls != 1 {
 				t.Fatal(result, backupCalls)
 			}
 		} else if backupCalls != 0 {
 			t.Fatal("unexpected backup fetch")
+		}
+		encoded, err := json.Marshal(rows[1].Detail["targets"])
+		var targets []Record
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = json.Unmarshal(encoded, &targets); err != nil || len(targets) != 1 {
+			t.Fatalf("%s %v", encoded, err)
+		}
+		wantAttempts := 1
+		if verify {
+			wantAttempts++
+		}
+		target := targets[0]
+		if target.HTTPStatus == nil || *target.HTTPStatus != 200 || target.Attempts == nil || *target.Attempts != wantAttempts || target.SourceUsed == nil || *target.SourceUsed != "yfinance" {
+			t.Fatalf("parity changed primary status or attempts: %s", encoded)
 		}
 		input.Now = input.Now.AddDate(0, 0, 1)
 		input.RunID += "-verify"
@@ -305,12 +323,23 @@ func TestFoundationParityDoesNotWriteBackup(t *testing.T) {
 
 func TestFoundationLedgerTargetLimit(t *testing.T) {
 	tally := newFoundationTally(foundationStocks)
+	last := fmt.Sprintf("US:stock:T%04d", targetsMax)
 	for i := 0; i < targetsMax+1; i++ {
-		tally.add(foundationTarget{ID: fmt.Sprintf("US:stock:T%04d", i), usable: true})
+		id := fmt.Sprintf("US:stock:T%04d", i)
+		status := "match"
+		if id == last {
+			status = "difference"
+		}
+		tally.add(foundationTarget{ID: id, usable: true, Parity: []foundationParity{{Status: status}}})
 	}
 	row := tally.row(RowParams{})
 	if row.TargetCount != targetsMax+1 || row.OKCount != targetsMax+1 || row.Detail["targets_truncated"] != 1 ||
 		reflect.ValueOf(row.Detail["targets"]).Len() != targetsMax {
 		t.Fatal("truncation corrupted ledger counts")
+	}
+	parity := row.Detail["parity"].(map[string][]foundationParity)
+	counts := row.Detail["parity_counts"].(map[string]int)
+	if len(parity[last]) != 1 || parity[last][0].Status != "difference" || counts["difference"] != 1 || counts["match"] != targetsMax || row.Detail["parity_targets_truncated"] != 1 {
+		t.Fatal("parity truncation discarded the exceptional target or totals")
 	}
 }
