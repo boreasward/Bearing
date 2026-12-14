@@ -173,6 +173,78 @@ func TestActionWithdrawal(t *testing.T) {
 	}
 }
 
+func TestActionWithdrawalAfterPrimaryConfirmsCoexistence(t *testing.T) {
+	for _, change := range []struct {
+		name string
+		cash string
+	}{
+		{name: "unchanged historical dividend", cash: "1.00"},
+		{name: "subsequently revised dividend", cash: "1.10"},
+	} {
+		t.Run(change.name, func(t *testing.T) {
+			conn := open(t)
+			current := divAction(18, "1.00", "USD")
+			historical := divAction(3, "1.00", "USD")
+			currentDay := security.Span{Start: current.ExDate, End: current.ExDate}
+			bothDays := security.Span{Start: historical.ExDate, End: current.ExDate}
+			seed := fbatch(ft(9), "seed")
+			seed.Span, seed.ActionsComplete, seed.Actions = currentDay, true, []security.Action{current}
+			eq(t, store(t, conn, seed).Actions, 1)
+
+			both := fbatch(ft(10), "both-confirmed")
+			both.Span, both.ActionsComplete, both.Actions = bothDays, true, []security.Action{historical, current}
+			eq(t, store(t, conn, both).Actions, 1)
+			active, rev, _ := latestActionRow(t, conn, aapl, current.ExDate)
+			eq(t, active, true)
+			eq(t, rev, 1)
+
+			first := fbatch(ft(11), "first-miss")
+			historical.CashDividend = d(change.cash)
+			first.Span, first.ActionsComplete, first.Actions = bothDays, true, []security.Action{historical}
+			store(t, conn, first)
+			p := must[*model.Profile](t)(repository.LoadProfile(conn, aapl))
+			if len(p.ActionReviews) != 1 {
+				t.Fatalf("expected a persisted review for the current ex-date, got %+v", p.ActionReviews)
+			}
+			r := p.ActionReviews[0]
+			eq(t, r.ExDate, current.ExDate)
+			eq(t, r.FirstMissingRun, "first-miss")
+			eq(t, len(p.InitialGaps), 0)
+			times := make(map[string]time.Time)
+			for _, mark := range p.CoverageWatermarks {
+				if !current.ExDate.Before(mark.Span.Start) && !current.ExDate.After(mark.Span.End) {
+					times[mark.Kind] = mark.ConfirmedAt
+				}
+			}
+			eq(t, times["action_presence"], ft(10))
+			eq(t, times[security.GapActions], ft(11))
+
+			second := fbatch(ft(12), "second-miss")
+			second.Span, second.ActionsComplete = currentDay, true
+			if change.cash == "1.00" {
+				eq(t, r.Reason, "missing_once")
+				eq(t, len(r.CandidateDates), 0)
+				eq(t, store(t, conn, second).Actions, 1)
+				active, rev, _ = latestActionRow(t, conn, aapl, current.ExDate)
+				eq(t, active, false)
+				eq(t, rev, 2)
+				active, rev, _ = latestActionRow(t, conn, aapl, historical.ExDate)
+				eq(t, active, true)
+				eq(t, rev, 1)
+				p = must[*model.Profile](t)(repository.LoadProfile(conn, aapl))
+				eq(t, len(p.ActionReviews), 0)
+				return
+			}
+			eq(t, r.Reason, "date_shift")
+			eq(t, r.CandidateDates, []time.Time{historical.ExDate})
+			eq(t, store(t, conn, second).Actions, 0)
+			active, rev, _ = latestActionRow(t, conn, aapl, current.ExDate)
+			eq(t, active, true)
+			eq(t, rev, 1)
+		})
+	}
+}
+
 func TestActionCorrection(t *testing.T) {
 	for _, scenario := range []struct {
 		name  string

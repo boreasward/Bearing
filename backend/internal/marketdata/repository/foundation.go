@@ -220,16 +220,16 @@ func StoreFoundation(tx *gorm.DB, batch model.Batch) (model.Receipt, error) {
 	}
 	receipt.Bars = barsWritten
 
-	actionsWritten, updatedReviews, reviewsChanged, err := storeFoundationActions(tx, id, merged.ActionReviews, batch, batchSource, fetchedAt, existingWatermarks)
+	existingReviews := merged.ActionReviews
+	actionsWritten, err := storeFoundationActions(tx, &merged, batch, batchSource, fetchedAt)
 	if err != nil {
 		return receipt, err
 	}
 	receipt.Actions = actionsWritten
 
-	updatedWatermarks := advanceWatermarks(existingWatermarks, id.AssetType, batch, fetchedAt)
-	watermarksChanged := !watermarksEqual(existingWatermarks, updatedWatermarks)
-	merged.ActionReviews = updatedReviews
-	merged.CoverageWatermarks = updatedWatermarks
+	merged.CoverageWatermarks = advanceWatermarks(merged.CoverageWatermarks, id.AssetType, batch, fetchedAt)
+	watermarksChanged := !watermarksEqual(existingWatermarks, merged.CoverageWatermarks)
+	reviewsChanged := !reflect.DeepEqual(existingReviews, merged.ActionReviews)
 
 	if existing == nil {
 		if reviewsChanged || watermarksChanged {

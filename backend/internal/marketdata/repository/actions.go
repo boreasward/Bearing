@@ -3,7 +3,6 @@ package repository
 import (
 	"database/sql"
 	"maps"
-	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -16,6 +15,10 @@ import (
 )
 
 const actionColumns = "ex_date, split_factor, cash_dividend, dividend_currency, rights_ratio, rights_price, active"
+
+// This checkpoint tracks affirmative confirmations from the source of an active revision. The actions coverage
+// checkpoint can advance even when an event is absent, so it cannot serve as the date-shift baseline.
+const actionPresenceKind = "action_presence"
 
 var decimalOne = decimal.NewFromInt(1)
 
@@ -101,25 +104,25 @@ func dateInSpans(d time.Time, spans []security.Span) bool {
 	return slices.ContainsFunc(spans, func(s security.Span) bool { return containsDay(s, d) })
 }
 
-func storeFoundationActions(tx *gorm.DB, id security.ID, existingReviews []model.ActionReview,
-	batch model.Batch, source string, fetchedAt time.Time, watermarks []model.CoverageWatermark,
-) (int, []model.ActionReview, bool, error) {
+func storeFoundationActions(tx *gorm.DB, profile *model.Profile, batch model.Batch, source string, fetchedAt time.Time) (int, error) {
+	id := profile.ID
 	if id.AssetType == security.AssetIndex || (batch.IsBackup && !batch.ActionsComplete) {
-		return 0, existingReviews, false, nil
+		return 0, nil
 	}
 	span := security.Span{Start: dayUTC(batch.Span.Start), End: dayUTC(batch.Span.End)}
 	checkMissing := !batch.IsBackup && batch.ActionsComplete && validSpan(span)
 	if len(batch.Actions) == 0 && !checkMissing {
-		return 0, existingReviews, false, nil
+		return 0, nil
 	}
 
 	latest, err := loadLatestActions(tx, id)
 	if err != nil {
-		return 0, nil, false, err
+		return 0, err
 	}
 	beforeBatch := maps.Clone(latest)
-	reviews := make(map[time.Time]model.ActionReview, len(existingReviews))
-	for _, review := range existingReviews {
+	watermarks := profile.CoverageWatermarks
+	reviews := make(map[time.Time]model.ActionReview, len(profile.ActionReviews))
+	for _, review := range profile.ActionReviews {
 		review.ExDate = dayUTC(review.ExDate)
 		reviews[review.ExDate] = review
 	}
@@ -135,7 +138,7 @@ func storeFoundationActions(tx *gorm.DB, id security.ID, existingReviews []model
 	for _, incoming := range ordered {
 		n, err := applyIncomingAction(tx, id, incoming, batch, span, actionGaps, source, fetchedAt, watermarks, beforeBatch, latest, present, reviews)
 		if err != nil {
-			return 0, nil, false, err
+			return 0, err
 		}
 		written += n
 	}
@@ -143,17 +146,34 @@ func storeFoundationActions(tx *gorm.DB, id security.ID, existingReviews []model
 	if checkMissing {
 		withdrawn, err := reviewMissingActions(tx, id, batch, span, actionGaps, source, fetchedAt, watermarks, beforeBatch, latest, present, reviews)
 		if err != nil {
-			return 0, nil, false, err
+			return 0, err
 		}
 		written += withdrawn
 	}
 
+	if !batch.IsBackup && batch.ActionsComplete {
+		confirmed := confirmedActionPresence(source, actionGaps, latest, present)
+		profile.CoverageWatermarks = mergeCoverageWatermarks(watermarks, actionPresenceKind, confirmed, fetchedAt)
+	}
 	var updated []model.ActionReview
 	for _, review := range reviews {
 		updated = append(updated, review)
 	}
 	slices.SortFunc(updated, func(a, b model.ActionReview) int { return a.ExDate.Compare(b.ExDate) })
-	return written, updated, !reflect.DeepEqual(existingReviews, updated), nil
+	profile.ActionReviews = updated
+	return written, nil
+}
+
+func confirmedActionPresence(source string, gaps []security.Span, latest map[time.Time]storedAction,
+	present map[time.Time]security.Action,
+) []security.Span {
+	var confirmed []security.Span
+	for date, action := range present {
+		if action.Active && latest[date].source == source && !dateInSpans(date, gaps) {
+			confirmed = append(confirmed, security.Span{Start: date, End: date})
+		}
+	}
+	return confirmed
 }
 
 func applyIncomingAction(
@@ -213,9 +233,10 @@ func applyIncomingAction(
 	if err := insertFoundationAction(tx, id, incoming, note, prev.revision+1, source, fetchedAt); err != nil {
 		return 0, err
 	}
-	latest[date] = storedAction{Action: incoming, rawNote: note, revision: prev.revision + 1, source: source, fetchedAt: fetchedAt}
+	candidate := storedAction{Action: incoming, rawNote: note, revision: prev.revision + 1, source: source, fetchedAt: fetchedAt}
+	latest[date] = candidate
 	if !batch.IsBackup {
-		recordShiftCandidateInReviews(reviews, beforeBatch, date, incoming, source, fetchedAt)
+		recordShiftCandidateInReviews(reviews, beforeBatch, candidate, watermarks)
 	}
 	return 1, nil
 }
@@ -249,7 +270,7 @@ func reviewMissingActions(
 		if review.Source != source || review.Revision != prev.revision {
 			review = model.ActionReview{ExDate: date, Source: source, Revision: prev.revision, Reason: "missing_once"}
 		}
-		review.CandidateDates = dateShiftCandidates(prev, beforeBatch, latest, present, review.CandidateDates)
+		review.CandidateDates = dateShiftCandidates(prev, latest, watermarks, review.CandidateDates)
 		if len(review.CandidateDates) > 0 {
 			review.Reason = "date_shift"
 		} else if review.FirstMissingRun != "" && batch.RunID != "" && batch.RunID != review.FirstMissingRun {
@@ -272,20 +293,18 @@ func reviewMissingActions(
 
 func recordShiftCandidateInReviews(
 	reviews map[time.Time]model.ActionReview, beforeBatch map[time.Time]storedAction,
-	candDate time.Time, incoming security.Action, source string, fetchedAt time.Time,
+	candidate storedAction, watermarks []model.CoverageWatermark,
 ) {
 	for revDate, rev := range reviews {
-		if revDate.Equal(candDate) || rev.Source != source {
+		missing := beforeBatch[revDate]
+		if !missing.Active || missing.revision != rev.Revision || rev.Source != missing.source {
 			continue
 		}
-		missing, ok := beforeBatch[revDate]
-		if !ok || !missing.Active || missing.revision != rev.Revision {
+		confirmedAt := lastPositiveActionAt(missing, watermarks)
+		if !isDateShiftCandidate(missing, candidate, confirmedAt) {
 			continue
 		}
-		if !sharesActionCategory(missing.Action, incoming) || fetchedAt.Before(missing.fetchedAt) {
-			continue
-		}
-		rev.CandidateDates = appendUniqueDate(rev.CandidateDates, candDate)
+		rev.CandidateDates = appendUniqueDate(rev.CandidateDates, candidate.ExDate)
 		rev.Reason = "date_shift"
 		reviews[revDate] = rev
 	}
@@ -315,34 +334,29 @@ func sameActionEconomics(a, b security.Action) bool {
 		a.RightsRatio.Round(8).Equal(b.RightsRatio.Round(8)) && decimalPtrEqual(a.RightsPrice, b.RightsPrice, 6)
 }
 
-// A new or changed event of the same kind could be a moved ex-date. Keep evidence from the same query and from
-// separate queries that found the candidate after the original event was fetched.
-func dateShiftCandidates(
-	missing storedAction, beforeBatch, latest map[time.Time]storedAction,
-	present map[time.Time]security.Action, known []time.Time,
+// The latest revisions include events written by this query and those found in separate queries.
+func dateShiftCandidates(missing storedAction, latest map[time.Time]storedAction,
+	watermarks []model.CoverageWatermark, known []time.Time,
 ) []time.Time {
+	confirmedAt := lastPositiveActionAt(missing, watermarks)
 	candidates := slices.Clone(known)
-	for date, action := range present {
-		if date.Equal(missing.ExDate) || !action.Active || !sharesActionCategory(missing.Action, action) {
-			continue
-		}
-		old := beforeBatch[date]
-		if old.Active && sameActionEconomics(old.Action, action) && !old.fetchedAt.After(missing.fetchedAt) {
-			continue
-		}
-		candidates = append(candidates, date)
-	}
-	for date, stored := range latest {
-		if date.Equal(missing.ExDate) || !stored.Active || stored.source != missing.source ||
-			!sharesActionCategory(missing.Action, stored.Action) {
-			continue
-		}
-		if stored.fetchedAt.After(missing.fetchedAt) {
+	for date, candidate := range latest {
+		if isDateShiftCandidate(missing, candidate, confirmedAt) {
 			candidates = append(candidates, date)
 		}
 	}
 	slices.SortFunc(candidates, time.Time.Compare)
 	return slices.Compact(candidates)
+}
+
+func lastPositiveActionAt(action storedAction, watermarks []model.CoverageWatermark) time.Time {
+	return maxTime(action.fetchedAt, watermarkAt(watermarks, actionPresenceKind, action.ExDate))
+}
+
+// A candidate whose economics were already known when the original event was last confirmed cannot be its replacement.
+func isDateShiftCandidate(missing, candidate storedAction, confirmedAt time.Time) bool {
+	return candidate.Active && !candidate.ExDate.Equal(missing.ExDate) && candidate.source == missing.source &&
+		candidate.fetchedAt.After(confirmedAt) && sharesActionCategory(missing.Action, candidate.Action)
 }
 
 func sharesActionCategory(a, b security.Action) bool {

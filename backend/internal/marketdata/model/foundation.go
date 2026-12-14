@@ -28,8 +28,9 @@ type ActionReview struct {
 	CandidateDates  []time.Time
 }
 
-// CoverageWatermark records the latest fetch timestamp that confirmed a category ("bars" or "actions") over an
-// inclusive date span. Stored as a typed item inside md_securities.initial_gaps, separate from Progress.InitialGaps.
+// CoverageWatermark stores the latest fetch timestamp over an inclusive span. Bars and actions track query
+// coverage, while action_presence tracks events positively confirmed by their primary source. These typed
+// entries in md_securities.initial_gaps stay separate from Progress.InitialGaps.
 type CoverageWatermark struct {
 	Kind        string
 	Span        security.Span
