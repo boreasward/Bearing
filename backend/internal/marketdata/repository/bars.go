@@ -73,15 +73,55 @@ type LegacyShareBasis struct {
 	Splits  map[time.Time]decimal.Decimal
 }
 
-// StoreConfirmedLegacyBars follows StoreFoundation in its transaction while the same security lock is held.
-// A checkpoint for the actual legacy ticker records observations, including those which need no new revision.
-func StoreConfirmedLegacyBars(tx *gorm.DB, id security.ID, ticker string, rows []model.Bar, now time.Time,
+// StoreFoundationWithLegacyBars writes both views under the foundation security lock. It compares
+// effective split revisions on both sides of the foundation write before storing any compatibility prices.
+func StoreFoundationWithLegacyBars(tx *gorm.DB, batch model.Batch, ticker string, rows []model.Bar, now time.Time,
 	source string, rebaseBefore time.Time, basis LegacyShareBasis,
 ) (model.BarCounts, error) {
-	var counts model.BarCounts
-	if !inTransaction(tx) {
-		return counts, ErrTransactionRequired
+	id, err := lockFoundationSecurity(tx, batch.Profile.ID)
+	if err != nil {
+		return model.BarCounts{}, err
 	}
+	before, err := latestFoundationSplits(tx, id)
+	if err != nil {
+		return model.BarCounts{}, err
+	}
+	receipt, err := storeFoundationLocked(tx, id, batch)
+	if err != nil {
+		return model.BarCounts{}, err
+	}
+	after := before
+	if receipt.Actions > 0 {
+		after, err = latestFoundationSplits(tx, id)
+		if err != nil {
+			return model.BarCounts{}, err
+		}
+	}
+	return storeConfirmedLegacyBars(tx, id, ticker, rows, now, source, rebaseBefore, basis, before, after)
+}
+
+func latestFoundationSplits(tx *gorm.DB, id security.ID) (map[time.Time]decimal.Decimal, error) {
+	splits := make(map[time.Time]decimal.Decimal)
+	err := each(tx, func(r *sql.Rows) error {
+		var d time.Time
+		var factor decimal.Decimal
+		if err := r.Scan(&d, &factor); err != nil {
+			return err
+		}
+		splits[dayUTC(d)] = factor
+		return nil
+	}, `SELECT ex_date, split_factor FROM (
+	    SELECT DISTINCT ON (ex_date) ex_date, split_factor, active
+	    FROM md_corporate_actions WHERE security_id = ? ORDER BY ex_date, revision DESC
+	    ) latest WHERE active AND split_factor <> 1`, id.String())
+	return splits, err
+}
+
+// A checkpoint for the actual legacy ticker records observations, including those which need no new revision.
+func storeConfirmedLegacyBars(tx *gorm.DB, id security.ID, ticker string, rows []model.Bar, now time.Time,
+	source string, rebaseBefore time.Time, basis LegacyShareBasis, before, after map[time.Time]decimal.Decimal,
+) (model.BarCounts, error) {
+	var counts model.BarCounts
 	profile, err := LoadProfile(tx, id)
 	if err != nil {
 		return counts, err
@@ -137,7 +177,7 @@ func StoreConfirmedLegacyBars(tx *gorm.DB, id security.ID, ticker string, rows [
 		writable = append(writable, b)
 		spans = append(spans, security.Span{Start: d, End: d})
 	}
-	if err := checkLegacyShareBasis(tx, ticker, byDate, protectedChanges, writable, basis); err != nil {
+	if err := checkLegacyShareBasis(tx, ticker, byDate, protectedChanges, writable, basis, before, after); err != nil {
 		return counts, err
 	}
 	counts, err = StoreBars(tx, ticker, writable, now, source)
@@ -156,9 +196,10 @@ func StoreConfirmedLegacyBars(tx *gorm.DB, id security.ID, ticker string, rows [
 // checkLegacyShareBasis closes the race between planning a disjoint request and committing a split.
 // The lock holder can use new split evidence only if the full affected history is available for the rebase.
 func checkLegacyShareBasis(tx *gorm.DB, ticker string, byDate map[time.Time]model.Bar, protectedChanges map[time.Time]bool,
-	writable []model.Bar, basis LegacyShareBasis,
+	writable []model.Bar, basis LegacyShareBasis, before, after map[time.Time]decimal.Decimal,
 ) error {
-	if len(writable) == 0 {
+	foundationChanges := changedFoundationSplits(before, after)
+	if len(writable) == 0 && len(foundationChanges) == 0 {
 		return nil
 	}
 	stored, err := SplitEvents(tx, ticker)
@@ -169,59 +210,113 @@ func checkLegacyShareBasis(tx *gorm.DB, ticker string, byDate map[time.Time]mode
 	for _, split := range stored {
 		current[dayUTC(split.Date)] = split.Factor
 	}
-	one := decimal.NewFromInt(1)
-	changes := make(map[time.Time]decimal.Decimal)
-	var lastChange time.Time
-	earliest := dayUTC(writable[0].Date)
+	legacyChanges := make(map[time.Time]decimal.Decimal)
+	writableFactors := make(map[time.Time]decimal.Decimal, len(writable))
+	var earliest, lastChange time.Time
 	for _, b := range writable {
 		d := dayUTC(b.Date)
-		if d.Before(earliest) {
+		if earliest.IsZero() || d.Before(earliest) {
 			earliest = d
 		}
-		prior := current[d]
-		if prior.IsZero() {
-			prior = one
-		}
-		if !prior.Equal(b.SplitFactor) {
-			changes[d] = b.SplitFactor
-			if d.After(lastChange) {
-				lastChange = d
-			}
+		writableFactors[d] = b.SplitFactor
+		if !splitFactorAt(current, d).Equal(b.SplitFactor) {
+			legacyChanges[d] = b.SplitFactor
+			lastChange = maxTime(lastChange, d)
 		}
 	}
-	for d, storedFactor := range current {
-		if !d.After(earliest) || !changes[d].IsZero() {
-			continue
-		}
-		if basis.Through.Before(d) || !basis.Splits[d].Equal(storedFactor) {
+	for d, factor := range current {
+		if !earliest.IsZero() && d.After(earliest) && legacyChanges[d].IsZero() && !basis.proves(d, factor, 6) {
 			return errors.New("legacy prices do not prove the stored split basis; retry the whole window")
+		}
+	}
+	if err := checkLatestFoundationBasis(after, writableFactors, earliest, basis); err != nil {
+		return err
+	}
+	for d, factor := range foundationChanges {
+		lastChange = maxTime(lastChange, d)
+		legacyFactor := basis.legacyFactor(d, factor)
+		if existing, present := current[d]; present && !existing.Equal(legacyFactor) && !writableFactors[d].Equal(legacyFactor) {
+			return errors.New("latest foundation split changes the stored legacy split; retry the whole window")
 		}
 	}
 	if lastChange.IsZero() {
 		return nil
 	}
-	before, err := BarDatesBefore(tx, ticker, lastChange)
+	older, err := BarDatesBefore(tx, ticker, lastChange)
 	if err != nil {
 		return err
 	}
-	for _, day := range before {
+	for _, day := range older {
 		d := dayUTC(day)
 		if _, present := byDate[d]; !present || protectedChanges[d] {
 			return errors.New("legacy history changed during split rebase; retry the whole window")
 		}
 	}
-	if lastChange.After(earliest) || len(before) > 0 {
-		for d, factor := range changes {
-			observed := basis.Splits[d]
-			if observed.IsZero() {
-				observed = one
-			}
-			if basis.Through.Before(d) || !observed.Equal(factor) {
+	for _, evidence := range []struct {
+		changes map[time.Time]decimal.Decimal
+		places  int32
+	}{{legacyChanges, 6}, {foundationChanges, 8}} {
+		for d, factor := range evidence.changes {
+			affectsPrices := !earliest.IsZero() && earliest.Before(d) || len(older) > 0 && older[0].Before(d)
+			if affectsPrices && !basis.proves(d, factor, evidence.places) {
 				return errors.New("legacy rebase does not prove the changed split; retry the whole window")
 			}
 		}
 	}
 	return nil
+}
+
+func checkLatestFoundationBasis(latest, writable map[time.Time]decimal.Decimal, earliest time.Time, basis LegacyShareBasis) error {
+	for d, factor := range latest {
+		if !earliest.IsZero() && d.After(earliest) && !basis.proves(d, factor, 8) {
+			return errors.New("legacy prices do not prove the latest foundation split basis; retry the whole window")
+		}
+		if incoming, present := writable[d]; present && !incoming.Equal(basis.legacyFactor(d, factor)) {
+			return errors.New("legacy split disagrees with the latest foundation split; retry the whole window")
+		}
+	}
+	return nil
+}
+
+func changedFoundationSplits(before, after map[time.Time]decimal.Decimal) map[time.Time]decimal.Decimal {
+	changes := make(map[time.Time]decimal.Decimal)
+	for d, previous := range before {
+		if current := splitFactorAt(after, d); !current.Equal(previous) {
+			changes[d] = current
+		}
+	}
+	for d, current := range after {
+		if _, existed := before[d]; !existed {
+			changes[d] = current
+		}
+	}
+	return changes
+}
+
+func splitFactorAt(splits map[time.Time]decimal.Decimal, day time.Time) decimal.Decimal {
+	if factor, present := splits[day]; present {
+		return factor
+	}
+	return decimalOne
+}
+
+// When the full source factor agrees at foundation precision, round it directly to legacy precision.
+func (b LegacyShareBasis) legacyFactor(day time.Time, foundationFactor decimal.Decimal) decimal.Decimal {
+	if b.proves(day, foundationFactor, 8) {
+		return splitFactorAt(b.Splits, day).RoundBank(6)
+	}
+	return foundationFactor.RoundBank(6)
+}
+
+func (b LegacyShareBasis) proves(day time.Time, factor decimal.Decimal, places int32) bool {
+	if b.Through.Before(day) {
+		return false
+	}
+	observed := splitFactorAt(b.Splits, day)
+	if places == 6 {
+		return observed.RoundBank(places).Equal(factor)
+	}
+	return observed.Round(places).Equal(factor)
 }
 
 // SplitEvents are the split rows of the latest revisions, oldest first.

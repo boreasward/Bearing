@@ -462,6 +462,213 @@ func TestLegacyDisjointWindowsAcrossSplitCommitOrders(t *testing.T) {
 	}
 }
 
+func deferredLegacyBarDay(t *testing.T, conn *gorm.DB, day, now time.Time, chart string) func() (collect.Receipt, error) {
+	t.Helper()
+	ds := legacySourcesAt(t, conn, now, func(*http.Request) (int, string) { return 200, chart },
+		func(*http.Request) (int, string) { t.Error("unexpected Tiingo request"); return 500, `{}` }, "")
+	a := find(t, ds, "bars")
+	out, err := a.Sources[0].Fetch(context.Background(), collect.Request{Target: "NVDA", Start: day, Session: day, End: day, Now: now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := out.Rows.(collect.BarRows)
+	if !slices.ContainsFunc(rows.Rows, func(b model.Bar) bool { return b.Date.Equal(day) }) || rows.Foundation == nil {
+		t.Fatalf("no verified legacy row on %s: %+v", day.Format(time.DateOnly), rows)
+	}
+	return func() (collect.Receipt, error) {
+		var receipt collect.Receipt
+		err := conn.Transaction(func(tx *gorm.DB) error {
+			var err error
+			receipt, err = a.Store(tx, "NVDA", rows.Source, rows, now)
+			return err
+		})
+		return receipt, err
+	}
+}
+
+func legacySplitWindowChart(fridayQuote, factor int, includeFriday, includeTuesday bool) string {
+	friday, monday, tuesday := legacyFriday.Add(14*time.Hour).Unix(), legacyMonday.Add(14*time.Hour).Unix(), legacyMonday.Add(38*time.Hour).Unix()
+	stamps, prices, volumes := []int64{monday}, []int{123}, []int{1100}
+	if includeFriday {
+		stamps, prices, volumes = append([]int64{friday}, stamps...), append([]int{fridayQuote}, prices...), append([]int{100 * factor}, volumes...)
+	}
+	if includeTuesday {
+		stamps, prices, volumes = append(stamps, tuesday), append(prices, 125), append(volumes, 1200)
+	}
+	series := func(values any) string {
+		body, err := json.Marshal(values)
+		if err != nil {
+			panic(err)
+		}
+		return string(body)
+	}
+	price := series(prices)
+	events := `{}`
+	if factor != 1 {
+		events = fmt.Sprintf(`{"splits":{"%d":{"date":%d,"numerator":%d,"denominator":1,"splitRatio":"%d:1"}}}`, monday, monday, factor, factor)
+	}
+	return fmt.Sprintf(`{"chart":{"result":[{"meta":{"symbol":"NVDA","instrumentType":"EQUITY","exchangeName":"NMS","exchangeTimezoneName":"America/New_York","currency":"USD","regularMarketTime":%d},"timestamp":%s,"indicators":{"quote":[{"open":%s,"high":%s,"low":%s,"close":%s,"volume":%s}]},"events":%s}]}}`,
+		stamps[len(stamps)-1], series(stamps), price, price, price, price, series(volumes), events)
+}
+
+func requireLegacySplitPrices(t *testing.T, conn *gorm.DB, wantLegacy string) {
+	t.Helper()
+	var old, raw decimal.Decimal
+	if err := conn.Raw(`SELECT close FROM price_bars WHERE price_date=? ORDER BY revision DESC LIMIT 1`, legacyFriday).Row().Scan(&old); err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.Raw(`SELECT close FROM md_daily_bars WHERE trade_date=? ORDER BY revision DESC LIMIT 1`, legacyFriday).Row().Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	if old.String() != wantLegacy || raw.String() != "1200" {
+		t.Fatalf("Friday old %s, want %s, raw %s, want 1200", old, wantLegacy, raw)
+	}
+}
+
+func TestLegacyDisjointWindowWithFoundationOnlySplit(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		tuesdayFirst bool
+		agrees       bool
+	}{
+		{"tuesday_first", true, false},
+		{"friday_first", false, false},
+		{"compatible_disjoint_friday", true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			conn := disposable(t)
+			fridayTime := legacyFriday.Add(22 * time.Hour)
+			tuesday, tuesdayTime := legacyMonday.AddDate(0, 0, 1), legacyNow.AddDate(0, 0, 1)
+			fridayStamp := legacyFriday.Add(14 * time.Hour).Unix()
+			prior := fmt.Sprintf(`{"chart":{"result":[{"meta":{"symbol":"NVDA","instrumentType":"EQUITY","exchangeName":"NMS","exchangeTimezoneName":"America/New_York","currency":"USD","regularMarketTime":%d},"timestamp":[%d],"indicators":{"quote":[{"open":[1200],"high":[1200],"low":[1200],"close":[1200],"volume":[100]}]}}]}}`, fridayStamp, fridayStamp)
+			current := legacySplitWindowChart(120, 10, true, true)
+			if tc.agrees {
+				prior, fridayTime = current, tuesdayTime.Add(-time.Minute)
+			}
+			friday := deferredLegacyBarDay(t, conn, legacyFriday, fridayTime, prior)
+			tues := deferredLegacyBarDay(t, conn, tuesday, tuesdayTime, legacySplitWindowChart(120, 10, false, true))
+			first, second, retryDay := friday, tues, tuesday
+			if tc.tuesdayFirst {
+				first, second, retryDay = tues, friday, legacyFriday
+			}
+			if r, err := first(); err != nil || r.Inserted != 1 || legacyCount(t, conn, "price_bars") != 1 {
+				t.Fatalf("first disjoint write: %+v %v", r, err)
+			}
+			if tc.tuesdayFirst {
+				var split decimal.Decimal
+				var day time.Time
+				if err := conn.Raw(`SELECT split_factor FROM md_corporate_actions WHERE ex_date=? AND active`, legacyMonday).Row().Scan(&split); err != nil || split.String() != "10" {
+					t.Fatalf("Monday action missing from the foundation: %s %v", split, err)
+				}
+				if err := conn.Raw(`SELECT price_date FROM price_bars`).Row().Scan(&day); err != nil || !day.Equal(tuesday) {
+					t.Fatalf("Tuesday is the only legacy date: %v %v", day, err)
+				}
+			}
+			rawBefore, actionsBefore := legacyCount(t, conn, "md_daily_bars"), legacyCount(t, conn, "md_corporate_actions")
+			r, err := second()
+			if tc.agrees {
+				if err != nil || r.Inserted != 1 {
+					t.Fatalf("matching split evidence must fill the disjoint date: %+v %v", r, err)
+				}
+			} else {
+				if err == nil || legacyCount(t, conn, "price_bars") != 1 || legacyCount(t, conn, "md_daily_bars") != rawBefore ||
+					legacyCount(t, conn, "md_corporate_actions") != actionsBefore {
+					t.Fatalf("conflicting late write must roll back both views and actions: %+v %v", r, err)
+				}
+				retry := deferredLegacyBarDay(t, conn, retryDay, tuesdayTime.Add(time.Minute), current)
+				if r, err := retry(); err != nil || r.Inserted == 0 {
+					t.Fatalf("consistent refetch must fill missing legacy history: %+v %v", r, err)
+				}
+			}
+			requireLegacySplitPrices(t, conn, "120")
+			if tc.tuesdayFirst {
+				var mondayLegacy int
+				if err := conn.Raw(`SELECT count(*) FROM price_bars WHERE price_date=?`, legacyMonday).Row().Scan(&mondayLegacy); err != nil || mondayLegacy != 0 {
+					t.Fatalf("foundation action must not expand the legacy window to Monday: %d %v", mondayLegacy, err)
+				}
+			}
+		})
+	}
+}
+
+func TestLegacyRespectsNewestFoundationSplitRevision(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		active    bool
+		legacyBar bool
+	}{
+		{"latest_active_revision", true, false},
+		{"latest_retraction", false, false},
+		{"latest_active_revision_conflicts_with_legacy_marker", true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			conn := disposable(t)
+			legacySeedStock(t, conn)
+			put := func(factor int64, active bool, now time.Time) {
+				t.Helper()
+				if err := conn.Transaction(func(tx *gorm.DB) error {
+					_, err := repository.StoreFoundation(tx, model.Batch{Profile: model.Profile{ID: legacyNVDA}, Source: "yfinance", FetchedAt: now,
+						Span: security.Span{Start: legacyMonday, End: legacyMonday}, ActionsComplete: true,
+						Actions: []security.Action{{ExDate: legacyMonday, SplitFactor: decimal.NewFromInt(factor), Active: active}}})
+					return err
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			put(10, true, legacyNow.Add(-time.Hour))
+			if tc.legacyBar {
+				bar := barText{Date: "2024-06-10", Open: "123", High: "123", Low: "123", Close: "123", AdjClose: "123", Volume: 1100, SplitFactor: "10"}
+				if _, err := repository.StoreBars(conn, "NVDA", []model.Bar{model.Bar(bar.yahoo())}, legacyNow.Add(-time.Hour), "yfinance"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			chart := legacySplitWindowChart(120, 10, true, false)
+			if !tc.active {
+				chart = legacySplitWindowChart(1200, 1, true, false)
+			}
+			friday := deferredLegacyBarDay(t, conn, legacyFriday, legacyNow, chart)
+			put(5, tc.active, legacyNow.Add(time.Minute))
+			var revision int
+			var isActive bool
+			var factor decimal.Decimal
+			if err := conn.Raw(`SELECT revision, active, split_factor FROM md_corporate_actions ORDER BY revision DESC LIMIT 1`).Row().Scan(&revision, &isActive, &factor); err != nil ||
+				revision != 2 || isActive != tc.active || tc.active && factor.String() != "5" {
+				t.Fatalf("latest split revision %d, active %v, factor %s: %v", revision, isActive, factor, err)
+			}
+			oldBefore := legacyCount(t, conn, "price_bars")
+			if r, err := friday(); tc.active {
+				if err == nil || legacyCount(t, conn, "price_bars") != oldBefore || legacyCount(t, conn, "md_daily_bars") != 0 {
+					t.Fatalf("earlier factor 10 must be rejected after factor 5 became authoritative: %+v %v", r, err)
+				}
+				chart := legacySplitWindowChart(240, 5, true, false)
+				if tc.legacyBar {
+					freshFriday := deferredLegacyBarDay(t, conn, legacyFriday, legacyNow.Add(2*time.Minute), chart)
+					if r, err := freshFriday(); err == nil || legacyCount(t, conn, "price_bars") != oldBefore || legacyCount(t, conn, "md_daily_bars") != 0 {
+						t.Fatalf("foundation evidence alone cannot override a conflicting old split marker: %+v %v", r, err)
+					}
+					refreshMonday := deferredLegacyBarDay(t, conn, legacyMonday, legacyNow.Add(3*time.Minute), chart)
+					if r, err := refreshMonday(); err != nil || r.Inserted != 1 {
+						t.Fatalf("overlapping refresh must reconcile the Monday split: %+v %v", r, err)
+					}
+				}
+				current := deferredLegacyBarDay(t, conn, legacyFriday, legacyNow.Add(4*time.Minute), chart)
+				if r, err := current(); err != nil || r.Inserted != 1 {
+					t.Fatalf("latest chain must permit the genuine Friday fill: %+v %v", r, err)
+				}
+				requireLegacySplitPrices(t, conn, "240")
+			} else {
+				if err != nil || r.Inserted != 1 {
+					t.Fatalf("retracted revision must suppress the earlier active split: %+v %v", r, err)
+				}
+				requireLegacySplitPrices(t, conn, "1200")
+			}
+			if n := legacyCount(t, conn, "md_corporate_actions"); n != 2 {
+				t.Fatalf("Friday's tail evidence wrote a split revision: %d", n)
+			}
+		})
+	}
+}
+
 func TestLegacyStaleSplitRebaseRollsBackBothViews(t *testing.T) {
 	conn := disposable(t)
 	chart := legacyChart("NVDA", "EQUITY", false)

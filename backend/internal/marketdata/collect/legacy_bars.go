@@ -392,15 +392,14 @@ func legacyShareBasis(result feed.Result, start time.Time, rows []model.Bar) (re
 	}
 	basis := repository.LegacyShareBasis{Through: result.Basis, Splits: make(map[time.Time]decimal.Decimal, len(chain))}
 	for _, action := range chain {
-		// The compatibility column stores six places; price conversion used the full factor already.
-		basis.Splits[action.ExDate] = action.SplitFactor.RoundBank(6)
+		basis.Splits[action.ExDate] = action.SplitFactor
 	}
 	for _, b := range rows {
 		factor, found := basis.Splits[b.Date]
 		if !found {
 			factor = foundationOne
 		}
-		if !b.SplitFactor.Equal(factor) {
+		if !b.SplitFactor.Equal(factor.RoundBank(6)) {
 			return repository.LegacyShareBasis{}, feed.Invalid("legacy split factor disagrees with the verified split chain")
 		}
 	}

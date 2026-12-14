@@ -155,15 +155,27 @@ func loadBarsAtCutoff(conn *gorm.DB, id security.ID, span security.Span, cutoff 
 // revisions, and applies corporate action revisions/reviews inside the caller's transaction. It takes the per-security
 // transaction advisory lock before re-reading existing state.
 func StoreFoundation(tx *gorm.DB, batch model.Batch) (model.Receipt, error) {
-	var receipt model.Receipt
-	if !inTransaction(tx) {
-		return receipt, ErrTransactionRequired
-	}
-	id, err := security.ParseID(batch.Profile.ID.String())
+	id, err := lockFoundationSecurity(tx, batch.Profile.ID)
 	if err != nil {
-		return receipt, err
+		return model.Receipt{}, err
 	}
+	return storeFoundationLocked(tx, id, batch)
+}
 
+func lockFoundationSecurity(tx *gorm.DB, id security.ID) (security.ID, error) {
+	if !inTransaction(tx) {
+		return security.ID{}, ErrTransactionRequired
+	}
+	id, err := security.ParseID(id.String())
+	if err != nil {
+		return security.ID{}, err
+	}
+	err = tx.Exec("SELECT pg_advisory_xact_lock(hashtext(?))", "md_security:"+id.String()).Error
+	return id, err
+}
+
+func storeFoundationLocked(tx *gorm.DB, id security.ID, batch model.Batch) (model.Receipt, error) {
+	var receipt model.Receipt
 	fetchedAt := batch.FetchedAt
 	if fetchedAt.IsZero() {
 		fetchedAt = batch.Profile.FetchedAt
@@ -183,10 +195,6 @@ func StoreFoundation(tx *gorm.DB, batch model.Batch) (model.Receipt, error) {
 	profileSource := batch.Profile.Source
 	if profileSource == "" {
 		profileSource = batchSource
-	}
-
-	if err := tx.Exec("SELECT pg_advisory_xact_lock(hashtext(?))", "md_security:"+id.String()).Error; err != nil {
-		return receipt, err
 	}
 
 	existing, err := LoadProfile(tx, id)

@@ -210,19 +210,17 @@ func storeBars(tx *gorm.DB, target, source string, rows any, now time.Time) (Rec
 	if !ok {
 		return Receipt{}, fmt.Errorf("bars: unexpected rows %T", rows)
 	}
-	if got.Foundation != nil {
-		// Acquire the per-security lock used by foundation collection before touching legacy bars.
-		if _, err := repository.StoreFoundation(tx, *got.Foundation); err != nil {
+	if len(got.Rows) == 0 {
+		if got.Foundation != nil {
+			_, err := repository.StoreFoundation(tx, *got.Foundation)
 			return Receipt{}, err
 		}
-	}
-	if len(got.Rows) == 0 {
 		return Receipt{}, nil
 	}
 	var counts model.BarCounts
 	var err error
 	if got.Foundation != nil {
-		counts, err = repository.StoreConfirmedLegacyBars(tx, got.Foundation.Profile.ID, target, got.Rows, now, source, got.rebaseBefore, got.basis)
+		counts, err = repository.StoreFoundationWithLegacyBars(tx, *got.Foundation, target, got.Rows, now, source, got.rebaseBefore, got.basis)
 	} else {
 		counts, err = repository.StoreBars(tx, target, got.Rows, now, source)
 	}
