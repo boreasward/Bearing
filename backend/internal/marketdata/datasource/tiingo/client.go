@@ -211,11 +211,13 @@ func (c *Client) coverage(req feed.Request, result *feed.Result, observed map[ti
 	tailSplits := true
 	from := req.Start
 	if available := result.Metadata.FirstTrade; available.After(from) {
-		end := available.AddDate(0, 0, -1)
-		if req.End.Before(end) {
-			end = req.End
+		for day := from; day.Before(available) && !day.After(req.End); day = day.AddDate(0, 0, 1) {
+			proof, seen := observed[day]
+			if seen && proof.split && proof.dividend || !seen && c.closed(req, day) {
+				continue
+			}
+			result.Gap("actions", day, day, "Tiingo EOD does not establish event coverage before its available history")
 		}
-		result.Gap("actions", req.Start, end, "Tiingo EOD does not establish event coverage before its available history")
 		from = available
 	}
 	for day := from; !day.After(req.Basis); day = day.AddDate(0, 0, 1) {

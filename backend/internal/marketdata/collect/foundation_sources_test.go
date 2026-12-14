@@ -44,7 +44,8 @@ func TestFoundationTiingoSeparatesAvailableWindowAndTail(t *testing.T) {
 		t.Fatal(err)
 	}
 	calendar := cfg.Calendars["US"]
-	start, end, basis := foundationDay("2025-01-02"), foundationDay("2025-01-06"), foundationDay("2025-01-07")
+	start, end, basis := foundationDay("2025-01-01"), foundationDay("2025-01-06"), foundationDay("2025-01-07")
+	missing := foundationDay("2025-01-02")
 	now := basis.Add(22 * time.Hour)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -75,9 +76,9 @@ func TestFoundationTiingoSeparatesAvailableWindowAndTail(t *testing.T) {
 	for _, gap := range batch.Gaps {
 		switch gap.Kind {
 		case security.GapBars:
-			price = gap.Span.Start.Equal(start) && gap.Span.End.Equal(start)
+			price = gap.Span.Start.Equal(missing) && gap.Span.End.Equal(missing)
 		case security.GapActions:
-			actions = gap.Span.Start.Equal(start) && gap.Span.End.Equal(start)
+			actions = gap.Span.Start.Equal(missing) && gap.Span.End.Equal(missing)
 		case security.GapBasis:
 			tail = gap.Span.End.Equal(basis)
 		}

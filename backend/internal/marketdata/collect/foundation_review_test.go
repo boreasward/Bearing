@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"strings"
 	"sync"
@@ -14,6 +16,7 @@ import (
 
 	"github.com/boreasward/Bearing/backend/internal/domain/security"
 	"github.com/boreasward/Bearing/backend/internal/marketdata/datasource/feed"
+	"github.com/boreasward/Bearing/backend/internal/marketdata/datasource/tiingo"
 	"github.com/boreasward/Bearing/backend/internal/marketdata/model"
 	"github.com/boreasward/Bearing/backend/internal/marketdata/repository"
 	"github.com/boreasward/Bearing/backend/internal/platform/db/dbtest"
@@ -520,5 +523,193 @@ func TestFoundationTransactionFailureThenRestart(t *testing.T) {
 	rows = reviewFoundationCollect(t, reviewFoundationService(conn, sources), in)
 	if rows[1].Status != "success" || len(windows) != 4 || !reflect.DeepEqual(windows[:2], windows[2:]) {
 		t.Errorf("restart did not repeat both uncommitted windows: %v %+v", windows, rows[1])
+	}
+}
+
+func TestFoundationRetainsPartialPageOnTerminalFailure(t *testing.T) {
+	for _, tc := range []struct {
+		name                     string
+		terminalOnPrimary, parse bool
+		attempts                 int
+	}{
+		{name: "backup_403", attempts: 7},
+		{name: "primary_retry_403", terminalOnPrimary: true, attempts: 3},
+		{name: "backup_parse", parse: true, attempts: 7},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			conn := dbtest.Migrated(t)
+			const id = "CN:index:000300.SH"
+			primaryCalls, backupCalls := 0, 0
+			terminal := func() (feed.Result, error) {
+				if tc.parse {
+					return feed.Result{Attempts: []httpx.Attempt{{Kind: httpx.Parse, Status: 200}}}, feed.Invalid("malformed backup response")
+				}
+				return feed.Result{Attempts: []httpx.Attempt{{Kind: httpx.HTTP4xx, Status: 403}}}, httpx.StatusError(403, "upstream refused", "")
+			}
+			sources := FoundationSources{History: map[string]feed.Source{
+				"eastmoney": foundationFeed(func(_ context.Context, req feed.Request) (feed.Result, error) {
+					primaryCalls++
+					if tc.terminalOnPrimary && primaryCalls > 1 {
+						return terminal()
+					}
+					return feed.Result{Metadata: foundationTestMetadata(req), Bars: []feed.Bar{foundationTestBar(foundationDay("2025-01-02"), "100")},
+						Attempts: []httpx.Attempt{{Status: 200}, {Kind: httpx.HTTP5xx, Status: 503}}}, httpx.StatusError(503, "later page failed", "")
+				}),
+				"csindex": foundationFeed(func(context.Context, feed.Request) (feed.Result, error) { backupCalls++; return terminal() }),
+				"tencent": foundationFeed(func(context.Context, feed.Request) (feed.Result, error) {
+					t.Error("terminal failure must stop source selection")
+					return feed.Result{}, feed.Empty("unreachable")
+				}),
+			}}
+			in := foundationTestInput(id)
+			rows := reviewFoundationCollect(t, reviewFoundationService(conn, sources), in)
+			var sourcesWritten []string
+			if err := conn.Table("md_daily_bars").Pluck("source", &sourcesWritten).Error; err != nil {
+				t.Fatal(err)
+			}
+			wantBackups := 1
+			if tc.terminalOnPrimary {
+				wantBackups = 0
+			}
+			encoded, err := json.Marshal(rows[1].Detail["targets"])
+			var targets []Record
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := json.Unmarshal(encoded, &targets); err != nil || len(targets) != 1 || backupCalls != wantBackups {
+				t.Fatalf("targets=%s backups=%d err=%v", encoded, backupCalls, err)
+			}
+			if count := targets[0].Attempts; count == nil || *count != tc.attempts {
+				t.Errorf("lost HTTP attempts: %s", encoded)
+			}
+			if tc.parse {
+				if rows[1].Status != "failed" || rows[1].OKCount != 0 || len(sourcesWritten) != 0 {
+					t.Fatalf("parse failure wrote data: %+v %v", rows[1], sourcesWritten)
+				}
+				return
+			}
+			if rows[1].Status != "partial" || rows[1].OKCount != 1 || !reflect.DeepEqual(sourcesWritten, []string{"eastmoney"}) ||
+				targets[0].HTTPStatus == nil || *targets[0].HTTPStatus != 403 {
+				t.Fatalf("stopped retry discarded verified page or terminal failure: %+v %s %v", rows[1], encoded, sourcesWritten)
+			}
+			var retryWindows []security.Span
+			sources.History["eastmoney"] = foundationFeed(func(_ context.Context, req feed.Request) (feed.Result, error) {
+				retryWindows = append(retryWindows, security.Span{Start: req.Start, End: req.End})
+				return feed.Result{Metadata: foundationTestMetadata(req), BarsComplete: true, ActionsComplete: true,
+					Bars: []feed.Bar{foundationTestBar(req.Start, "101"), foundationTestBar(req.End, "102")}}, nil
+			})
+			in.Now = in.Now.AddDate(0, 0, 1)
+			in.RunID += "-retry"
+			reviewFoundationCollect(t, reviewFoundationService(conn, sources), in)
+			want := []security.Span{{Start: foundationDay("2025-01-03"), End: foundationDay("2025-01-06")}}
+			if profile := reviewFoundationProfile(t, conn, id); profile.InitialStatus != "complete" || !reflect.DeepEqual(retryWindows, want) {
+				t.Errorf("retry did not finish the missing span: %v %+v", retryWindows, profile.Progress)
+			}
+		})
+	}
+}
+
+func TestFoundationConcurrentFirstRequestsPreserveVerifiedExchange(t *testing.T) {
+	conn := dbtest.Migrated(t)
+	const id = "US:stock:AAPL"
+	started, resume := make(chan struct{}), make(chan struct{})
+	release := sync.OnceFunc(func() { close(resume) })
+	defer release()
+	service := func(name, exchange string, wait bool) Service {
+		return reviewFoundationService(conn, FoundationSources{History: map[string]feed.Source{"yfinance": foundationFeed(func(_ context.Context, req feed.Request) (feed.Result, error) {
+			if wait {
+				close(started)
+				<-resume
+			}
+			meta := foundationTestMetadata(req)
+			meta.Name, meta.Exchange, meta.ListedDate = name, exchange, req.End
+			return feed.Result{Metadata: meta, Bars: []feed.Bar{foundationTestBar(req.End, "100")}, BarsComplete: true, ActionsComplete: true}, nil
+		})}})
+	}
+	older := foundationTestInput(id)
+	newer := older
+	newer.Now = older.Now.Add(time.Hour)
+	newer.RunID += "-newer"
+	done := make(chan error, 1)
+	go func() {
+		_, status, err := service("later name", "", true).CollectFoundation(context.Background(), newer)
+		if err == nil && status.Error != nil {
+			err = fmt.Errorf("ledger: %s", *status.Error)
+		}
+		done <- err
+	}()
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("later request did not read the missing profile")
+	}
+	reviewFoundationCollect(t, service("earlier name", "XNAS", false), older)
+	if profile := reviewFoundationProfile(t, conn, id); profile.Exchange != "NASDAQ" {
+		t.Fatal(profile)
+	}
+	release()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	profile := reviewFoundationProfile(t, conn, id)
+	if profile.Exchange != "NASDAQ" || profile.NameEN == nil || *profile.NameEN != "later name" || !profile.FetchedAt.Equal(newer.Now) {
+		t.Errorf("concurrent first refresh overwrote verified exchange or lost later metadata: %+v", profile)
+	}
+}
+
+func TestFoundationTiingoWeekendPrefixNeedsNoRecovery(t *testing.T) {
+	conn := dbtest.Migrated(t)
+	const id = "US:stock:AAPL"
+	seed := reviewFoundationBatch(t, id, "2025-01-04", "2025-01-06")
+	seed.Profile.ListedDate = nil
+	reviewFoundationSeed(t, conn, seed)
+	in := foundationTestInput(id)
+	in.Start = "2025-01-04"
+	cfg, err := LoadFoundationConfig("../../../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	calendar := cfg.Calendars["US"]
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/tiingo/daily/AAPL":
+			_, _ = fmt.Fprint(w, `{"ticker":"AAPL","assetType":"stock","exchangeCode":"NASDAQ","startDate":"2025-01-06","endDate":"2025-01-06"}`)
+		case "/tiingo/daily/AAPL/prices":
+			_, _ = fmt.Fprint(w, `[{"date":"2025-01-06","open":100,"high":100,"low":100,"close":100,"volume":1000,"splitFactor":1,"divCash":0}]`)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+	client := tiingo.New(feed.Options{BaseURL: server.URL, Client: server.Client(), Now: func() time.Time { return in.Now }, Limiter: feed.NewLimiter(0),
+		Quota: feed.NewQuota(feed.QuotaLimits{}), TradingSession: func(_ feed.Request, day time.Time) (bool, bool) { return calendar.IsTradingDay(day) },
+		Credentials: func() (feed.Credentials, error) { return feed.Credentials{TiingoAPIKey: "fixture-key"}, nil }})
+	var observed feed.Result
+	fetches := 0
+	svc := reviewFoundationService(conn, FoundationSources{History: map[string]feed.Source{"tiingo": foundationFeed(func(ctx context.Context, req feed.Request) (feed.Result, error) {
+		fetches++
+		var err error
+		observed, err = client.Fetch(ctx, req)
+		return observed, err
+	})}})
+	rows := reviewFoundationCollect(t, svc, in)
+	profile := reviewFoundationProfile(t, conn, id)
+	if rows[1].Status != "success" || profile.InitialStatus != "complete" || len(profile.InitialGaps) != 0 {
+		t.Errorf("weekend reopened event coverage: %+v %+v", profile.Progress, rows[1])
+	}
+	backup, err := Normalize(observed, profile.ID, security.Span{Start: *seed.Profile.InitialStart, End: *seed.Profile.InitialEnd}, in.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	FoundationCoverage(&backup, calendar, in.Now, nil)
+	primary := backup
+	primary.Gaps = nil
+	if got := compareFoundation(primary, backup); got.Status != "match" || got.Samples != 1 {
+		t.Errorf("weekend prevented parity: %+v", got)
+	}
+	in.RunID += "-refresh"
+	reviewFoundationCollect(t, svc, in)
+	if fetches != 1 {
+		t.Errorf("profile refresh retried the non-trading prefix: %d history calls", fetches)
 	}
 }

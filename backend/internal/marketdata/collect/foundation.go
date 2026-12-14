@@ -296,7 +296,7 @@ func foundationNewProfile(profile *model.Profile) error {
 		return feed.Empty("no verified security profile observation")
 	}
 	if profile.Exchange == "" {
-		profile.Exchange = foundationExchange(profile.ID, "US")
+		profile.Exchange = foundationExchange(profile.ID, "")
 	}
 	if profile.Currency != "" {
 		return nil
@@ -421,7 +421,7 @@ func (f Foundation) history(ctx context.Context, profile model.Profile, verified
 			partial = out
 		}
 	}
-	if foundationFallback(out.err) && len(partial.value.batch.Bars) > len(out.value.batch.Bars) {
+	if retainsFoundationPages(out.err) && len(partial.value.batch.Bars) > len(out.value.batch.Bars) {
 		out.value, out.source, out.backup = partial.value, partial.source, partial.backup
 	}
 	return out
@@ -483,10 +483,16 @@ func (f Foundation) historySource(ctx context.Context, profile model.Profile, ve
 		}
 		return observation, result.Attempts, nil
 	})
-	if foundationFallback(out.err) && len(partial.batch.Bars) > len(out.value.batch.Bars) {
+	if retainsFoundationPages(out.err) && len(partial.batch.Bars) > len(out.value.batch.Bars) {
 		out.value = partial
 	}
 	return out
+}
+
+// Terminal HTTP and transport failures still allow already validated pages to be committed.
+func retainsFoundationPages(err error) bool {
+	kind, _ := httpx.Classify(err)
+	return err != nil && kind != httpx.Parse
 }
 
 // FoundationCoverage clips observations to independently verified scope, then checks actual rows against

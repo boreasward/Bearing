@@ -252,6 +252,9 @@ func StoreFoundation(tx *gorm.DB, batch model.Batch) (model.Receipt, error) {
 func mergeProfile(existing *model.Profile, incoming model.Profile, batch model.Batch) (model.Profile, bool) {
 	if existing == nil {
 		p := incoming
+		if p.Exchange == "" && p.ID.Market == security.MarketUS && p.ID.AssetType == security.AssetStock {
+			p.Exchange = "US"
+		}
 		if p.Status == "" {
 			p.Status = "unknown"
 		}
