@@ -2,6 +2,7 @@ package eastmoney
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -94,5 +95,54 @@ func TestFoundationHongKongDividendEstimate(t *testing.T) {
 	got, ok := hongKongPayout(row, feed.Action{}, "HKD")
 	if !ok || got.DividendCurrency != "CNY" || got.CashDividend.String() != "0.201" || got.RawNote != row.PLAN_EXPLAIN {
 		t.Fatalf("%+v", got)
+	}
+}
+
+func TestFoundationEastmoneyNasdaqSeedSymbols(t *testing.T) {
+	raw, err := os.ReadFile("../../../../../config/universes/core_indices.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var seed struct {
+		Indices []struct {
+			ID      string            `json:"security_id"`
+			Symbols map[string]string `json:"vendor_symbols"`
+		}
+	}
+	if err := json.Unmarshal(raw, &seed); err != nil {
+		t.Fatal(err)
+	}
+	symbols := make(map[string]string)
+	for _, index := range seed.Indices {
+		symbols[index.ID] = index.Symbols["eastmoney"]
+	}
+	for _, tc := range []struct{ id, symbol, code, name, close string }{
+		{"US:index:NDX", "100.NDX100", "NDX100", "纳斯达克100", "23308.30"},
+		{"US:index:IXIC", "100.NDX", "NDX", "纳斯达克", "21098.29"},
+	} {
+		t.Run(tc.id, func(t *testing.T) {
+			if sym := symbols[tc.id]; sym != tc.symbol {
+				t.Errorf("configured symbol = %q, want %q", sym, tc.symbol)
+			}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/api/suggest/get":
+					fmt.Fprintf(w, `{"QuotationCodeTable":{"Data":[{"QuoteID":%q,"Code":%q,"Name":%q,"Classify":"UniversalIndex","SecurityTypeName":"指数"}]}}`, tc.symbol, tc.code, tc.name)
+				case "/api/qt/stock/kline/get":
+					if sym := r.URL.Query().Get("secid"); sym != tc.symbol {
+						t.Errorf("outbound secid = %q, want %q", sym, tc.symbol)
+					}
+					fmt.Fprintf(w, `{"rc":0,"data":{"code":%q,"market":100,"klines":["2025-07-29,%s,%s,%s,%s,0,0"]}}`, tc.code, tc.close, tc.close, tc.close, tc.close)
+				default:
+					t.Error(r.URL.Path)
+				}
+			}))
+			defer server.Close()
+			day := feed.DateField("2025-07-29")
+			result, err := New(feed.Options{BaseURL: server.URL, Limiter: feed.NewLimiter(0)}).Fetch(context.Background(), feed.Request{Symbol: tc.symbol, Market: "US", AssetType: "index", Start: day, End: day})
+			if err != nil || result.Metadata.Symbol != tc.symbol || len(result.Bars) != 1 || !result.Bars[0].Close.Equal(*feed.Decimal(tc.close)) {
+				t.Fatalf("%+v %v", result, err)
+			}
+		})
 	}
 }

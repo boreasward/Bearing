@@ -52,22 +52,9 @@ func (c *Client) lookup(ctx context.Context, req feed.Request, result *feed.Resu
 		return feed.Metadata{}, err
 	}
 	secid := req.Symbol
-	if req.Market == "US" && req.AssetType == "index" {
-		// These are the original universe aliases. 100.NDX is actually the Composite.
-		switch secid {
-		case "100.NDX":
-			secid = "100.NDX100"
-		case "100.IXIC":
-			secid = "100.NDX"
-		}
-	}
 	parts := secidPattern.FindStringSubmatch(secid)
 	if parts == nil || !allowedMarket(req, parts[1]) {
 		return feed.Metadata{}, feed.Invalid("unsupported Eastmoney symbol for this market and asset type")
-	}
-	input := parts[2]
-	if req.Market == "US" && secid == "100.NDX" {
-		input = "纳斯达克综合"
 	}
 	var answer struct {
 		QuotationCodeTable *struct {
@@ -76,7 +63,7 @@ func (c *Client) lookup(ctx context.Context, req feed.Request, result *feed.Resu
 			}
 		}
 	}
-	if err := c.get(ctx, result, searchURL, url.Values{"input": {input}, "type": {"14"}, "count": {"30"}}, &answer); err != nil {
+	if err := c.get(ctx, result, searchURL, url.Values{"input": {parts[2]}, "type": {"14"}, "count": {"30"}}, &answer); err != nil {
 		return feed.Metadata{}, err
 	}
 	if answer.QuotationCodeTable == nil {
@@ -106,7 +93,7 @@ func allowedMarket(req feed.Request, prefix string) bool {
 	switch req.Market {
 	case "US":
 		return req.AssetType == "index" && (req.Symbol == "100.SPX" || req.Symbol == "100.DJIA" ||
-			req.Symbol == "100.NDX" || req.Symbol == "100.NDX100" || req.Symbol == "100.IXIC")
+			req.Symbol == "100.NDX" || req.Symbol == "100.NDX100")
 	case "CN":
 		return prefix == "0" || prefix == "1"
 	case "HK":

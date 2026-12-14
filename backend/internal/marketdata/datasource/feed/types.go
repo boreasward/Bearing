@@ -78,9 +78,10 @@ type Action struct {
 }
 
 type Gap struct {
-	Start, End time.Time
-	Kind       string // bars, actions, or splits
-	Reason     string
+	Start, End  time.Time
+	Kind        string // bars, actions, or splits
+	Reason      string
+	ObservedBar *Bar // rejected provider observation kept for diagnostics
 }
 
 // Result carries observed data and coverage independently. TailActions are strictly after End and are only for

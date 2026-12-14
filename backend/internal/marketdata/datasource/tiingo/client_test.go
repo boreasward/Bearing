@@ -99,3 +99,21 @@ func TestFoundationTiingoUnconfirmedType(t *testing.T) {
 		t.Fatalf("calls=%d bars=%d err=%v", calls, len(r.Bars), err)
 	}
 }
+
+func TestFoundationTiingoChinaIsDisabled(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Error("unverified mainland China ticker reached Tiingo")
+		w.WriteHeader(500)
+	}))
+	defer server.Close()
+	opts := feed.Options{BaseURL: server.URL, Limiter: feed.NewLimiter(0), Quota: feed.NewQuota(feed.QuotaLimits{}), Credentials: func() (feed.Credentials, error) { return feed.Credentials{TiingoAPIKey: "fixture-key"}, nil }, IsVerifiedStock: func(feed.Request) bool { return true }}
+	c := New(opts)
+	day := feed.DateField("2025-07-29")
+	req := feed.Request{Symbol: "600519", Market: "CN", AssetType: "stock", Zone: "Asia/Shanghai", Start: day, End: day}
+	if r, err := c.Fetch(context.Background(), req); err == nil || len(r.Attempts) != 0 {
+		t.Fatalf("Fetch attempts=%v err=%v", r.Attempts, err)
+	}
+	if m, err := c.Lookup(context.Background(), req); err == nil || len(m.Attempts) != 0 {
+		t.Fatalf("Lookup attempts=%v err=%v", m.Attempts, err)
+	}
+}

@@ -83,3 +83,35 @@ func TestFoundationYahooTruncatedChain(t *testing.T) {
 		t.Fatalf("%+v %v", r, err)
 	}
 }
+
+func TestFoundationYahooHongKongPlaceholder(t *testing.T) {
+	loc, err := time.LoadLocation("Asia/Hong_Kong")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stamp := func(date string) int64 {
+		d := feed.DateField(date)
+		return time.Date(d.Year(), d.Month(), d.Day(), 9, 30, 0, 0, loc).Unix()
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, `{"chart":{"result":[{"meta":{"symbol":"0700.HK","currency":"HKD","exchangeName":"HKG","exchangeTimezoneName":"Asia/Hong_Kong","instrumentType":"EQUITY","regularMarketTime":%d},"timestamp":[%d,%d,%d],"indicators":{"quote":[{"open":[419,419.79999,416],"high":[419,419.79999,425],"low":[419,419.79999,413.6],"close":[419,419.79999,416],"volume":[1200,0,20733037]}]}}]}}`, stamp("2025-01-02"), stamp("2024-12-30"), stamp("2024-12-31"), stamp("2025-01-02"))
+	}))
+	defer server.Close()
+	c, err := New(Options{Foundation: feed.Options{BaseURL: server.URL, Limiter: feed.NewLimiter(0), Now: func() time.Time { return time.Unix(stamp("2025-01-02"), 0) }}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	from, to := feed.DateField("2024-12-30"), feed.DateField("2025-01-02")
+	r, err := c.Fetch(context.Background(), feed.Request{Symbol: "0700.HK", Market: "HK", AssetType: "stock", Start: from, End: to})
+	if err != nil || r.BarsComplete || !r.SplitChainComplete || len(r.Bars) != 2 || !r.Bars[0].Date.Equal(from) || !r.Bars[1].Date.Equal(to) || r.Bars[1].Close.String() != "416" {
+		t.Fatalf("%+v %v", r, err)
+	}
+	if len(r.Gaps) == 0 || r.Gaps[0].Kind != "bars" || !r.Gaps[0].Start.Equal(feed.DateField("2024-12-31")) {
+		t.Fatalf("missing half-day gap: %+v", r.Gaps)
+	}
+	bar := r.Gaps[0].ObservedBar
+	if bar == nil || bar.Close.String() != "419.79999" || !bar.Volume.IsZero() {
+		t.Fatalf("missing rejected source observation: %+v", bar)
+	}
+}

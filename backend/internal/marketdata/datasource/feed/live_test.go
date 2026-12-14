@@ -140,8 +140,17 @@ func fetchLive(t *testing.T, sources map[string]feed.Source, symbols map[string]
 			continue
 		}
 		if !r.BarsComplete {
-			t.Logf("%s %s incomplete price window attempts=%s gaps=%+v", provider, symbol, attempts(r.Attempts), r.Gaps)
-			continue
+			t.Logf("%s %s incomplete price window attempts=%s", provider, symbol, attempts(r.Attempts))
+			observed := false
+			for _, gap := range r.Gaps {
+				if bar := gap.ObservedBar; bar != nil {
+					t.Errorf("%s %s rejected %s close=%s volume=%s: %s", provider, symbol, bar.Date.Format(time.DateOnly), bar.Close, bar.Volume, gap.Reason)
+					observed = true
+				}
+			}
+			if !observed {
+				continue
+			}
 		}
 		first, last := r.Bars[0], r.Bars[len(r.Bars)-1]
 		t.Logf("%s %s→%s %s %s %s bars=%d %s..%s close=%s vol=%v[%s] turnover=%v[%s] basis=%s chain=%t events=%d+%d complete=%t attempts=%s",
@@ -205,13 +214,13 @@ func compare(t *testing.T, results map[string]feed.Result, left, right string, t
 		return
 	}
 	byDay := map[time.Time]feed.Bar{}
-	for _, bar := range b.Bars {
+	for _, bar := range observations(b) {
 		byDay[bar.Date] = bar
 	}
 	count := 0
 	maximum := decimal.Zero
 	var maxDay time.Time
-	for _, bar := range a.Bars {
+	for _, bar := range observations(a) {
 		other, ok := byDay[bar.Date]
 		if !ok {
 			continue
@@ -271,6 +280,17 @@ func verifySplitAgreement(t *testing.T, a, b feed.Result) {
 			t.Errorf("split ratio mismatch %s: %s/%s", date.Format(time.DateOnly), ratio, right[date])
 		}
 	}
+}
+
+// Include rejected observations in the public-source verdict. They remain outside the usable price series.
+func observations(r feed.Result) []feed.Bar {
+	bars := append([]feed.Bar(nil), r.Bars...)
+	for _, gap := range r.Gaps {
+		if gap.ObservedBar != nil {
+			bars = append(bars, *gap.ObservedBar)
+		}
+	}
+	return bars
 }
 
 func canCompare(r feed.Result) bool {

@@ -165,6 +165,13 @@ func (c *Client) Fetch(ctx context.Context, request feed.Request) (feed.Result, 
 			result.Gap("bars", day, day, "Yahoo chart OHLC is incomplete")
 			continue
 		}
+		if req.Market == "HK" && kind == "stock" && flatZeroVolume(bar) {
+			// Yahoo can return a single indicative price with zero volume on a traded HK session.
+			result.BarsComplete = false
+			result.Gaps = append(result.Gaps, feed.Gap{Start: day, End: day, Kind: "bars", ObservedBar: &bar,
+				Reason: "Yahoo Hong Kong flat OHLC with zero volume does not establish a traded close"})
+			continue
+		}
 		if duplicate && len(result.Bars) > 0 && result.Bars[len(result.Bars)-1].Date.Equal(day) {
 			result.Bars[len(result.Bars)-1] = bar
 		} else {
@@ -182,6 +189,11 @@ func (c *Client) Fetch(ctx context.Context, request feed.Request) (feed.Result, 
 		return result, result.ResponseError("Yahoo chart has no prices in requested window", httpx.Empty)
 	}
 	return result, nil
+}
+
+func flatZeroVolume(bar feed.Bar) bool {
+	return bar.Volume != nil && bar.Volume.IsZero() &&
+		bar.Close.Equal(*bar.Open) && bar.Close.Equal(*bar.High) && bar.Close.Equal(*bar.Low)
 }
 
 func supportsYahoo(req feed.Request) bool {

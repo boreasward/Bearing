@@ -2,7 +2,7 @@
   "name": "core_indices",
   "as_of": "2026-12-13",
   "source": "docs/specs/2026-12-13-multi-market-data-foundation-design.md §5.1 / §5.2",
-  "note": "三市场 13 只核心基准指数种子。只用于解析指定指数或按请求展开集合，加载配置、迁移和服务启动都不自动建档。vendor_symbols 为显式厂商映射（yfinance=Yahoo，eastmoney=东方财富 secid，tencent=腾讯财经，csindex=中证指数官网）；美股 / 港股指数无确定性推导规则，必须显式列出，其中 100.IXIC 待实网核对，不符时以腾讯 us.IXIC 为备源并更新本文件。",
+  "note": "三市场 13 只核心基准指数种子。只用于解析指定指数或按请求展开集合，加载配置、迁移和服务启动都不自动建档。vendor_symbols 为显式厂商映射（yfinance=Yahoo，eastmoney=东方财富 secid，tencent=腾讯财经，csindex=中证指数官网）；美股 / 港股指数无确定性推导规则，必须显式列出。东方财富 100.NDX100 对应纳斯达克 100，100.NDX 对应纳斯达克综合指数。",
   "indices": [
     {
       "security_id": "US:index:SPX",
@@ -16,14 +16,14 @@
       "name_zh": "纳斯达克 100",
       "name_en": "Nasdaq-100",
       "currency": "USD",
-      "vendor_symbols": { "yfinance": "^NDX", "eastmoney": "100.NDX", "tencent": "us.NDX" }
+      "vendor_symbols": { "yfinance": "^NDX", "eastmoney": "100.NDX100", "tencent": "us.NDX" }
     },
     {
       "security_id": "US:index:IXIC",
       "name_zh": "纳斯达克综合指数",
       "name_en": "Nasdaq Composite",
       "currency": "USD",
-      "vendor_symbols": { "yfinance": "^IXIC", "eastmoney": "100.IXIC", "tencent": "us.IXIC" }
+      "vendor_symbols": { "yfinance": "^IXIC", "eastmoney": "100.NDX", "tencent": "us.IXIC" }
     },
     {
       "security_id": "US:index:DJI",
