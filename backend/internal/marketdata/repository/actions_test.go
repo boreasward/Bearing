@@ -83,7 +83,10 @@ func TestConfirmedTradingCashSurvivesDeclaredCurrencyRestatement(t *testing.T) {
 	assert := func(h int, currency, cash string, rev int) {
 		t.Helper()
 		_, acts := history(t, conn, hk, ft(h))
-		if len(acts) != 1 || acts[0].DividendCurrency != currency || !acts[0].CashDividend.Equal(d(cash)) {
+		if len(acts) != 1 {
+			t.Fatalf("cutoff %s: %d actions", ft(h), len(acts))
+		}
+		if acts[0].DividendCurrency != currency || !acts[0].CashDividend.Equal(d(cash)) {
 			t.Fatalf("stored %v %v, want %s %s", acts[0].DividendCurrency, acts[0].CashDividend, currency, cash)
 		}
 		_, r, _ := latestActionRow(t, conn, hk, day(3))
@@ -101,6 +104,94 @@ func TestConfirmedTradingCashSurvivesDeclaredCurrencyRestatement(t *testing.T) {
 	// A correction in the same trading currency still revises.
 	eq(t, store(t, conn, newBatch(12, "r4", "1.10", "HKD")).Actions, 1)
 	assert(13, "HKD", "1.10", 3)
+}
+
+// A partial revision that only restates the declared currency keeps the confirmed amount, currency, note and
+// revision; a complete primary day over the same date still applies full stock corrections while carrying the
+// confirmed cash forward, and a complete day with a same-currency cash correction revises normally.
+func TestConfirmedTradingCashRestatementContrastPaths(t *testing.T) {
+	hk := security.ID{Market: security.MarketHK, AssetType: security.AssetStock, Code: "00700.HK"}
+	newBatch := func(h int, run string, a security.Action, note string, complete bool) model.Batch {
+		b := fbatch(ft(h), run)
+		b.Profile.ID = hk
+		b.Profile.Exchange, b.Profile.Currency, b.Profile.Source = "HKEX", "HKD", "eastmoney"
+		b.Source = "eastmoney"
+		b.ConfirmedCash = map[time.Time]bool{day(3): true}
+		b.Actions = []security.Action{a}
+		b.ActionsComplete = complete
+		if note != "" {
+			b.ActionNotes = map[string]string{"2026-12-03": note}
+		}
+		return b
+	}
+	actionRow := func(t *testing.T, conn *gorm.DB) (security.Action, int, string) {
+		t.Helper()
+		_, acts := history(t, conn, hk, ft(20))
+		if len(acts) != 1 {
+			t.Fatalf("got %d actions, want 1", len(acts))
+		}
+		_, r, _ := latestActionRow(t, conn, hk, day(3))
+		return acts[0], r, column(t, conn, "SELECT COALESCE(raw_note, '') FROM md_corporate_actions WHERE ex_date = '2026-12-03' ORDER BY revision DESC LIMIT 1")
+	}
+
+	t.Run("partial restatement keeps amount currency and note", func(t *testing.T) {
+		conn := open(t)
+		seed := newBatch(9, "r1", divAction(3, "1.08", "HKD"), "实发 1.08 港元", false)
+		seed.ConfirmedCash = map[time.Time]bool{day(3): true}
+		store(t, conn, seed)
+		// The declared-only restatement arrives with its own different note; nothing about the stored row may change.
+		restatement := newBatch(10, "r2", divAction(3, "1", "CNY"), "宣派 1 元", false)
+		eq(t, store(t, conn, restatement).Actions, 0)
+		got, rev, rawNote := actionRow(t, conn)
+		if !got.CashDividend.Equal(d("1.08")) || got.DividendCurrency != "HKD" || rev != 1 || rawNote != "实发 1.08 港元" {
+			t.Fatalf("restatement changed the stored row: %v rev %d note %q", got, rev, rawNote)
+		}
+	})
+
+	t.Run("complete day applies stock correction and carries confirmed cash", func(t *testing.T) {
+		conn := open(t)
+		seed := newBatch(9, "r1", divAction(3, "1.08", "HKD"), "", false)
+		store(t, conn, seed)
+		// A complete primary day restates the declared CNY cash but corrects the split 1→2: the stock part must land
+		// and the confirmed HKD payment must carry forward, with review clearing intact.
+		full := newBatch(10, "r2", func() security.Action {
+			a := splitAction(3, "2")
+			a.CashDividend, a.DividendCurrency = d("1"), "CNY"
+			return a
+		}(), "", true)
+		eq(t, store(t, conn, full).Actions, 1)
+		got, rev, _ := actionRow(t, conn)
+		if got.SplitFactor.Equal(d("2")) == false || !got.CashDividend.Equal(d("1.08")) || got.DividendCurrency != "HKD" || rev != 2 {
+			t.Fatalf("complete day dropped the split or the confirmed cash: %v rev %d", got, rev)
+		}
+		p := must[*model.Profile](t)(repository.LoadProfile(conn, hk))
+		if len(p.ActionReviews) != 0 {
+			t.Fatalf("complete day must clear reviews: %+v", p.ActionReviews)
+		}
+	})
+
+	t.Run("complete day with same currency cash correction revises", func(t *testing.T) {
+		conn := open(t)
+		store(t, conn, newBatch(9, "r1", divAction(3, "1.08", "HKD"), "", false))
+		full := newBatch(10, "r2", divAction(3, "1.10", "HKD"), "", true)
+		eq(t, store(t, conn, full).Actions, 1)
+		got, rev, _ := actionRow(t, conn)
+		if !got.CashDividend.Equal(d("1.10")) || got.DividendCurrency != "HKD" || rev != 2 {
+			t.Fatalf("same-currency full-day correction did not revise: %v rev %d", got, rev)
+		}
+	})
+
+	t.Run("backup response never overwrites", func(t *testing.T) {
+		conn := open(t)
+		store(t, conn, newBatch(9, "r1", divAction(3, "1.08", "HKD"), "", false))
+		backup := newBatch(10, "r2", divAction(3, "1", "CNY"), "", true)
+		backup.IsBackup = true
+		eq(t, store(t, conn, backup).Actions, 0)
+		got, rev, _ := actionRow(t, conn)
+		if !got.CashDividend.Equal(d("1.08")) || got.DividendCurrency != "HKD" || rev != 1 {
+			t.Fatalf("backup changed the stored row: %v rev %d", got, rev)
+		}
+	})
 }
 
 func TestActionWithdrawal(t *testing.T) {
@@ -488,7 +579,10 @@ func TestActionCorrection(t *testing.T) {
 			eq(t, store(t, conn, partial).Actions, 0)
 		}
 		_, acts := history(t, conn, aapl, ft(12))
-		if len(acts) != 1 || !acts[0].CashDividend.Equal(d("0.50")) || !acts[0].RightsRatio.Equal(d("0.1")) ||
+		if len(acts) != 1 {
+			t.Fatalf("got %d actions, want 1", len(acts))
+		}
+		if !acts[0].CashDividend.Equal(d("0.50")) || !acts[0].RightsRatio.Equal(d("0.1")) ||
 			acts[0].RightsPrice == nil || !acts[0].RightsPrice.Equal(d("20")) {
 			t.Errorf("verified event was degraded: %+v", acts)
 		}
@@ -554,7 +648,10 @@ func TestActionCorrection(t *testing.T) {
 			t.Fatalf("complete backup should only add day 4, got receipt %+v", r)
 		}
 		_, acts := history(t, conn, aapl, ft(14))
-		if len(acts) != 2 || !acts[0].CashDividend.Equal(d("0.50")) || !acts[0].RightsRatio.Equal(d("0.1")) ||
+		if len(acts) != 2 {
+			t.Fatalf("got %d actions after backup supplement, want 2", len(acts))
+		}
+		if !acts[0].CashDividend.Equal(d("0.50")) || !acts[0].RightsRatio.Equal(d("0.1")) ||
 			!acts[1].ExDate.Equal(day(4)) || !acts[1].CashDividend.Equal(d("0.30")) {
 			t.Fatalf("unexpected actions after backup supplement: %+v", acts)
 		}

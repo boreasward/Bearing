@@ -87,40 +87,88 @@ func TestAdjustedWithCalendarPreviousClosePrecedence(t *testing.T) {
 		a.CashDividend, a.DividendCurrency = dec("2"), "USD"
 		return a
 	}
-	// Across a weekend: Monday is the previous session and is in the series at 80; stale PrevClose 100 loses.
-	fri, mon, tue := day(2024, 3, 8), day(2024, 3, 11), day(2024, 3, 12)
-	bars := []Bar{flat(fri, "80", 1), flat(mon, "80", 1), flat(tue, "78", 1)}
-	bars[2].PrevClose = decPtr("100")
-	got, _, err := AdjustWithCalendar(bars, []Action{cash(tue)}, ModeQFQ, "USD", cal, nil)
-	if err != nil || !got[0].Close.Equal(dec("78")) {
-		t.Errorf("weekend: %s %v, want 78", got[0].Close, err)
+	type step struct {
+		name       string
+		bars       []Bar
+		ex         time.Time
+		suspended  []time.Time
+		wantQFQ    map[int]string
+		wantHFQ    map[int]string
+		incomplete bool
 	}
-	// Previous session (Monday) absent from the series: only PrevClose may fill the gap.
-	sparse := []Bar{flat(fri, "100", 1), flat(tue, "98", 1)}
-	sparse[1].PrevClose = nil
-	if _, _, err := AdjustWithCalendar(sparse, []Action{cash(tue)}, ModeQFQ, "USD", cal, nil); !errors.Is(err, ErrIncomplete) {
-		t.Errorf("missing Friday without prev_close should stay incomplete, got %v", err)
+	fri, mon, tue, thu := day(2024, 3, 8), day(2024, 3, 11), day(2024, 3, 12), day(2024, 3, 7)
+	steps := []step{
+		// Fri→Mon across a weekend: Monday is the ex-date and the previous session (Friday) is in the series at 80;
+		// stale PrevClose 100 loses. f = 0.975.
+		{name: "fri-to-mon in-series wins", bars: []Bar{flat(fri, "80", 1), flat(mon, "78", 1)}, ex: mon,
+			wantQFQ: map[int]string{0: "78"}, wantHFQ: map[int]string{1: "80"}},
+		// Missing previous session: Monday (the session before the Tuesday ex-date) is absent from the series, so only
+		// the stored PrevClose 96 (Monday's close) may fill the gap; the in-series Friday 100 must NOT be used as the
+		// previous close. f = 94/96.
+		{name: "missing Monday falls back to PrevClose", bars: []Bar{flat(fri, "100", 1), flat(tue, "98", 1)}, ex: tue,
+			wantQFQ: map[int]string{0: "97.916667"}, wantHFQ: map[int]string{1: "100.085106"}},
+		// Genuine suspended-only fallback: Monday stays a calendar trading day and is confirmed closed only via the
+		// suspended argument. Thursday and the Tuesday ex-date are in the series, Friday is missing, so the only
+		// evidence for the previous session is the stored PrevClose 100. f = 0.98.
+		{name: "suspended-only uses PrevClose", bars: []Bar{flat(thu, "80", 1), flat(tue, "78", 1)}, ex: tue,
+			suspended: []time.Time{mon},
+			wantQFQ:   map[int]string{0: "78.4"},
+			wantHFQ:   map[int]string{1: "79.591837"}},
+		// Same gap without the stored PrevClose: the suspension cannot be bridged.
+		{name: "suspended-only without PrevClose stays incomplete", bars: []Bar{flat(thu, "80", 1), flat(tue, "78", 1)}, ex: tue,
+			suspended: []time.Time{mon}, incomplete: true},
+		// Missing Friday without any PrevClose: the gap cannot be bridged either.
+		{name: "missing Friday without PrevClose stays incomplete", bars: []Bar{flat(thu, "80", 1), flat(tue, "78", 1)}, ex: tue,
+			incomplete: true},
+		// Adding Friday 80 to the suspended gap: the in-series revised close wins over the stored 100. f = 0.975.
+		{name: "suspension with in-series close wins", bars: []Bar{flat(thu, "80", 1), flat(fri, "80", 1), flat(tue, "78", 1)}, ex: tue,
+			suspended: []time.Time{mon},
+			wantQFQ:   map[int]string{1: "78"},
+			wantHFQ:   map[int]string{2: "80"}},
 	}
-	sparse[1].PrevClose = decPtr("100")
-	got, _, err = AdjustWithCalendar(sparse, []Action{cash(tue)}, ModeQFQ, "USD", cal, nil)
-	if err != nil || !got[0].Close.Equal(dec("98")) {
-		t.Errorf("fallback across weekend: %s %v, want 98", got[0].Close, err)
-	}
-	// Across a verified suspension (Monday closed): only PrevClose exists, so it is used.
-	suspended := mon
-	cal.Holidays = append(cal.Holidays, Holiday{suspended, "Verified closure"})
-	gap := []Bar{flat(fri, "100", 1), flat(tue, "98", 1)}
-	gap[1].PrevClose = decPtr("100")
-	got, _, err = AdjustWithCalendar(gap, []Action{cash(tue)}, ModeQFQ, "USD", cal, []time.Time{suspended})
-	if err != nil || !got[0].Close.Equal(dec("98")) {
-		t.Errorf("verified suspension fallback: %s %v, want 98", got[0].Close, err)
-	}
-	// Same gap with the Friday close revised to 80 in the series: the close beats the stored 100.
-	revised := []Bar{flat(fri, "80", 1), flat(tue, "78", 1)}
-	revised[1].PrevClose = decPtr("100")
-	got, _, err = AdjustWithCalendar(revised, []Action{cash(tue)}, ModeQFQ, "USD", cal, []time.Time{suspended})
-	if err != nil || !got[0].Close.Equal(dec("78")) {
-		t.Errorf("suspension with in-series revised close: %s %v, want 78", got[0].Close, err)
+	for _, tc := range steps {
+		for _, mode := range []string{ModeQFQ, ModeHFQ} {
+			want := tc.wantQFQ
+			if mode == ModeHFQ {
+				want = tc.wantHFQ
+			}
+			bars := cloneBars(tc.bars)
+			if !tc.incomplete {
+				for i := range bars {
+					if bars[i].TradeDate.Equal(tc.ex) {
+						bars[i].PrevClose = decPtr("100")
+					}
+				}
+			}
+			if tc.name == "missing Monday falls back to PrevClose" && !tc.incomplete {
+				bars[len(bars)-1].PrevClose = decPtr("96")
+			}
+			if tc.incomplete {
+				for i := range bars {
+					bars[i].PrevClose = nil
+				}
+			}
+			got, _, err := AdjustWithCalendar(bars, []Action{cash(tc.ex)}, mode, "USD", cal, tc.suspended)
+			if tc.incomplete {
+				if !errors.Is(err, ErrIncomplete) {
+					t.Errorf("%s %s: expected ErrIncomplete, got %v", tc.name, mode, err)
+				}
+				continue
+			}
+			if err != nil {
+				t.Errorf("%s %s: %v", tc.name, mode, err)
+				continue
+			}
+			if len(got) != len(tc.bars) {
+				t.Errorf("%s %s: output length %d, want %d", tc.name, mode, len(got), len(tc.bars))
+				continue
+			}
+			for at, wantClose := range want {
+				if !got[at].Close.Equal(dec(wantClose)) {
+					t.Errorf("%s %s: bar %d close %s, want %s", tc.name, mode, at, got[at].Close, wantClose)
+				}
+			}
+		}
 	}
 }
 
@@ -174,23 +222,35 @@ func TestRestoreRaw(t *testing.T) {
 
 	// A reverse split restores in the other direction, and the rounding comes last.
 	rev, err := RestoreRaw([]Bar{flat(day(2024, 6, 7), "5", 1000)}, []Action{action(day(2024, 6, 10), "0.1")}, span)
-	if err != nil || !rev[0].Close.Equal(dec("0.5")) || rev[0].Volume != 10000 {
-		t.Errorf("reverse split: %v %v", rev, err)
+	if err != nil {
+		t.Fatalf("reverse split: %v", err)
+	}
+	if len(rev) != 1 || !rev[0].Close.Equal(dec("0.5")) || rev[0].Volume != 10000 {
+		t.Errorf("reverse split: %v", rev)
 	}
 	three, err := RestoreRaw([]Bar{flat(day(2024, 6, 7), "33.333333", 5)}, []Action{action(day(2024, 6, 10), "3")}, span)
-	if err != nil || !three[0].Close.Equal(dec("99.999999")) || three[0].Volume != 2 {
+	if err != nil {
+		t.Fatalf("rounding: %v", err)
+	}
+	if len(three) != 1 || !three[0].Close.Equal(dec("99.999999")) || three[0].Volume != 2 {
 		// 5 / 3 = 1.67 -> 2
-		t.Errorf("rounding: %v %v", three, err)
+		t.Errorf("rounding: %v", three)
 	}
 	half, err := RestoreRaw([]Bar{flat(day(2024, 6, 7), "1", 5)}, []Action{action(day(2024, 6, 10), "2")}, span)
-	if err != nil || half[0].Volume != 3 { // 2.5 rounds away from zero
-		t.Errorf("half rounding: %v %v", half, err)
+	if err != nil {
+		t.Fatalf("half rounding: %v", err)
+	}
+	if len(half) != 1 || half[0].Volume != 3 { // 2.5 rounds away from zero
+		t.Errorf("half rounding: %v", half)
 	}
 	// Two splits multiply before anything is rounded.
 	chain, err := RestoreRaw([]Bar{flat(day(2024, 6, 5), "7", 1200)},
 		[]Action{action(day(2024, 6, 6), "2"), action(day(2024, 6, 10), "3")}, span)
-	if err != nil || !chain[0].Close.Equal(dec("42")) || chain[0].Volume != 200 {
-		t.Errorf("chain: %v %v", chain, err)
+	if err != nil {
+		t.Fatalf("chain: %v", err)
+	}
+	if len(chain) != 1 || !chain[0].Close.Equal(dec("42")) || chain[0].Volume != 200 {
+		t.Errorf("chain: %v", chain)
 	}
 
 	// Volume that cannot be held in an int64 is an error, not a wrapped number.

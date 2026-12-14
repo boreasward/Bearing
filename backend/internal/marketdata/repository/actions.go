@@ -276,19 +276,20 @@ func applyIncomingAction(
 
 	// A positive dividend confirmation can revise only cash on the same
 	// primary's active date. It cannot withdraw capital or resolve a date review.
-	// A stored positive cash in the trading currency is a confirmed actual payment: a response that only re-states the
-	// declared (non-trading) currency must not replace it, in the partial-revision branch or the full-day one.
-	if currency != "" && prev.revision != 0 && prev.Active && batch.ConfirmedCash[date] &&
-		incoming.CashDividend.IsPositive() && prev.Action.DividendCurrency == currency && incoming.DividendCurrency != currency {
-		return 0, nil
-	}
 	dayComplete := batch.ActionsComplete && !dateInSpans(date, actionGaps)
 	if !batch.IsBackup && prev.revision != 0 && !dayComplete {
 		if !prev.Active || prev.source != source || !batch.ConfirmedCash[date] || !incoming.CashDividend.IsPositive() || !fetchedAt.After(confirmedAt) {
 			return 0, nil
 		}
+		// A stored positive cash in the trading currency is a confirmed actual payment: a response that only re-states
+		// the declared (non-trading) currency carries the previous payment forward, with amount, currency and note, and
+		// no new revision.
 		revised := prev.Action
-		revised.CashDividend, revised.DividendCurrency = incoming.CashDividend, incoming.DividendCurrency
+		carriesCash := currency != "" && prev.Active && incoming.CashDividend.IsPositive() &&
+			prev.Action.DividendCurrency == currency && incoming.DividendCurrency != currency
+		if !carriesCash {
+			revised.CashDividend, revised.DividendCurrency = incoming.CashDividend, incoming.DividendCurrency
+		}
 		if sameActionEconomics(prev.Action, revised) {
 			return 0, nil
 		}
@@ -297,6 +298,16 @@ func applyIncomingAction(
 		}
 		latest[date] = storedAction{Action: revised, rawNote: note, revision: prev.revision + 1, source: source, fetchedAt: fetchedAt}
 		return 1, nil
+	}
+	// A complete primary day may apply full stock and rights corrections. It must not drop a confirmed actual cash
+	// payment in the trading currency either: when the response only restates declared cash in another currency, the
+	// previous cash, currency and note carry into the otherwise updated action.
+	if currency != "" && prev.revision != 0 && prev.Active && batch.ConfirmedCash[date] &&
+		incoming.CashDividend.IsPositive() && prev.Action.DividendCurrency == currency && incoming.DividendCurrency != currency {
+		incoming.CashDividend, incoming.DividendCurrency = prev.Action.CashDividend, prev.Action.DividendCurrency
+		if batch.ActionNotes[date.Format(time.DateOnly)] == "" {
+			note = prev.rawNote
+		}
 	}
 	if prev.source == source || (!batch.IsBackup && !sameActionEconomics(prev.Action, incoming)) {
 		delete(reviews, date)

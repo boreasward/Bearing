@@ -424,6 +424,9 @@ func TestAdjustedHistoryCutoffPreviousCloseRevision(t *testing.T) {
 				})},
 			}
 			for _, entry := range entries {
+				if len(entry.out) != len(rows) {
+					t.Fatalf("%s %s cutoff %s: output length %d, want %d", entry.name, mode, cutoff.at.Format(time.DateOnly), len(entry.out), len(rows))
+				}
 				if !entry.out[at].Close.Equal(d(want)) {
 					t.Errorf("%s %s cutoff %s: bar %d close %s, want %s", entry.name, mode, cutoff.at.Format(time.DateOnly), at, entry.out[at].Close, want)
 				}
