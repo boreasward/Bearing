@@ -94,6 +94,10 @@ func collectFamilies(c *gin.Context, s Service) {
 		failed(c, err, http.StatusInternalServerError, marketdata.KindInternal)
 		return
 	}
+	collectionResponse(c, rows, status)
+}
+
+func collectionResponse(c *gin.Context, rows []model.FetchRun, status collect.WriteStatus) {
 	out := make([]marketdata.FetchRun, len(rows))
 	for i, row := range rows {
 		out[i] = collect.RowJSON(row)

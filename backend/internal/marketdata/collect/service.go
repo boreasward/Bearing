@@ -33,7 +33,9 @@ type Service struct {
 	// ReadSettings, when set, gives the Settings of each request instead.
 	ReadSettings func() (Settings, error)
 	// Adapters is Registry unless a test replaces it.
-	Adapters func(Datasources) []Adapter
+	Adapters          func(Datasources) []Adapter
+	FoundationRoot    string
+	FoundationSources func(FoundationConfig) (FoundationSources, error)
 }
 
 func (s Service) adapters(ds Datasources) []Adapter {

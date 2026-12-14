@@ -23,6 +23,9 @@ func New(cfg config.Config, service handler.Service) *gin.Engine {
 	store := &database{url: cfg.DatabaseURL}
 	engine.GET("/internal/dbid", db.DBID(store.open))
 	handler.Register(engine, service)
+	if foundation, ok := service.(handler.FoundationService); ok {
+		handler.RegisterFoundation(engine, foundation)
+	}
 	engine.NoRoute(func(c *gin.Context) { c.JSON(http.StatusNotFound, gin.H{"error": "not found"}) })
 	return engine
 }

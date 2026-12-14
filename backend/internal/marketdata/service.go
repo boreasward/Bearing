@@ -111,7 +111,14 @@ func NewService(cfg config.Config, load Load) (collect.Service, func(), error) {
 			Sleep: time.Sleep,
 		}, nil
 	}
-	service := collect.Service{Datasources: sources, Deps: deps, ReadSettings: func() (collect.Settings, error) {
+	foundationSources := func(cfg collect.FoundationConfig) (collect.FoundationSources, error) {
+		_, credentials, err := load()
+		if err != nil {
+			return collect.FoundationSources{}, err
+		}
+		return collect.NewFoundationSources(cfg, credentials)
+	}
+	service := collect.Service{Datasources: sources, Deps: deps, FoundationRoot: root, FoundationSources: foundationSources, ReadSettings: func() (collect.Settings, error) {
 		assistant, _, err := load()
 		return collect.Settings{CollectWorkers: assistant.V3.CollectWorkers, SecWorkers: assistant.V3.SecWorkers}, err
 	}}
