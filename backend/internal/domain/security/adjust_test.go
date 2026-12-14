@@ -314,3 +314,71 @@ func TestInactiveAndIncomplete(t *testing.T) {
 		t.Errorf("overflow err = %v", err)
 	}
 }
+
+func TestAdjustmentVerifiedPreviousClose(t *testing.T) {
+	mon, wed := day(2024, 3, 4), day(2024, 3, 6)
+	cash := action(wed, "1")
+	cash.CashDividend, cash.DividendCurrency = dec("2"), "USD"
+	for _, mode := range []string{ModeQFQ, ModeHFQ} {
+		for _, next := range []time.Time{wed, wed.AddDate(0, 0, 1)} {
+			bars := []Bar{flat(mon, "100", 1), flat(next, "78", 1)}
+			if _, _, err := Adjust(bars, []Action{cash}, mode, "USD"); !errors.Is(err, ErrIncomplete) {
+				t.Errorf("%s accepted missing prior session, next %s: %v", mode, next, err)
+			}
+		}
+		for _, prev := range []time.Time{mon, mon.AddDate(0, 0, -10)} {
+			bars := []Bar{flat(prev, "100", 1), flat(wed, "78", 1)}
+			bars[1].PrevClose = decPtr("80") // independently verified, including after holidays or confirmed suspension
+			got, _ := mustAdjust(t, bars, []Action{cash}, mode, "USD")
+			if mode == ModeQFQ && !got[0].Close.Equal(dec("97.5")) || mode == ModeHFQ && !got[1].Close.Equal(dec("80")) {
+				t.Errorf("%s ignored certified close: %v", mode, got)
+			}
+		}
+		cash.ExDate = mon
+		mustAdjust(t, []Bar{flat(mon.AddDate(0, 0, -3), "80", 1), flat(mon, "78", 1)}, []Action{cash}, mode, "USD")
+		cash.ExDate = wed
+	}
+}
+func TestSplitOnlyReverseHalfAndOverflow(t *testing.T) {
+	bars := []Bar{flat(day(2024, 3, 4), "12", 5)}
+	ex := day(2024, 3, 5)
+	got, _ := mustAdjust(t, bars, []Action{action(ex, "0.5")}, ModeSplitOnly, "USD")
+	if got[0].Volume != 3 || !got[0].Close.Equal(dec("24")) {
+		t.Fatal(got)
+	}
+	bars[0].Volume = math.MaxInt64
+	if _, _, err := Adjust(bars, []Action{action(ex, "0.5"), action(ex.AddDate(0, 0, 1), "3")}, ModeSplitOnly, "USD"); !errors.Is(err, ErrOverflow) {
+		t.Fatal(err)
+	}
+}
+func TestStrictJSONAndStableOHLC(t *testing.T) {
+	for _, doc := range []string{"{}]", "{}}", "{}{}"} {
+		var v struct{}
+		if decodeStrict([]byte(doc), &v) == nil {
+			t.Errorf("accepted %q", doc)
+		}
+	}
+	for i := 0; i < 64; i++ {
+		err := Validate(ID{Market: MarketUS}, Bar{TradeDate: day(2024, 3, 4)}, day(2024, 3, 5))
+		if err == nil || !strings.Contains(err.Error(), "open") {
+			t.Fatalf("non-deterministic error: %v", err)
+		}
+	}
+}
+func BenchmarkAdjustmentLongHistory(b *testing.B) {
+	var bars []Bar
+	var events []Action
+	for i := 0; i < 5000; i++ {
+		d := day(2000, 1, 1).AddDate(0, 0, i)
+		bars = append(bars, flat(d, "100", 100))
+		if i%25 == 0 {
+			events = append(events, action(d, "1"))
+		}
+	}
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, _, err := Adjust(bars, events, ModeHFQ, "USD"); err != nil {
+			b.Fatal(err)
+		}
+	}
+}

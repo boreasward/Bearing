@@ -83,7 +83,7 @@ func (c *Client) lookup(ctx context.Context, req feed.Request, result *feed.Resu
 				return feed.Metadata{}, err
 			}
 		}
-		return feed.Metadata{Symbol: secid, Market: req.Market, AssetType: kind, Name: row.Name, Exchange: exchange,
+		return feed.Metadata{Symbol: secid, Market: req.Market, AssetType: kind, Name: row.Name, NameLanguage: "zh", Exchange: exchange,
 			Zone: loc.String(), Currency: currency}, nil
 	}
 	return feed.Metadata{}, result.ResponseError("Eastmoney instrument not found", httpx.Empty)
@@ -205,7 +205,7 @@ func (c *Client) bars(ctx context.Context, req feed.Request, result *feed.Result
 		RC   *int
 		Data *struct {
 			Code   string
-			Market int
+			Market *int
 			Klines []string
 		}
 	}
@@ -219,11 +219,14 @@ func (c *Client) bars(ctx context.Context, req feed.Request, result *feed.Result
 	if err := c.get(ctx, result, chartURL, params, &answer); err != nil {
 		return err
 	}
-	if answer.RC == nil || *answer.RC != 0 || answer.Data == nil || len(answer.Data.Klines) == 0 {
-		return result.ResponseError("Eastmoney returned no raw daily prices", httpx.Empty)
+	if answer.RC == nil || *answer.RC != 0 || answer.Data == nil || answer.Data.Market == nil || answer.Data.Klines == nil {
+		return result.ResponseError("invalid Eastmoney daily price response", httpx.Parse)
 	}
-	if strconv.Itoa(answer.Data.Market)+"."+answer.Data.Code != secid {
+	if strconv.Itoa(*answer.Data.Market)+"."+answer.Data.Code != secid {
 		return result.ResponseError("Eastmoney quote identity does not match request", httpx.Parse)
+	}
+	if len(answer.Data.Klines) == 0 {
+		return result.ResponseError("Eastmoney returned no raw daily prices", httpx.Empty)
 	}
 	result.BarsComplete = len(answer.Data.Klines) < rowLimit
 	if !result.BarsComplete {

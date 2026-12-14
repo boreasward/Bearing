@@ -47,7 +47,8 @@ func Validate(id ID, bar Bar, now time.Time) error {
 	if today := dayOf(now.In(zone)); bar.TradeDate.After(today) {
 		return fmt.Errorf("%w: %s after %s %s", ErrFutureDate, bar.TradeDate.Format(time.DateOnly), id.Market, today.Format(time.DateOnly))
 	}
-	for name, price := range map[string]decimal.Decimal{"open": bar.Open, "high": bar.High, "low": bar.Low, "close": bar.Close} {
+	for i, price := range [...]decimal.Decimal{bar.Open, bar.High, bar.Low, bar.Close} {
+		name := [...]string{"open", "high", "low", "close"}[i]
 		if !price.IsPositive() {
 			return fmt.Errorf("%w: %s %s is not positive", ErrBadPrice, name, price)
 		}

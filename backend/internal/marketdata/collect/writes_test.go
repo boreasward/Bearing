@@ -787,3 +787,36 @@ func TestLegacyLateResponseDoesNotOverwriteNewerPrices(t *testing.T) {
 		}
 	}
 }
+
+func TestLegacyLateSplitAfterRetraction(t *testing.T) {
+	for _, active := range []bool{false, true} {
+		t.Run(fmt.Sprintf("active_%t", active), func(t *testing.T) {
+			conn := disposable(t)
+			legacySeedStock(t, conn)
+			put := func(factor int64, active bool, now time.Time) {
+				action := security.Action{ExDate: legacyMonday, SplitFactor: decimal.NewFromInt(factor), Active: active}
+				if active && factor == 1 {
+					action.CashDividend = decimal.NewFromInt(1)
+					action.DividendCurrency = "USD"
+				}
+				if err := conn.Transaction(func(tx *gorm.DB) error {
+					_, err := repository.StoreFoundation(tx, model.Batch{Profile: model.Profile{ID: legacyNVDA}, Source: "yfinance", FetchedAt: now, Span: security.Span{Start: legacyMonday, End: legacyMonday}, ActionsComplete: true, Actions: []security.Action{action}})
+					return err
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			put(10, true, legacyNow.Add(-time.Hour))
+			stale := deferredLegacyBarDay(t, conn, legacyFriday, legacyNow, legacySplitWindowChart(120, 10, true))
+			put(1, active, legacyNow.Add(time.Minute))
+			if r, err := stale(); err == nil || legacyCount(t, conn, "price_bars") != 0 || legacyCount(t, conn, "md_daily_bars") != 0 || legacyCount(t, conn, "md_corporate_actions") != 2 {
+				t.Fatalf("stale tail must roll back both views, preserving r2: %+v %v", r, err)
+			}
+			fresh := deferredLegacyBarDay(t, conn, legacyFriday, legacyNow.Add(2*time.Minute), legacySplitWindowChart(1200, 1, true))
+			if r, err := fresh(); err != nil || r.Inserted != 1 {
+				t.Fatalf("fresh basis: %+v %v", r, err)
+			}
+			requireLegacySplitPrices(t, conn, "1200")
+		})
+	}
+}

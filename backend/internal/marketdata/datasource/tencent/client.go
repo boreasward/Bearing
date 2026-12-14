@@ -135,7 +135,7 @@ func identity(req feed.Request, quote []string) (feed.Metadata, error) {
 	if asset != req.AssetType || quote[currencyField] != currency {
 		return feed.Metadata{}, feed.Invalid("wrong Tencent instrument type or currency")
 	}
-	return feed.Metadata{Symbol: req.Symbol, Name: quote[1], Market: req.Market, AssetType: asset,
+	return feed.Metadata{Symbol: req.Symbol, Name: quote[1], NameLanguage: "zh", Market: req.Market, AssetType: asset,
 		Exchange: venue, Zone: loc.String(), Currency: currency}, nil
 }
 

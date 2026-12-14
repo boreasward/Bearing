@@ -196,14 +196,17 @@ func feedRequest(id security.ID, symbol string, span security.Span) feed.Request
 	return feed.Request{Symbol: symbol, Market: id.Market, AssetType: id.AssetType, Start: span.Start, End: span.End}
 }
 
-func observedFoundationIdentity(req feed.Request, m feed.Metadata) error {
+func observedFoundationIdentity(id security.ID, req feed.Request, m feed.Metadata) error {
 	if m.Symbol != "" && m.Symbol != req.Symbol {
 		return feed.Invalid("provider symbol identity does not match request")
 	}
-	return validFoundationMetadata(req, m)
+	return validFoundationMetadata(id, req, m)
 }
 
-func validFoundationMetadata(req feed.Request, m feed.Metadata) error {
+func validFoundationMetadata(id security.ID, req feed.Request, m feed.Metadata) error {
+	if id.Market == security.MarketCN && id.AssetType == security.AssetStock && m.Exchange != "" && m.Exchange != foundationExchange(id, "") {
+		return feed.Invalid("provider exchange identity does not match security suffix")
+	}
 	if m.Market != "" && req.Market != m.Market || m.AssetType != "" && req.AssetType != m.AssetType {
 		return feed.Invalid("provider security identity does not match request")
 	}
@@ -256,7 +259,7 @@ func applyFoundationMetadata(p *model.Profile, vendor string, m feed.Metadata) {
 		p.Currency = m.Currency
 	}
 	if m.Name != "" {
-		if p.ID.Market == security.MarketCN {
+		if m.NameLanguage == "zh" || m.NameLanguage == "" && p.ID.Market == security.MarketCN {
 			p.NameZH = &m.Name
 		} else {
 			p.NameEN = &m.Name
@@ -290,7 +293,7 @@ func normalizeFoundation(result feed.Result, id security.ID, span security.Span,
 	}
 	// Provider symbols have already been verified by the adapter; the canonical code supplies market defaults.
 	req := feedRequest(id, id.Code, span)
-	if err := validFoundationMetadata(req, result.Metadata); err != nil {
+	if err := validFoundationMetadata(id, req, result.Metadata); err != nil {
 		return model.Batch{}, err
 	}
 	_, currency, _ := req.Identity()
@@ -348,6 +351,16 @@ func normalizeFoundation(result feed.Result, id security.ID, span security.Span,
 			if clipped, ok := intersects(gap.Span, span); ok {
 				gap.Span = clipped
 				batch.Gaps = append(batch.Gaps, gap)
+			}
+		}
+	}
+	if id.Market == security.MarketHK && result.DividendsComplete {
+		batch.ConfirmedCash = make(map[time.Time]bool)
+		for _, a := range batch.Actions {
+			if a.CashDividend.IsPositive() && !slices.ContainsFunc(batch.Gaps, func(g security.Gap) bool {
+				return (g.Kind == security.GapPagination || g.Kind == security.GapActions) && feed.InWindow(a.ExDate, g.Span.Start, g.Span.End)
+			}) {
+				batch.ConfirmedCash[a.ExDate] = true
 			}
 		}
 	}

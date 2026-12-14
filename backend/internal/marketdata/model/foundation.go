@@ -75,6 +75,7 @@ type Batch struct {
 	Source          string
 	IsBackup        bool
 	ActionsComplete bool
+	ConfirmedCash   map[time.Time]bool // positive ex-dates from a fully paged dividend query, independent of capital coverage
 	RunID           string
 	FetchedAt       time.Time
 }

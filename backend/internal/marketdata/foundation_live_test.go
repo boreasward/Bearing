@@ -38,9 +38,11 @@ type liveParity struct {
 	span     security.Span
 	now      time.Time
 	expected []time.Time
+	route    []string
 }
 
 type liveSeries struct {
+	publicOnly         bool
 	full               bool
 	accepted, rejected map[time.Time]security.Bar
 	result             feed.Result
@@ -83,6 +85,7 @@ func TestFoundationMarketParity(t *testing.T) {
 		liveTencent: tencent.New(public), security.VendorCSIndex: csindex.New(public)}
 	t.Run("source_access", func(t *testing.T) { checkFoundationLiveAccess(t, credentials, ti) })
 
+	var anyPairs, routePairs, switches, probed int
 	run := func(label, name string, vendors []string, explicit map[string]string, years int, span security.Span, splitDate string, factor int64) {
 		t.Helper()
 		t.Run(label, func(t *testing.T) {
@@ -118,7 +121,27 @@ func TestFoundationMarketParity(t *testing.T) {
 				}
 			}
 			if id.AssetType == security.AssetIndex {
-				p.indices(t, vendors, series)
+				p.route = cfg.IndexRoute(id)
+				anyPair, routePair := p.indices(t, vendors, series)
+				if anyPair {
+					anyPairs++
+				}
+				if routePair {
+					routePairs++
+				} else {
+					t.Error("UNVERIFIED index: no full-window pair on production route")
+				}
+				// This separate request uses the same history selection, validation and
+				// error classification as collection. No fallback is forced.
+				collector := collect.Foundation{Config: cfg, Sources: collect.FoundationSources{History: sources}, Deps: collect.Deps{Clock: options.Now, Sleep: time.Sleep}}
+				ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+				defer cancel()
+				selected, switched, attempts, err := collector.ProbeIndex(ctx, id, p.span, now)
+				probed++
+				if switched {
+					switches++
+				}
+				t.Logf("index route=%v any_pair=%t route_pair=%t selected=%s actual_full_fallback=%t %s", p.route, anyPair, routePair, selected, switched, liveAccess(err, attempts))
 				return
 			}
 			if id.Market == "CN" {
@@ -163,6 +186,7 @@ func TestFoundationMarketParity(t *testing.T) {
 	for _, index := range cfg.Indices {
 		run(index.ID.String(), index.ID.String(), slices.Sorted(maps.Keys(index.VendorSymbols)), index.VendorSymbols, 1, security.Span{}, "", 0)
 	}
+	t.Logf("index evidence universe=%d probed=%d any_full_pair=%d production_full_pair=%d actual_full_fallback=%d", len(cfg.Indices), probed, anyPairs, routePairs, switches)
 }
 
 func checkFoundationLiveAccess(t *testing.T, creds feed.Credentials, ti *tiingo.Client) {
@@ -201,7 +225,12 @@ func checkFoundationLiveAccess(t *testing.T, creds feed.Credentials, ti *tiingo.
 	}
 }
 
-func liveDay(day time.Time) string { return day.Format(time.DateOnly) }
+func liveDay(day time.Time) string {
+	if day.IsZero() {
+		return "n/a"
+	}
+	return day.Format(time.DateOnly)
+}
 
 func liveAccess(err error, attempts []httpx.Attempt) string {
 	items := make([]string, 0, len(attempts))
@@ -225,14 +254,16 @@ func (p liveParity) read(t *testing.T, vendor, symbol string, source, yahooPubli
 	t.Helper()
 	req := feed.Request{Symbol: symbol, Market: p.id.Market, AssetType: p.id.AssetType, Start: p.span.Start, End: p.span.End}
 	r, err := liveFetch(source, req)
+	publicOnly := false
 	if vendor == liveYahoo && err != nil && len(r.Bars) == 0 && len(r.Gaps) == 0 {
 		kind, _ := httpx.Classify(err)
 		if kind == httpx.HTTP4xx || kind == httpx.HTTP5xx || kind == httpx.Network || kind == httpx.Timeout {
 			t.Logf("%s %s authenticated access %s; trying public chart", vendor, symbol, liveAccess(err, r.Attempts))
+			publicOnly = true
 			r, err = liveFetch(yahooPublic, req)
 		}
 	}
-	s := liveSeries{accepted: map[time.Time]security.Bar{}, rejected: map[time.Time]security.Bar{}, result: r}
+	s := liveSeries{publicOnly: publicOnly, accepted: map[time.Time]security.Bar{}, rejected: map[time.Time]security.Bar{}, result: r}
 	t.Logf("%s symbol=%s returned=%q currency=%q rows=%d bars_complete=%t splits_complete=%t chain_complete=%t events=%d+%d %s",
 		vendor, symbol, r.Metadata.Symbol, r.Metadata.Currency, len(r.Bars), r.BarsComplete, r.SplitsComplete, r.SplitChainComplete,
 		len(r.Actions), len(r.TailActions), liveAccess(err, r.Attempts))
@@ -398,7 +429,7 @@ func (p liveParity) compare(t *testing.T, aName, bName string, a, b liveSeries) 
 			if us {
 				delta, allowed = diff.Div(pair[1].Abs()), limit.Mul(pair[1].Abs())
 			}
-			if delta.GreaterThan(maxDelta) {
+			if maxDate.IsZero() || delta.GreaterThan(maxDelta) {
 				maxDelta, maxDate = delta, day
 			}
 			if diff.GreaterThan(allowed) {
@@ -437,7 +468,7 @@ func (p liveParity) compare(t *testing.T, aName, bName string, a, b liveSeries) 
 	}
 }
 
-func (p liveParity) indices(t *testing.T, vendors []string, series map[string]liveSeries) {
+func (p liveParity) indices(t *testing.T, vendors []string, series map[string]liveSeries) (bool, bool) {
 	t.Helper()
 	for _, vendor := range vendors {
 		r := series[vendor].result
@@ -445,31 +476,96 @@ func (p liveParity) indices(t *testing.T, vendors []string, series map[string]li
 			t.Errorf("FAILED %s index response contains corporate actions", vendor)
 		}
 	}
-	verified := false
+	anyPair, routed := false, false
 	for i, a := range vendors {
 		for _, b := range vendors[i+1:] {
 			var overlap []time.Time
+			var maxDelta decimal.Decimal
+			var maxDate time.Time
 			for _, day := range p.expected {
 				if _, ok := series[a].accepted[day]; ok {
 					if _, ok := series[b].accepted[day]; ok {
 						overlap = append(overlap, day)
+						x, y := series[a].accepted[day].Close, series[b].accepted[day].Close
+						delta := x.Sub(y).Abs().Div(y.Abs())
+						if maxDate.IsZero() || delta.GreaterThan(maxDelta) {
+							maxDelta, maxDate = delta, day
+						}
 					}
 				}
 			}
 			if len(overlap) > 0 {
 				first, last := overlap[0], overlap[len(overlap)-1]
-				t.Logf("%s/%s index overlap=%d first=%s last=%s ending_closes=%s/%s", a, b, len(overlap), liveDay(first), liveDay(last), series[a].accepted[last].Close, series[b].accepted[last].Close)
+				t.Logf("%s/%s index overlap=%d first=%s last=%s ending_closes=%s/%s max_relative_close=%s at=%s", a, b, len(overlap), liveDay(first), liveDay(last), series[a].accepted[last].Close, series[b].accepted[last].Close, maxDelta, liveDay(maxDate))
 			} else {
 				t.Logf("UNVERIFIED %s/%s index overlap=0", a, b)
 			}
 			if series[a].full && series[b].full && len(overlap) == len(p.expected) {
-				verified = true
+				anyPair = true
+				if slices.Contains(p.route, a) && slices.Contains(p.route, b) && !series[a].publicOnly && !series[b].publicOnly {
+					routed = true
+				}
 			}
 		}
 	}
-	if !verified {
-		t.Error("UNVERIFIED index: no two sources established the full-window overlap")
-	} else if !t.Failed() {
-		t.Log("VERIFIED index full-window overlap and zero corporate actions")
+	return anyPair, routed
+}
+
+func TestLiveIndexRoutingEvidence(t *testing.T) {
+	id, _ := security.ParseID("CN:index:399001.SZ")
+	day := feed.DateField("2026-12-11")
+	cfg, err := collect.LoadFoundationConfig("../../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := liveParity{id: id, expected: []time.Time{day}, route: cfg.IndexRoute(id)}
+	s := liveSeries{full: true, accepted: map[time.Time]security.Bar{day: {Close: decimal.NewFromInt(100)}}}
+	if anyPair, routePair := p.indices(t, []string{liveTencent, liveYahoo}, map[string]liveSeries{liveTencent: s, liveYahoo: s}); !anyPair || routePair {
+		t.Error("CN Tencent/Yahoo cannot certify a production pair")
+	}
+	if anyPair, routePair := p.indices(t, []string{liveEast, liveTencent}, map[string]liveSeries{liveTencent: s, liveEast: s}); !anyPair || !routePair {
+		t.Error("mapped Eastmoney/Tencent pair should count")
+	}
+	if liveDay(time.Time{}) == "0001-01-01" {
+		t.Error("zero comparison date exposed")
+	}
+}
+
+type indexProbeSource func(context.Context, feed.Request) (feed.Result, error)
+
+func (source indexProbeSource) Fetch(ctx context.Context, r feed.Request) (feed.Result, error) {
+	return source(ctx, r)
+}
+func TestLiveIndexProbeClassification(t *testing.T) {
+	cfg, err := collect.LoadFoundationConfig("../../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := security.ParseID("CN:index:000001.SH")
+	day, now := feed.DateField("2026-12-11"), feed.DateField("2026-12-12")
+	for _, block := range []bool{true, false} {
+		calls := 0
+		f := collect.Foundation{Config: cfg, Deps: collect.Deps{Sleep: func(time.Duration) {}, Clock: func() time.Time { return now }}, Sources: collect.FoundationSources{History: map[string]feed.Source{
+			liveEast: indexProbeSource(func(context.Context, feed.Request) (feed.Result, error) {
+				return feed.Result{}, feed.Empty("no prices")
+			}),
+			security.VendorCSIndex: indexProbeSource(func(context.Context, feed.Request) (feed.Result, error) {
+				if block {
+					err := httpx.NewError("forbidden", httpx.HTTP4xx)
+					err.Status = 403
+					return feed.Result{}, err
+				}
+				return feed.Result{}, feed.Empty("no prices")
+			}),
+			liveTencent: indexProbeSource(func(_ context.Context, r feed.Request) (feed.Result, error) {
+				calls++
+				v := feed.Decimal("100")
+				return feed.Result{Metadata: feed.Metadata{Symbol: r.Symbol, Market: "CN", AssetType: "index"}, BarsComplete: true, Bars: []feed.Bar{{Date: day, Open: v, High: v, Low: v, Close: v}}}, nil
+			}),
+		}}}
+		source, switched, _, err := f.ProbeIndex(context.Background(), id, security.Span{Start: day, End: day}, now)
+		if block && (calls != 0 || switched || err == nil) || !block && (calls != 1 || !switched || source != liveTencent || err != nil) {
+			t.Fatalf("block=%v switched=%v calls=%d selected=%s err=%v", block, switched, calls, source, err)
+		}
 	}
 }

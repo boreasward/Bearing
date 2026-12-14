@@ -599,7 +599,7 @@ func (l legacyBars) backup(ctx context.Context, source feed.Source, p model.Prof
 			result, err := source.Fetch(ctx, req)
 			out := legacyObservation{result: result}
 			kind, _ := httpx.Classify(err)
-			if observedFoundationIdentity(req, result.Metadata) != nil || legacyIdentityConflict(&p, result.Metadata) ||
+			if observedFoundationIdentity(p.ID, req, result.Metadata) != nil || legacyIdentityConflict(&p, result.Metadata) ||
 				legacyVenueConflict(yahooMetadata.Exchange, result.Metadata.Exchange) || kind == httpx.Parse && result.Metadata.Symbol == "" {
 				out.conflict = true
 				return out, result.Attempts, feed.Invalid("Tiingo metadata conflicts with verified identity")

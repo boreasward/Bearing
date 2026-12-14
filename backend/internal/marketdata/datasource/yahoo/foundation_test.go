@@ -280,7 +280,13 @@ func TestFoundationYahooCancelsWhileChartInFlight(t *testing.T) {
 
 func TestFoundationYahooCancelsDuringChartAuthentication(t *testing.T) {
 	entered, unblock := make(chan struct{}), make(chan struct{})
-	defer close(unblock)
+	t.Cleanup(func() {
+		select {
+		case <-unblock:
+		default:
+			close(unblock)
+		}
+	})
 	var requests atomic.Int32
 	live := &liveSource{
 		crumb: func() (string, error) { close(entered); <-unblock; return "fixture-crumb", nil },
@@ -315,6 +321,12 @@ func TestFoundationYahooCancelsDuringChartAuthentication(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("caller still waiting for authentication")
+	}
+	close(unblock)
+	available, stop := context.WithTimeout(context.Background(), time.Second)
+	defer stop()
+	if err := c.foundationOptions.RunLimited(available, "yfinance", func() error { return nil }); err != nil {
+		t.Fatalf("authentication slot not released: %v", err)
 	}
 	if requests.Load() != 0 {
 		t.Fatal("chart sent during canceled authentication")

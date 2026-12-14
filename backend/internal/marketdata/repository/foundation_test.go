@@ -550,6 +550,11 @@ func TestFoundationMigration(t *testing.T) {
 		"SELECT indexname || '=' || indexdef FROM pg_indexes WHERE schemaname = '%s' AND tablename = 'price_bars' ORDER BY indexname",
 		schema))
 
+	if err := conn.Exec(`ALTER TABLE price_bars ADD CONSTRAINT custom_source CHECK (length(source)>0);
+ ALTER TABLE data_fetch_runs ADD CONSTRAINT custom_family CHECK (length(family)>0);
+ ALTER TABLE data_fetch_runs ADD CONSTRAINT custom_family_job CHECK (family <> 'x' OR job <> 'x')`).Error; err != nil {
+		t.Fatal(err)
+	}
 	// Apply 042 through db.Migrate, then run 042 SQL directly a second time to verify idempotency.
 	if err := os.WriteFile(filepath.Join(dir041, name042), sql042, 0o600); err != nil {
 		t.Fatal(err)
@@ -578,6 +583,10 @@ func TestFoundationMigration(t *testing.T) {
 
 	// Existing rows and price_bars indexes must remain untouched.
 	eq(t, column(t, conn, "SELECT ticker || ':' || close::text || ':' || source FROM price_bars"), "AAPL:102.000000:yfinance")
+	var kept int
+	if err := conn.Raw(`SELECT count(*) FROM pg_constraint WHERE conrelid IN ('price_bars'::regclass,'data_fetch_runs'::regclass) AND conname IN ('custom_family','custom_source','custom_family_job')`).Row().Scan(&kept); err != nil || kept != 3 {
+		t.Fatalf("042 kept %d extra checks: %v", kept, err)
+	}
 	eq(t, column(t, conn, "SELECT family || ':' || run_id FROM data_fetch_runs"), "bars:pre-042")
 	indexesAfter := column(t, conn, fmt.Sprintf(
 		"SELECT indexname || '=' || indexdef FROM pg_indexes WHERE schemaname = '%s' AND tablename = 'price_bars' ORDER BY indexname",
@@ -623,5 +632,26 @@ func TestFoundationMigration(t *testing.T) {
 	if err := conn.Exec(`INSERT INTO data_fetch_runs (family, job, trigger, run_id, scope, ticker, session, status, target_count, ok_count, started_at, finished_at)
 		VALUES ('bars', 'daily', 'scheduled', 'r3', 'ticker', NULL, '2026-12-02', 'success', 1, 1, '2026-12-02T21:00:00Z', '2026-12-02T21:01:00Z')`).Error; err == nil {
 		t.Fatal("data_fetch_runs must still enforce (scope = 'ticker') = (ticker IS NOT NULL)")
+	}
+}
+
+func TestAutomaticRetractionDropsObservationImmediately(t *testing.T) {
+	conn := dbtest.Migrated(t)
+	b := fbatch(ft(1), "seen")
+	b.ActionsComplete = true
+	b.Actions = []security.Action{{ExDate: day(2), Active: true, SplitFactor: *dec("2")}, {ExDate: day(3), Active: true, SplitFactor: *dec("3")}}
+	store(t, conn, b)
+	b.Actions = b.Actions[1:]
+	for i := 2; i <= 3; i++ {
+		b.RunID = fmt.Sprint(i)
+		b.FetchedAt = ft(i)
+		store(t, conn, b)
+	}
+	p, err := repository.LoadProfile(conn, aapl)
+	if err != nil || len(p.ActionObservations) != 0 {
+		t.Fatalf("stale observation: %+v %v", p.ActionObservations, err)
+	}
+	if r := store(t, conn, b); r.Profiles != 0 || r.Actions != 0 {
+		t.Fatal(r)
 	}
 }

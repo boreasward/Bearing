@@ -30,6 +30,7 @@ type Directory interface {
 // Metadata contains fields supported by the source. An empty field is unknown. Attempts records the requests
 // made for a standalone Lookup. Fetch aggregates those same requests in Result.Attempts.
 type Metadata struct {
+	NameLanguage                                              string // "zh" or "en" when the vendor identifies the name field
 	Symbol, Market, AssetType, Name, Exchange, Zone, Currency string
 	FirstTrade, LastTrade                                     time.Time // vendor history bounds
 	ListedDate                                                time.Time // independently verified listing date, when known

@@ -4,9 +4,11 @@
 package security
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"regexp"
 	"strings"
 	"time"
@@ -264,12 +266,12 @@ func knownVendor(vendor string) bool {
 
 // decodeStrict is json.Unmarshal that refuses unknown fields and trailing data.
 func decodeStrict(data []byte, into any) error {
-	decoder := json.NewDecoder(strings.NewReader(string(data)))
+	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(into); err != nil {
 		return err
 	}
-	if decoder.More() {
+	if err := decoder.Decode(new(any)); err != io.EOF {
 		return errors.New("trailing data after the JSON document")
 	}
 	return nil

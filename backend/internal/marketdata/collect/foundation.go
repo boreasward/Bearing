@@ -172,7 +172,7 @@ func (f Foundation) collectTarget(ctx context.Context, plan foundationPlan, inpu
 		if profileRecord.err == nil {
 			profileRecord.err = feed.Empty("no new security profile observation")
 		}
-		if len(batches) == 0 {
+		if len(batches) == 0 && len(patch.InitialGaps) == 0 {
 			profileRecord.Progress = wireFoundationProgress(planning.Progress)
 			return profileRecord, history, nil
 		}
@@ -223,12 +223,28 @@ func (f Foundation) collectTargetWindows(ctx context.Context, plan foundationPla
 	planning, patch *model.Profile, verified bool,
 ) ([]model.Batch, bool, error) {
 	calendar := f.Config.Calendars[planning.ID.Market]
-	lastClose, closed := security.LastClosed(calendar, plan.span.End, input.Now)
-	windows := foundationWindows(planning, plan.span, lastClose, explicit)
+	requested := plan.span
+	// Until E can be verified, keep the original request independent of
+	// subsequent profile refreshes. Only then freeze its initial window.
+	pending := planning.InitialStart == nil && len(planning.InitialGaps) > 0 && planning.InitialGaps[0].Kind == security.GapCalendar
+	if pending {
+		requested = planning.InitialGaps[0].Span
+	}
+	lastClose, closed := security.LastClosed(calendar, requested.End, input.Now)
+	windows := foundationWindows(planning, requested, lastClose, explicit)
+	if pending && explicit {
+		if end, ok := security.LastClosed(calendar, plan.span.End, input.Now); ok && !end.Before(plan.span.Start) {
+			windows = security.MergeSpans(append(windows, security.Span{Start: plan.span.Start, End: end}))
+		}
+	}
 	if len(windows) == 0 {
 		history.err = feed.Empty("no closed session in requested window")
 		if !closed {
-			history.Gaps = wireFoundationGaps([]security.Gap{{Span: plan.span, Kind: security.GapCalendar, Reason: "last closed session could not be verified"}})
+			gaps := []security.Gap{{Span: requested, Kind: security.GapCalendar, Reason: "last closed session could not be verified"}}
+			history.Gaps = wireFoundationGaps(gaps)
+			if planning.InitialStart == nil {
+				patch.InitialGaps = gaps
+			}
 		}
 	}
 	var batches []model.Batch
@@ -244,7 +260,7 @@ func (f Foundation) collectTargetWindows(ctx context.Context, plan foundationPla
 		mergeFoundationObservation(planning, result.value.observed)
 		mergeFoundationObservation(patch, result.value.observed)
 		if planning.InitialStart == nil {
-			if initial, ok := security.InitialSpan(span, span.End, planning.ListedDate); ok {
+			if initial, ok := security.InitialSpan(requested, lastClose, planning.ListedDate); ok {
 				patch.InitialStart, patch.InitialEnd = &initial.Start, &initial.End
 			}
 		}
@@ -368,7 +384,7 @@ func (f Foundation) lookup(ctx context.Context, profile model.Profile, span secu
 		fetch := tryFoundation(ctx, vendor, policy, f.Deps.Sleep, func(callCtx context.Context) (feed.Metadata, []httpx.Attempt, error) {
 			m, err := source.Lookup(callCtx, req)
 			if err == nil {
-				err = observedFoundationIdentity(req, m)
+				err = observedFoundationIdentity(profile.ID, req, m)
 			}
 			return m, m.Attempts, err
 		})
@@ -440,7 +456,7 @@ func (f Foundation) historySource(ctx context.Context, profile model.Profile, ve
 	out := tryFoundation(ctx, vendor, policy, f.Deps.Sleep, func(callCtx context.Context) (foundationHistory, []httpx.Attempt, error) {
 		result, fetchErr := f.Sources.History[vendor].Fetch(callCtx, req)
 		m := result.Metadata
-		if err := observedFoundationIdentity(req, m); err != nil {
+		if err := observedFoundationIdentity(profile.ID, req, m); err != nil {
 			return foundationHistory{}, result.Attempts, err
 		}
 		if profile.ID.Market == security.MarketHK && profile.Currency != "" && m.Currency != "" && profile.Currency != m.Currency {
@@ -460,7 +476,7 @@ func (f Foundation) historySource(ctx context.Context, profile model.Profile, ve
 		if fetchErr != nil {
 			// Already returned pages can prove their price observations. An interrupted query cannot certify events.
 			kind, _ := httpx.Classify(fetchErr)
-			result.BarsComplete, result.ActionsComplete = false, false
+			result.BarsComplete, result.ActionsComplete, result.DividendsComplete = false, false, false
 			result.Gap("bars", span.Start, span.End, "history stopped: "+string(kind))
 		}
 		batch, err := normalizeFoundation(result, profile.ID, span, now, clock())

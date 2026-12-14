@@ -83,10 +83,13 @@ DECLARE cname text;
 BEGIN
   FOR cname IN SELECT conname FROM pg_constraint
     WHERE conrelid = 'price_bars'::regclass AND contype = 'c'
-      AND pg_get_constraintdef(oid) ~ '\msource\M'
+      AND conkey = ARRAY[(SELECT attnum FROM pg_attribute WHERE attrelid = 'price_bars'::regclass AND attname = 'source')]
+      AND pg_get_expr(conbin, conrelid) IN (
+        '(source = ANY (ARRAY[''yfinance''::text, ''stooq''::text]))',
+        '(source = ANY (ARRAY[''yfinance''::text, ''stooq''::text, ''tiingo''::text]))'
+      )
   LOOP EXECUTE format('ALTER TABLE price_bars DROP CONSTRAINT %I', cname); END LOOP;
 END $$;
-ALTER TABLE price_bars DROP CONSTRAINT IF EXISTS price_bars_source_check;
 ALTER TABLE price_bars ADD CONSTRAINT price_bars_source_check
   CHECK (source IN ('yfinance', 'stooq', 'tiingo'));
 
@@ -96,11 +99,13 @@ DECLARE cname text;
 BEGIN
   FOR cname IN SELECT conname FROM pg_constraint
     WHERE conrelid = 'data_fetch_runs'::regclass AND contype = 'c'
-      AND pg_get_constraintdef(oid) ~ '\mfamily\M'
-      AND pg_get_constraintdef(oid) !~ '\mscope\M'
+      AND conkey = ARRAY[(SELECT attnum FROM pg_attribute WHERE attrelid = 'data_fetch_runs'::regclass AND attname = 'family')]
+      AND pg_get_expr(conbin, conrelid) IN (
+        '(family = ANY (ARRAY[''bars''::text, ''news''::text, ''sec_filings''::text, ''fred''::text, ''universe''::text, ''earnings''::text, ''fundamentals''::text, ''sec_text''::text, ''sector''::text]))',
+        '(family = ANY (ARRAY[''bars''::text, ''news''::text, ''sec_filings''::text, ''fred''::text, ''universe''::text, ''earnings''::text, ''fundamentals''::text, ''sec_text''::text, ''sector''::text, ''md_securities''::text, ''md_index_bars''::text, ''md_daily_bars''::text]))'
+      )
   LOOP EXECUTE format('ALTER TABLE data_fetch_runs DROP CONSTRAINT %I', cname); END LOOP;
 END $$;
-ALTER TABLE data_fetch_runs DROP CONSTRAINT IF EXISTS data_fetch_runs_family_check;
 ALTER TABLE data_fetch_runs ADD CONSTRAINT data_fetch_runs_family_check
   CHECK (family IN (
     'bars', 'news', 'sec_filings', 'fred', 'universe',

@@ -15,7 +15,7 @@ const (
 	ModeRaw       = "raw"        // as traded
 	ModeSplitOnly = "split_only" // only splits and bonus shares, volume scaled the other way
 	ModeQFQ       = "qfq"        // forward adjusted: ex-rights/ex-dividend reference prices, history scaled down
-	ModeHFQ       = "hfq"        // backward adjusted: the same factors anchored at the first bar
+	ModeHFQ       = "hfq"        // backward adjusted: divide by all supplied active factors with e <= d
 )
 
 // Reasons an adjustment is refused.
@@ -197,16 +197,79 @@ func volumeTimes(volume int64, factor decimal.Decimal) (int64, error) {
 	return toInt64(decimal.NewFromBigInt(big.NewInt(volume), 0).Mul(factor))
 }
 
+// A caller can supply an exchange-verified raw PrevClose on the ex-date,
+// including across closures and confirmed suspensions. Otherwise only
+// adjacent weekdays can prove continuity without an exchange calendar.
+func previousClose(bars []Bar, at int, ex time.Time) *decimal.Decimal {
+	if at == len(bars) || !bars[at].TradeDate.Equal(ex) {
+		return nil
+	}
+	if bars[at].PrevClose != nil {
+		return bars[at].PrevClose
+	}
+	if at == 0 {
+		return nil
+	}
+	previous := ex.AddDate(0, 0, -1)
+	for previous.Weekday() == time.Saturday || previous.Weekday() == time.Sunday {
+		previous = previous.AddDate(0, 0, -1)
+	}
+	if bars[at-1].TradeDate.Equal(previous) {
+		return &bars[at-1].Close
+	}
+	return nil
+}
+
 // Adjust derives a price series from raw bars (strictly ascending dates) and the corporate actions of the security,
 // in the currency it trades in. raw returns a copy. split_only divides prices by the product of the later splits and
 // multiplies volume by it. qfq multiplies prices before each ex-date by that day's f_e (only factors of later ex-dates
-// touch a bar); hfq divides by the factors of every ex-date up to and including the bar's day, anchoring the series
-// at its start; both keep volume. Retracted actions are dropped first. Factors use the previous bar's raw close; a
+// touch a bar); hfq divides by every supplied active factor with e <= d. Both keep volume.
+// Cash and rights require a verified raw previous close (see previousClose). A
 // qfq or split_only action on or before the first bar touches no bar and is ignored, and an hfq action after the last
 // bar likewise. A qfq cash or rights action after the last bar has no previous close in the series and is
 // ErrIncomplete (a pure split after it still applies 1/S). Rounding to 6 price places and to whole shares comes last.
 // The warnings tell what was simplified, one per action.
 func Adjust(bars []Bar, actions []Action, mode, currency string) ([]Bar, []string, error) {
+	return adjust(bars, actions, mode, currency, previousClose)
+}
+
+// AdjustWithCalendar can also resolve the previous observed close across
+// holidays and independently verified full-session suspensions. It never
+// invents a bar or persists a previous-close field across a suspension.
+func AdjustWithCalendar(bars []Bar, actions []Action, mode, currency string, calendar Calendar, suspended []time.Time) ([]Bar, []string, error) {
+	excused := make(map[time.Time]bool, len(suspended))
+	for _, d := range suspended {
+		excused[dayOf(d)] = true
+	}
+	resolve := func(rows []Bar, at int, ex time.Time) *decimal.Decimal {
+		if trading, known := calendar.IsTradingDay(ex); !known || !trading {
+			return nil
+		}
+		if at < len(rows) && rows[at].TradeDate.Equal(ex) && rows[at].PrevClose != nil {
+			return rows[at].PrevClose
+		}
+		if at == 0 {
+			return nil
+		}
+		prev := rows[at-1]
+		for d := ex.AddDate(0, 0, -1); !d.Before(prev.TradeDate); d = d.AddDate(0, 0, -1) {
+			trading, known := calendar.IsTradingDay(d)
+			if !known {
+				return nil
+			}
+			if trading && !excused[d] {
+				if d.Equal(prev.TradeDate) {
+					return &prev.Close
+				}
+				return nil
+			}
+		}
+		return nil
+	}
+	return adjust(bars, actions, mode, currency, resolve)
+}
+
+func adjust(bars []Bar, actions []Action, mode, currency string, resolve func([]Bar, int, time.Time) *decimal.Decimal) ([]Bar, []string, error) {
 	switch mode {
 	case ModeRaw, ModeSplitOnly, ModeQFQ, ModeHFQ:
 	default:
@@ -228,6 +291,7 @@ func Adjust(bars []Bar, actions []Action, mode, currency string) ([]Bar, []strin
 	var warnings []string
 	factors := make([]decimal.Decimal, len(live))
 	if mode != ModeSplitOnly {
+		at := 0
 		for i, a := range live {
 			if mode == ModeQFQ && !a.ExDate.After(first) || mode == ModeHFQ && a.ExDate.After(last) {
 				continue
@@ -238,10 +302,10 @@ func Adjust(bars []Bar, actions []Action, mode, currency string) ([]Bar, []strin
 				return nil, nil, fmt.Errorf("除权日 %s: %w: 缺少除权日前一交易日的未复权收盘价（前收，除权日晚于最后一根日线 %s）",
 					a.ExDate.Format(time.DateOnly), ErrIncomplete, last.Format(time.DateOnly))
 			}
-			var prev *decimal.Decimal
-			if at := sort.Search(len(bars), func(k int) bool { return !bars[k].TradeDate.Before(a.ExDate) }); at > 0 {
-				prev = &bars[at-1].Close
+			for at < len(bars) && bars[at].TradeDate.Before(a.ExDate) {
+				at++
 			}
+			prev := resolve(bars, at, a.ExDate)
 			f, factorWarnings, err := ExRightsFactor(prev, a, currency)
 			if err != nil {
 				return nil, nil, fmt.Errorf("除权日 %s: %w", a.ExDate.Format(time.DateOnly), err)
@@ -253,17 +317,33 @@ func Adjust(bars []Bar, actions []Action, mode, currency string) ([]Bar, []strin
 		}
 	}
 
-	for i := range out {
-		day := out[i].TradeDate
+	// Accumulate exact prefix products for hfq and suffix products for
+	// forward modes. Each event enters the product once, before rounding.
+	product := one
+	left, right := 0, len(live)
+	for step := range out {
+		i := step
 		mul, div := one, one
-		for k, a := range live {
-			switch {
-			case mode == ModeSplitOnly && a.ExDate.After(day):
-				div = div.Mul(a.SplitFactor)
-			case mode == ModeQFQ && a.ExDate.After(day):
-				mul = mul.Mul(factors[k])
-			case mode == ModeHFQ && !a.ExDate.After(day):
-				div = div.Mul(factors[k])
+		if mode == ModeHFQ {
+			for left < len(live) && !live[left].ExDate.After(out[i].TradeDate) {
+				product = product.Mul(factors[left])
+				left++
+			}
+			div = product
+		} else {
+			i = len(out) - 1 - step
+			for right > 0 && live[right-1].ExDate.After(out[i].TradeDate) {
+				right--
+				factor := factors[right]
+				if mode == ModeSplitOnly {
+					factor = live[right].SplitFactor
+				}
+				product = product.Mul(factor)
+			}
+			if mode == ModeQFQ {
+				mul = product
+			} else {
+				div = product
 			}
 		}
 		if err := scaleBarPrices(&out[i], mul, div); err != nil {

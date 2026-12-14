@@ -3,6 +3,7 @@ package repository
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -100,26 +101,34 @@ func StoreFoundationWithLegacyBars(tx *gorm.DB, batch model.Batch, ticker string
 	return storeConfirmedLegacyBars(tx, id, ticker, rows, now, source, rebaseBefore, basis, before, after)
 }
 
-func latestFoundationSplits(tx *gorm.DB, id security.ID) (map[time.Time]decimal.Decimal, error) {
-	splits := make(map[time.Time]decimal.Decimal)
+type foundationSplitEvidence struct {
+	factors   map[time.Time]decimal.Decimal
+	confirmed map[time.Time]time.Time
+}
+
+// A previously split date with a retraction or a correction to one proves
+// absence. An unrelated dividend says nothing about an unknown tail split.
+func latestFoundationSplits(tx *gorm.DB, id security.ID) (foundationSplitEvidence, error) {
+	splits := foundationSplitEvidence{make(map[time.Time]decimal.Decimal), make(map[time.Time]time.Time)}
 	err := each(tx, func(r *sql.Rows) error {
-		var d time.Time
+		var d, confirmed time.Time
 		var factor decimal.Decimal
-		if err := r.Scan(&d, &factor); err != nil {
+		if err := r.Scan(&d, &factor, &confirmed); err != nil {
 			return err
 		}
-		splits[dayUTC(d)] = factor
+		splits.factors[dayUTC(d)], splits.confirmed[dayUTC(d)] = factor, confirmed.UTC()
 		return nil
-	}, `SELECT ex_date, split_factor FROM (
-	    SELECT DISTINCT ON (ex_date) ex_date, split_factor, active
+	}, `SELECT ex_date, CASE WHEN active THEN split_factor ELSE 1 END, fetched_at FROM (
+	    SELECT DISTINCT ON (ex_date) ex_date, split_factor, active, fetched_at,
+	           bool_or(active AND split_factor <> 1) OVER (PARTITION BY ex_date) AS ever_split
 	    FROM md_corporate_actions WHERE security_id = ? ORDER BY ex_date, revision DESC
-	    ) latest WHERE active AND split_factor <> 1`, id.String())
+	    ) latest WHERE ever_split`, id.String())
 	return splits, err
 }
 
 // A checkpoint for the actual legacy ticker records observations, including those which need no new revision.
 func storeConfirmedLegacyBars(tx *gorm.DB, id security.ID, ticker string, rows []model.Bar, now time.Time,
-	source string, rebaseBefore time.Time, basis LegacyShareBasis, before, after map[time.Time]decimal.Decimal,
+	source string, rebaseBefore time.Time, basis LegacyShareBasis, before, after foundationSplitEvidence,
 ) (model.BarCounts, error) {
 	var counts model.BarCounts
 	profile, err := LoadProfile(tx, id)
@@ -196,9 +205,9 @@ func storeConfirmedLegacyBars(tx *gorm.DB, id security.ID, ticker string, rows [
 // checkLegacyShareBasis closes the race between planning a disjoint request and committing a split.
 // A change in share basis requires the full affected history to be available for the rebase.
 func checkLegacyShareBasis(tx *gorm.DB, ticker string, byDate map[time.Time]model.Bar, protectedChanges map[time.Time]bool,
-	writable []model.Bar, basis LegacyShareBasis, before, after map[time.Time]decimal.Decimal,
+	writable []model.Bar, basis LegacyShareBasis, before, after foundationSplitEvidence,
 ) error {
-	foundationChanges := changedFoundationSplits(before, after)
+	foundationChanges := changedFoundationSplits(before.factors, after.factors)
 	if len(writable) == 0 && len(foundationChanges) == 0 {
 		return nil
 	}
@@ -236,7 +245,7 @@ func checkLegacyShareBasis(tx *gorm.DB, ticker string, byDate map[time.Time]mode
 		existing, present := current[d]
 		// First backfill can adopt a split already applied to legacy history. Verify both
 		// stored precisions against the source before excluding it from the rebase.
-		if _, known := before[d]; !known && present && basis.proves(d, factor, 8) && basis.proves(d, existing, 6) {
+		if _, known := before.factors[d]; !known && present && basis.proves(d, factor, 8) && basis.proves(d, existing, 6) {
 			continue
 		}
 		lastChange = maxTime(lastChange, d)
@@ -272,10 +281,10 @@ func checkLegacyShareBasis(tx *gorm.DB, ticker string, byDate map[time.Time]mode
 	return nil
 }
 
-func checkLatestFoundationBasis(latest, writable map[time.Time]decimal.Decimal, earliest time.Time, basis LegacyShareBasis) error {
-	for d, factor := range latest {
+func checkLatestFoundationBasis(latest foundationSplitEvidence, writable map[time.Time]decimal.Decimal, earliest time.Time, basis LegacyShareBasis) error {
+	for d, factor := range latest.factors {
 		if !earliest.IsZero() && d.After(earliest) && !basis.proves(d, factor, 8) {
-			return errors.New("legacy prices do not prove the latest foundation split basis; retry the whole window")
+			return fmt.Errorf("legacy prices do not prove the latest foundation split basis for %s confirmed at %s; retry the whole window", d.Format(time.DateOnly), latest.confirmed[d].Format(time.RFC3339Nano))
 		}
 		if incoming, present := writable[d]; present && !incoming.Equal(basis.legacyFactor(d, factor)) {
 			return errors.New("legacy split disagrees with the latest foundation split; retry the whole window")

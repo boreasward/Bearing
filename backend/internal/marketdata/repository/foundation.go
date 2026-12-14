@@ -347,7 +347,8 @@ func mergeProfile(existing *model.Profile, incoming model.Profile, batch model.B
 		merged.InitialEnd = incoming.InitialEnd
 		if !merged.InitialEnd.Before(*merged.InitialStart) {
 			w := security.Span{Start: *merged.InitialStart, End: *merged.InitialEnd}
-			existingGaps = append([]security.Gap(nil), existingGaps...)
+			// The pending calendar request is now represented by the fixed window.
+			existingGaps = nil
 			existingGaps = append(existingGaps, security.Gap{Span: w, Kind: security.GapBars, Reason: gapReasonNotFetched})
 			if merged.ID.AssetType == security.AssetStock {
 				existingGaps = append(existingGaps, security.Gap{Span: w, Kind: security.GapActions, Reason: gapReasonNotFetched})
@@ -401,7 +402,18 @@ func timePtrEqual(a, b *time.Time) bool {
 
 func advanceProgress(progress model.Progress, existingGaps []security.Gap, assetType string, listed *time.Time, batch model.Batch) model.Progress {
 	if progress.InitialStart == nil || progress.InitialEnd == nil || progress.InitialEnd.Before(*progress.InitialStart) {
-		return model.Progress{InitialStatus: "pending"}
+		// Before E is known there is no fixed window to clip against. Retain
+		// the first calendar request under the security lock, including on replay.
+		pending := model.Progress{InitialStatus: "pending"}
+		for _, gaps := range [][]security.Gap{existingGaps, batch.Profile.InitialGaps} {
+			for _, gap := range gaps {
+				if gap.Kind == security.GapCalendar && validSpan(gap.Span) {
+					pending.InitialGaps = []security.Gap{gap}
+					return pending
+				}
+			}
+		}
+		return pending
 	}
 	w := security.Span{Start: *progress.InitialStart, End: *progress.InitialEnd}
 	// A verified listing date can excuse the pre-listing range in the fixed checkpoint without adding coverage watermarks.

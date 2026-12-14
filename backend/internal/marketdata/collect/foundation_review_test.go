@@ -713,3 +713,200 @@ func TestFoundationTiingoWeekendPrefixNeedsNoRecovery(t *testing.T) {
 		t.Errorf("profile refresh retried the non-trading prefix: %d history calls", fetches)
 	}
 }
+
+func TestFoundationConflictingCNExchange(t *testing.T) {
+	for _, pair := range [][2]string{{"002594.BJ", "SZSE"}, {"835185.SZ", "BSE"}} {
+		for _, mode := range []string{"directory", "history", "existing"} {
+			t.Run(pair[0]+"/"+mode, func(t *testing.T) {
+				conn := dbtest.Migrated(t)
+				in := foundationTestInput("CN:stock:" + pair[0])
+				id, _ := security.ParseID(in.Targets[0])
+				var before *model.Profile
+				if mode == "existing" {
+					b := reviewFoundationBatch(t, id.String(), in.Start, in.Session)
+					b.Profile.Exchange = foundationExchange(id, "")
+					reviewFoundationSeed(t, conn, b)
+					before, _ = repository.LoadProfile(conn, id)
+				}
+				bad := func(r feed.Request) feed.Metadata { m := foundationTestMetadata(r); m.Exchange = pair[1]; return m }
+				history, backup := 0, 0
+				svc := reviewFoundationService(conn, FoundationSources{
+					Directories: map[string]feed.Directory{"eastmoney": foundationDirectory(func(_ context.Context, r feed.Request) (feed.Metadata, error) {
+						if mode == "history" {
+							return feed.Metadata{}, feed.Empty("missing directory")
+						}
+						if mode == "existing" {
+							return foundationTestMetadata(r), nil
+						}
+						return bad(r), nil
+					})},
+					History: map[string]feed.Source{"eastmoney": foundationFeed(func(_ context.Context, r feed.Request) (feed.Result, error) {
+						history++
+						return feed.Result{Metadata: bad(r), Bars: []feed.Bar{foundationTestBar(r.End, "100")}}, nil
+					}),
+						"tencent": foundationFeed(func(context.Context, feed.Request) (feed.Result, error) { backup++; return feed.Result{}, nil })}})
+				rows := reviewFoundationCollect(t, svc, in)
+				after, err := repository.LoadProfile(conn, id)
+				if err != nil || !reflect.DeepEqual(before, after) || backup != 0 || mode == "directory" && history != 0 || mode != "directory" && history != 1 || rows[0].Status != "failed" {
+					t.Fatalf("identity conflict leaked, history=%d backup=%d status=%s profile=%+v %v", history, backup, rows[0].Status, after, err)
+				}
+			})
+		}
+	}
+}
+
+func TestHKCashRevisionPreservesCapital(t *testing.T) {
+	conn := dbtest.Migrated(t)
+	in := foundationTestInput("HK:stock:00700.HK")
+	id, _ := security.ParseID(in.Targets[0])
+	start, end := foundationDay("2025-01-02"), foundationDay("2025-01-03")
+	span := security.Span{Start: start, End: end}
+	first := in.Now
+	for i, quote := range []string{"CNY", "HKD", "HKD", "CNY", "CNY", "CNY"} {
+		now := first.Add(time.Duration(i) * time.Hour)
+		if i == 3 {
+			now = first.Add(90 * time.Minute)
+		}
+		event := feed.Action{Date: end, CashDividend: feed.Decimal("2"), DividendCurrency: quote, RawNote: "paid " + quote}
+		if quote == "HKD" {
+			event.CashDividend = feed.Decimal("2.5")
+		}
+		if i == 0 {
+			event.SplitFactor = feed.Decimal("2")
+			event.RightsRatio = feed.Decimal("0.5")
+			event.RightsPrice = feed.Decimal("4")
+		}
+		result := feed.Result{Metadata: feed.Metadata{Currency: "HKD"}, Bars: []feed.Bar{foundationTestBar(start, "100"), foundationTestBar(end, "40")}, BarsComplete: true, DividendsComplete: i != 4, Actions: []feed.Action{event}}
+		result.Gap("splits", start, end, "unsupported")
+		b, err := Normalize(result, id, span, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.IsBackup = i == 5
+		b.Source, b.Profile.Source = "eastmoney", "eastmoney"
+		b.Profile.InitialStart, b.Profile.InitialEnd = &start, &end
+		reviewFoundationSeed(t, conn, b)
+	}
+	for _, cut := range []time.Time{first, first.Add(8 * time.Hour)} {
+		bars, actions, err := repository.LoadHistory(conn, id, span, cut)
+		if err != nil || len(actions) != 1 || len(bars) != 2 {
+			t.Fatal(actions, err)
+		}
+		a := actions[0]
+		want, price := "HKD", "39.8" // (100 - 2.5 + 4 * 0.5) / (2 + 0.5)
+		if cut.Equal(first) {
+			want, price = "CNY", "40"
+		}
+		if a.DividendCurrency != want || a.SplitFactor.String() != "2" || a.RightsRatio.String() != "0.5" || a.RightsPrice == nil || a.RightsPrice.String() != "4" {
+			t.Fatalf("want %s and unchanged capital: %+v", want, a)
+		}
+		adjusted, warnings, err := security.Adjust(bars, actions, security.ModeQFQ, "HKD")
+		if err != nil || len(adjusted) != 2 || adjusted[0].Close.String() != price || (len(warnings) > 0) != cut.Equal(first) {
+			t.Fatal(adjusted, warnings, err)
+		}
+	}
+	var n int
+	var note string
+	if err := conn.Raw("SELECT count(*),max(raw_note) FILTER (WHERE revision=2) FROM md_corporate_actions").Row().Scan(&n, &note); err != nil || n != 2 || note != "paid HKD" {
+		t.Fatal(n, note, err)
+	}
+	if p := reviewFoundationProfile(t, conn, id.String()); p.InitialStatus != "partial" || len(p.InitialGaps) == 0 {
+		t.Fatal(p)
+	}
+}
+
+func TestFoundationPendingCalendarRestart(t *testing.T) {
+	conn := dbtest.Migrated(t)
+	in := foundationTestInput("CN:stock:002594.SZ")
+	in.Start = "2024-01-03"
+	in.Session, in.Now = "2025-07-01", foundationDay("2025-07-02")
+	original := security.Span{Start: foundationDay(in.Start), End: foundationDay(in.Session)}
+	var seen []security.Span
+	sources := FoundationSources{Directories: map[string]feed.Directory{"eastmoney": foundationDirectory(func(_ context.Context, r feed.Request) (feed.Metadata, error) {
+		m := foundationTestMetadata(r)
+		m.ListedDate = time.Time{}
+		return m, nil
+	})}, History: map[string]feed.Source{"eastmoney": foundationFeed(func(_ context.Context, r feed.Request) (feed.Result, error) {
+		seen = append(seen, security.Span{Start: r.Start, End: r.End})
+		return feed.Result{Metadata: feed.Metadata{Market: "CN", AssetType: "stock"}, Bars: []feed.Bar{foundationTestBar(r.End, "20")}, BarsComplete: true, ActionsComplete: true}, nil
+	})}}
+	for n := 0; n < 3; n++ {
+		cfg, err := LoadFoundationConfig("../../../..")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n < 2 {
+			delete(cfg.Calendars, "CN")
+		}
+		plan, err := cfg.plan(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f := Foundation{Config: cfg, Deps: NewDeps(conn), Sources: sources}
+		if _, status, err := f.collect(context.Background(), plan, in); err != nil || status.Error != nil {
+			t.Fatal(status, err)
+		}
+		p := reviewFoundationProfile(t, conn, in.Targets[0])
+		if n < 2 {
+			if len(seen) != 0 || p.InitialStart != nil || p.InitialStatus != "pending" || len(p.InitialGaps) != 1 || p.InitialGaps[0].Kind != security.GapCalendar || p.InitialGaps[0].Span != original || p.InitialGaps[0].Reason == "" {
+				t.Fatalf("lost original request: %+v", p.Progress)
+			}
+		} else if len(seen) != 1 || seen[0] != original || p.InitialStart == nil || !p.InitialStart.Equal(original.Start) || !p.InitialEnd.Equal(original.End) {
+			t.Fatalf("retry: %v %+v", seen, p.Progress)
+		}
+		in.RunID += "next"
+		in.Start = "2025-08-11"
+		in.Session = in.Start
+		in.Now = foundationDay("2025-08-12")
+	}
+}
+
+func TestFoundationVerifiedSuspensionPreviousClose(t *testing.T) {
+	cfg, err := LoadFoundationConfig("../../../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := security.ParseID("CN:stock:002594.SZ")
+	first, suspended, ex := foundationDay("2025-01-27"), foundationDay("2025-02-05"), foundationDay("2025-02-06")
+	now := ex.Add(16 * time.Hour)
+	span := security.Span{Start: first, End: ex}
+	for _, confirmed := range []bool{false, true} {
+		result := feed.Result{Bars: []feed.Bar{foundationTestBar(first, "100"), foundationTestBar(ex, "98")}, Actions: []feed.Action{{Date: ex, CashDividend: feed.Decimal("2"), DividendCurrency: "CNY"}}, BarsComplete: true, ActionsComplete: true}
+		b, err := Normalize(result, id, span, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var excused []time.Time
+		if confirmed {
+			excused = []time.Time{suspended}
+		}
+		FoundationCoverage(&b, cfg.Calendars["CN"], now, excused)
+		if b.Bars[1].PrevClose != nil {
+			t.Fatal("suspension must not synthesize stored prev_close")
+		}
+		bars, _, err := security.AdjustWithCalendar(b.Bars, b.Actions, security.ModeQFQ, "CNY", cfg.Calendars["CN"], excused)
+		if confirmed && (err != nil || bars[0].Close.String() != "98") || !confirmed && err == nil {
+			t.Fatalf("suspension confirmed=%v: %v %v", confirmed, bars, err)
+		}
+	}
+}
+
+func TestFoundationPendingCalendarAllowsExplicitKnownWindow(t *testing.T) {
+	conn := dbtest.Migrated(t)
+	input := foundationTestInput("CN:index:399001.SZ")
+	input.Start, input.Session = "2023-03-01", "2023-03-02"
+	var requests []security.Span
+	svc := reviewFoundationService(conn, FoundationSources{History: map[string]feed.Source{"eastmoney": foundationFeed(func(_ context.Context, r feed.Request) (feed.Result, error) {
+		requests = append(requests, security.Span{Start: r.Start, End: r.End})
+		return feed.Result{Bars: []feed.Bar{foundationTestBar(r.End, "100")}, BarsComplete: true}, nil
+	})}})
+	reviewFoundationCollect(t, svc, input)
+	input.Families = []string{"md_index_bars"}
+	input.Start, input.Session = "2025-01-06", "2025-01-06"
+	input.RunID += "-explicit"
+	reviewFoundationCollect(t, svc, input)
+	p := reviewFoundationProfile(t, conn, input.Targets[0])
+	if len(requests) != 1 || requests[0].Start != foundationDay(input.Start) || requests[0].End != foundationDay(input.Session) || p.InitialStart != nil || len(p.InitialGaps) != 1 || p.InitialGaps[0].Span.Start != foundationDay("2023-03-01") {
+		t.Fatal(requests, p.Progress)
+	}
+}

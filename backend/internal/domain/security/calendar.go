@@ -43,19 +43,21 @@ type EarlyClose struct {
 	Name  string
 }
 
-// Calendar is the verified session calendar of one market: weekdays are sessions unless listed as holidays, and end
-// at Close (local time of Location) unless listed as early closes. Nothing outside [ValidFrom, ValidTo] is known.
+// Calendar is the session calendar of one market: weekdays are sessions unless listed as holidays, and end
+// at Close (local time of Location) unless listed as early closes. Call Check before use.
+// VerifiedThrough limits session decisions when the file also contains provisional dates.
 type Calendar struct {
-	Market      string
-	Exchange    string
-	Location    string // IANA zone of the exchange
-	Close       string // regular close, local "HH:MM"
-	ValidFrom   time.Time
-	ValidTo     time.Time
-	VerifiedAt  time.Time
-	Sources     []string
-	Holidays    []Holiday
-	EarlyCloses []EarlyClose
+	Market          string
+	Exchange        string
+	Location        string // IANA zone of the exchange
+	Close           string // regular close, local "HH:MM"
+	ValidFrom       time.Time
+	ValidTo         time.Time
+	VerifiedThrough time.Time
+	VerifiedAt      time.Time
+	Sources         []string
+	Holidays        []Holiday
+	EarlyCloses     []EarlyClose
 }
 
 var clockPattern = regexp.MustCompile(`^([01][0-9]|2[0-3]):([0-5][0-9])$`)
@@ -83,6 +85,8 @@ func (c Calendar) Check() error {
 		return fmt.Errorf("calendar %s: no exchange", c.Market)
 	case c.ValidFrom.IsZero() || c.ValidTo.IsZero() || c.ValidFrom.After(c.ValidTo):
 		return fmt.Errorf("calendar %s: valid range %v..%v", c.Market, c.ValidFrom, c.ValidTo)
+	case !c.VerifiedThrough.IsZero() && (c.VerifiedThrough.Before(c.ValidFrom) || c.VerifiedThrough.After(c.ValidTo)):
+		return fmt.Errorf("calendar %s: verified_through outside valid range", c.Market)
 	case c.VerifiedAt.IsZero():
 		return fmt.Errorf("calendar %s: no verified_at", c.Market)
 	case len(c.Sources) == 0:
@@ -153,7 +157,7 @@ func (c Calendar) IsTradingDay(d time.Time) (trading, known bool) {
 		return false, false
 	}
 	d = dayOf(d)
-	if d.Before(c.ValidFrom) || d.After(c.ValidTo) {
+	if d.Before(c.ValidFrom) || d.After(c.ValidTo) || !c.VerifiedThrough.IsZero() && d.After(c.VerifiedThrough) {
 		return false, false
 	}
 	if d.Weekday() == time.Saturday || d.Weekday() == time.Sunday {
@@ -198,7 +202,7 @@ func LastClosed(c Calendar, end, now time.Time) (time.Time, bool) {
 	if today := dayOf(now.In(zone)); today.Before(candidate) {
 		candidate = today
 	}
-	if candidate.After(c.ValidTo) {
+	if _, known := c.IsTradingDay(candidate); !known {
 		return time.Time{}, false
 	}
 	for ; !candidate.Before(c.ValidFrom); candidate = candidate.AddDate(0, 0, -1) {
@@ -210,16 +214,17 @@ func LastClosed(c Calendar, end, now time.Time) (time.Time, bool) {
 }
 
 type calendarFile struct {
-	Market     string   `json:"market"`
-	Exchange   string   `json:"exchange"`
-	Location   string   `json:"location"`
-	Close      string   `json:"close"`
-	ValidFrom  string   `json:"valid_from"`
-	ValidTo    string   `json:"valid_to"`
-	VerifiedAt string   `json:"verified_at"`
-	Sources    []string `json:"sources"`
-	Note       string   `json:"note"`
-	Holidays   []struct {
+	VerifiedThrough string   `json:"verified_through"`
+	Market          string   `json:"market"`
+	Exchange        string   `json:"exchange"`
+	Location        string   `json:"location"`
+	Close           string   `json:"close"`
+	ValidFrom       string   `json:"valid_from"`
+	ValidTo         string   `json:"valid_to"`
+	VerifiedAt      string   `json:"verified_at"`
+	Sources         []string `json:"sources"`
+	Note            string   `json:"note"`
+	Holidays        []struct {
 		Date string `json:"date"`
 		Name string `json:"name"`
 	} `json:"holidays"`
@@ -248,6 +253,9 @@ func ParseCalendarJSON(data []byte) (Calendar, error) {
 		Market: file.Market, Exchange: file.Exchange, Location: file.Location, Close: file.Close,
 		ValidFrom: date("valid_from", file.ValidFrom), ValidTo: date("valid_to", file.ValidTo),
 		VerifiedAt: date("verified_at", file.VerifiedAt), Sources: file.Sources,
+	}
+	if file.VerifiedThrough != "" {
+		c.VerifiedThrough = date("verified_through", file.VerifiedThrough)
 	}
 	for _, h := range file.Holidays {
 		c.Holidays = append(c.Holidays, Holiday{date("holiday", h.Date), h.Name})

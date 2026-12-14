@@ -19,6 +19,7 @@ const actionColumns = "ex_date, split_factor, cash_dividend, dividend_currency, 
 // This checkpoint tracks affirmative confirmations from the source of an active revision. The actions coverage
 // checkpoint can advance even when an event is absent, so it cannot serve as the date-shift baseline.
 const actionPresenceKind = "action_presence"
+const cashPresenceKind = "cash_presence"
 
 var decimalOne = decimal.NewFromInt(1)
 
@@ -161,6 +162,15 @@ func storeFoundationActions(tx *gorm.DB, profile *model.Profile, batch model.Bat
 		profile.CoverageWatermarks = mergeCoverageWatermarks(evidence.watermarks, actionPresenceKind, confirmed, fetchedAt)
 		profile.ActionObservations = mergeActionObservations(evidence.observations, confirmed, latest)
 	}
+	if !batch.IsBackup && len(batch.ConfirmedCash) > 0 {
+		var cash []security.Span
+		for d, a := range present {
+			if batch.ConfirmedCash[d] && a.Active && a.CashDividend.IsPositive() && latest[d].Active && latest[d].source == source {
+				cash = append(cash, security.Span{Start: d, End: d})
+			}
+		}
+		profile.CoverageWatermarks = mergeCoverageWatermarks(profile.CoverageWatermarks, cashPresenceKind, cash, fetchedAt)
+	}
 	var updated []model.ActionReview
 	for _, review := range reviews {
 		updated = append(updated, review)
@@ -236,6 +246,7 @@ func applyIncomingAction(
 	}
 	prev := latest[date]
 	confirmedAt := maxTime(prev.fetchedAt, watermarkAt(evidence.watermarks, security.GapActions, date))
+	confirmedAt = maxTime(confirmedAt, watermarkAt(evidence.watermarks, cashPresenceKind, date))
 	if !confirmedAt.IsZero() && fetchedAt.Before(confirmedAt) {
 		return 0, nil
 	}
@@ -263,10 +274,23 @@ func applyIncomingAction(
 		return 1, nil
 	}
 
-	// Without completeness evidence for this ex-date, never overwrite or degrade an existing action or clear its review.
+	// A positive dividend confirmation can revise only cash on the same
+	// primary's active date. It cannot withdraw capital or resolve a date review.
 	dayComplete := batch.ActionsComplete && !dateInSpans(date, actionGaps)
 	if !batch.IsBackup && prev.revision != 0 && !dayComplete {
-		return 0, nil
+		if !prev.Active || prev.source != source || !batch.ConfirmedCash[date] || !incoming.CashDividend.IsPositive() || !fetchedAt.After(confirmedAt) {
+			return 0, nil
+		}
+		revised := prev.Action
+		revised.CashDividend, revised.DividendCurrency = incoming.CashDividend, incoming.DividendCurrency
+		if sameActionEconomics(prev.Action, revised) {
+			return 0, nil
+		}
+		if err := insertFoundationAction(tx, id, revised, note, prev.revision+1, source, fetchedAt); err != nil {
+			return 0, err
+		}
+		latest[date] = storedAction{Action: revised, rawNote: note, revision: prev.revision + 1, source: source, fetchedAt: fetchedAt}
+		return 1, nil
 	}
 	if prev.source == source || (!batch.IsBackup && !sameActionEconomics(prev.Action, incoming)) {
 		delete(reviews, date)
@@ -304,6 +328,7 @@ func reviewMissingActions(
 			continue
 		}
 		confirmedAt := maxTime(prev.fetchedAt, watermarkAt(evidence.watermarks, security.GapActions, date))
+		confirmedAt = maxTime(confirmedAt, watermarkAt(evidence.watermarks, cashPresenceKind, date))
 		if fetchedAt.Before(confirmedAt) {
 			continue
 		}
@@ -323,6 +348,7 @@ func reviewMissingActions(
 			if err := insertFoundationAction(tx, id, retracted, prev.rawNote, prev.revision+1, source, fetchedAt); err != nil {
 				return written, err
 			}
+			latest[date] = storedAction{Action: retracted, rawNote: prev.rawNote, revision: prev.revision + 1, source: source, fetchedAt: fetchedAt}
 			delete(reviews, date)
 			written++
 			continue

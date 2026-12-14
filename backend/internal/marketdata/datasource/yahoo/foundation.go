@@ -134,21 +134,28 @@ func projectLegacy(req feed.Request, body string) LegacyHistory {
 
 func projectFoundation(req feed.Request, result *feed.Result, body string, loc *time.Location, currency string) error {
 	var answer struct {
-		Chart struct {
-			Result []foundationChart
+		Chart *struct {
+			Result json.RawMessage
 			Error  *struct{ Code string }
 		}
 	}
-	if err := json.Unmarshal([]byte(body), &answer); err != nil {
+	if err := json.Unmarshal([]byte(body), &answer); err != nil || answer.Chart == nil || answer.Chart.Result == nil {
 		return result.ResponseError("invalid Yahoo chart", httpx.Parse)
 	}
-	if answer.Chart.Error != nil || len(answer.Chart.Result) == 0 {
+	if problem := answer.Chart.Error; problem != nil {
+		if problem.Code == "Not Found" && string(answer.Chart.Result) == "null" {
+			return result.ResponseError("Yahoo returned no chart", httpx.Empty)
+		}
+		return result.ResponseError("unexpected Yahoo chart error", httpx.Parse)
+	}
+	var charts []foundationChart
+	if err := json.Unmarshal(answer.Chart.Result, &charts); err != nil || charts == nil || len(charts) > 1 {
+		return result.ResponseError("invalid Yahoo chart result", httpx.Parse)
+	}
+	if len(charts) == 0 {
 		return result.ResponseError("Yahoo returned no chart", httpx.Empty)
 	}
-	if len(answer.Chart.Result) != 1 {
-		return result.ResponseError("Yahoo returned multiple charts", httpx.Parse)
-	}
-	chart := answer.Chart.Result[0]
+	chart := charts[0]
 	meta := chart.Meta
 	kind := map[string]string{"EQUITY": "stock", "INDEX": "index"}[meta.InstrumentType]
 	if req.Market == "HK" && kind == "stock" && (meta.Currency == "CNY" || meta.Currency == "USD") {
@@ -166,7 +173,7 @@ func projectFoundation(req feed.Request, result *feed.Result, body string, loc *
 	if name == "" {
 		name = meta.ShortName
 	}
-	result.Metadata = feed.Metadata{Symbol: req.Symbol, Market: req.Market, AssetType: kind, Name: name,
+	result.Metadata = feed.Metadata{Symbol: req.Symbol, Market: req.Market, AssetType: kind, Name: name, NameLanguage: "en",
 		Exchange: meta.ExchangeName, Zone: req.Zone, Currency: meta.Currency}
 	chartDay := func(stamp int64) time.Time { return feed.Date(time.Unix(stamp, 0).In(loc)) }
 	if meta.FirstTradeDate > 0 {
@@ -174,6 +181,9 @@ func projectFoundation(req feed.Request, result *feed.Result, body string, loc *
 	}
 	if meta.RegularMarketTime > 0 {
 		result.Metadata.LastTrade = chartDay(meta.RegularMarketTime)
+	}
+	if chart.Timestamp == nil {
+		return result.ResponseError("missing Yahoo chart timestamps", httpx.Parse)
 	}
 	if len(chart.Timestamp) == 0 {
 		return result.ResponseError("Yahoo chart has no timestamps", httpx.Empty)

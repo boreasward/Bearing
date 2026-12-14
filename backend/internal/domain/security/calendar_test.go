@@ -229,7 +229,15 @@ func TestCalendarFiles(t *testing.T) {
 			t.Errorf("%s validity: %v %v %v", market, c.ValidFrom, c.ValidTo, c.VerifiedAt)
 		}
 		for _, s := range samples {
-			trading, known := c.IsTradingDay(s.d)
+			sampleCalendar := c
+			if market == "CN" && s.d.Year() == 2027 {
+				// Preserve checks on the provisional schedule independently of runtime eligibility.
+				if _, known := c.IsTradingDay(s.d); known {
+					t.Errorf("provisional CN date marked known: %v", s.d)
+				}
+				sampleCalendar.VerifiedThrough = sampleCalendar.ValidTo
+			}
+			trading, known := sampleCalendar.IsTradingDay(s.d)
 			if !known {
 				t.Errorf("%s %s unknown", market, s.d.Format("2006-01-02"))
 				continue
@@ -246,7 +254,7 @@ func TestCalendarFiles(t *testing.T) {
 				}
 			} else if trading {
 				loc, _ := Location(market)
-				closeAt, _ := c.CloseAt(s.d)
+				closeAt, _ := sampleCalendar.CloseAt(s.d)
 				if got := closeAt.In(loc).Format("15:04"); got != c.Close {
 					t.Errorf("%s %s close = %s, want %s", market, s.d.Format("2006-01-02"), got, c.Close)
 				}
@@ -301,6 +309,21 @@ func TestParseCalendarJSONRejects(t *testing.T) {
 	for name, doc := range bad {
 		if _, err := ParseCalendarJSON([]byte(doc)); err == nil {
 			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+func TestCNProvisionalDatesAreUnknown(t *testing.T) {
+	c := readCalendar(t, "CN")
+	for _, d := range []time.Time{day(2027, 2, 5), day(2027, 2, 15), day(2027, 12, 31)} {
+		if _, known := c.IsTradingDay(d); known {
+			t.Errorf("unverified day %v", d)
+		}
+		if _, ok := c.CloseAt(d); ok {
+			t.Errorf("unverified close %v", d)
+		}
+		if _, ok := LastClosed(c, d, d.Add(22*time.Hour)); ok {
+			t.Errorf("unverified E %v", d)
 		}
 	}
 }
