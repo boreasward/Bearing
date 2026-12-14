@@ -70,7 +70,7 @@ type foundationTarget struct {
 	Last               string              `json:"last_valid_day,omitempty"`
 	Gaps               []foundationGap     `json:"gaps,omitempty"`
 	ActionsComplete    *bool               `json:"actions_complete,omitempty"`
-	ActionsSkipped     bool                `json:"actions_skipped_on_backup,omitempty"`
+	ActionsSkipped     bool                `json:"-"`
 	Rows               int                 `json:"-"`
 	ActionsWritten     int                 `json:"actions_written,omitempty"`
 	Progress           *foundationProgress `json:"progress,omitempty"`
@@ -148,7 +148,7 @@ func newFoundationTally(family string) *foundationTally {
 
 func (t *foundationTally) add(r foundationTarget) {
 	t.results[r.ID] = r
-	book := Booking{Rows: &r.Rows, Source: r.Source, Fallback: &r.fallback}
+	book := Booking{Rows: &r.Rows, Source: r.Source, Fallback: &r.fallback, ActionsSkippedOnBackup: r.ActionsSkipped}
 	if r.Last != "" {
 		book.Latest = &r.Last
 	}

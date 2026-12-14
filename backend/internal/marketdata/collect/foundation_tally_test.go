@@ -1,12 +1,60 @@
 package collect
 
 import (
+	"encoding/json"
 	"testing"
 
 	"github.com/boreasward/Bearing/backend/internal/domain/security"
 	"github.com/boreasward/Bearing/backend/internal/marketdata/datasource/feed"
 	"github.com/boreasward/Bearing/backend/internal/marketdata/model"
 )
+
+func TestTallyActionsSkippedOnBackupJSON(t *testing.T) {
+	const field = "actions_skipped_on_backup"
+	cases := map[string]func() model.FetchRun{
+		"legacy": func() model.FetchRun {
+			tally := NewTally("bars", "stock_bars")
+			for i, ticker := range []string{"AAPL", "NVDA"} {
+				tally.OK(ticker, nil, 0, Booking{ActionsSkippedOnBackup: i == 0})
+			}
+			return tally.Row(RowParams{})
+		},
+		"foundation": func() model.FetchRun {
+			tally := newFoundationTally(foundationStocks)
+			for i, ticker := range []string{"AAPL", "NVDA"} {
+				id := security.ID{Market: security.MarketUS, AssetType: security.AssetStock, Code: ticker}
+				target := foundationTarget{ID: id.String()}
+				target.observe(model.Batch{Profile: model.Profile{ID: id}, IsBackup: true, ActionsComplete: i != 0,
+					Bars: []security.Bar{{TradeDate: foundationDay("2025-01-03")}}})
+				tally.add(target)
+			}
+			return tally.row(RowParams{})
+		},
+	}
+	for _, mode := range []string{"legacy", "foundation"} {
+		t.Run(mode, func(t *testing.T) {
+			data, err := json.Marshal(cases[mode]().Detail)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var detail struct {
+				Targets []map[string]json.RawMessage `json:"targets"`
+			}
+			if err := json.Unmarshal(data, &detail); err != nil {
+				t.Fatal(err)
+			}
+			if len(detail.Targets) != 2 {
+				t.Fatalf("expected two target records: %s", data)
+			}
+			if string(detail.Targets[0][field]) != "true" {
+				t.Errorf("missing true flag: %s", data)
+			}
+			if _, present := detail.Targets[1][field]; present {
+				t.Errorf("false flag should be omitted: %s", data)
+			}
+		})
+	}
+}
 
 func TestFoundationParity(t *testing.T) {
 	day := foundationDay("2025-01-03")
