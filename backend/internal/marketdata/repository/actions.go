@@ -15,10 +15,7 @@ import (
 	"github.com/boreasward/Bearing/backend/internal/marketdata/model"
 )
 
-const (
-	actionColumns       = "ex_date, split_factor, cash_dividend, dividend_currency, rights_ratio, rights_price, active"
-	dateShiftWindowDays = 14
-)
+const actionColumns = "ex_date, split_factor, cash_dividend, dividend_currency, rights_ratio, rights_price, active"
 
 var decimalOne = decimal.NewFromInt(1)
 
@@ -285,7 +282,7 @@ func recordShiftCandidateInReviews(
 		if !ok || !missing.Active || missing.revision != rev.Revision {
 			continue
 		}
-		if !withinShiftWindow(missing.ExDate, candDate) || !sharesActionCategory(missing.Action, incoming) || fetchedAt.Before(missing.fetchedAt) {
+		if !sharesActionCategory(missing.Action, incoming) || fetchedAt.Before(missing.fetchedAt) {
 			continue
 		}
 		rev.CandidateDates = appendUniqueDate(rev.CandidateDates, candDate)
@@ -306,14 +303,6 @@ func validSpan(span security.Span) bool {
 	return !span.Start.IsZero() && !span.End.IsZero() && !span.End.Before(span.Start)
 }
 
-func withinShiftWindow(a, b time.Time) bool {
-	diff := a.Sub(b)
-	if diff < 0 {
-		diff = -diff
-	}
-	return diff <= dateShiftWindowDays*24*time.Hour
-}
-
 func appendUniqueDate(dates []time.Time, d time.Time) []time.Time {
 	out := append(slices.Clone(dates), dayUTC(d))
 	slices.SortFunc(out, time.Time.Compare)
@@ -326,17 +315,15 @@ func sameActionEconomics(a, b security.Action) bool {
 		a.RightsRatio.Round(8).Equal(b.RightsRatio.Round(8)) && decimalPtrEqual(a.RightsPrice, b.RightsPrice, 6)
 }
 
-// A new or changed event of the same kind near the missing ex-date could be a moved ex-date, whether observed in the
-// same query or recorded by a separate query after the original event was fetched. Retain observed evidence across
-// narrow rechecks.
+// A new or changed event of the same kind could be a moved ex-date. Keep evidence from the same query and from
+// separate queries that found the candidate after the original event was fetched.
 func dateShiftCandidates(
 	missing storedAction, beforeBatch, latest map[time.Time]storedAction,
 	present map[time.Time]security.Action, known []time.Time,
 ) []time.Time {
 	candidates := slices.Clone(known)
 	for date, action := range present {
-		if date.Equal(missing.ExDate) || !action.Active || !withinShiftWindow(missing.ExDate, date) ||
-			!sharesActionCategory(missing.Action, action) {
+		if date.Equal(missing.ExDate) || !action.Active || !sharesActionCategory(missing.Action, action) {
 			continue
 		}
 		old := beforeBatch[date]
@@ -347,7 +334,7 @@ func dateShiftCandidates(
 	}
 	for date, stored := range latest {
 		if date.Equal(missing.ExDate) || !stored.Active || stored.source != missing.source ||
-			!withinShiftWindow(missing.ExDate, date) || !sharesActionCategory(missing.Action, stored.Action) {
+			!sharesActionCategory(missing.Action, stored.Action) {
 			continue
 		}
 		if stored.fetchedAt.After(missing.fetchedAt) {

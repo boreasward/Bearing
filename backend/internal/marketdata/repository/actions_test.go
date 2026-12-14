@@ -174,6 +174,94 @@ func TestActionWithdrawal(t *testing.T) {
 }
 
 func TestActionCorrection(t *testing.T) {
+	for _, scenario := range []struct {
+		name  string
+		split bool
+	}{
+		{name: "15-day date shift in the same query"},
+		{name: "15-day date shift across separate queries", split: true},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			conn := open(t)
+			const oldDay, movedDay = 3, 18
+			oldDate := security.Span{Start: day(oldDay), End: day(oldDay)}
+			seed := fbatch(ft(9), "seed")
+			seed.Span, seed.ActionsComplete = oldDate, true
+			seed.Actions = []security.Action{divAction(oldDay, "1.00", "USD")}
+			store(t, conn, seed)
+
+			first := fbatch(ft(10), "first-miss")
+			first.Span, first.ActionsComplete = oldDate, true
+			moved := divAction(movedDay, "1.00", "USD")
+			if scenario.split {
+				store(t, conn, first)
+				next := fbatch(ft(11), "moved-date-only")
+				next.Span = security.Span{Start: day(movedDay), End: day(movedDay)}
+				next.Actions, next.ActionsComplete = []security.Action{moved}, true
+				store(t, conn, next)
+			} else {
+				first.Span.End = day(movedDay)
+				first.Actions = []security.Action{moved}
+				store(t, conn, first)
+			}
+
+			assertReview := func() {
+				t.Helper()
+				p := must[*model.Profile](t)(repository.LoadProfile(conn, aapl))
+				if len(p.ActionReviews) != 1 {
+					t.Errorf("expected one persisted review, got %+v", p.ActionReviews)
+					return
+				}
+				r := p.ActionReviews[0]
+				if !r.ExDate.Equal(day(oldDay)) || r.FirstMissingRun != "first-miss" || r.Reason != "date_shift" ||
+					len(r.CandidateDates) != 1 || !r.CandidateDates[0].Equal(day(movedDay)) {
+					t.Errorf("expected persisted candidate and original strike, got %+v", r)
+				}
+			}
+			assertReview()
+			second := fbatch(ft(12), "second-miss")
+			second.Span, second.ActionsComplete = oldDate, true
+			eq(t, store(t, conn, second).Actions, 0)
+			assertReview()
+			active, revision, _ := latestActionRow(t, conn, aapl, day(oldDay))
+			eq(t, active, true)
+			eq(t, revision, 1)
+		})
+	}
+
+	t.Run("unchanged historical dividend allows withdrawal", func(t *testing.T) {
+		conn := open(t)
+		historical := divAction(3, "1.00", "USD")
+		seed := fbatch(ft(8), "historical")
+		seed.Actions, seed.ActionsComplete = []security.Action{historical}, true
+		store(t, conn, seed)
+
+		const missingDay = 18
+		seed = fbatch(ft(9), "current")
+		seed.Span = security.Span{Start: day(missingDay), End: day(missingDay)}
+		seed.Actions, seed.ActionsComplete = []security.Action{divAction(missingDay, "1.00", "USD")}, true
+		store(t, conn, seed)
+
+		first := fbatch(ft(10), "first-miss")
+		first.Span = security.Span{Start: historical.ExDate, End: day(missingDay)}
+		first.Actions, first.ActionsComplete = []security.Action{historical}, true
+		eq(t, store(t, conn, first).Actions, 0)
+		p := must[*model.Profile](t)(repository.LoadProfile(conn, aapl))
+		if len(p.ActionReviews) != 1 || p.ActionReviews[0].Reason != "missing_once" || len(p.ActionReviews[0].CandidateDates) != 0 {
+			t.Fatalf("historical dividend should leave an ordinary first miss, got %+v", p.ActionReviews)
+		}
+
+		second := fbatch(ft(11), "second-miss")
+		second.Span, second.ActionsComplete = seed.Span, true
+		eq(t, store(t, conn, second).Actions, 1)
+		active, revision, _ := latestActionRow(t, conn, aapl, day(missingDay))
+		eq(t, active, false)
+		eq(t, revision, 2)
+		active, revision, _ = latestActionRow(t, conn, aapl, historical.ExDate)
+		eq(t, active, true)
+		eq(t, revision, 1)
+	})
+
 	t.Run("migration evidence across separate queries", func(t *testing.T) {
 		conn := open(t)
 		seed := fbatch(ft(9), "seed")
