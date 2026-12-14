@@ -95,6 +95,7 @@ type shared struct {
 type directory struct {
 	mu       sync.Mutex
 	ciks     map[string]int
+	names    map[string]string
 	cikError error
 }
 
@@ -117,7 +118,7 @@ func New(options Options) *Edgar {
 func (e *Edgar) NoRetry() *Edgar {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	return &Edgar{shared: e.shared, directory: &directory{ciks: e.ciks, cikError: e.cikError}, policy: httpx.Once()}
+	return &Edgar{shared: e.shared, directory: &directory{ciks: e.ciks, names: e.names, cikError: e.cikError}, policy: httpx.Once()}
 }
 
 // targetLabel names a URL's fetch target.
@@ -163,6 +164,10 @@ func transportError(err error, address string) error {
 
 // Get is one GET under fetch-1; a success is kept as evidence.
 func (e *Edgar) Get(ctx context.Context, trace *Trace, address string) ([]byte, error) {
+	return e.get(ctx, trace, address, true)
+}
+
+func (e *Edgar) get(ctx context.Context, trace *Trace, address string, keepEvidence bool) ([]byte, error) {
 	agent := e.options.UserAgent
 	if !strings.Contains(agent, "@") {
 		return nil, Invalid("SEC_USER_AGENT 缺失或没有联系邮箱")
@@ -210,9 +215,11 @@ func (e *Edgar) Get(ctx context.Context, trace *Trace, address string) ([]byte, 
 		return nil, err
 	}
 	trace.Outcomes = append(trace.Outcomes, Outcome{Attempts: fetched.Attempts, ElapsedMS: fetched.ElapsedMS})
-	digest := sha256.Sum256(fetched.Value)
-	if _, err := e.keep(hex.EncodeToString(digest[:])+".response", fetched.Value); err != nil {
-		return nil, err
+	if keepEvidence {
+		digest := sha256.Sum256(fetched.Value)
+		if _, err := e.keep(hex.EncodeToString(digest[:])+".response", fetched.Value); err != nil {
+			return nil, err
+		}
 	}
 	return fetched.Value, nil
 }
@@ -289,7 +296,11 @@ func decodeObject(content []byte) (value any, err error) {
 
 // JSON gets an object.
 func (e *Edgar) JSON(ctx context.Context, trace *Trace, address string) (map[string]any, error) {
-	content, err := e.Get(ctx, trace, address)
+	return e.json(ctx, trace, address, true)
+}
+
+func (e *Edgar) json(ctx context.Context, trace *Trace, address string, keepEvidence bool) (map[string]any, error) {
+	content, err := e.get(ctx, trace, address, keepEvidence)
 	var refused *InvalidError
 	if errors.As(err, &refused) {
 		return nil, Invalid("SEC JSON 无效: %s", address)
@@ -323,13 +334,19 @@ func integer(value any) (int, bool) {
 // companyTickers is fetched once per source; a failure is remembered and given to every later ticker, which would
 // otherwise burn its own retries on the same dead request.
 func (e *Edgar) companyTickers(ctx context.Context, trace *Trace) (map[string]int, error) {
+	ciks, _, err := e.loadCompanyTickers(ctx, trace, true)
+	return ciks, err
+}
+
+func (e *Edgar) loadCompanyTickers(ctx context.Context, trace *Trace, keepEvidence bool) (map[string]int, map[string]string, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.ciks != nil || e.cikError != nil {
-		return e.ciks, e.cikError
+		return e.ciks, e.names, e.cikError
 	}
-	mapping, err := e.JSON(ctx, trace, companyTickersURL)
-	ciks := map[string]int{}
+	mapping, err := e.json(ctx, trace, companyTickersURL, keepEvidence)
+	ciks := make(map[string]int, len(mapping))
+	names := make(map[string]string, len(mapping))
 	if err == nil {
 		for _, entry := range mapping {
 			fields, _ := entry.(map[string]any)
@@ -339,20 +356,26 @@ func (e *Edgar) companyTickers(ctx context.Context, trace *Trace) (map[string]in
 				err = Invalid("SEC company_tickers 结构无效")
 				break
 			}
-			ciks[strings.ToUpper(fmt.Sprint(ticker))] = cik
+			symbol := strings.ToUpper(fmt.Sprint(ticker))
+			ciks[symbol] = cik
+			names[symbol], _ = fields["title"].(string)
 		}
 	}
 	if err != nil {
 		var failure *httpx.Error
 		if !errors.As(err, &failure) {
-			failure = &httpx.Error{Message: err.Error(), Kind: httpx.Parse, Target: CompanyTickersTarget,
-				Attempts: []httpx.Attempt{{N: 1, Kind: httpx.Parse, Status: 200}}}
+			failure = &httpx.Error{Message: err.Error(), Kind: httpx.Parse, Target: CompanyTickersTarget}
+			if keepEvidence {
+				failure.Attempts = []httpx.Attempt{{N: 1, Kind: httpx.Parse, Status: 200}}
+			}
 		}
-		e.cikError = failure
-		return nil, failure
+		if keepEvidence {
+			e.cikError = failure
+		}
+		return nil, nil, failure
 	}
-	e.ciks = ciks
-	return ciks, nil
+	e.ciks, e.names = ciks, names
+	return ciks, names, nil
 }
 
 // Filing is one listed 10-Q, 10-K or 8-K. FilingDate is SEC's text; a nil Items means SEC gave none.

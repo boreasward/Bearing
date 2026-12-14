@@ -13,6 +13,7 @@ import (
 	"time"
 	_ "time/tzdata" // the New York trading day must not depend on the machine's zone files
 
+	"github.com/boreasward/Bearing/backend/internal/marketdata/datasource/feed"
 	"github.com/shopspring/decimal"
 	"github.com/wnjoon/go-yfinance/pkg/client"
 	"github.com/wnjoon/go-yfinance/pkg/models"
@@ -48,12 +49,15 @@ type NewsItem struct {
 type Options struct {
 	Proxy          string
 	TimeoutSeconds int
+	Foundation     feed.Options
 }
 
-// Client fetches from Yahoo. go-yfinance takes no context, so a context only stops a request from starting.
+// Client fetches from Yahoo. The go-yfinance methods use the library's shared authentication.
 type Client struct {
-	source source
-	close  func()
+	source            source
+	close             func()
+	foundationOptions feed.Options
+	foundation        *feed.Transport
 }
 
 // New builds a client over one shared go-yfinance HTTP client. Nothing is sent until the first request.
@@ -66,7 +70,13 @@ func New(opts Options) (*Client, error) {
 	if err != nil {
 		return nil, fmt.Errorf("yahoo client: %w", err)
 	}
-	return &Client{source: newLiveSource(shared, crumbGetter), close: shared.Close}, nil
+	foundation, err := foundationTransport(opts, timeout)
+	if err != nil {
+		shared.Close()
+		return nil, err
+	}
+	return &Client{source: newLiveSource(shared, crumbGetter), close: shared.Close,
+		foundationOptions: opts.Foundation, foundation: foundation}, nil
 }
 
 // ProxyURL is the proxy a Client built from opts goes through; empty means none.

@@ -1,0 +1,258 @@
+package yahoo
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/url"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/boreasward/Bearing/backend/internal/marketdata/datasource/feed"
+	"github.com/boreasward/Bearing/backend/internal/platform/httpx"
+	"github.com/shopspring/decimal"
+	"github.com/wnjoon/go-yfinance/pkg/models"
+)
+
+var _ feed.Source = (*Client)(nil)
+
+func foundationTransport(opts Options, timeout int) (*feed.Transport, error) {
+	foundation := opts.Foundation
+	if foundation.Client == nil {
+		policy := httpx.Once()
+		policy.Total = time.Duration(timeout) * time.Second
+		foundation.Client = httpx.NewClient(policy)
+		if proxy := strings.TrimSpace(opts.Proxy); proxy != "" {
+			address, err := url.Parse(proxy)
+			if err != nil || address.Scheme == "" || address.Host == "" {
+				return nil, httpx.NewError("invalid Yahoo proxy setting", httpx.Other)
+			}
+			foundation.Client.Transport.(*http.Transport).Proxy = http.ProxyURL(address)
+		}
+	}
+	return feed.NewTransport("yfinance", false, foundation), nil
+}
+
+type foundationChart struct {
+	Meta struct {
+		Symbol, Currency, ExchangeName, ExchangeTimezoneName, InstrumentType, ShortName, LongName, DataGranularity string
+		FirstTradeDate, RegularMarketTime                                                                          int64
+	}
+	Timestamp  []int64
+	Indicators struct {
+		Quote    []struct{ Open, High, Low, Close, Volume []*decimal.Decimal }
+		AdjClose []struct{ AdjClose []*decimal.Decimal }
+	}
+	Events struct {
+		Splits map[string]struct {
+			Date                   int64
+			Numerator, Denominator *decimal.Decimal
+			SplitRatio             string
+		}
+		Dividends map[string]struct {
+			Date   int64
+			Amount *decimal.Decimal
+		}
+	}
+}
+
+var yahooStock = regexp.MustCompile(`^[A-Z0-9]+(?:-[A-Z0-9]+)?$`)
+var yahooHK = regexp.MustCompile(`^[0-9]{4}\.HK$`)
+
+// Fetch uses the public Chart endpoint. A single response supplies prices and the event chain through the
+// local basis day. The old go-yfinance methods continue sharing their authenticated client.
+func (c *Client) Fetch(ctx context.Context, request feed.Request) (feed.Result, error) {
+	var result feed.Result
+	now := c.foundationOptions.Clock()
+	req, err := request.Window(now)
+	if err != nil || c.foundation == nil {
+		if err == nil {
+			err = feed.Invalid("Yahoo foundation transport is unavailable")
+		}
+		return result, err
+	}
+	loc, currency, _ := req.Identity()
+	actualBasis := feed.Date(now.In(loc))
+	if req.Basis.After(actualBasis) {
+		return result, feed.Invalid("Yahoo adjustment basis is in the future")
+	}
+	// The endpoint adjusts prices through the current day even if period2 is earlier.
+	req.Basis, result.Basis = actualBasis, actualBasis
+	if !supportsYahoo(req) {
+		return result, feed.Invalid("unsupported Yahoo symbol for this market and asset type")
+	}
+	from := midnight(req.Start, loc)
+	until := midnight(req.Basis.AddDate(0, 0, 1), loc)
+	body, err := c.foundation.GetJSON(ctx, &result, chartURL+url.PathEscape(req.Symbol), chartParams(models.HistoryParams{
+		Interval: "1d", Start: &from, End: &until,
+	}), nil, nil)
+	if err != nil {
+		return result, err
+	}
+	var answer struct {
+		Chart struct {
+			Result []foundationChart
+			Error  *struct{ Code string }
+		}
+	}
+	if err := json.Unmarshal(body, &answer); err != nil {
+		return result, result.ResponseError("invalid Yahoo chart", httpx.Parse)
+	}
+	if answer.Chart.Error != nil || len(answer.Chart.Result) == 0 {
+		return result, result.ResponseError("Yahoo returned no chart", httpx.Empty)
+	}
+	if len(answer.Chart.Result) != 1 {
+		return result, result.ResponseError("Yahoo returned multiple charts", httpx.Parse)
+	}
+	chart := answer.Chart.Result[0]
+	meta := chart.Meta
+	kind := map[string]string{"EQUITY": "stock", "INDEX": "index"}[meta.InstrumentType]
+	if req.Market == "HK" && kind == "stock" && (meta.Currency == "CNY" || meta.Currency == "USD") {
+		currency = meta.Currency
+	}
+	if req.Market == "HK" && req.Symbol == "HSTECH.HK" && kind == "index" && meta.Currency == "" {
+		// Yahoo omits the quote currency for this verified HKD benchmark.
+		meta.Currency = currency
+	}
+	if meta.Symbol != req.Symbol || kind != req.AssetType || meta.ExchangeTimezoneName != req.Zone || meta.Currency != currency ||
+		meta.DataGranularity != "" && meta.DataGranularity != "1d" {
+		return result, result.ResponseError("Yahoo chart identity does not match request", httpx.Parse)
+	}
+	name := meta.LongName
+	if name == "" {
+		name = meta.ShortName
+	}
+	result.Metadata = feed.Metadata{Symbol: req.Symbol, Market: req.Market, AssetType: kind, Name: name,
+		Exchange: meta.ExchangeName, Zone: req.Zone, Currency: meta.Currency}
+	chartDay := func(stamp int64) time.Time { return feed.Date(time.Unix(stamp, 0).In(loc)) }
+	if meta.FirstTradeDate > 0 {
+		result.Metadata.FirstTrade = chartDay(meta.FirstTradeDate)
+	}
+	if meta.RegularMarketTime > 0 {
+		result.Metadata.LastTrade = chartDay(meta.RegularMarketTime)
+	}
+	if len(chart.Timestamp) == 0 {
+		return result, result.ResponseError("Yahoo chart has no timestamps", httpx.Empty)
+	}
+	if len(chart.Indicators.Quote) != 1 || len(chart.Indicators.AdjClose) > 1 {
+		return result, result.ResponseError("invalid Yahoo chart price series", httpx.Parse)
+	}
+	result.BarsComplete = true
+	quote := chart.Indicators.Quote[0]
+	var last time.Time
+	for i, stamp := range chart.Timestamp {
+		day := chartDay(stamp)
+		if stamp <= 0 || day.Before(last) {
+			return result, result.ResponseError("invalid Yahoo chart timestamp sequence", httpx.Parse)
+		}
+		duplicate := last.Equal(day)
+		last = day
+		if !feed.InWindow(day, req.Start, req.End) {
+			continue
+		}
+		bar := feed.Bar{Date: day, Open: at(quote.Open, i), High: at(quote.High, i), Low: at(quote.Low, i), Close: at(quote.Close, i),
+			Volume: at(quote.Volume, i), VolumeUnit: feed.Shares, Currency: currency, PriceBasis: feed.SplitAdjusted}
+		if kind == "index" {
+			bar.PriceBasis = feed.Raw
+		}
+		if len(chart.Indicators.AdjClose) == 1 {
+			bar.AdjClose = at(chart.Indicators.AdjClose[0].AdjClose, i)
+		}
+		if !bar.HasPrices() {
+			result.BarsComplete = false
+			result.Gap("bars", day, day, "Yahoo chart OHLC is incomplete")
+			continue
+		}
+		if duplicate && len(result.Bars) > 0 && result.Bars[len(result.Bars)-1].Date.Equal(day) {
+			result.Bars[len(result.Bars)-1] = bar
+		} else {
+			result.Bars = append(result.Bars, bar)
+		}
+	}
+	completeThroughBasis := !result.Metadata.LastTrade.IsZero() && !last.Before(result.Metadata.LastTrade) && !last.After(req.Basis)
+	if !result.Metadata.LastTrade.IsZero() && feed.InWindow(result.Metadata.LastTrade, req.Start, req.End) && last.Before(result.Metadata.LastTrade) {
+		result.BarsComplete = false
+		result.Gap("bars", last.AddDate(0, 0, 1), req.End, "Yahoo chart ends before its last reported trading day")
+	}
+	chart.collectEvents(req, &result, chartDay, completeThroughBasis)
+	if len(result.Bars) == 0 {
+		result.BarsComplete = false
+		return result, result.ResponseError("Yahoo chart has no prices in requested window", httpx.Empty)
+	}
+	return result, nil
+}
+
+func supportsYahoo(req feed.Request) bool {
+	if req.AssetType == "index" {
+		return req.Market == "US" && strings.HasPrefix(req.Symbol, "^") ||
+			req.Market == "HK" && (strings.HasPrefix(req.Symbol, "^") || req.Symbol == "HSTECH.HK") || req.Market == "CN"
+	}
+	return req.Market == "US" && yahooStock.MatchString(req.Symbol) || req.Market == "HK" && yahooHK.MatchString(req.Symbol)
+}
+
+func at(series []*decimal.Decimal, index int) *decimal.Decimal {
+	if index < len(series) {
+		return series[index]
+	}
+	return nil
+}
+
+func (chart foundationChart) collectEvents(req feed.Request, result *feed.Result, day func(int64) time.Time, throughBasis bool) {
+	if req.AssetType == "index" {
+		result.ActionsComplete, result.SplitChainComplete = true, true
+		return
+	}
+	splitOK, dividendOK := true, true
+	var actions []feed.Action
+	for _, event := range chart.Events.Splits {
+		if event.Date <= 0 || event.Numerator == nil || event.Denominator == nil || !event.Numerator.IsPositive() || !event.Denominator.IsPositive() {
+			splitOK = false
+			continue
+		}
+		factor := event.Numerator.DivRound(*event.Denominator, 16)
+		actions = append(actions, feed.Action{Date: day(event.Date), SplitFactor: &factor, RawNote: event.SplitRatio, PriceBasis: feed.Raw})
+	}
+	for _, event := range chart.Events.Dividends {
+		if event.Date <= 0 || event.Amount == nil || event.Amount.IsNegative() {
+			dividendOK = false
+			continue
+		}
+		actions = append(actions, feed.Action{Date: day(event.Date), CashDividend: event.Amount, DividendCurrency: result.Metadata.Currency, PriceBasis: feed.SplitAdjusted})
+	}
+	slices.SortFunc(actions, func(a, b feed.Action) int {
+		if byDate := a.Date.Compare(b.Date); byDate != 0 {
+			return byDate
+		}
+		if a.SplitFactor != nil && b.SplitFactor == nil {
+			return -1
+		}
+		if a.SplitFactor == nil && b.SplitFactor != nil {
+			return 1
+		}
+		return 0
+	})
+	splitDays := make(map[time.Time]bool)
+	for _, event := range actions {
+		if event.SplitFactor != nil && feed.InWindow(event.Date, req.Start, req.Basis) {
+			if splitDays[event.Date] {
+				splitOK = false
+				continue
+			}
+			splitDays[event.Date] = true
+		}
+		result.AddAction(req, event)
+	}
+	result.SplitChainComplete = throughBasis && splitOK
+	result.SplitsComplete = result.SplitChainComplete
+	result.DividendsComplete = throughBasis && dividendOK
+	// The Chart feed exposes splits and dividends. Coverage of HK rights issues must come from a separate event source.
+	result.ActionsComplete = result.SplitsComplete && result.DividendsComplete && req.Market == "US"
+	if !result.SplitChainComplete {
+		result.Gap("splits", req.Start, req.Basis, "Yahoo chart did not establish the split chain through basis")
+	}
+	if !result.ActionsComplete {
+		result.Gap("actions", req.Start, req.End, "Yahoo chart has incomplete event coverage")
+	}
+}

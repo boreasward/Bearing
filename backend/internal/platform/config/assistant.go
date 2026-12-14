@@ -182,17 +182,22 @@ func AdoptEnvFile(path string, wanted func(key string) bool) error {
 	return nil
 }
 
-// Credentials are the source secrets; both are empty when not configured, and neither has a default.
-type Credentials struct{ FREDAPIKey, SECUserAgent string }
+// Credentials are optional source settings and secrets.
+type Credentials struct{ FREDAPIKey, SECUserAgent, TiingoAPIKey, CNSourceProxy string }
 
-// LoadCredentials reads FRED_API_KEY and SEC_USER_AGENT.
+// LoadCredentials reads source settings from the current environment and local env file.
 func LoadCredentials(envFile string) (Credentials, error) {
 	get, err := environment(envFile)
 	if err != nil {
 		return Credentials{}, err
 	}
-	credentials := Credentials{FREDAPIKey: get("FRED_API_KEY"), SECUserAgent: get("SEC_USER_AGENT")}
-	httpx.Secret(credentials.FREDAPIKey) // whatever is stored or logged from here on
+	credentials := Credentials{
+		FREDAPIKey: get("FRED_API_KEY"), SECUserAgent: get("SEC_USER_AGENT"),
+		TiingoAPIKey: get("TIINGO_API_KEY"), CNSourceProxy: get("IA_CN_SOURCE_PROXY"),
+	}
+	httpx.Secret(credentials.FREDAPIKey)
+	httpx.Secret(credentials.TiingoAPIKey)
+	httpx.Secret(credentials.CNSourceProxy)
 	return credentials, nil
 }
 

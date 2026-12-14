@@ -1,0 +1,85 @@
+package yahoo
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"testing"
+	"time"
+
+	"github.com/boreasward/Bearing/backend/internal/marketdata/datasource/feed"
+)
+
+func TestFoundationYahooSplit(t *testing.T) {
+	ny := func(d int) time.Time { return time.Date(2024, 6, d, 0, 0, 0, 0, newYork) }
+	calls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if r.URL.Query().Get("period2") != strconv.FormatInt(ny(12).Unix(), 10) || r.URL.Path != "/v8/finance/chart/NVDA" {
+			t.Errorf("%s", r.URL)
+		}
+		fmt.Fprintf(w, `{"chart":{"result":[{"meta":{"symbol":"NVDA","currency":"USD","exchangeName":"NMS","exchangeTimezoneName":"America/New_York","instrumentType":"EQUITY","firstTradeDate":917015400,"regularMarketTime":%d},"timestamp":[%d,%d],"indicators":{"quote":[{"open":[120,121],"high":[122,125],"low":[119,120],"close":[120.8,121],"volume":[null,0]}],"adjclose":[{"adjclose":[120.7,120.9]}]},"events":{"splits":{"split":{"date":%d,"numerator":10,"denominator":1,"splitRatio":"10:1"}}}}],"error":null}}`, ny(10).Add(9*time.Hour).Unix(), ny(7).Add(9*time.Hour).Unix(), ny(10).Add(9*time.Hour).Unix(), ny(10).Add(9*time.Hour).Unix())
+	}))
+	defer server.Close()
+	c, err := New(Options{Foundation: feed.Options{BaseURL: server.URL, Limiter: feed.NewLimiter(0), Now: func() time.Time { return ny(11) }}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	result, err := c.Fetch(context.Background(), feed.Request{Symbol: "NVDA", Market: "US", AssetType: "stock", Zone: "America/New_York", Start: ny(7), End: ny(7), Basis: ny(11)})
+	if err != nil || calls != 1 || len(result.Attempts) != 1 || len(result.Bars) != 1 || len(result.Actions) != 0 || len(result.TailActions) != 1 || !result.SplitChainComplete {
+		t.Fatalf("calls=%d %+v %v", calls, result, err)
+	}
+	if result.Basis.Format(time.DateOnly) != "2024-06-11" || result.TailActions[0].SplitFactor.String() != "10" || result.Bars[0].PriceBasis != feed.SplitAdjusted || result.Bars[0].Volume != nil {
+		t.Fatalf("%+v", result)
+	}
+}
+
+func TestFoundationFeed(t *testing.T) {
+	req := feed.Request{Symbol: "0005.HK", Market: "HK", AssetType: "stock", Zone: "Asia/Hong_Kong", Start: time.Date(2025, 1, 2, 0, 0, 0, 0, time.UTC), End: time.Date(2025, 1, 2, 0, 0, 0, 0, time.UTC)}
+	req.Basis = req.End
+	loc, _ := time.LoadLocation(req.Zone)
+	response := func(symbol, instrument string) string {
+		return fmt.Sprintf(`{"chart":{"result":[{"meta":{"symbol":%q,"currency":"HKD","exchangeName":"HKG","exchangeTimezoneName":"Asia/Hong_Kong","instrumentType":%q},"timestamp":[%d],"indicators":{"quote":[{"open":[70],"high":[71],"low":[69],"close":[70],"volume":[0]}]}}]}}`, symbol, instrument, time.Date(2025, 1, 2, 1, 0, 0, 0, loc).Unix())
+	}
+	for _, tc := range []struct {
+		symbol, kind string
+		ok           bool
+	}{{"0005.HK", "EQUITY", true}, {"0006.HK", "EQUITY", false}, {"0005.HK", "ETF", false}} {
+		t.Run(tc.symbol+tc.kind, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, response(tc.symbol, tc.kind)) }))
+			defer server.Close()
+			c, err := New(Options{Foundation: feed.Options{BaseURL: server.URL, Limiter: feed.NewLimiter(0), Now: func() time.Time { return req.Basis }}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer c.Close()
+			got, err := c.Fetch(context.Background(), req)
+			if (err == nil) != tc.ok || len(got.Attempts) != 1 {
+				t.Fatalf("%+v %v", got, err)
+			}
+			if tc.ok && (len(got.Bars) != 1 || got.Bars[0].Date != req.Start || got.Bars[0].AdjClose != nil || got.Bars[0].Volume == nil) {
+				t.Fatalf("%+v", got)
+			}
+		})
+	}
+}
+
+func TestFoundationYahooTruncatedChain(t *testing.T) {
+	day := func(d int) time.Time { return time.Date(2024, 6, d, 12, 0, 0, 0, newYork) }
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, `{"chart":{"result":[{"meta":{"symbol":"NVDA","currency":"USD","exchangeName":"NMS","exchangeTimezoneName":"America/New_York","instrumentType":"EQUITY","regularMarketTime":%d},"timestamp":[%d],"indicators":{"quote":[{"open":[120],"high":[122],"low":[119],"close":[120.8],"volume":[1]}]}}]}}`, day(11).Unix(), day(7).Unix())
+	}))
+	defer server.Close()
+	c, err := New(Options{Foundation: feed.Options{BaseURL: server.URL, Limiter: feed.NewLimiter(0), Now: func() time.Time { return day(11) }}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	r, err := c.Fetch(context.Background(), feed.Request{Symbol: "NVDA", Market: "US", AssetType: "stock", Start: day(7), End: day(7), Basis: day(7)})
+	if err != nil || len(r.Bars) != 1 || !r.BarsComplete || r.SplitChainComplete || r.ActionsComplete || !r.Basis.Equal(feed.Date(day(11))) || len(r.Gaps) < 2 {
+		t.Fatalf("%+v %v", r, err)
+	}
+}

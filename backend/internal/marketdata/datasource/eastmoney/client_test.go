@@ -1,0 +1,98 @@
+package eastmoney
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/boreasward/Bearing/backend/internal/marketdata/datasource/feed"
+)
+
+func TestFoundationFeed(t *testing.T) {
+	fixture, err := os.ReadFile("testdata/hk_dividend.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/suggest/get":
+			fmt.Fprint(w, `{"QuotationCodeTable":{"Data":[{"Code":"00700","Name":"腾讯控股","QuoteID":"116.00700","Classify":"HK","SecurityTypeName":"港股","TypeUS":"3"}]}}`)
+		case "/api/qt/stock/get":
+			fmt.Fprint(w, `{"data":{"f57":"00700","f112":"HK","f172":"HKD"}}`)
+		case "/api/qt/stock/kline/get":
+			if r.URL.Query().Get("fqt") != "0" || r.URL.Query().Get("secid") != "116.00700" || r.URL.Query().Get("beg") != "20240201" || r.URL.Query().Get("end") != "20240229" {
+				t.Error(r.URL)
+			}
+			fmt.Fprint(w, `{"rc":0,"data":{"code":"00700","market":116,"name":"腾讯控股","klines":["2024-02-01,290,294,296,289,1000,293000"]}}`)
+		case "/api/data/v1/get":
+			fmt.Fprint(w, string(fixture))
+		default:
+			t.Error(r.URL.Path)
+			w.WriteHeader(404)
+		}
+	}))
+	defer server.Close()
+	start := time.Date(2024, 2, 1, 0, 0, 0, 0, time.UTC)
+	end := time.Date(2024, 2, 29, 0, 0, 0, 0, time.UTC)
+	request := feed.Request{Symbol: "116.00700", Market: "HK", Zone: "Asia/Hong_Kong", AssetType: "stock", Start: start, End: end, Basis: end}
+	got, err := New(feed.Options{BaseURL: server.URL, Limiter: feed.NewLimiter(0), Now: func() time.Time { return end }}).Fetch(context.Background(), request)
+	if err != nil || len(got.Bars) != 1 || got.Bars[0].Date != start || got.Bars[0].PriceBasis != feed.Raw || len(got.Attempts) == 0 {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if len(got.Actions) != 1 || got.Actions[0].DividendCurrency != "HKD" || got.Actions[0].CashDividend.String() != "1.08" || got.Actions[0].RawNote == "" {
+		t.Fatalf("%+v", got.Actions)
+	}
+}
+
+func TestFoundationPagination(t *testing.T) {
+	for _, tc := range []struct {
+		name, page   string
+		wantComplete bool
+		wantActions  int
+	}{
+		{"empty", `{"success":true,"result":{"count":0,"pages":0,"data":[]}}`, true, 0},
+		{"unavailable", `{"success":false,"result":null}`, false, 0},
+		{"duplicate", `{"success":true,"result":{"count":2,"pages":2,"data":[{"SECUCODE":"002594.SZ","EX_DIVIDEND_DATE":"2025-07-29 00:00:00","PRETAX_BONUS_RMB":39.74,"BONUS_RATIO":8,"IT_RATIO":12}]}}`, false, 1},
+		{"truncated", `{"success":true,"result":{"count":2,"pages":1,"data":[{"SECUCODE":"002594.SZ","EX_DIVIDEND_DATE":"2025-07-29 00:00:00","PRETAX_BONUS_RMB":39.74,"BONUS_RATIO":8,"IT_RATIO":12}]}}`, false, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/api/suggest/get":
+					fmt.Fprint(w, `{"QuotationCodeTable":{"Data":[{"Code":"002594","Name":"比亚迪","QuoteID":"0.002594","Classify":"AStock","SecurityTypeName":"深A"}]}}`)
+				case "/api/qt/stock/kline/get":
+					fmt.Fprint(w, `{"rc":0,"data":{"code":"002594","market":0,"klines":["2025-07-29,100,101,102,99,100,1010000"]}}`)
+				case "/api/data/v1/get":
+					if r.URL.Query().Get("reportName") == "RPT_IPO_ALLOTMENT" {
+						fmt.Fprint(w, `{"success":false,"result":null,"code":9201}`)
+					} else {
+						fmt.Fprint(w, tc.page)
+					}
+				default:
+					t.Error(r.URL)
+				}
+			}))
+			defer srv.Close()
+			day := time.Date(2025, 7, 29, 0, 0, 0, 0, time.UTC)
+			result, err := New(feed.Options{BaseURL: srv.URL, Limiter: feed.NewLimiter(0), Now: func() time.Time { return day }}).Fetch(context.Background(), feed.Request{Symbol: "0.002594", Market: "CN", AssetType: "stock", Zone: "Asia/Shanghai", Start: day, End: day, Basis: day})
+			if err != nil || !result.BarsComplete || result.ActionsComplete != tc.wantComplete || len(result.Actions) != tc.wantActions {
+				t.Fatalf("%+v %v", result, err)
+			}
+			if tc.wantActions != 0 && (result.Actions[0].SplitFactor.String() != "3" || result.Actions[0].CashDividend.String() != "3.974") {
+				t.Fatalf("%+v", result.Actions[0])
+			}
+		})
+	}
+}
+
+func TestFoundationHongKongDividendEstimate(t *testing.T) {
+	row := actionRow{PLAN_EXPLAIN: "每股派人民币0.201元(相当于港币0.232375元(计算值))"}
+	got, ok := hongKongPayout(row, feed.Action{}, "HKD")
+	if !ok || got.DividendCurrency != "CNY" || got.CashDividend.String() != "0.201" || got.RawNote != row.PLAN_EXPLAIN {
+		t.Fatalf("%+v", got)
+	}
+}
