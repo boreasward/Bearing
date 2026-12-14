@@ -1,0 +1,298 @@
+package security
+
+import (
+	"errors"
+	"math"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/shopspring/decimal"
+)
+
+func dec(s string) decimal.Decimal { return decimal.RequireFromString(s) }
+
+func decPtr(s string) *decimal.Decimal { d := dec(s); return &d }
+
+// flat is a bar whose four prices are all close.
+func flat(d time.Time, close string, volume int64) Bar {
+	c := dec(close)
+	return Bar{TradeDate: d, Open: c, High: c, Low: c, Close: c, Volume: volume}
+}
+
+func action(ex time.Time, split string) Action {
+	return Action{ExDate: ex, SplitFactor: dec(split), Active: true}
+}
+
+func mustAdjust(t *testing.T, bars []Bar, actions []Action, mode, currency string) ([]Bar, []string) {
+	t.Helper()
+	out, warnings, err := Adjust(bars, actions, mode, currency)
+	if err != nil {
+		t.Fatal(mode, err)
+	}
+	return out, warnings
+}
+
+func TestSplitAfterWindow(t *testing.T) {
+	// Yahoo returned a window that ends before the 2024-06-10 10-for-1 split, already scaled by the split.
+	bars := []Bar{flat(day(2024, 6, 7), "120", 1000)}
+	splits := []Action{action(day(2024, 6, 10), "10")}
+	raw, err := RestoreRaw(bars, splits, Span{day(2024, 6, 3), day(2024, 6, 7)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(raw) != 1 || !raw[0].Close.Equal(decimal.NewFromInt(1200)) || raw[0].Volume != 100 {
+		t.Fatal(raw)
+	}
+	if !raw[0].Open.Equal(decimal.NewFromInt(1200)) || !raw[0].TradeDate.Equal(day(2024, 6, 7)) {
+		t.Fatal(raw[0])
+	}
+	if !bars[0].Close.Equal(decimal.NewFromInt(120)) || bars[0].Volume != 1000 {
+		t.Fatal("RestoreRaw modified its input", bars)
+	}
+}
+
+func TestRestoreRaw(t *testing.T) {
+	span := Span{day(2024, 6, 5), day(2024, 6, 12)}
+	bars := []Bar{
+		flat(day(2024, 6, 3), "10", 10), // before the target span, only used for nothing
+		flat(day(2024, 6, 6), "12", 1000),
+		flat(day(2024, 6, 11), "120", 1000), // after the split already: nothing to restore
+		flat(day(2024, 6, 13), "125", 1000), // after the span
+	}
+	bars[1].PrevClose = decPtr("11.5")
+	bars[1].Turnover = decPtr("12000.5")
+	raw, err := RestoreRaw(bars, []Action{
+		action(day(2024, 6, 10), "10"),
+		{ExDate: day(2024, 6, 12), SplitFactor: dec("1"), CashDividend: dec("1"), DividendCurrency: "USD", Active: true},
+		{ExDate: day(2024, 6, 8), SplitFactor: dec("100"), Active: false}, // retracted
+	}, span)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(raw) != 2 {
+		t.Fatalf("rows outside the span must be dropped: %v", raw)
+	}
+	if !raw[0].Close.Equal(dec("120")) || raw[0].Volume != 100 || !raw[0].PrevClose.Equal(dec("115")) ||
+		!raw[0].Turnover.Equal(dec("12000.5")) {
+		t.Errorf("restored bar: %+v", raw[0])
+	}
+	if !raw[1].Close.Equal(dec("120")) || raw[1].Volume != 1000 {
+		t.Errorf("bar after the split must be untouched: %+v", raw[1])
+	}
+
+	// A reverse split restores in the other direction, and the rounding comes last.
+	rev, err := RestoreRaw([]Bar{flat(day(2024, 6, 7), "5", 1000)}, []Action{action(day(2024, 6, 10), "0.1")}, span)
+	if err != nil || !rev[0].Close.Equal(dec("0.5")) || rev[0].Volume != 10000 {
+		t.Errorf("reverse split: %v %v", rev, err)
+	}
+	three, err := RestoreRaw([]Bar{flat(day(2024, 6, 7), "33.333333", 5)}, []Action{action(day(2024, 6, 10), "3")}, span)
+	if err != nil || !three[0].Close.Equal(dec("99.999999")) || three[0].Volume != 2 {
+		// 5 / 3 = 1.67 -> 2
+		t.Errorf("rounding: %v %v", three, err)
+	}
+	half, err := RestoreRaw([]Bar{flat(day(2024, 6, 7), "1", 5)}, []Action{action(day(2024, 6, 10), "2")}, span)
+	if err != nil || half[0].Volume != 3 { // 2.5 rounds away from zero
+		t.Errorf("half rounding: %v %v", half, err)
+	}
+	// Two splits multiply before anything is rounded.
+	chain, err := RestoreRaw([]Bar{flat(day(2024, 6, 5), "7", 1200)},
+		[]Action{action(day(2024, 6, 6), "2"), action(day(2024, 6, 10), "3")}, span)
+	if err != nil || !chain[0].Close.Equal(dec("42")) || chain[0].Volume != 200 {
+		t.Errorf("chain: %v %v", chain, err)
+	}
+
+	// Volume that cannot be held in an int64 is an error, not a wrapped number.
+	_, err = RestoreRaw([]Bar{flat(day(2024, 6, 7), "1", math.MaxInt64/2)}, []Action{action(day(2024, 6, 10), "0.001")}, span)
+	if !errors.Is(err, ErrOverflow) {
+		t.Errorf("overflow err = %v", err)
+	}
+	// Broken chains are refused.
+	for name, bad := range map[string][]Action{
+		"zero factor": {{ExDate: day(2024, 6, 10), SplitFactor: decimal.Zero, Active: true}},
+		"duplicate":   {action(day(2024, 6, 10), "2"), action(day(2024, 6, 10), "3")},
+	} {
+		if _, err := RestoreRaw([]Bar{flat(day(2024, 6, 7), "1", 1)}, bad, span); !errors.Is(err, ErrInvalidAction) {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+}
+
+func TestActionModes(t *testing.T) {
+	d1, d2 := day(2024, 3, 4), day(2024, 3, 5)
+	bars := []Bar{flat(d1, "100", 1000), flat(d2, "49", 2000)}
+	bars[0].PrevClose = decPtr("98")
+	bars[0].Turnover = decPtr("100000")
+	// Previous close 100, cash 2, split 2 on d2.
+	actions := []Action{{ExDate: d2, SplitFactor: dec("2"), CashDividend: dec("2"), DividendCurrency: "USD", Active: true}}
+
+	raw, warnings := mustAdjust(t, bars, actions, ModeRaw, "USD")
+	if len(warnings) != 0 || !raw[0].Close.Equal(dec("100")) || !raw[1].Close.Equal(dec("49")) {
+		t.Errorf("raw: %v %v", raw, warnings)
+	}
+	raw[0].Close = dec("1")
+	if !bars[0].Close.Equal(dec("100")) {
+		t.Error("raw output aliases the input")
+	}
+
+	qfq, warnings := mustAdjust(t, bars, actions, ModeQFQ, "USD")
+	if len(warnings) != 0 || !qfq[0].Close.Equal(dec("49")) || !qfq[1].Close.Equal(dec("49")) {
+		t.Errorf("qfq: %v %v", qfq, warnings)
+	}
+	if !qfq[0].Open.Equal(dec("49")) || !qfq[0].PrevClose.Equal(dec("48.02")) || qfq[0].Volume != 1000 || !qfq[0].Turnover.Equal(dec("100000")) {
+		t.Errorf("qfq day before: %+v", qfq[0])
+	}
+
+	split, _ := mustAdjust(t, bars, actions, ModeSplitOnly, "USD")
+	if !split[0].Close.Equal(dec("50")) || split[0].Volume != 2000 || !split[1].Close.Equal(dec("49")) || split[1].Volume != 2000 {
+		t.Errorf("split_only: %v", split)
+	}
+
+	hfq, _ := mustAdjust(t, bars, actions, ModeHFQ, "USD")
+	if !hfq[0].Close.Equal(dec("100")) || !hfq[1].Close.Equal(dec("100")) || hfq[1].Volume != 2000 {
+		t.Errorf("hfq: %v", hfq)
+	}
+
+	// Actions after the last bar still scale all earlier prices for qfq (the ex-day is strictly later), and
+	// the factor uses the last close before it.
+	later := []Action{{ExDate: day(2024, 3, 6), SplitFactor: dec("1"), CashDividend: dec("4.9"), DividendCurrency: "USD", Active: true}}
+	qfq, _ = mustAdjust(t, bars, later, ModeQFQ, "USD")
+	if !qfq[1].Close.Equal(dec("44.1")) { // 49 * (49-4.9)/49
+		t.Errorf("qfq with a later ex-date: %v", qfq)
+	}
+	// An action on or before the first bar scales nothing in qfq / split_only.
+	early := []Action{{ExDate: d1, SplitFactor: dec("2"), CashDividend: dec("1"), DividendCurrency: "USD", Active: true}}
+	qfq, w := mustAdjust(t, bars, early, ModeQFQ, "USD")
+	if len(w) != 0 || !qfq[0].Close.Equal(dec("100")) || !qfq[1].Close.Equal(dec("49")) {
+		t.Errorf("early action: %v %v", qfq, w)
+	}
+
+	if _, _, err := Adjust(bars, actions, "total_return", "USD"); !errors.Is(err, ErrUnknownMode) {
+		t.Errorf("unknown mode err = %v", err)
+	}
+	if out, _, err := Adjust(nil, actions, ModeQFQ, "USD"); err != nil || len(out) != 0 {
+		t.Errorf("empty input: %v %v", out, err)
+	}
+	if _, _, err := Adjust([]Bar{bars[1], bars[0]}, actions, ModeQFQ, "USD"); !errors.Is(err, ErrUnsortedBars) {
+		t.Errorf("unsorted err = %v", err)
+	}
+	if _, _, err := Adjust([]Bar{bars[0], bars[0]}, actions, ModeQFQ, "USD"); !errors.Is(err, ErrUnsortedBars) {
+		t.Errorf("duplicate day err = %v", err)
+	}
+}
+
+func TestRightsAndCurrency(t *testing.T) {
+	// 10 for 3 rights at 10 against a close of 100: (100 + 10*0.3) / (100 * 1.3) = 103/130.
+	rights := Action{ExDate: day(2024, 3, 5), SplitFactor: dec("1"), RightsRatio: dec("0.3"), RightsPrice: decPtr("10"), Active: true}
+	f, warnings, err := ExRightsFactor(decPtr("100"), rights, "USD")
+	want := decimal.NewFromInt(103).DivRound(decimal.NewFromInt(130), 16)
+	if err != nil || len(warnings) != 0 || !f.Equal(want) {
+		t.Fatalf("rights factor = %s, %v, %v; want %s", f, warnings, err, want)
+	}
+	bars := []Bar{flat(day(2024, 3, 4), "100", 100), flat(day(2024, 3, 5), "80", 100)}
+	out, _ := mustAdjust(t, bars, []Action{rights}, ModeQFQ, "USD")
+	if !out[0].Close.Equal(dec("79.230769")) { // 100 * 103/130
+		t.Errorf("qfq with rights: %v", out)
+	}
+
+	// A dividend declared in another currency, or one that would leave a non-positive price, is dropped with a
+	// warning and only the share-capital term 1/(S+R) remains.
+	cases := []struct {
+		name     string
+		a        Action
+		currency string
+		want     string
+		warn     string
+	}{
+		{"other currency", Action{SplitFactor: dec("2"), CashDividend: dec("2"), DividendCurrency: "CNY", Active: true}, "USD", "0.5", "CNY"},
+		{"no currency", Action{SplitFactor: dec("2"), CashDividend: dec("2"), Active: true}, "HKD", "0.5", "币种"},
+		{"non-positive numerator", Action{SplitFactor: dec("2"), CashDividend: dec("100"), DividendCurrency: "USD", Active: true}, "USD", "0.5", "非正"},
+		{"dividend above price", Action{SplitFactor: dec("1"), CashDividend: dec("150"), DividendCurrency: "USD", Active: true}, "USD", "1", "非正"},
+		{"other currency with rights", Action{SplitFactor: dec("1"), CashDividend: dec("2"), DividendCurrency: "CNY", RightsRatio: dec("0.3"), RightsPrice: decPtr("10"), Active: true}, "USD",
+			decimal.NewFromInt(1).DivRound(dec("1.3"), 16).String(), "CNY"},
+	}
+	for _, c := range cases {
+		f, warnings, err := ExRightsFactor(decPtr("100"), c.a, c.currency)
+		if err != nil || !f.Equal(dec(c.want)) || len(warnings) != 1 || !strings.Contains(warnings[0], c.warn) {
+			t.Errorf("%s: factor = %s, warnings = %v, err = %v; want %s", c.name, f, warnings, err, c.want)
+		}
+		if f.Sign() <= 0 {
+			t.Errorf("%s: factor must stay positive", c.name)
+		}
+	}
+
+	// The same through Adjust, with the warning naming the ex-date.
+	bars = []Bar{flat(day(2024, 3, 4), "100", 100), flat(day(2024, 3, 5), "49", 100)}
+	out, warnings = mustAdjust(t, bars, []Action{{ExDate: day(2024, 3, 5), SplitFactor: dec("2"), CashDividend: dec("2"), DividendCurrency: "CNY", Active: true}}, ModeQFQ, "USD")
+	if len(warnings) != 1 || !strings.Contains(warnings[0], "2024-03-05") || !out[0].Close.Equal(dec("50")) {
+		t.Errorf("adjust with currency mismatch: %v %v", out, warnings)
+	}
+}
+
+func TestInactiveAndIncomplete(t *testing.T) {
+	d1, d2, d3 := day(2024, 3, 4), day(2024, 3, 5), day(2024, 3, 6)
+	bars := []Bar{flat(d1, "100", 100), flat(d2, "98", 100), flat(d3, "99", 100)}
+
+	// A retracted event is removed first, even when it carries values that would fail validation.
+	retracted := []Action{{ExDate: d2, SplitFactor: decimal.Zero, Active: false}}
+	for _, mode := range []string{ModeQFQ, ModeHFQ, ModeSplitOnly} {
+		out, warnings := mustAdjust(t, bars, retracted, mode, "USD")
+		if len(warnings) != 0 || !out[0].Close.Equal(dec("100")) || !out[2].Close.Equal(dec("99")) {
+			t.Errorf("%s with a retracted action: %v %v", mode, out, warnings)
+		}
+	}
+
+	// Same-day split and cash are one action and one factor: (100-1)/(100*2).
+	merged := []Action{{ExDate: d2, SplitFactor: dec("2"), CashDividend: dec("1"), DividendCurrency: "USD", Active: true}}
+	out, _ := mustAdjust(t, bars, merged, ModeQFQ, "USD")
+	if !out[0].Close.Equal(dec("49.5")) {
+		t.Errorf("merged split and cash: %v", out)
+	}
+	// Input order does not matter; two active actions on one ex-date are ambiguous.
+	later := Action{ExDate: d3, SplitFactor: dec("2"), Active: true}
+	out, _ = mustAdjust(t, bars, []Action{later, action(d2, "2")}, ModeSplitOnly, "USD")
+	if !out[0].Close.Equal(dec("25")) || out[0].Volume != 400 || !out[1].Close.Equal(dec("49")) || !out[2].Close.Equal(dec("99")) {
+		t.Errorf("unordered actions: %v", out)
+	}
+	if _, _, err := Adjust(bars, []Action{action(d2, "2"), action(d2, "3")}, ModeQFQ, "USD"); !errors.Is(err, ErrInvalidAction) {
+		t.Errorf("duplicate ex-date err = %v", err)
+	}
+	for name, bad := range map[string]Action{
+		"zero factor":     {ExDate: d2, SplitFactor: decimal.Zero, Active: true},
+		"negative cash":   {ExDate: d2, SplitFactor: dec("1"), CashDividend: dec("-1"), DividendCurrency: "USD", Active: true},
+		"negative rights": {ExDate: d2, SplitFactor: dec("1"), RightsRatio: dec("-0.1"), RightsPrice: decPtr("1"), Active: true},
+		"negative price":  {ExDate: d2, SplitFactor: dec("1"), RightsRatio: dec("0.1"), RightsPrice: decPtr("-1"), Active: true},
+	} {
+		if _, _, err := Adjust(bars, []Action{bad}, ModeQFQ, "USD"); !errors.Is(err, ErrInvalidAction) {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+
+	// Missing rights price: incomplete, with the reason spelled out.
+	noPrice := []Action{{ExDate: d2, SplitFactor: dec("1"), RightsRatio: dec("0.3"), Active: true}}
+	_, _, err := Adjust(bars, noPrice, ModeQFQ, "USD")
+	if !errors.Is(err, ErrIncomplete) || !strings.Contains(err.Error(), "配股价") {
+		t.Errorf("missing rights price err = %v", err)
+	}
+
+	// Missing previous close: a cash dividend on the first bar's day under hfq has no close before it.
+	first := []Action{{ExDate: d1, SplitFactor: dec("1"), CashDividend: dec("1"), DividendCurrency: "USD", Active: true}}
+	_, _, err = Adjust(bars, first, ModeHFQ, "USD")
+	if !errors.Is(err, ErrIncomplete) || !strings.Contains(err.Error(), "前收") {
+		t.Errorf("missing previous close err = %v", err)
+	}
+	// ...but a pure split needs no previous close at all.
+	out, _ = mustAdjust(t, bars, []Action{action(d1, "2")}, ModeHFQ, "USD")
+	if !out[0].Close.Equal(dec("200")) || !out[2].Close.Equal(dec("198")) {
+		t.Errorf("hfq with a split on the first day: %v", out)
+	}
+	if _, _, err := ExRightsFactor(nil, merged[0], "USD"); !errors.Is(err, ErrIncomplete) {
+		t.Errorf("nil previous close err = %v", err)
+	}
+
+	// The int64 volume of split_only is range checked as well.
+	huge := []Bar{flat(d1, "100", math.MaxInt64/2), flat(d2, "100", 1)}
+	if _, _, err := Adjust(huge, []Action{action(d2, "4")}, ModeSplitOnly, "USD"); !errors.Is(err, ErrOverflow) {
+		t.Errorf("overflow err = %v", err)
+	}
+}

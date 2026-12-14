@@ -1,0 +1,306 @@
+package security
+
+import (
+	"errors"
+	"fmt"
+	"math/big"
+	"sort"
+	"time"
+
+	"github.com/shopspring/decimal"
+)
+
+// Adjustment modes.
+const (
+	ModeRaw       = "raw"        // as traded
+	ModeSplitOnly = "split_only" // only splits and bonus shares, volume scaled the other way
+	ModeQFQ       = "qfq"        // forward adjusted: ex-rights/ex-dividend reference prices, history scaled down
+	ModeHFQ       = "hfq"        // backward adjusted: the same factors anchored at the first bar
+)
+
+// Reasons an adjustment is refused.
+var (
+	ErrUnknownMode   = errors.New("unknown adjustment mode")
+	ErrUnsortedBars  = errors.New("bars are not in strictly ascending date order")
+	ErrInvalidAction = errors.New("invalid corporate action")
+	ErrIncomplete    = errors.New("incomplete data for adjustment")
+	ErrOverflow      = errors.New("adjusted value out of range")
+)
+
+const (
+	factorPlaces = 16 // precision of the factors and quotients; prices are rounded to 6 places last
+	pricePlaces  = 6
+)
+
+// Action is the corporate action effective on one ex-date: SplitFactor shares after per share before (1 for none;
+// 10-for-1 is 10, 1-for-10 is 0.1, "10 送 8 转 12" is 3), the pre-tax cash dividend per share in DividendCurrency,
+// and a rights issue of RightsRatio new shares per share at RightsPrice. Active is false for a retracted event.
+type Action struct {
+	ExDate           time.Time
+	SplitFactor      decimal.Decimal
+	CashDividend     decimal.Decimal
+	DividendCurrency string
+	RightsRatio      decimal.Decimal
+	RightsPrice      *decimal.Decimal
+	Active           bool
+}
+
+var one = decimal.NewFromInt(1)
+
+func validateAction(a Action) error {
+	switch {
+	case !a.SplitFactor.IsPositive():
+		return fmt.Errorf("%w: %s split factor %s is not positive", ErrInvalidAction, a.ExDate.Format(time.DateOnly), a.SplitFactor)
+	case a.CashDividend.IsNegative():
+		return fmt.Errorf("%w: %s cash dividend %s is negative", ErrInvalidAction, a.ExDate.Format(time.DateOnly), a.CashDividend)
+	case a.RightsRatio.IsNegative():
+		return fmt.Errorf("%w: %s rights ratio %s is negative", ErrInvalidAction, a.ExDate.Format(time.DateOnly), a.RightsRatio)
+	case a.RightsPrice != nil && a.RightsPrice.IsNegative():
+		return fmt.Errorf("%w: %s rights price %s is negative", ErrInvalidAction, a.ExDate.Format(time.DateOnly), a.RightsPrice)
+	}
+	return nil
+}
+
+// activeActions drops the retracted events first, then validates, orders by ex-date and refuses two live events on
+// one ex-date (the repository hands over the latest active revision of each).
+func activeActions(actions []Action) ([]Action, error) {
+	var live []Action
+	for _, a := range actions {
+		if !a.Active {
+			continue
+		}
+		if err := validateAction(a); err != nil {
+			return nil, err
+		}
+		live = append(live, a)
+	}
+	sort.SliceStable(live, func(i, j int) bool { return live[i].ExDate.Before(live[j].ExDate) })
+	for i := 1; i < len(live); i++ {
+		if live[i].ExDate.Equal(live[i-1].ExDate) {
+			return nil, fmt.Errorf("%w: two active actions on %s", ErrInvalidAction, live[i].ExDate.Format(time.DateOnly))
+		}
+	}
+	return live, nil
+}
+
+// ExRightsFactor is f_e = (C − D + P·R) / (C·(S + R)) for one ex-date, C being the unadjusted close of the day
+// before it. Without a dividend or rights the factor is 1/S and C is not needed. A dividend in a currency other
+// than the security's (or with none stated), or one that would leave a non-positive reference price, is dropped
+// together with the rights terms, leaving the share-capital term 1/(S+R) and a warning: the factor is never zero
+// or negative. A rights issue without a price, or a dividend/rights factor without a previous close, is
+// ErrIncomplete.
+func ExRightsFactor(prevClose *decimal.Decimal, a Action, currency string) (decimal.Decimal, []string, error) {
+	if err := validateAction(a); err != nil {
+		return decimal.Zero, nil, err
+	}
+	hasCash, hasRights := a.CashDividend.IsPositive(), a.RightsRatio.IsPositive()
+	if hasRights && a.RightsPrice == nil {
+		return decimal.Zero, nil, fmt.Errorf("%w: 配股缺少配股价", ErrIncomplete)
+	}
+	shares := a.SplitFactor.Add(a.RightsRatio)
+	shareOnly := one.DivRound(shares, factorPlaces)
+	if !hasCash && !hasRights {
+		return shareOnly, nil, nil
+	}
+	if hasCash && a.DividendCurrency != currency {
+		reason := fmt.Sprintf("现金分红币种 %s 与标的币种 %s 不一致", a.DividendCurrency, currency)
+		if a.DividendCurrency == "" {
+			reason = fmt.Sprintf("现金分红未标注币种（标的币种 %s）", currency)
+		}
+		return shareOnly, []string{reason + "，已忽略分红与配股价项，仅按股本变动复权"}, nil
+	}
+	if prevClose == nil || !prevClose.IsPositive() {
+		return decimal.Zero, nil, fmt.Errorf("%w: 缺少除权日前一交易日的未复权收盘价（前收）", ErrIncomplete)
+	}
+	numerator := *prevClose
+	if hasCash {
+		numerator = numerator.Sub(a.CashDividend)
+	}
+	if hasRights {
+		numerator = numerator.Add(a.RightsPrice.Mul(a.RightsRatio))
+	}
+	if !numerator.IsPositive() {
+		return shareOnly, []string{fmt.Sprintf("除权参考价分子非正（前收 %s，分红 %s），已忽略分红与配股价项，仅按股本变动复权", prevClose, a.CashDividend)}, nil
+	}
+	return numerator.DivRound(prevClose.Mul(shares), factorPlaces), nil, nil
+}
+
+func cloneBars(bars []Bar) []Bar {
+	out := make([]Bar, len(bars))
+	for i, b := range bars {
+		out[i] = b
+		if b.PrevClose != nil {
+			p := *b.PrevClose
+			out[i].PrevClose = &p
+		}
+		if b.Turnover != nil {
+			v := *b.Turnover
+			out[i].Turnover = &v
+		}
+	}
+	return out
+}
+
+func checkAscending(bars []Bar) error {
+	for i := 1; i < len(bars); i++ {
+		if !bars[i].TradeDate.After(bars[i-1].TradeDate) {
+			return fmt.Errorf("%w: %s after %s", ErrUnsortedBars, bars[i].TradeDate.Format(time.DateOnly), bars[i-1].TradeDate.Format(time.DateOnly))
+		}
+	}
+	return nil
+}
+
+// scalePrice is price × mul ÷ div; a price that is not scaled keeps its digits, a scaled one is rounded to 6 places
+// last and must stay positive.
+func scalePrice(price, mul, div decimal.Decimal) (decimal.Decimal, error) {
+	if mul.Equal(one) && div.Equal(one) {
+		return price, nil
+	}
+	scaled := price.Mul(mul).DivRound(div, factorPlaces).Round(pricePlaces)
+	if !scaled.IsPositive() {
+		return decimal.Zero, fmt.Errorf("%w: price %s scales to %s", ErrOverflow, price, scaled)
+	}
+	return scaled, nil
+}
+
+func scaleBarPrices(b *Bar, mul, div decimal.Decimal) error {
+	for _, price := range []*decimal.Decimal{&b.Open, &b.High, &b.Low, &b.Close} {
+		scaled, err := scalePrice(*price, mul, div)
+		if err != nil {
+			return err
+		}
+		*price = scaled
+	}
+	if b.PrevClose != nil {
+		scaled, err := scalePrice(*b.PrevClose, mul, div)
+		if err != nil {
+			return err
+		}
+		b.PrevClose = &scaled
+	}
+	return nil
+}
+
+// toInt64 rounds half away from zero and refuses what an int64 cannot hold.
+func toInt64(v decimal.Decimal) (int64, error) {
+	whole := v.Round(0).BigInt()
+	if !whole.IsInt64() {
+		return 0, fmt.Errorf("%w: volume %s", ErrOverflow, v.StringFixed(0))
+	}
+	return whole.Int64(), nil
+}
+
+func volumeTimes(volume int64, factor decimal.Decimal) (int64, error) {
+	if factor.Equal(one) {
+		return volume, nil
+	}
+	return toInt64(decimal.NewFromBigInt(big.NewInt(volume), 0).Mul(factor))
+}
+
+// Adjust derives a price series from raw bars (strictly ascending dates) and the corporate actions of the security,
+// in the currency it trades in. raw returns a copy. split_only divides prices by the product of the later splits and
+// multiplies volume by it. qfq multiplies prices before each ex-date by that day's f_e (only factors of later ex-dates
+// touch a bar); hfq divides by the factors of every ex-date up to and including the bar's day, anchoring the series
+// at its start; both keep volume. Retracted actions are dropped first. Factors use the previous bar's raw close; a
+// qfq or split_only action that touches no bar is ignored, and an hfq action after the last bar likewise. Rounding
+// to 6 price places and to whole shares comes last. The warnings tell what was simplified, one per action.
+func Adjust(bars []Bar, actions []Action, mode, currency string) ([]Bar, []string, error) {
+	switch mode {
+	case ModeRaw, ModeSplitOnly, ModeQFQ, ModeHFQ:
+	default:
+		return nil, nil, fmt.Errorf("%w: %q", ErrUnknownMode, mode)
+	}
+	if err := checkAscending(bars); err != nil {
+		return nil, nil, err
+	}
+	out := cloneBars(bars)
+	if mode == ModeRaw || len(bars) == 0 {
+		return out, nil, nil
+	}
+	live, err := activeActions(actions)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	first, last := bars[0].TradeDate, bars[len(bars)-1].TradeDate
+	var warnings []string
+	factors := make([]decimal.Decimal, len(live))
+	if mode != ModeSplitOnly {
+		for i, a := range live {
+			if mode == ModeQFQ && !a.ExDate.After(first) || mode == ModeHFQ && a.ExDate.After(last) {
+				continue
+			}
+			var prev *decimal.Decimal
+			if at := sort.Search(len(bars), func(k int) bool { return !bars[k].TradeDate.Before(a.ExDate) }); at > 0 {
+				prev = &bars[at-1].Close
+			}
+			f, factorWarnings, err := ExRightsFactor(prev, a, currency)
+			if err != nil {
+				return nil, nil, fmt.Errorf("除权日 %s: %w", a.ExDate.Format(time.DateOnly), err)
+			}
+			factors[i] = f
+			for _, w := range factorWarnings {
+				warnings = append(warnings, fmt.Sprintf("除权日 %s: %s", a.ExDate.Format(time.DateOnly), w))
+			}
+		}
+	}
+
+	for i := range out {
+		day := out[i].TradeDate
+		mul, div := one, one
+		for k, a := range live {
+			switch {
+			case mode == ModeSplitOnly && a.ExDate.After(day):
+				div = div.Mul(a.SplitFactor)
+			case mode == ModeQFQ && a.ExDate.After(day):
+				mul = mul.Mul(factors[k])
+			case mode == ModeHFQ && !a.ExDate.After(day):
+				div = div.Mul(factors[k])
+			}
+		}
+		if err := scaleBarPrices(&out[i], mul, div); err != nil {
+			return nil, nil, err
+		}
+		if mode == ModeSplitOnly {
+			if out[i].Volume, err = volumeTimes(out[i].Volume, div); err != nil {
+				return nil, nil, err
+			}
+		}
+	}
+	return out, warnings, nil
+}
+
+// RestoreRaw undoes the split scaling a vendor such as Yahoo applies to the whole history it returns: each bar of
+// the target span is multiplied back by the product of the splits after its day (prices up, volume down), so the
+// stored values are what was traded. actions must be the complete split chain from the span's start to the present,
+// also those after span.End; they are used for the restoration only. Bars outside the span are dropped. Only split
+// factors count, retracted actions are ignored, and nothing is rounded before the product is complete.
+func RestoreRaw(bars []Bar, actions []Action, span Span) ([]Bar, error) {
+	live, err := activeActions(actions)
+	if err != nil {
+		return nil, err
+	}
+	var out []Bar
+	for _, b := range cloneBars(bars) {
+		if b.TradeDate.Before(span.Start) || b.TradeDate.After(span.End) {
+			continue
+		}
+		lambda := one
+		for _, a := range live {
+			if a.ExDate.After(b.TradeDate) {
+				lambda = lambda.Mul(a.SplitFactor)
+			}
+		}
+		if err := scaleBarPrices(&b, lambda, one); err != nil {
+			return nil, err
+		}
+		if !lambda.Equal(one) {
+			volume := decimal.NewFromBigInt(big.NewInt(b.Volume), 0).DivRound(lambda, 0)
+			if b.Volume, err = toInt64(volume); err != nil {
+				return nil, err
+			}
+		}
+		out = append(out, b)
+	}
+	return out, nil
+}

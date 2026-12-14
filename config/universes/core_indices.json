@@ -1,0 +1,99 @@
+{
+  "name": "core_indices",
+  "as_of": "2026-12-13",
+  "source": "docs/specs/2026-12-13-multi-market-data-foundation-design.md §5.1 / §5.2",
+  "note": "三市场 13 只核心基准指数种子。只用于解析指定指数或按请求展开集合，加载配置、迁移和服务启动都不自动建档。vendor_symbols 为显式厂商映射（yfinance=Yahoo，eastmoney=东方财富 secid，tencent=腾讯财经，csindex=中证指数官网）；美股 / 港股指数无确定性推导规则，必须显式列出，其中 100.IXIC 待实网核对，不符时以腾讯 us.IXIC 为备源并更新本文件。",
+  "indices": [
+    {
+      "security_id": "US:index:SPX",
+      "name_zh": "标普 500",
+      "name_en": "S&P 500",
+      "currency": "USD",
+      "vendor_symbols": { "yfinance": "^GSPC", "eastmoney": "100.SPX", "tencent": "us.INX" }
+    },
+    {
+      "security_id": "US:index:NDX",
+      "name_zh": "纳斯达克 100",
+      "name_en": "Nasdaq-100",
+      "currency": "USD",
+      "vendor_symbols": { "yfinance": "^NDX", "eastmoney": "100.NDX", "tencent": "us.NDX" }
+    },
+    {
+      "security_id": "US:index:IXIC",
+      "name_zh": "纳斯达克综合指数",
+      "name_en": "Nasdaq Composite",
+      "currency": "USD",
+      "vendor_symbols": { "yfinance": "^IXIC", "eastmoney": "100.IXIC", "tencent": "us.IXIC" }
+    },
+    {
+      "security_id": "US:index:DJI",
+      "name_zh": "道琼斯工业平均指数",
+      "name_en": "Dow Jones Industrial Average",
+      "currency": "USD",
+      "vendor_symbols": { "yfinance": "^DJI", "eastmoney": "100.DJIA", "tencent": "us.DJI" }
+    },
+    {
+      "security_id": "CN:index:000001.SH",
+      "name_zh": "上证综合指数",
+      "name_en": "SSE Composite Index",
+      "currency": "CNY",
+      "vendor_symbols": { "yfinance": "000001.SS", "eastmoney": "1.000001", "tencent": "sh000001", "csindex": "000001" }
+    },
+    {
+      "security_id": "CN:index:399001.SZ",
+      "name_zh": "深证成份指数",
+      "name_en": "SZSE Component Index",
+      "currency": "CNY",
+      "vendor_symbols": { "yfinance": "399001.SZ", "eastmoney": "0.399001", "tencent": "sz399001" }
+    },
+    {
+      "security_id": "CN:index:000300.SH",
+      "name_zh": "沪深 300",
+      "name_en": "CSI 300",
+      "currency": "CNY",
+      "vendor_symbols": { "yfinance": "000300.SS", "eastmoney": "1.000300", "tencent": "sh000300", "csindex": "000300" }
+    },
+    {
+      "security_id": "CN:index:399006.SZ",
+      "name_zh": "创业板指数",
+      "name_en": "ChiNext Index",
+      "currency": "CNY",
+      "vendor_symbols": { "yfinance": "399006.SZ", "eastmoney": "0.399006", "tencent": "sz399006" }
+    },
+    {
+      "security_id": "CN:index:000688.SH",
+      "name_zh": "科创 50",
+      "name_en": "STAR 50 Index",
+      "currency": "CNY",
+      "vendor_symbols": { "yfinance": "000688.SS", "eastmoney": "1.000688", "tencent": "sh000688", "csindex": "000688" }
+    },
+    {
+      "security_id": "CN:index:000905.SH",
+      "name_zh": "中证 500",
+      "name_en": "CSI 500",
+      "currency": "CNY",
+      "vendor_symbols": { "yfinance": "000905.SS", "eastmoney": "1.000905", "tencent": "sh000905", "csindex": "000905" }
+    },
+    {
+      "security_id": "HK:index:HSI",
+      "name_zh": "恒生指数",
+      "name_en": "Hang Seng Index",
+      "currency": "HKD",
+      "vendor_symbols": { "yfinance": "^HSI", "eastmoney": "100.HSI", "tencent": "hkHSI" }
+    },
+    {
+      "security_id": "HK:index:HSCEI",
+      "name_zh": "恒生中国企业指数",
+      "name_en": "Hang Seng China Enterprises Index",
+      "currency": "HKD",
+      "vendor_symbols": { "yfinance": "^HSCE", "eastmoney": "100.HSCEI", "tencent": "hkHSCEI" }
+    },
+    {
+      "security_id": "HK:index:HSTECH",
+      "name_zh": "恒生科技指数",
+      "name_en": "Hang Seng TECH Index",
+      "currency": "HKD",
+      "vendor_symbols": { "yfinance": "HSTECH.HK", "eastmoney": "124.HSTECH", "tencent": "hkHSTECH" }
+    }
+  ]
+}
