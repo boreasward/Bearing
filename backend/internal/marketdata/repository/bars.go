@@ -194,7 +194,7 @@ func storeConfirmedLegacyBars(tx *gorm.DB, id security.ID, ticker string, rows [
 }
 
 // checkLegacyShareBasis closes the race between planning a disjoint request and committing a split.
-// The lock holder can use new split evidence only if the full affected history is available for the rebase.
+// A change in share basis requires the full affected history to be available for the rebase.
 func checkLegacyShareBasis(tx *gorm.DB, ticker string, byDate map[time.Time]model.Bar, protectedChanges map[time.Time]bool,
 	writable []model.Bar, basis LegacyShareBasis, before, after map[time.Time]decimal.Decimal,
 ) error {
@@ -233,9 +233,15 @@ func checkLegacyShareBasis(tx *gorm.DB, ticker string, byDate map[time.Time]mode
 		return err
 	}
 	for d, factor := range foundationChanges {
+		existing, present := current[d]
+		// First backfill can adopt a split already applied to legacy history. Verify both
+		// stored precisions against the source before excluding it from the rebase.
+		if _, known := before[d]; !known && present && basis.proves(d, factor, 8) && basis.proves(d, existing, 6) {
+			continue
+		}
 		lastChange = maxTime(lastChange, d)
 		legacyFactor := basis.legacyFactor(d, factor)
-		if existing, present := current[d]; present && !existing.Equal(legacyFactor) && !writableFactors[d].Equal(legacyFactor) {
+		if present && !existing.Equal(legacyFactor) && !writableFactors[d].Equal(legacyFactor) {
 			return errors.New("latest foundation split changes the stored legacy split; retry the whole window")
 		}
 	}

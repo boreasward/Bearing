@@ -464,10 +464,15 @@ func TestLegacyDisjointWindowsAcrossSplitCommitOrders(t *testing.T) {
 
 func deferredLegacyBarDay(t *testing.T, conn *gorm.DB, day, now time.Time, chart string) func() (collect.Receipt, error) {
 	t.Helper()
+	return deferredLegacyBarWindow(t, conn, day, day, now, chart)
+}
+
+func deferredLegacyBarWindow(t *testing.T, conn *gorm.DB, start, day, now time.Time, chart string) func() (collect.Receipt, error) {
+	t.Helper()
 	ds := legacySourcesAt(t, conn, now, func(*http.Request) (int, string) { return 200, chart },
 		func(*http.Request) (int, string) { t.Error("unexpected Tiingo request"); return 500, `{}` }, "")
 	a := find(t, ds, "bars")
-	out, err := a.Sources[0].Fetch(context.Background(), collect.Request{Target: "NVDA", Start: day, Session: day, End: day, Now: now})
+	out, err := a.Sources[0].Fetch(context.Background(), collect.Request{Target: "NVDA", Start: start, Session: day, End: day, Now: now})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -486,14 +491,15 @@ func deferredLegacyBarDay(t *testing.T, conn *gorm.DB, day, now time.Time, chart
 	}
 }
 
-func legacySplitWindowChart(fridayQuote, factor int, includeFriday, includeTuesday bool) string {
-	friday, monday, tuesday := legacyFriday.Add(14*time.Hour).Unix(), legacyMonday.Add(14*time.Hour).Unix(), legacyMonday.Add(38*time.Hour).Unix()
+func legacySplitWindowChart(fridayQuote, factor int, includeFriday bool, afterMonday ...int) string {
+	friday, monday := legacyFriday.Add(14*time.Hour).Unix(), legacyMonday.Add(14*time.Hour).Unix()
 	stamps, prices, volumes := []int64{monday}, []int{123}, []int{1100}
 	if includeFriday {
 		stamps, prices, volumes = append([]int64{friday}, stamps...), append([]int{fridayQuote}, prices...), append([]int{100 * factor}, volumes...)
 	}
-	if includeTuesday {
-		stamps, prices, volumes = append(stamps, tuesday), append(prices, 125), append(volumes, 1200)
+	for i, price := range afterMonday {
+		stamps = append(stamps, legacyMonday.AddDate(0, 0, i+1).Add(14*time.Hour).Unix())
+		prices, volumes = append(prices, price), append(volumes, 1200)
 	}
 	series := func(values any) string {
 		body, err := json.Marshal(values)
@@ -525,6 +531,68 @@ func requireLegacySplitPrices(t *testing.T, conn *gorm.DB, wantLegacy string) {
 	}
 }
 
+func TestLegacyAdoptStoredSplitOnFirstBackfill(t *testing.T) {
+	tuesday, wednesday := legacyMonday.AddDate(0, 0, 1), legacyMonday.AddDate(0, 0, 2)
+	seedLegacy := func(t *testing.T) *gorm.DB {
+		t.Helper()
+		conn := disposable(t)
+		var seed []model.Bar
+		for _, b := range []barText{
+			{Date: "2024-06-07", Open: "120", High: "120", Low: "120", Close: "120", AdjClose: "120", Volume: 1000, SplitFactor: "1"},
+			{Date: "2024-06-10", Open: "123", High: "123", Low: "123", Close: "123", AdjClose: "123", Volume: 1100, SplitFactor: "10"},
+			{Date: "2024-06-11", Open: "125", High: "125", Low: "125", Close: "125", AdjClose: "125", Volume: 1200, SplitFactor: "1"},
+		} {
+			seed = append(seed, model.Bar(b.yahoo()))
+		}
+		if _, err := repository.StoreBars(conn, "NVDA", seed, tuesday.Add(22*time.Hour), "yfinance"); err != nil {
+			t.Fatal(err)
+		}
+		return conn
+	}
+	type counts struct{ legacy, profiles, raw, actions int64 }
+	stored := func(t *testing.T, conn *gorm.DB) counts {
+		t.Helper()
+		return counts{legacyCount(t, conn, "price_bars"), legacyCount(t, conn, "md_securities"),
+			legacyCount(t, conn, "md_daily_bars"), legacyCount(t, conn, "md_corporate_actions")}
+	}
+
+	t.Run("same_split", func(t *testing.T) {
+		conn := seedLegacy(t)
+		chart := legacySplitWindowChart(120, 10, true, 125, 126)
+		for attempt, wantInserted := range []int{1, 0} {
+			now := wednesday.Add(22*time.Hour + time.Duration(attempt)*time.Minute)
+			store := deferredLegacyBarWindow(t, conn, tuesday, wednesday, now, chart)
+			r, err := store()
+			if err != nil || r.Inserted != wantInserted || r.Existing != 2-wantInserted {
+				t.Fatalf("incremental write %d with unchanged Tuesday anchor: %+v %v", attempt, r, err)
+			}
+			if got, want := stored(t, conn), (counts{4, 1, 4, 1}); got != want {
+				t.Fatalf("after write %d got %+v, want %+v", attempt, got, want)
+			}
+			requireLegacySplitPrices(t, conn, "120")
+			var matched int
+			if err := conn.Raw(`SELECT count(*) FROM price_bars p JOIN md_daily_bars b ON p.price_date = b.trade_date
+			    JOIN md_corporate_actions a ON b.security_id = a.security_id
+			    WHERE p.price_date = ? AND p.close = 126 AND b.close = 126 AND a.ex_date = ? AND a.active AND a.split_factor = 10`,
+				wednesday, legacyMonday).Row().Scan(&matched); err != nil || matched != 1 {
+				t.Fatalf("missing Wednesday dual write or Monday split: %d %v", matched, err)
+			}
+		}
+	})
+
+	t.Run("conflicting_split", func(t *testing.T) {
+		conn := seedLegacy(t)
+		chart := legacySplitWindowChart(240, 5, true, 125, 126)
+		store := deferredLegacyBarWindow(t, conn, tuesday, wednesday, wednesday.Add(22*time.Hour), chart)
+		if r, err := store(); err == nil || !strings.Contains(err.Error(), "changes the stored legacy split") {
+			t.Fatalf("expected a split conflict: %+v %v", r, err)
+		}
+		if got, want := stored(t, conn), (counts{legacy: 3}); got != want {
+			t.Fatalf("backfill must roll back: got %+v, want %+v", got, want)
+		}
+	})
+}
+
 func TestLegacyDisjointWindowWithFoundationOnlySplit(t *testing.T) {
 	for _, tc := range []struct {
 		name         string
@@ -541,12 +609,12 @@ func TestLegacyDisjointWindowWithFoundationOnlySplit(t *testing.T) {
 			tuesday, tuesdayTime := legacyMonday.AddDate(0, 0, 1), legacyNow.AddDate(0, 0, 1)
 			fridayStamp := legacyFriday.Add(14 * time.Hour).Unix()
 			prior := fmt.Sprintf(`{"chart":{"result":[{"meta":{"symbol":"NVDA","instrumentType":"EQUITY","exchangeName":"NMS","exchangeTimezoneName":"America/New_York","currency":"USD","regularMarketTime":%d},"timestamp":[%d],"indicators":{"quote":[{"open":[1200],"high":[1200],"low":[1200],"close":[1200],"volume":[100]}]}}]}}`, fridayStamp, fridayStamp)
-			current := legacySplitWindowChart(120, 10, true, true)
+			current := legacySplitWindowChart(120, 10, true, 125)
 			if tc.agrees {
 				prior, fridayTime = current, tuesdayTime.Add(-time.Minute)
 			}
 			friday := deferredLegacyBarDay(t, conn, legacyFriday, fridayTime, prior)
-			tues := deferredLegacyBarDay(t, conn, tuesday, tuesdayTime, legacySplitWindowChart(120, 10, false, true))
+			tues := deferredLegacyBarDay(t, conn, tuesday, tuesdayTime, legacySplitWindowChart(120, 10, false, 125))
 			first, second, retryDay := friday, tues, tuesday
 			if tc.tuesdayFirst {
 				first, second, retryDay = tues, friday, legacyFriday
@@ -622,9 +690,9 @@ func TestLegacyRespectsNewestFoundationSplitRevision(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			chart := legacySplitWindowChart(120, 10, true, false)
+			chart := legacySplitWindowChart(120, 10, true)
 			if !tc.active {
-				chart = legacySplitWindowChart(1200, 1, true, false)
+				chart = legacySplitWindowChart(1200, 1, true)
 			}
 			friday := deferredLegacyBarDay(t, conn, legacyFriday, legacyNow, chart)
 			put(5, tc.active, legacyNow.Add(time.Minute))
@@ -640,7 +708,7 @@ func TestLegacyRespectsNewestFoundationSplitRevision(t *testing.T) {
 				if err == nil || legacyCount(t, conn, "price_bars") != oldBefore || legacyCount(t, conn, "md_daily_bars") != 0 {
 					t.Fatalf("earlier factor 10 must be rejected after factor 5 became authoritative: %+v %v", r, err)
 				}
-				chart := legacySplitWindowChart(240, 5, true, false)
+				chart := legacySplitWindowChart(240, 5, true)
 				if tc.legacyBar {
 					freshFriday := deferredLegacyBarDay(t, conn, legacyFriday, legacyNow.Add(2*time.Minute), chart)
 					if r, err := freshFriday(); err == nil || legacyCount(t, conn, "price_bars") != oldBefore || legacyCount(t, conn, "md_daily_bars") != 0 {
