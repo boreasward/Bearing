@@ -2,12 +2,14 @@ package repository
 
 import (
 	"database/sql"
+	"errors"
 	"strings"
 	"time"
 
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
 
+	"github.com/boreasward/Bearing/backend/internal/domain/security"
 	"github.com/boreasward/Bearing/backend/internal/marketdata/model"
 )
 
@@ -62,6 +64,79 @@ func StoreBars(conn *gorm.DB, ticker string, rows []model.Bar, now time.Time, so
 		counts.Inserted++
 	}
 	return counts, nil
+}
+
+// StoreConfirmedLegacyBars follows StoreFoundation in its transaction while the same security lock is held.
+// A checkpoint for the actual legacy ticker records observations, including those which need no new revision.
+func StoreConfirmedLegacyBars(tx *gorm.DB, id security.ID, ticker string, rows []model.Bar, now time.Time,
+	source string, rebaseBefore time.Time,
+) (model.BarCounts, error) {
+	var counts model.BarCounts
+	if !inTransaction(tx) {
+		return counts, ErrTransactionRequired
+	}
+	profile, err := LoadProfile(tx, id)
+	if err != nil {
+		return counts, err
+	}
+	if profile == nil {
+		return counts, errors.New("legacy bars checkpoint has no security profile")
+	}
+	key := "legacy_bars:" + strings.ToUpper(ticker)
+	byDate := make(map[time.Time]model.Bar, len(rows))
+	var dates textArray
+	for _, b := range rows {
+		d := dayUTC(b.Date)
+		byDate[d] = b
+		dates = append(dates, d.Format(time.DateOnly))
+	}
+	protected := make(map[time.Time]bool)
+	err = each(tx, func(r *sql.Rows) error {
+		var b model.Bar
+		var fetched time.Time
+		if err := r.Scan(&b.Date, &fetched, &b.Open, &b.High, &b.Low, &b.Close, &b.AdjClose, &b.Volume, &b.SplitFactor); err != nil {
+			return err
+		}
+		d := dayUTC(b.Date)
+		next, present := byDate[d]
+		if !present {
+			return errors.New("legacy history changed during split rebase; retry the whole window")
+		}
+		confirmed := maxTime(fetched, watermarkAt(profile.CoverageWatermarks, key, d))
+		if confirmed.After(now) {
+			if !rebaseBefore.IsZero() && RawBarDiffers(b, next) {
+				return errors.New("newer legacy history conflicts with split rebase; retry the whole window")
+			}
+			protected[d] = true
+		}
+		return nil
+	}, `SELECT DISTINCT ON (price_date) price_date, fetched_at, `+barColumns+`
+	    FROM price_bars WHERE ticker = ? AND (price_date = ANY(?::date[]) OR price_date < ?)
+	    ORDER BY price_date, revision DESC`, strings.ToUpper(ticker), dates, rebaseBefore)
+	if err != nil {
+		return counts, err
+	}
+	var writable []model.Bar
+	var spans []security.Span
+	for _, b := range rows {
+		d := dayUTC(b.Date)
+		if protected[d] {
+			continue
+		}
+		writable = append(writable, b)
+		spans = append(spans, security.Span{Start: d, End: d})
+	}
+	counts, err = StoreBars(tx, ticker, writable, now, source)
+	if err != nil {
+		return counts, err
+	}
+	counts.Unchanged += len(protected)
+	watermarks := mergeCoverageWatermarks(profile.CoverageWatermarks, key, spans, now.UTC())
+	if !watermarksEqual(profile.CoverageWatermarks, watermarks) {
+		profile.CoverageWatermarks = watermarks
+		err = updateProfileCheckpoint(tx, *profile)
+	}
+	return counts, err
 }
 
 // SplitEvents are the split rows of the latest revisions, oldest first.

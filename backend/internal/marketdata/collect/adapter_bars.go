@@ -35,6 +35,7 @@ type BarRows struct {
 	Attempts               []httpx.Attempt
 	ElapsedMS              int
 	Fallback               Fallback
+	rebaseBefore           time.Time
 }
 
 type storedBarsReader = func(context.Context, string, time.Time, []time.Time) (StoredBars, error)
@@ -217,16 +218,13 @@ func storeBars(tx *gorm.DB, target, source string, rows any, now time.Time) (Rec
 	if len(got.Rows) == 0 {
 		return Receipt{}, nil
 	}
+	var counts model.BarCounts
+	var err error
 	if got.Foundation != nil {
-		// A late response must not restore an older share basis after a newer response committed.
-		var newer bool
-		err := tx.Raw(`SELECT EXISTS (SELECT 1 FROM price_bars WHERE ticker = ? AND fetched_at > ?)`,
-			strings.ToUpper(target), now).Row().Scan(&newer)
-		if err != nil || newer {
-			return Receipt{}, err
-		}
+		counts, err = repository.StoreConfirmedLegacyBars(tx, got.Foundation.Profile.ID, target, got.Rows, now, source, got.rebaseBefore)
+	} else {
+		counts, err = repository.StoreBars(tx, target, got.Rows, now, source)
 	}
-	counts, err := repository.StoreBars(tx, target, got.Rows, now, source)
 	if err != nil {
 		return Receipt{}, err
 	}

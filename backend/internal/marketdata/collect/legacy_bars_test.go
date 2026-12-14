@@ -402,6 +402,136 @@ func TestLegacySharedWindowAndGaps(t *testing.T) {
 	}
 }
 
+func TestLegacyVerifiedShareClassKeepsDottedTicker(t *testing.T) {
+	db := dbtest.Migrated(t)
+	id := security.ID{Market: "US", AssetType: "stock", Code: "BRK-B"}
+	if err := db.Transaction(func(tx *gorm.DB) error {
+		_, err := repository.StoreFoundation(tx, model.Batch{Profile: model.Profile{ID: id, Source: "sec", Exchange: "NYSE", Currency: "USD", FetchedAt: legacyFriday}})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var symbols []string
+	ds := legacySources(t, db, func(r *http.Request) (int, string) {
+		symbols = append(symbols, path.Base(r.URL.Path))
+		return 200, strings.Replace(legacyChart("BRK-B", "EQUITY", false), `"exchangeName":"NMS"`, `"exchangeName":"NYQ"`, 1)
+	}, func(*http.Request) (int, string) { t.Error("unexpected backup"); return 500, `{}` }, "test-key")
+	r := legacyRun(t, db, ds, "BRK.B", legacyMonday)
+	var ticker string
+	err := db.Raw(`SELECT DISTINCT ticker FROM price_bars`).Row().Scan(&ticker)
+	if !r.OK || r.IdentityPending || !slices.Equal(symbols, []string{"BRK-B"}) || ticker != "BRK.B" || err != nil || legacyCount(t, db, "md_daily_bars") != 2 {
+		t.Fatalf("legacy %+v, requested symbols %v, stored ticker %q: %v", r, symbols, ticker, err)
+	}
+}
+
+func TestLegacyLastDaySplitConflict(t *testing.T) {
+	db := dbtest.Migrated(t)
+	calls := 0
+	ds := legacySources(t, db, func(*http.Request) (int, string) {
+		calls++
+		if calls == 1 {
+			return 200, strings.Replace(legacyChart("NVDA", "EQUITY", false), `"close":[120,123]`, `"close":[120,null]`, 1)
+		}
+		return 200, legacyChart("NVDA", "EQUITY", true)
+	}, func(*http.Request) (int, string) { t.Error("split conflict cannot authorize backup"); return 500, `{}` }, "test-key")
+	r := legacyRun(t, db, ds, "NVDA", legacyMonday)
+	if r.OK || r.ErrorKind == nil || *r.ErrorKind != string(httpx.Parse) || calls != 2 || r.Attempts == nil || *r.Attempts != 2 ||
+		legacyCount(t, db, "price_bars") != 0 || legacyCount(t, db, "md_daily_bars") != 0 || legacyCount(t, db, "md_corporate_actions") != 0 {
+		t.Fatalf("conflicting last-day split, chart calls %d: %+v", calls, r)
+	}
+}
+
+func TestLegacyBackupRetainsYahooIdentity(t *testing.T) {
+	for _, exchange := range []string{"NASDAQ", "NYSE"} {
+		t.Run(exchange, func(t *testing.T) {
+			db := dbtest.Migrated(t)
+			backupCalls := 0
+			ds := legacySources(t, db, func(*http.Request) (int, string) {
+				return 200, `{"chart":{"result":[{"meta":{"symbol":"NVDA","instrumentType":"EQUITY","exchangeName":"NMS","exchangeTimezoneName":"America/New_York","currency":"USD"},"timestamp":[]}],"error":null}}`
+			}, func(r *http.Request) (int, string) {
+				backupCalls++
+				if path.Base(r.URL.Path) == "prices" {
+					return 200, `[]`
+				}
+				return 200, fmt.Sprintf(`{"ticker":"NVDA","exchangeCode":%q,"startDate":"2024-06-07"}`, exchange)
+			}, "test-key")
+			r := legacyRun(t, db, ds, "NVDA", legacyMonday)
+			conflict := exchange == "NYSE"
+			wantKind := httpx.Empty
+			if conflict {
+				wantKind = httpx.Parse
+			}
+			if r.OK || !r.Fallback.Tried || backupCalls != 2 || r.Attempts == nil || *r.Attempts != 3 ||
+				r.IdentityPending != conflict || r.ErrorKind == nil || *r.ErrorKind != string(wantKind) {
+				t.Fatalf("backup attempts %d: %+v", backupCalls, r)
+			}
+			p, err := repository.LoadProfile(db, legacyNVDA)
+			if err != nil || conflict && p != nil || !conflict && (p == nil || p.InitialStatus != "pending" || p.Exchange != "NASDAQ") ||
+				legacyCount(t, db, "price_bars") != 0 || legacyCount(t, db, "md_daily_bars") != 0 {
+				t.Fatalf("profile %+v, err %v", p, err)
+			}
+		})
+	}
+}
+
+func TestLegacyInvalidStockRows(t *testing.T) {
+	db := dbtest.Migrated(t)
+	legacySeedStock(t, db)
+	for _, tc := range []struct{ name, old, bad string }{
+		{"ohlc", `"low":[118,120]`, `"low":[125,120]`},
+		{"volume", `"volume":[1000,1100]`, `"volume":[-1,1100]`},
+		{"duplicate_quotes", `"quote":[{`, `"quote":[{},{`},
+	} {
+		for _, complete := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s/complete=%t", tc.name, complete), func(t *testing.T) {
+				chart := strings.Replace(legacyChart("NVDA", "EQUITY", true), tc.old, tc.bad, 1)
+				if !complete {
+					chart = strings.Replace(chart, fmt.Sprintf(`"regularMarketTime":%d`, legacyMonday.Add(14*time.Hour).Unix()), `"regularMarketTime":0`, 1)
+				}
+				ds := legacySources(t, db, func(*http.Request) (int, string) { return 200, chart },
+					func(*http.Request) (int, string) {
+						t.Error("invalid stock price cannot authorize backup")
+						return 500, `{}`
+					}, "test-key")
+				rows, err := (collect.Service{Datasources: func() (collect.Datasources, error) { return ds, nil }}).
+					BacktestBars(context.Background(), "NVDA", legacyFriday, legacyMonday)
+				if kind, _ := httpx.Classify(err); kind != httpx.Parse || len(rows.Rows) != 0 {
+					t.Errorf("backtest rows %+v, error %v", rows.Rows, err)
+				}
+				r := legacyRun(t, db, ds, "NVDA", legacyMonday)
+				if r.OK || r.ErrorKind == nil || *r.ErrorKind != string(httpx.Parse) || r.Fallback.Tried ||
+					legacyCount(t, db, "price_bars") != 0 || legacyCount(t, db, "md_daily_bars") != 0 {
+					t.Errorf("invalid stock collection: %+v", r)
+				}
+			})
+		}
+	}
+}
+
+func TestLegacyUnverifiedCalendarKeepsPendingProfile(t *testing.T) {
+	db := dbtest.Migrated(t)
+	chartDay := legacyMonday.AddDate(-2, 0, 0)
+	market, err := yahoo.New(yahoo.Options{Foundation: legacyFeed(func(*http.Request) (int, string) {
+		stamp := chartDay.Add(14 * time.Hour).Unix()
+		return 200, fmt.Sprintf(`{"chart":{"result":[{"meta":{"symbol":"NVDA","instrumentType":"EQUITY","exchangeName":"NMS","exchangeTimezoneName":"America/New_York","currency":"USD","regularMarketTime":%d},"timestamp":[%d],"indicators":{"quote":[{"open":[119],"high":[122],"low":[118],"close":[120],"volume":[1000]}]}}]}}`, stamp, stamp)
+	})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer market.Close()
+	ds := collect.Datasources{LegacyBars: collect.NewLegacyBars(market, collect.LegacyBarsOptions{
+		Tiingo:   feed.Options{Now: func() time.Time { return legacyNow }},
+		Calendar: security.Calendar{Market: "US", Location: "America/New_York", Close: "16:00", ValidFrom: legacyFriday, ValidTo: legacyMonday},
+	})}
+	r := legacyRun(t, db, ds, "NVDA", chartDay)
+	p, err := repository.LoadProfile(db, legacyNVDA)
+	if !r.OK || legacyCount(t, db, "price_bars") != 1 || legacyCount(t, db, "md_daily_bars") != 0 ||
+		legacyCount(t, db, "md_corporate_actions") != 0 || err != nil || p == nil || p.InitialStatus != "pending" ||
+		!slices.ContainsFunc(p.InitialGaps, func(g security.Gap) bool { return g.Kind == security.GapCalendar }) {
+		t.Fatalf("legacy %+v, profile %+v, err %v", r, p, err)
+	}
+}
+
 func TestLegacyProfileOnlyAndMissingStock(t *testing.T) {
 	db := dbtest.Migrated(t)
 	for _, tc := range []struct{ symbol, kind string }{{"NVDA", "EQUITY"}, {"MISSING", ""}} {

@@ -63,6 +63,7 @@ type legacyTarget struct {
 	old, foundation, query security.Span
 	clock                  time.Time
 	knownFund              bool
+	candidate              bool
 	probe                  bool
 }
 
@@ -75,45 +76,39 @@ func (l legacyBars) Fetch(ctx context.Context, req Request, backtest bool) (BarR
 		return out, err
 	}
 	call := l.primaryCall(target)
-	observed, got, fetchErr := readLegacyHistory(ctx, call, target, &out, !backtest)
-	if backtest && fetchErr == nil {
-		out.Rows, out.Skipped = got.Rows, got.Skipped
-		out.IdentityPending = !target.knownFund && !target.verified(observed)
-		return out, nil
+	primary, got, fetchErr := readLegacyHistory(ctx, call, target, &out, !backtest)
+	verified := target.verified(primary)
+	out.IdentityPending = !target.knownFund && !verified
+	var olderStart time.Time
+	if fetchErr == nil {
+		if backtest {
+			out.Rows, out.Skipped = got.Rows, got.Skipped
+			return out, nil
+		}
+		olderStart, fetchErr = l.completeCollection(ctx, target, call, primary, got, &out, verified)
+		if fetchErr == nil || olderStart.IsZero() || !foundationFallback(fetchErr) {
+			return out, fetchErr
+		}
 	}
-	allowBackup := target.probe && fetchErr != nil && foundationFallback(fetchErr) &&
+	primaryEmpty := isEmpty(fetchErr) && len(got.Rows) == 0
+	canFallback := target.candidate && fetchErr != nil && foundationFallback(fetchErr) && !primary.conflict &&
 		l.options.Key != "" && !req.disableBackup && ctx.Err() == nil
-	if backtest && allowBackup && !observed.conflict && l.options.ReadProfile != nil {
-		// An unavailable identity store cannot authorize a backup. A successful Yahoo read never opens it.
+	if backtest && canFallback && l.options.ReadProfile != nil {
+		// A successful Yahoo read never opens the database. A failed identity read provides no evidence.
 		if profile, err := l.options.ReadProfile(ctx, target.id); err == nil {
 			target.profile = profile
 		}
 	}
-	verified := target.verified(observed)
+	verified = target.verified(primary)
 	out.IdentityPending = !target.knownFund && !verified
-	if verified && !backtest && observed.foundationErr != nil {
-		return out, observed.foundationErr
+	if canFallback && verified {
+		fetchErr = l.tryBackup(ctx, target, primary, olderStart, backtest, &out, fetchErr)
 	}
-	if allowBackup && verified {
-		if backup := l.backupCall(target); backup != nil {
-			reason := httpx.SanitizeReason(fetchErr.Error())
-			out.Fallback = Fallback{Tried: true, Reason: &reason}
-			out.Source, call = security.VendorTiingo, backup
-			observed, got, fetchErr = readLegacyHistory(ctx, call, target, &out, false)
-		}
+	if !backtest && fetchErr != nil && primaryEmpty && primary.verified && verified && !out.IdentityPending && ctx.Err() == nil {
+		// Keep independently confirmed chart metadata when neither source can supply prices.
+		out.Foundation = legacyProfileOnly(target.id, primary.result.Metadata, target.request.Now)
 	}
-	if fetchErr != nil {
-		if !backtest && verified && observed.verified && !out.Fallback.Tried && isEmpty(fetchErr) {
-			// Chart metadata alone can establish a profile. The empty legacy price fetch is still failed.
-			out.Foundation = legacyProfileOnly(target.id, observed.result.Metadata, target.request.Now)
-		}
-		return out, fetchErr
-	}
-	out.Rows, out.Skipped = got.Rows, got.Skipped
-	if backtest {
-		return out, nil
-	}
-	return l.completeCollection(ctx, target, call, observed, out, verified)
+	return out, fetchErr
 }
 
 func (l legacyBars) plan(ctx context.Context, req Request, backtest bool) (legacyTarget, error) {
@@ -130,27 +125,30 @@ func (l legacyBars) plan(ctx context.Context, req Request, backtest bool) (legac
 	}
 	old := security.Span{Start: feed.Date(req.Start), End: feed.Date(req.End)}
 	t := legacyTarget{request: req, id: id, clock: clock, knownFund: knownFund, old: old, query: old}
-	// Only an unambiguous bare US candidate can be probed. The old request ticker is used for storage.
-	t.probe = !knownFund && idErr == nil && id.Code == symbol && !old.Start.IsZero() &&
-		!old.Start.After(basis) && !old.End.Before(old.Start)
-	if !t.probe {
+	// Other one-letter suffixes can name a foreign exchange (for example .L or .T).
+	shareClass := strings.HasSuffix(symbol, ".A") || strings.HasSuffix(symbol, ".B")
+	t.candidate = !knownFund && idErr == nil && (id.Code == symbol || shareClass) &&
+		!old.Start.IsZero() && !old.Start.After(basis) && !old.End.Before(old.Start)
+	if !t.candidate {
 		return t, nil
 	}
-	t.query.End = minDate(old.End, basis)
-	if backtest {
-		return t, nil
-	}
-	if l.options.ReadProfile != nil {
+	t.probe = id.Code == symbol
+	if !backtest && l.options.ReadProfile != nil {
 		p, err := l.options.ReadProfile(ctx, id)
 		if err != nil {
 			return t, err
 		}
 		t.profile = p
+		// A dotted share-class alias can overlap a foreign ticker suffix. Require independent US evidence.
+		t.probe = t.probe || legacyVerifiedProfile(p) && t.mappingAgrees()
 	}
-	if t.mappingAgrees() {
-		t.foundation = l.foundationWindow(id, t.profile, old, req.Now)
-		if !t.foundation.Start.IsZero() {
-			t.query.Start = minDate(t.query.Start, t.foundation.Start)
+	if t.probe {
+		t.query.End = minDate(old.End, basis)
+		if !backtest && t.mappingAgrees() {
+			t.foundation = l.foundationWindow(id, t.profile, old, req.Now)
+			if !t.foundation.Start.IsZero() {
+				t.query.Start = minDate(t.query.Start, t.foundation.Start)
+			}
 		}
 	}
 	return t, nil
@@ -165,7 +163,7 @@ func (t legacyTarget) mappingAgrees() bool {
 }
 
 func (t legacyTarget) verified(a legacyObservation) bool {
-	return t.probe && !a.conflict && t.mappingAgrees() && !legacyIdentityConflict(t.profile, a.result.Metadata) &&
+	return t.candidate && !a.conflict && t.mappingAgrees() && !legacyIdentityConflict(t.profile, a.result.Metadata) &&
 		(a.verified || legacyVerifiedProfile(t.profile))
 }
 
@@ -180,19 +178,51 @@ func (l legacyBars) primaryCall(t legacyTarget) legacyCall {
 	}
 }
 
-func (l legacyBars) backupCall(t legacyTarget) legacyCall {
+func (l legacyBars) tryBackup(ctx context.Context, t legacyTarget, primary legacyObservation, olderStart time.Time,
+	backtest bool, out *BarRows, cause error,
+) error {
 	p := model.Profile{ID: t.id}
 	if t.profile != nil {
 		p = *t.profile
 	}
 	symbol, ok := foundationSymbol(p, security.VendorTiingo)
 	if !ok {
+		return cause
+	}
+	if !backtest && olderStart.IsZero() && l.options.StoredBars != nil {
+		stored, err := l.options.StoredBars(ctx, t.request.Target, t.old.Start, nil)
+		if err != nil {
+			return err
+		}
+		if len(stored.Before) > 0 {
+			olderStart = stored.Before[0]
+		}
+	}
+	if !olderStart.IsZero() {
+		t.query.Start = minDate(t.query.Start, olderStart)
+	}
+	zone, _ := security.Location(t.id.Market)
+	t.query.End = minDate(t.query.End, feed.Date(t.clock.In(zone)))
+	reason := httpx.SanitizeReason(cause.Error())
+	out.Fallback = Fallback{Tried: true, Reason: &reason}
+	out.Source = security.VendorTiingo
+	backup := l.tiingo(symbol)
+	call := func(ctx context.Context, span security.Span) foundationFetch[legacyObservation] {
+		return l.backup(ctx, backup, p, primary.result.Metadata, symbol, span, t.request.Now, t.clock)
+	}
+	observed, got, err := readLegacyHistory(ctx, call, t, out, false)
+	if observed.conflict {
+		out.IdentityPending = true
+	}
+	if err != nil {
+		return err
+	}
+	if backtest {
+		out.Rows, out.Skipped = got.Rows, got.Skipped
 		return nil
 	}
-	backup := l.tiingo(symbol)
-	return func(ctx context.Context, span security.Span) foundationFetch[legacyObservation] {
-		return l.backup(ctx, backup, p, symbol, span, t.request.Now, t.clock)
-	}
+	_, err = l.completeCollection(ctx, t, nil, observed, got, out, true)
+	return err
 }
 
 func (call legacyCall) record(ctx context.Context, span security.Span, out *BarRows) foundationFetch[legacyObservation] {
@@ -206,20 +236,30 @@ func readLegacyHistory(ctx context.Context, call legacyCall, t legacyTarget, out
 	found := call.record(ctx, t.query, out)
 	observed := found.value
 	got := legacyWindow(observed.old, t.old.Start, t.old.End)
+	if t.verified(observed) {
+		if err := validateLegacyStock(t, observed); err != nil {
+			return observed, BarRows{}, err
+		}
+	}
 	if found.err != nil {
 		return observed, got, found.err
 	}
 	if repairLast && legacyNeedsLast(t.request, got) {
 		day := t.request.Session
 		last := call.record(ctx, security.Span{Start: day, End: day}, out)
-		observed.conflict = observed.conflict || last.value.conflict || legacyIdentityConflict(t.profile, last.value.result.Metadata)
-		if observed.foundationErr == nil {
-			observed.foundationErr = last.value.foundationErr
+		if t.verified(observed) && legacyEvidenceConflicts(t, observed, last.value) {
+			observed.conflict = true
+			return observed, BarRows{}, feed.Invalid("Yahoo last-day response conflicts with the security identity")
 		}
 		if last.err != nil && !isEmpty(last.err) {
 			return observed, got, last.err
 		}
 		if i := slices.IndexFunc(last.value.old.Rows, func(b model.Bar) bool { return b.Date.Equal(day) }); i >= 0 {
+			if t.verified(observed) || t.verified(last.value) {
+				if err := validateLegacyOverlap(t, observed, last.value, maxDate(t.query.Start, day)); err != nil {
+					return observed, BarRows{}, err
+				}
+			}
 			got.Rows = append(got.Rows, last.value.old.Rows[i])
 			got.Skipped = slices.DeleteFunc(got.Skipped, day.Equal)
 			mergeLegacyLast(&observed, last.value, day)
@@ -232,31 +272,102 @@ func readLegacyHistory(ctx context.Context, call legacyCall, t legacyTarget, out
 }
 
 func (l legacyBars) completeCollection(ctx context.Context, t legacyTarget, call legacyCall, observed legacyObservation,
-	out BarRows, verified bool,
-) (BarRows, error) {
+	got BarRows, out *BarRows, verified bool,
+) (time.Time, error) {
 	var batch *model.Batch
 	if verified {
 		var err error
-		batch, err = l.batch(observed.result, t.profile, t.id, t.foundation, t.request, t.clock, out.Source)
+		batch, err = l.batch(observed.result, t, out.Source)
 		if err != nil {
-			return out, err
+			return time.Time{}, err
 		}
 	}
 	if l.options.StoredBars != nil {
+		var refetchedFrom time.Time
 		fetch := func(ctx context.Context, start, end time.Time) (BarRows, error) {
-			found := call.record(ctx, security.Span{Start: start, End: end}, &out)
+			if call == nil {
+				// A fallback already fetched the full required range in one request.
+				return legacyWindow(observed.old, start, end), nil
+			}
+			refetchedFrom = start
+			found := call.record(ctx, security.Span{Start: start, End: end}, out)
+			if verified && legacyEvidenceConflicts(t, observed, found.value) {
+				out.IdentityPending = true
+				return BarRows{}, feed.Invalid("Yahoo older history conflicts with the security identity")
+			}
+			if verified && (found.err == nil || found.value.foundationErr != nil) {
+				if err := validateLegacyOverlap(t, observed, found.value, maxDate(t.query.Start, start)); err != nil {
+					return BarRows{}, err
+				}
+			}
 			return found.value.old, found.err
 		}
-		older, err := olderBarsInTheNewBasis(ctx, l.options.StoredBars, fetch, t.request.Target, out.Rows, observed.old.Rows, t.old.Start)
+		older, err := olderBarsInTheNewBasis(ctx, l.options.StoredBars, fetch, t.request.Target, got.Rows, observed.old.Rows, t.old.Start)
 		if err != nil {
-			return out, err
+			return refetchedFrom, err
 		}
-		out.Rows = append(older.Rows, out.Rows...)
-		out.Skipped = append(older.Skipped, out.Skipped...)
+		if len(older.Rows) > 0 {
+			out.rebaseBefore = t.old.Start
+		}
+		got.Rows = append(older.Rows, got.Rows...)
+		got.Skipped = append(older.Skipped, got.Skipped...)
 	}
-	out.Foundation = batch
+	out.Rows, out.Skipped, out.Foundation = got.Rows, got.Skipped, batch
 	out.ActionsSkippedOnBackup = batch != nil && batch.IsBackup && !batch.ActionsComplete
-	return out, nil
+	return time.Time{}, nil
+}
+
+func validateLegacyStock(t legacyTarget, a legacyObservation) error {
+	if a.foundationErr != nil {
+		return a.foundationErr
+	}
+	for _, b := range a.old.Rows {
+		bar := security.Bar{TradeDate: b.Date, Open: b.Open, High: b.High, Low: b.Low, Close: b.Close, Volume: b.Volume}
+		if err := security.Validate(t.id, bar, t.request.Now); err != nil {
+			return feed.Invalid(err.Error())
+		}
+	}
+	// Validate the observed prices even when the separate split evidence is incomplete.
+	for _, b := range a.result.Bars {
+		b.PriceBasis = feed.Raw
+		if _, _, err := normalizeFoundationBar(b, t.id, security.Span{Start: b.Date, End: b.Date}, t.request.Now, "USD", nil); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func legacyEvidenceConflicts(t legacyTarget, first, second legacyObservation) bool {
+	yahooProfile := legacyProfileOnly(t.id, first.result.Metadata, t.request.Now).Profile
+	return first.conflict || second.conflict || legacyIdentityConflict(t.profile, second.result.Metadata) ||
+		legacyIdentityConflict(&yahooProfile, second.result.Metadata)
+}
+
+func validateLegacyOverlap(t legacyTarget, first, second legacyObservation, from time.Time) error {
+	if !first.verified || !second.verified || legacyEvidenceConflicts(t, first, second) {
+		return feed.Invalid("Yahoo history responses disagree on security identity")
+	}
+	if err := validateLegacyStock(t, second); err != nil {
+		return err
+	}
+	a, b := first.result, second.result
+	if !a.SplitChainComplete || !b.SplitChainComplete || !a.Basis.Equal(b.Basis) {
+		return feed.Invalid("Yahoo history responses do not prove a common split basis")
+	}
+	splits := func(result feed.Result) ([]security.Action, error) {
+		result.Actions = append(slices.Clone(result.Actions), result.TailActions...)
+		actions, err := foundationSplitChain(result, security.Span{Start: from, End: result.Basis}, result.Basis)
+		slices.SortFunc(actions, func(a, b security.Action) int { return a.ExDate.Compare(b.ExDate) })
+		return actions, err
+	}
+	left, leftErr := splits(a)
+	right, rightErr := splits(b)
+	if leftErr != nil || rightErr != nil || !slices.EqualFunc(left, right, func(a, b security.Action) bool {
+		return a.ExDate.Equal(b.ExDate) && a.SplitFactor.Equal(b.SplitFactor)
+	}) {
+		return feed.Invalid("Yahoo history responses disagree on splits through the adjustment basis")
+	}
+	return nil
 }
 
 func (l legacyBars) foundationWindow(id security.ID, profile *model.Profile, old security.Span, now time.Time) security.Span {
@@ -362,11 +473,10 @@ func legacyProfileOnly(id security.ID, metadata feed.Metadata, now time.Time) *m
 	return &model.Batch{Profile: p, Source: security.VendorYFinance, FetchedAt: now.UTC()}
 }
 
-func (l legacyBars) batch(result feed.Result, profile *model.Profile, id security.ID, span security.Span,
-	req Request, clock time.Time, source string,
-) (*model.Batch, error) {
+func (l legacyBars) batch(result feed.Result, t legacyTarget, source string) (*model.Batch, error) {
+	profile, id, span, req := t.profile, t.id, t.foundation, t.request
 	if span.Start.IsZero() || span.End.Before(span.Start) {
-		return nil, nil
+		return legacyCalendarPending(t, result.Metadata, source), nil
 	}
 	// Today's (possibly open) and later observations can prove the adjustment basis, but lie outside the storage span.
 	result.TailActions = append(slices.Clone(result.TailActions), slices.DeleteFunc(slices.Clone(result.Actions), func(a feed.Action) bool {
@@ -379,7 +489,7 @@ func (l legacyBars) batch(result feed.Result, profile *model.Profile, id securit
 		result.Bars, result.Actions = nil, nil
 		result.BarsComplete, result.ActionsComplete = false, false
 	}
-	batch, err := normalizeFoundation(result, id, span, req.Now, clock)
+	batch, err := normalizeFoundation(result, id, span, req.Now, t.clock)
 	if err != nil {
 		return nil, err
 	}
@@ -402,6 +512,25 @@ func (l legacyBars) batch(result feed.Result, profile *model.Profile, id securit
 	return &batch, nil
 }
 
+func legacyCalendarPending(t legacyTarget, metadata feed.Metadata, source string) *model.Batch {
+	now := t.request.Now.UTC()
+	p := model.Profile{ID: t.id, FetchedAt: now}
+	applyFoundationMetadata(&p, source, metadata)
+	if t.profile != nil && (p.ListedDate == nil || now.Before(t.profile.FetchedAt)) {
+		p.ListedDate = t.profile.ListedDate
+	}
+	zone, _ := security.Location(t.id.Market)
+	end := minDate(t.old.End, feed.Date(now.In(zone)))
+	span, ok := security.InitialSpan(t.old, end, p.ListedDate)
+	batch := model.Batch{Profile: p, Source: source, IsBackup: source == security.VendorTiingo, RunID: t.request.runID, FetchedAt: now}
+	if ok {
+		batch.Profile.InitialStart, batch.Profile.InitialEnd = &span.Start, &span.End
+		batch.Span = span
+		batch.Gaps = []security.Gap{{Span: span, Kind: security.GapCalendar, Reason: "calendar does not confirm a closed US session"}}
+	}
+	return &batch
+}
+
 func (l legacyBars) tiingo(symbol string) feed.Source {
 	options := l.options.Tiingo
 	options.Credentials = func() (feed.Credentials, error) { return feed.Credentials{TiingoAPIKey: l.options.Key}, nil }
@@ -410,19 +539,20 @@ func (l legacyBars) tiingo(symbol string) feed.Source {
 	return tiingo.New(options)
 }
 
-func (l legacyBars) backup(ctx context.Context, source feed.Source, p model.Profile, symbol string, span security.Span,
-	now, clock time.Time,
+func (l legacyBars) backup(ctx context.Context, source feed.Source, p model.Profile, yahooMetadata feed.Metadata,
+	symbol string, span security.Span, now, clock time.Time,
 ) foundationFetch[legacyObservation] {
 	return tryFoundation(ctx, security.VendorTiingo, httpx.Once(), l.options.Sleep,
 		func(ctx context.Context) (legacyObservation, []httpx.Attempt, error) {
 			req := feedRequest(p.ID, symbol, span)
 			result, err := source.Fetch(ctx, req)
 			out := legacyObservation{result: result}
-			if err == nil {
-				err = observedFoundationIdentity(req, result.Metadata)
-			}
-			if err == nil && legacyIdentityConflict(&p, result.Metadata) {
-				err = feed.Invalid("Tiingo metadata conflicts with verified identity")
+			kind, _ := httpx.Classify(err)
+			yahooProfile := legacyProfileOnly(p.ID, yahooMetadata, now).Profile
+			if observedFoundationIdentity(req, result.Metadata) != nil || legacyIdentityConflict(&p, result.Metadata) ||
+				legacyIdentityConflict(&yahooProfile, result.Metadata) || kind == httpx.Parse && result.Metadata.Symbol == "" {
+				out.conflict = true
+				return out, result.Attempts, feed.Invalid("Tiingo metadata conflicts with verified identity")
 			}
 			if err == nil {
 				out.old, err = tiingoLegacy(result, p.ID, span, now, clock)

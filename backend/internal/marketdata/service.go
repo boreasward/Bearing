@@ -2,6 +2,7 @@ package marketdata
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"sync"
 	"time"
@@ -105,13 +106,9 @@ func newService(cfg config.Config, load Load, yahooOptions yahoo.Options, tiingo
 		if err != nil {
 			return collect.Datasources{}, err
 		}
-		foundation, err := collect.LoadFoundationConfig(root)
-		if err != nil {
-			return collect.Datasources{}, err
-		}
 		storedBars := collect.ReadStoredBars(transaction)
 		legacy := collect.NewLegacyBars(market, collect.LegacyBarsOptions{
-			SectorETFs: assistant.V3.SectorETFs, Calendar: foundation.Calendars[security.MarketUS],
+			SectorETFs: assistant.V3.SectorETFs, Calendar: legacyUSCalendar(root),
 			Key: credentials.TiingoAPIKey, Tiingo: tiingoOptions, StoredBars: storedBars,
 			ReadProfile: func(ctx context.Context, id security.ID) (*model.Profile, error) {
 				conn, err := store.open()
@@ -150,4 +147,16 @@ func newService(cfg config.Config, load Load, yahooOptions yahoo.Options, tiingo
 		market.Close()
 		store.close()
 	}, nil
+}
+
+func legacyUSCalendar(root string) security.Calendar {
+	data, err := os.ReadFile(filepath.Join(root, "config", "calendars", "us.json"))
+	if err == nil {
+		calendar, err := security.ParseCalendarJSON(data)
+		if err == nil && calendar.Market == security.MarketUS && len(calendar.Sources) > 0 {
+			return calendar
+		}
+	}
+	// Legacy collection can use the old Yahoo prices while the foundation records unverified calendar coverage.
+	return security.Calendar{}
 }

@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"path/filepath"
@@ -17,11 +18,15 @@ import (
 	"time"
 
 	"github.com/shopspring/decimal"
+	"gorm.io/gorm"
 
+	"github.com/boreasward/Bearing/backend/internal/domain/security"
 	"github.com/boreasward/Bearing/backend/internal/marketdata/collect"
 	"github.com/boreasward/Bearing/backend/internal/marketdata/datasource/fred"
 	"github.com/boreasward/Bearing/backend/internal/marketdata/datasource/sec"
 	"github.com/boreasward/Bearing/backend/internal/marketdata/datasource/yahoo"
+	"github.com/boreasward/Bearing/backend/internal/marketdata/model"
+	"github.com/boreasward/Bearing/backend/internal/marketdata/repository"
 	"github.com/boreasward/Bearing/backend/internal/platform/config"
 	"github.com/boreasward/Bearing/backend/internal/platform/db/dbtest"
 	"github.com/boreasward/Bearing/backend/internal/platform/golden"
@@ -234,6 +239,158 @@ func TestLegacyUnprovenSplitBasisKeepsCompatibleBars(t *testing.T) {
 	if !r.OK || legacyCount(t, conn, "price_bars") != 2 || legacyCount(t, conn, "md_securities") != 1 ||
 		legacyCount(t, conn, "md_daily_bars") != 0 || legacyCount(t, conn, "md_corporate_actions") != 0 {
 		t.Fatalf("unproven raw prices should leave only the legacy prices and profile: %+v", r)
+	}
+}
+
+func TestLegacySameValueConfirmationAndDisjointLateWindow(t *testing.T) {
+	for _, disjoint := range []bool{false, true} {
+		name := "same_value_confirmation"
+		if disjoint {
+			name = "disjoint_windows"
+		}
+		t.Run(name, func(t *testing.T) {
+			conn := disposable(t)
+			chart := legacyChart("NVDA", "EQUITY", false)
+			ds := legacySources(t, conn, func(*http.Request) (int, string) { return 200, chart },
+				func(*http.Request) (int, string) { t.Error("unexpected Tiingo request"); return 500, `{}` }, "")
+			adapter := find(t, ds, "bars")
+			commit := func(day, now time.Time) collect.Receipt {
+				ctx := context.Background()
+				out, err := adapter.Sources[0].Fetch(ctx, collect.Request{Target: "NVDA", Start: day, End: day, Session: day, Now: now})
+				if err != nil {
+					t.Fatal(err)
+				}
+				var receipt collect.Receipt
+				if err := conn.Transaction(func(tx *gorm.DB) error {
+					var err error
+					receipt, err = adapter.Store(tx, "NVDA", "yfinance", out.Rows, now)
+					return err
+				}); err != nil {
+					t.Fatal(err)
+				}
+				return receipt
+			}
+			if !disjoint {
+				if r := commit(legacyMonday, legacyNow.Add(-2*time.Hour)); r.Inserted != 1 {
+					t.Fatal(r)
+				}
+			}
+			newer := commit(legacyMonday, legacyNow)
+			if !disjoint && (newer.Inserted != 0 || newer.Existing != 1) {
+				t.Fatalf("same value should only confirm prior row: %+v", newer)
+			}
+			day, wantCount, wantPrice := legacyMonday, int64(1), "123"
+			if disjoint {
+				day, wantCount, wantPrice = legacyFriday, 2, "120"
+			} else {
+				chart = strings.Replace(chart, `"close":[120,123]`, `"close":[120,122]`, 1)
+			}
+			late := commit(day, legacyNow.Add(-time.Hour))
+			if disjoint && late.Inserted != 1 || !disjoint && (late.Inserted != 0 || late.Existing != 1) {
+				t.Errorf("late receipt %+v", late)
+			}
+			for _, table := range []struct{ name, key string }{{"price_bars", "price_date"}, {"md_daily_bars", "trade_date"}} {
+				var price decimal.Decimal
+				err := conn.Table(table.name).Select("close").Where(table.key+" = ?", day).Order("revision DESC").Limit(1).Row().Scan(&price)
+				if err != nil || price.String() != wantPrice || (table.name == "price_bars" && legacyCount(t, conn, table.name) != wantCount) {
+					t.Errorf("%s latest price %s (want %s): %v", table.name, price, wantPrice, err)
+				}
+			}
+		})
+	}
+}
+
+func TestLegacyRefetchOlderHistorySourceSelection(t *testing.T) {
+	for _, conflict := range []bool{false, true} {
+		name := "503_switches_once"
+		if conflict {
+			name = "identity_conflict_stops"
+		}
+		t.Run(name, func(t *testing.T) {
+			conn := disposable(t)
+			if err := conn.Transaction(func(tx *gorm.DB) error {
+				initial := security.Span{Start: legacyFriday, End: legacyFriday}
+				_, err := repository.StoreFoundation(tx, model.Batch{Profile: model.Profile{ID: legacyNVDA, Currency: "USD", Exchange: "NASDAQ",
+					Source: "sec", Progress: model.Progress{InitialStart: &initial.Start, InitialEnd: &initial.End}},
+					Span: initial, BarsComplete: true, ActionsComplete: true, FetchedAt: legacyFriday})
+				if err != nil {
+					return err
+				}
+				_, err = repository.StoreBars(tx, "NVDA", []model.Bar{model.Bar(barText{Date: "2024-06-07", Open: "1190", High: "1220", Low: "1180", Close: "1200", AdjClose: "119.5", Volume: 100, SplitFactor: "1"}.yahoo())}, legacyFriday, "yfinance")
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+			var charts, tiingoCalls int
+			mondayStart := fmt.Sprint(legacyMonday.Add(4 * time.Hour).Unix())
+			ds := legacySources(t, conn, func(r *http.Request) (int, string) {
+				charts++
+				if r.URL.Query().Get("period1") == mondayStart {
+					return 200, legacyChart("NVDA", "EQUITY", true)
+				}
+				if conflict {
+					return 200, legacyChart("NVDA", "ETF", true)
+				}
+				return 503, `{}`
+			}, func(r *http.Request) (int, string) {
+				tiingoCalls++
+				if strings.HasSuffix(r.URL.Path, "/prices") && r.URL.Query().Get("startDate") != "2024-06-07" {
+					t.Error("backup must include the mandatory older interval in its first query")
+				}
+				return legacyTiingo(r)
+			}, "test-key")
+			adapter := find(t, ds, "bars")
+			out, err := adapter.Sources[0].Fetch(context.Background(), collect.Request{
+				Target: "NVDA", Session: legacyMonday, Start: legacyMonday, End: legacyMonday, Now: legacyNow,
+			})
+			rows := out.Rows.(collect.BarRows)
+			if conflict {
+				if kind, _ := httpx.Classify(err); kind != httpx.Parse || tiingoCalls != 0 || charts != 2 || rows.Foundation != nil {
+					t.Fatalf("identity conflict: charts=%d backup=%d rows=%+v err=%v", charts, tiingoCalls, rows, err)
+				}
+				return
+			}
+			if err != nil || charts != 4 || tiingoCalls != 2 || !rows.Fallback.Tried || len(rows.Attempts) != 6 || rows.Foundation == nil ||
+				rows.Source != "tiingo" || len(rows.Rows) != 2 || rows.Rows[0].Close.String() != "120" || rows.Rows[1].SplitFactor.String() != "10" {
+				t.Fatalf("older window fallback: charts=%d backup=%d rows=%+v err=%v", charts, tiingoCalls, rows, err)
+			}
+			if err := conn.Transaction(func(tx *gorm.DB) error {
+				_, err := adapter.Store(tx, "NVDA", rows.Source, rows, legacyNow)
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if legacyCount(t, conn, "price_bars") != 3 || legacyCount(t, conn, "md_daily_bars") != 1 || legacyCount(t, conn, "md_corporate_actions") != 1 {
+				t.Fatal("wrong dual write after older-window fallback")
+			}
+		})
+	}
+}
+
+func TestLegacyStaleSplitRebaseRollsBackBothViews(t *testing.T) {
+	conn := disposable(t)
+	chart := legacyChart("NVDA", "EQUITY", false)
+	ds := legacySources(t, conn, func(*http.Request) (int, string) { return 200, chart },
+		func(*http.Request) (int, string) { t.Error("unexpected fallback"); return 500, `{}` }, "")
+	if r := legacyRun(t, conn, ds, "NVDA", legacyMonday); !r.OK {
+		t.Fatal(r)
+	}
+	chart = legacyChart("NVDA", "EQUITY", true)
+	now := legacyNow.Add(-time.Hour)
+	a := find(t, ds, "bars")
+	out, err := a.Sources[0].Fetch(context.Background(), collect.Request{
+		Target: "NVDA", Start: legacyMonday, Session: legacyMonday, End: legacyMonday, Now: now,
+	})
+	if err != nil || len(out.Rows.(collect.BarRows).Rows) != 2 {
+		t.Fatalf("expected the entire split rebase before taking the lock: %+v, %v", out.Rows, err)
+	}
+	err = conn.Transaction(func(tx *gorm.DB) error {
+		_, err := a.Store(tx, "NVDA", "yfinance", out.Rows, now)
+		return err
+	})
+	if err == nil || !strings.Contains(err.Error(), "newer legacy history conflicts with split rebase") ||
+		legacyCount(t, conn, "price_bars") != 2 || legacyCount(t, conn, "md_daily_bars") != 2 || legacyCount(t, conn, "md_corporate_actions") != 0 {
+		t.Fatalf("inconsistent rebase must roll back all prices and events: %v", err)
 	}
 }
 
