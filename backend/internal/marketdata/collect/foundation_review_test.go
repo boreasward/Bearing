@@ -861,6 +861,147 @@ func TestFoundationPendingCalendarRestart(t *testing.T) {
 	}
 }
 
+func TestFoundationConcurrentPendingCalendarRecovery(t *testing.T) {
+	for _, tc := range []struct{ name, start, end string }{
+		{"disjoint", "2022-01-03", "2023-03-02"},
+		{"contained", "2024-01-03", "2025-07-01"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			conn := dbtest.Migrated(t)
+			loadConfig := func() FoundationConfig {
+				t.Helper()
+				cfg, err := LoadFoundationConfig("../../../..")
+				if err != nil {
+					t.Fatal(err)
+				}
+				return cfg
+			}
+			known, unknown := loadConfig(), loadConfig()
+			delete(unknown.Calendars, "CN")
+			calendar := known.Calendars["CN"]
+			calendar.ValidFrom = foundationDay("2022-01-01") // Simulate publication of the older calendar.
+			known.Calendars["CN"] = calendar
+			completeHistory := func(r feed.Request) feed.Result {
+				var bars []feed.Bar
+				for d := r.Start; !d.After(r.End); d = d.AddDate(0, 0, 1) {
+					if trading, _ := calendar.IsTradingDay(d); trading {
+						bars = append(bars, foundationTestBar(d, "100"))
+					}
+				}
+				return feed.Result{Bars: bars, BarsComplete: true}
+			}
+			newCollector := func(cfg FoundationConfig, source foundationFeed) Foundation {
+				return Foundation{Config: cfg, Deps: NewDeps(conn), Sources: FoundationSources{
+					History: map[string]feed.Source{"eastmoney": source},
+				}}
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			defer cancel()
+			run := func(f Foundation, in FoundationInput) error {
+				plan, err := f.Config.plan(in)
+				if err != nil {
+					return err
+				}
+				_, status, err := f.collect(ctx, plan, in)
+				if err == nil && status.Error != nil {
+					return fmt.Errorf("writing collect status: %s", *status.Error)
+				}
+				return err
+			}
+			a := foundationTestInput("CN:index:399001.SZ")
+			a.RunID, a.Start, a.Session, a.Now = "calendar-a", "2024-01-02", "2025-08-08", foundationDay("2025-08-09")
+			started, release := make(chan struct{}), make(chan struct{})
+			collectorA := newCollector(known, func(ctx context.Context, r feed.Request) (feed.Result, error) {
+				close(started)
+				select {
+				case <-release:
+					return completeHistory(r), nil
+				case <-ctx.Done():
+					return feed.Result{}, ctx.Err()
+				}
+			})
+			done := make(chan struct{})
+			var aErr error
+			go func() {
+				defer close(done)
+				aErr = run(collectorA, a)
+			}()
+			defer func() {
+				cancel()
+				<-done
+			}()
+			select {
+			case <-started:
+			case <-done:
+				t.Fatalf("A finished before requesting history: %v", aErr)
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			}
+
+			b := a
+			b.RunID, b.Start, b.Session, b.Now = "calendar-b", tc.start, tc.end, a.Now.Add(time.Hour)
+			original := security.Span{Start: foundationDay(b.Start), End: foundationDay(b.Session)}
+			collectorB := newCollector(unknown, func(context.Context, feed.Request) (feed.Result, error) {
+				t.Error("B requested history with an unknown calendar")
+				return feed.Result{}, nil
+			})
+			if err := run(collectorB, b); err != nil {
+				t.Fatal(err)
+			}
+			assertPending := func() {
+				t.Helper()
+				p := reviewFoundationProfile(t, conn, a.Targets[0])
+				if p.InitialStart != nil || p.InitialEnd != nil || p.InitialStatus != "pending" ||
+					len(p.InitialGaps) != 1 || p.InitialGaps[0].Kind != security.GapCalendar || p.InitialGaps[0].Span != original {
+					t.Fatalf("B's original pending request changed: %+v", p.Progress)
+				}
+			}
+			assertPending()
+			close(release)
+			<-done
+			if aErr != nil {
+				t.Fatal(aErr)
+			}
+			assertPending()
+			id, err := security.ParseID(a.Targets[0])
+			if err != nil {
+				t.Fatal(err)
+			}
+			aEnd := foundationDay(a.Session)
+			bars, _, err := repository.LoadHistory(conn, id, security.Span{Start: aEnd, End: aEnd}, b.Now)
+			if err != nil || len(bars) != 1 || bars[0].Close.String() != "100" {
+				t.Fatalf("A's verified history was not stored: %v %v", bars, err)
+			}
+
+			var retried []security.Span
+			recovery := newCollector(known, func(_ context.Context, r feed.Request) (feed.Result, error) {
+				retried = append(retried, security.Span{Start: r.Start, End: r.End})
+				return completeHistory(r), nil
+			})
+			refresh := foundationTestInput(a.Targets[0]) // Profile family only, with a request interval unrelated to B.
+			refresh.RunID, refresh.Now = "calendar-recovery", b.Now.Add(time.Hour)
+			if err := run(recovery, refresh); err != nil {
+				t.Fatal(err)
+			}
+			if len(retried) != 1 || retried[0] != original {
+				t.Fatalf("recovery queried %v, want %v", retried, original)
+			}
+			p := reviewFoundationProfile(t, conn, a.Targets[0])
+			if p.InitialStart == nil || !p.InitialStart.Equal(original.Start) || p.InitialEnd == nil || !p.InitialEnd.Equal(original.End) ||
+				p.InitialStatus != "complete" || len(p.InitialGaps) != 0 {
+				t.Fatalf("recovery did not clear the pending request: %+v", p.Progress)
+			}
+			refresh.RunID, refresh.Now = "calendar-complete", refresh.Now.Add(time.Hour)
+			if err := run(recovery, refresh); err != nil {
+				t.Fatal(err)
+			}
+			if len(retried) != 1 {
+				t.Fatalf("completed checkpoint queried history again: %v", retried)
+			}
+		})
+	}
+}
+
 func TestFoundationVerifiedSuspensionPreviousClose(t *testing.T) {
 	cfg, err := LoadFoundationConfig("../../../..")
 	if err != nil {

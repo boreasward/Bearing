@@ -373,139 +373,65 @@ func TestFoundationProgress(t *testing.T) {
 	eq(t, p.InitialStatus, "complete")
 }
 
-// When a batch was planned against a profile with a pending calendar span and no fixed window, committing it under the
-// lock may find a different pending span that a concurrent request stored in the meantime. Adopting the fixed window
-// must clear only the span(s) the batch actually planned against; any other span stays pending for a later retry.
-func TestFoundationConcurrentPendingAdoptsOnlyPlannedSpan(t *testing.T) {
-	url, _ := dbtest.SchemaURL(t)
-	connect := func() *gorm.DB {
-		conn, err := db.Open(url)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() {
-			if sqlDB, err := conn.DB(); err == nil {
-				_ = sqlDB.Close()
-			}
-		})
-		return conn
-	}
-	holder, waiter := connect(), connect()
-	migrate(t, holder)
-
-	// Request A was planned against an empty profile and carries the span it planned on. Its history never returned,
-	// but the profile fetch did verify E, so A commits a fixed window plus its planning-time pending span.
-	planned := security.Span{Start: day(1).AddDate(-3, 0, 0), End: day(2).AddDate(-3, 0, 0)}
-	a := fbatch(ft(9), "a")
-	a.Span = security.Span{}
-	a.Profile.InitialStart, a.Profile.InitialEnd = dp(1), dp(5)
-	a.PlannedPending = []security.Gap{{Span: planned, Kind: security.GapCalendar, Reason: "no calendar"}}
-
-	// Request B (different span, planned against the empty profile before any window was known) commits first.
-	b := fbatch(ft(10), "b")
-	b.Span = security.Span{}
-	b.Profile.InitialGaps = []security.Gap{{Span: security.Span{Start: day(4).AddDate(-3, 0, 0), End: day(5).AddDate(-3, 0, 0)}, Kind: security.GapCalendar, Reason: "no calendar"}}
-
-	// B reaches the lock first and holds it; A queues behind. The plan of A is already fixed at this point.
-	txB := holder.Begin()
-	if txB.Error != nil {
-		t.Fatal(txB.Error)
-	}
-	var holderPID int
-	if err := txB.Raw("SELECT pg_backend_pid()").Scan(&holderPID).Error; err != nil {
-		_ = txB.Rollback()
-		t.Fatal(err)
-	}
-	if _, err := repository.StoreFoundation(txB, b); err != nil {
-		_ = txB.Rollback()
-		t.Fatal(err)
-	}
-	var wg sync.WaitGroup
-	var aErr error
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		_, aErr = storeErr(waiter, a)
-	}()
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		var waiting int
-		if err := holder.Raw("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND "+
-			"wait_event_type = 'Lock' AND wait_event = 'advisory' AND ? = ANY(pg_blocking_pids(pid))", holderPID).Scan(&waiting).Error; err != nil {
-			_ = txB.Rollback()
-			t.Fatal(err)
-		}
-		if waiting > 0 {
-			break
-		}
-		if time.Now().After(deadline) {
-			_ = txB.Rollback()
-			wg.Wait()
-			t.Fatal("A never waited for the advisory lock")
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	if err := txB.Commit().Error; err != nil {
-		t.Fatal(err)
-	}
-	wg.Wait()
-	if aErr != nil {
-		t.Fatal(aErr)
-	}
-
-	// B's span was not the one A planned against, so it survives A's adoption of the fixed window and stays retryable;
-	// the adopted window itself is still unfetched (A queried no history) and keeps its not_fetched gaps.
-	p := must[*model.Profile](t)(repository.LoadProfile(holder, aapl))
-	if p.InitialStart == nil || p.InitialStatus != "pending" {
-		t.Fatalf("window adoption regressed the checkpoint: %+v", p.Progress)
-	}
-	for _, g := range p.InitialGaps {
-		if g.Kind == security.GapCalendar && g.Span == b.Profile.InitialGaps[0].Span {
-			return
-		}
-	}
-	t.Fatalf("B's pending span was lost: %+v", p.Progress)
-}
-
-// Adopting the incoming fixed window clears a pending calendar gap only when it equals the span the batch planned
-// against; a calendar gap over a different span in the incoming profile itself is a new independent request.
-func TestFoundationMergeAdoptsOnlyPlannedPendingSpan(t *testing.T) {
+// The stored prev_close survives later revisions of the prior session's close, so adjustment must resolve the
+// previous close from the loaded series itself. After the prior close is revised 100→80 (dividend 2 on the ex-date),
+// qfq gives 78 at the new cutoff and keeps 98 at the old one, hfq gives 80 versus 78/0.98 — through LoadHistory and
+// both adjustment entry points, in both modes.
+func TestAdjustedHistoryCutoffPreviousCloseRevision(t *testing.T) {
 	conn := open(t)
-	store(t, conn, func() model.Batch {
-		b := fbatch(ft(9), "seed-pending")
-		b.Span = security.Span{}
-		b.Profile.InitialGaps = []security.Gap{{Span: security.Span{Start: day(1).AddDate(-3, 0, 0), End: day(2).AddDate(-3, 0, 0)}, Kind: security.GapCalendar, Reason: "no calendar"}}
-		return b
-	}())
+	seed := fbatch(ft(9), "seed", fbar(1, "100"), fbar(2, "78"))
+	seed.Bars[1].PrevClose = dec("100")
+	seed.Profile.InitialStart, seed.Profile.InitialEnd = dp(1), dp(5)
+	seed.Actions = []security.Action{divAction(2, "2", "USD")}
+	seed.ActionsComplete = true
+	store(t, conn, seed)
+	// Only the prior session's close is revised; the ex-date row keeps its stored prev_close 100.
+	revised := fbatch(ft(10), "revised", fbar(1, "80"))
+	revised.Profile.InitialStart, revised.Profile.InitialEnd = dp(1), dp(5)
+	store(t, conn, revised)
 
-	// E becomes known, but the batch planned against the same pending span: adopt the window, clear the gap.
-	planned := security.Span{Start: day(1).AddDate(-3, 0, 0), End: day(2).AddDate(-3, 0, 0)}
-	adopt := fbatch(ft(10), "adopt")
-	adopt.Span = security.Span{}
-	adopt.Profile.InitialStart, adopt.Profile.InitialEnd = dp(1), dp(5)
-	adopt.PlannedPending = []security.Gap{{Span: planned, Kind: security.GapCalendar, Reason: "no calendar"}}
-	store(t, conn, adopt)
-	p := must[*model.Profile](t)(repository.LoadProfile(conn, aapl))
-	if p.InitialStart == nil || gapText(p.InitialGaps) != "actions:12-01..12-05(not_fetched) bars:12-01..12-05(not_fetched)" {
-		t.Fatalf("planned pending span was not adopted: %+v", p.Progress)
-	}
-
-	// A later batch planned against the SAME pending span adopts the window and clears that span's request.
-	conn2 := open(t)
-	store(t, conn2, func() model.Batch {
-		b := fbatch(ft(9), "seed-pending")
-		b.Span = security.Span{}
-		b.Profile.InitialGaps = []security.Gap{{Span: planned, Kind: security.GapCalendar, Reason: "no calendar"}}
-		return b
-	}())
-	adopt2 := fbatch(ft(11), "adopt-same")
-	adopt2.Span = security.Span{}
-	adopt2.Profile.InitialStart, adopt2.Profile.InitialEnd = dp(1), dp(5)
-	adopt2.PlannedPending = []security.Gap{{Span: planned, Kind: security.GapCalendar, Reason: "no calendar"}}
-	store(t, conn2, adopt2)
-	p2 := must[*model.Profile](t)(repository.LoadProfile(conn2, aapl))
-	if p2.InitialStart == nil || gapText(p2.InitialGaps) != "actions:12-01..12-05(not_fetched) bars:12-01..12-05(not_fetched)" {
-		t.Fatalf("planned pending span was not adopted: %+v", p2.Progress)
+	calendar := security.Calendar{Market: "US", Exchange: "TEST", Location: "UTC", Close: "16:00",
+		ValidFrom: day(1), ValidTo: day(31), VerifiedAt: ft(9)}
+	for _, cutoff := range []struct {
+		at       time.Time
+		qfq, hfq string // discriminating bar: qfq prior day, hfq ex-date
+		rawPrior string // hfq leaves the session before the ex-date raw
+	}{{ft(9), "98", "79.591837", "100"}, {ft(10), "78", "80", "80"}} {
+		rows, acts := history(t, conn, aapl, cutoff.at)
+		if len(rows) != 2 {
+			t.Fatalf("cutoff %s: %d bars", cutoff.at, len(rows))
+		}
+		for _, mode := range []string{security.ModeQFQ, security.ModeHFQ} {
+			want, at := cutoff.qfq, 0
+			if mode == security.ModeHFQ {
+				want, at = cutoff.hfq, 1
+			}
+			run := func(name string, f func() ([]security.Bar, []string, error)) []security.Bar {
+				t.Helper()
+				out, _, err := f()
+				if err != nil {
+					t.Fatalf("%s %s cutoff %s: %v", name, mode, cutoff.at.Format(time.DateOnly), err)
+				}
+				return out
+			}
+			entries := []struct {
+				name string
+				out  []security.Bar
+			}{
+				{"Adjust", run("Adjust", func() ([]security.Bar, []string, error) { return security.Adjust(rows, acts, mode, "USD") })},
+				{"AdjustWithCalendar", run("AdjustWithCalendar", func() ([]security.Bar, []string, error) {
+					return security.AdjustWithCalendar(rows, acts, mode, "USD", calendar, nil)
+				})},
+			}
+			for _, entry := range entries {
+				if !entry.out[at].Close.Equal(d(want)) {
+					t.Errorf("%s %s cutoff %s: bar %d close %s, want %s", entry.name, mode, cutoff.at.Format(time.DateOnly), at, entry.out[at].Close, want)
+				}
+			}
+			if mode == security.ModeHFQ && !entries[0].out[0].Close.Equal(d(cutoff.rawPrior)) {
+				t.Errorf("hfq cutoff %s rescaled the prior bar: %s, want raw %s", cutoff.at.Format(time.DateOnly), entries[0].out[0].Close, cutoff.rawPrior)
+			}
+		}
 	}
 }
 

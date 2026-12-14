@@ -340,24 +340,29 @@ func mergeProfile(existing *model.Profile, incoming model.Profile, batch model.B
 		}
 	}
 
-	// Once set, the initial window [InitialStart, InitialEnd] stays fixed. A batch planned against a pending calendar
-	// request adopts the window and retires that request; a pending gap over a different span (stored by a concurrent
-	// request or a later profile refresh) appeared after the plan was made and must stay retryable.
+	// Once set, the initial window [InitialStart, InitialEnd] stays fixed. A batch adopts its window only when the lock
+	// reread shows no pending calendar request beyond the spans it explicitly planned against: a foreign pending span
+	// (a concurrent request that appeared in the meantime) stays the pending initial request and is retried later,
+	// while this batch's history still lands independently in the bar tables. The incoming profile's gaps are never
+	// trusted implicitly — only batch.PlannedPending counts as planned.
 	existingGaps := existing.InitialGaps
-	if merged.InitialStart == nil && merged.InitialEnd == nil && incoming.InitialStart != nil && incoming.InitialEnd != nil {
-		merged.InitialStart = incoming.InitialStart
-		merged.InitialEnd = incoming.InitialEnd
-		if !merged.InitialEnd.Before(*merged.InitialStart) {
-			w := security.Span{Start: *merged.InitialStart, End: *merged.InitialEnd}
-			planned := batch.PlannedPending
-			if len(planned) == 0 {
-				planned = incoming.InitialGaps // batches without the new field planned against what they carry
+	if merged.InitialStart == nil && merged.InitialEnd == nil && incoming.InitialStart != nil && incoming.InitialEnd != nil &&
+		!incoming.InitialEnd.Before(*incoming.InitialStart) {
+		foreign := false
+		for _, g := range existingGaps {
+			if g.Kind == security.GapCalendar && validSpan(g.Span) && !spanPlannedPending(g.Span, batch.PlannedPending) {
+				foreign = true
+				break
 			}
-			// The planned pending calendar request is now represented by the fixed window; a pending gap over a
-			// different span appeared in the meantime and stays retryable.
+		}
+		if !foreign {
+			merged.InitialStart = incoming.InitialStart
+			merged.InitialEnd = incoming.InitialEnd
+			w := security.Span{Start: *merged.InitialStart, End: *merged.InitialEnd}
+			// The planned pending calendar requests are now represented by the fixed window.
 			kept := existingGaps[:0:0]
 			for _, g := range existingGaps {
-				if g.Kind != security.GapCalendar || !spanPlannedPending(g.Span, planned) {
+				if g.Kind != security.GapCalendar || !spanPlannedPending(g.Span, batch.PlannedPending) {
 					kept = append(kept, g)
 				}
 			}
@@ -450,17 +455,8 @@ func advanceProgress(progress model.Progress, existingGaps []security.Gap, asset
 	}
 	span := batch.Span
 
-	var barGaps, actionGaps, pagination, outsideCalendar []security.Gap
+	var barGaps, actionGaps, pagination []security.Gap
 	for _, g := range existingGaps {
-		if g.Kind == security.GapCalendar && validSpan(g.Span) {
-			clipped, ok := clipSpan(g.Span, w)
-			if !ok || !clipped.Start.Equal(dayUTC(g.Span.Start)) || !clipped.End.Equal(dayUTC(g.Span.End)) {
-				// A pending calendar request reaching outside the window is not window coverage (for example a concurrent
-				// request that appeared while this batch was in flight): keep it verbatim for a later retry.
-				outsideCalendar = append(outsideCalendar, g)
-				continue
-			}
-		}
 		clipped, ok := clipSpan(g.Span, w)
 		if !ok {
 			continue
@@ -531,7 +527,7 @@ func advanceProgress(progress model.Progress, existingGaps []security.Gap, asset
 		}
 	}
 
-	combined := security.MergeGaps(append(append(append(barGaps, actionGaps...), pagination...), outsideCalendar...))
+	combined := security.MergeGaps(append(append(barGaps, actionGaps...), pagination...))
 	progress.InitialStatus = "complete"
 	if len(combined) > 0 {
 		progress.InitialStatus = "partial"
